@@ -840,7 +840,7 @@ jobs:
           name: ios-simulator
       - name: Boot a simulator and install the app
         run: |
-          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          mkdir -p artifacts/maestro-ios build/sim
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
@@ -860,13 +860,50 @@ jobs:
             --format JUNIT --output artifacts/maestro-ios/report.xml \
             --test-output-dir artifacts/maestro-ios \
             e2e/smoke.yaml e2e/nav-map.yaml e2e/mesh-needs-login.yaml e2e/timeline-pinning.yaml e2e/timeline-open-latest.yaml
-      # The XCUITest smoke on the same build. The 20-reload mesh test runs in
-      # smoke-ios-reload-stress. testNothingMovesUnderReduceMotion needs Reduce
-      # Motion, which the simulator reads at boot, so it runs on its own after
-      # a reboot below.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-ios-simulator
+          path: artifacts/
+          retention-days: 30
+
+  # The XCUITest smoke on the same build, on its own runner and a fresh
+  # simulator: after the Maestro flows on one simulator, the hosted runner
+  # ran past the job's time limit and lost the hardware keyboard's focus. The
+  # 20-reload mesh test runs in xcuitest-ios-mesh.
+  # testNothingMovesUnderReduceMotion needs Reduce Motion, which the
+  # simulator reads at boot, so it runs on its own after a reboot below.
+  xcuitest-ios-smoke:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
       - name: XCUITest smoke
         run: |
-          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
           xcodebuild test-without-building \
             -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
             -derivedDataPath build/uitests-dd \
@@ -891,14 +928,14 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: smoke-ios-simulator
+          name: xcuitest-ios-smoke
           path: artifacts/
           retention-days: 30
 
   # JavaScript reload stress on iOS: e2e/mesh-reload-stress.yaml (20 reloads,
   # one node, one live runtime, one waiting status call, status still flows)
-  # and the XCUITest NoliMeshUITests (20 reloads and a background trip), on
-  # its own simulator. A reload once crashed the app in jsi::Value::~Value
+  # on its own simulator; xcuitest-ios-mesh runs the XCUITest half. A reload
+  # once crashed the app in jsi::Value::~Value
   # under worklets::cleanupRuntimeAware because react-native-worklets 0.13.0
   # mistook a new runtime at a dead runtime's address for the dead one;
   # patches/react-native-worklets@0.13.0.patch fixes it. No retry: a crash must
@@ -933,7 +970,7 @@ jobs:
           name: ios-simulator
       - name: Boot a simulator and install the app
         run: |
-          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          mkdir -p artifacts/maestro-ios build/sim
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           # The crash report search below takes reports newer than this file.
@@ -949,13 +986,6 @@ jobs:
             --format JUNIT --output artifacts/maestro-ios/report.xml \
             --test-output-dir artifacts/maestro-ios \
             e2e/mesh-reload-stress.yaml || status=1
-          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
-          xcodebuild test-without-building \
-            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
-            -derivedDataPath build/uitests-dd \
-            -only-testing:NoliUITests/NoliMeshUITests \
-            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliMeshUITests.xcresult \
-            || status=1
           # The app's crash reports from this run, if any.
           find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
           exit "$status"
@@ -963,6 +993,60 @@ jobs:
         if: always()
         with:
           name: smoke-ios-reload-stress
+          path: artifacts/
+          retention-days: 30
+
+  # The XCUITest half of the reload stress (NoliMeshUITests: 20 reloads, one
+  # node, released runtimes, background and back) on its own runner and a
+  # fresh simulator. After the Maestro stress on the same simulator, the
+  # hosted runner (3 vCPUs, 7 GiB) answered UI queries slower each reload
+  # until one timed out; on its own the test has the headroom it needs.
+  xcuitest-ios-mesh:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # The crash report search below takes reports newer than this file.
+          touch sim-created
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
+      - name: NoliMeshUITests
+        run: |
+          status=0
+          xcodebuild test-without-building \
+            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
+            -derivedDataPath build/uitests-dd \
+            -only-testing:NoliUITests/NoliMeshUITests \
+            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliMeshUITests.xcresult \
+            || status=1
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: xcuitest-ios-mesh
           path: artifacts/
           retention-days: 30
 
