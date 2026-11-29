@@ -879,9 +879,8 @@ jobs:
           retention-days: 30
 
   # The XCUITest smoke on the same build, on its own runner and a fresh
-  # simulator: after the Maestro flows on one simulator, the hosted runner
-  # ran past the job's time limit and lost the hardware keyboard's focus. The
-  # 20-reload mesh test runs in xcuitest-ios-mesh.
+  # simulator: after the Maestro flows on one runner, the job ran past its
+  # time limit. The 20-reload mesh test runs in xcuitest-ios-mesh.
   # testNothingMovesUnderReduceMotion needs Reduce Motion, which the
   # simulator reads at boot, so it runs on its own after a reboot below.
   xcuitest-ios-smoke:
@@ -912,6 +911,12 @@ jobs:
           # NoliNavMapUITests opens every route by link: no "Open in…" prompt.
           .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
           xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          # XCTest evaluates UI queries inside the app and logs every
+          # attribute it reads (about 130,000 lines a minute), and xcodebuild
+          # mirrors the app's os_log to its stderr. On the hosted runner the
+          # app's main thread blocked in writev on that stream until a query
+          # timed out. The setting persists across the reboot below.
+          xcrun simctl spawn "$SIM_UDID" log config --subsystem com.apple.dt.xctest --mode level:off
           ditto -x -k dist/noli-preview-simulator.app.zip build/sim
           xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
           ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
@@ -1011,9 +1016,8 @@ jobs:
 
   # The XCUITest half of the reload stress (NoliMeshUITests: 20 reloads, one
   # node, released runtimes, background and back) on its own runner and a
-  # fresh simulator. After the Maestro stress on the same simulator, the
-  # hosted runner (3 vCPUs, 7 GiB) answered UI queries slower each reload
-  # until one timed out; on its own the test has the headroom it needs.
+  # fresh simulator, with XCTest's in-app query log off (see
+  # xcuitest-ios-smoke).
   xcuitest-ios-mesh:
     if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
     needs: build-ios-simulator
@@ -1042,6 +1046,7 @@ jobs:
           # The crash report search below takes reports newer than this file.
           touch sim-created
           xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl spawn "$SIM_UDID" log config --subsystem com.apple.dt.xctest --mode level:off
           ditto -x -k dist/noli-preview-simulator.app.zip build/sim
           xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
           ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
