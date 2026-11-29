@@ -1,0 +1,121 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.1.0'
+
+// Mesh Core (mobile C ABI 1) as installed by `bun scripts/mesh-core.ts fetch
+// android`: vendor/mesh-core/android is a symlink into a content-addressed
+// version directory. Resolve it once so every input below names the real files.
+def meshCoreLink = file('../vendor/mesh-core/android')
+def meshCoreDir = meshCoreLink.exists() ? meshCoreLink.canonicalFile : meshCoreLink
+def meshCoreAar = new File(meshCoreDir, 'noli-mesh.aar')
+def meshCoreHeader = new File(meshCoreDir, 'noli_mesh.h')
+[meshCoreAar, meshCoreHeader].each { required ->
+  if (!required.isFile()) {
+    throw new GradleException(
+      "Mesh Core for Android is missing (${required}): run bun scripts/mesh-core.ts fetch android"
+    )
+  }
+}
+
+def meshCoreAbis = ['arm64-v8a', 'x86_64']
+
+// Noli's Rust client (noli-client-mobile) as installed by `bun
+// scripts/client-mobile.ts fetch`: vendor/client-mobile is a symlink into a
+// content-addressed version directory, resolved once like Mesh Core's. Its
+// jniLibs/<abi>/libnoli_client_mobile.so needs libnolimesh.so (DT_NEEDED) and
+// is packaged next to it; the generated Kotlin binding is compiled from there
+// as published (it loads the library through JNA).
+def clientMobileLink = file('../vendor/client-mobile')
+def clientMobileDir = clientMobileLink.exists() ? clientMobileLink.canonicalFile : clientMobileLink
+def clientMobileKotlin = new File(clientMobileDir, 'bindings/kotlin')
+def clientMobileJniDir = new File(clientMobileDir, 'jniLibs')
+([new File(clientMobileKotlin, 'codes/noli/mobile/client/noli_client_mobile.kt')] +
+  meshCoreAbis.collect { abi -> new File(clientMobileJniDir, "${abi}/libnoli_client_mobile.so") }).each { required ->
+  if (!required.isFile()) {
+    throw new GradleException(
+      "Noli client for Android is missing (${required}): run bun scripts/client-mobile.ts fetch"
+    )
+  }
+}
+
+// The AAR's only content is jni/<abi>/libnolimesh.so (its classes.jar is
+// empty, its manifest only sets minSdk 26). It cannot be a dependency here:
+// `implementation files('noli-mesh.aar')` fails the app build in
+// :noli-runtime:bundleReleaseAar with AGP's "Direct local .aar file
+// dependencies are not supported when building an AAR". So the per-ABI
+// libraries are extracted once: CMake links the shim against them and they are
+// packaged as this module's jniLibs.
+def meshCoreJniDir = layout.buildDirectory.dir('mesh-core/jni').get().asFile
+def extractMeshCoreJni = tasks.register('extractMeshCoreJni', Sync) {
+  from(zipTree(meshCoreAar)) {
+    meshCoreAbis.each { abi -> include "jni/${abi}/libnolimesh.so" }
+    eachFile { it.path = it.path.substring('jni/'.length()) }
+  }
+  includeEmptyDirs = false
+  into meshCoreJniDir
+  doLast {
+    meshCoreAbis.each { abi ->
+      if (!new File(meshCoreJniDir, "${abi}/libnolimesh.so").isFile()) {
+        throw new GradleException("${meshCoreAar} has no jni/${abi}/libnolimesh.so")
+      }
+    }
+  }
+}
+tasks.configureEach { task ->
+  if (task.name.startsWith('configureCMake') || task.name.startsWith('buildCMake') ||
+      (task.name.startsWith('merge') && task.name.endsWith('JniLibFolders'))) {
+    task.dependsOn(extractMeshCoreJni)
+  }
+}
+
+android {
+  namespace 'codes.noli.mobile.runtime'
+  if (rootProject.ext.has('ndkVersion')) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    ndk {
+      abiFilters(*meshCoreAbis)
+    }
+    externalNativeBuild {
+      cmake {
+        abiFilters(*meshCoreAbis)
+        arguments "-DNOLI_MESH_INCLUDE_DIR=${meshCoreDir.path}",
+          "-DNOLI_MESH_JNI_DIR=${meshCoreJniDir.path}"
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
+  }
+
+  sourceSets {
+    main {
+      jniLibs.srcDirs(meshCoreJniDir, clientMobileJniDir)
+      java.srcDir(clientMobileKotlin)
+    }
+  }
+}
+
+dependencies {
+  implementation 'androidx.lifecycle:lifecycle-process:2.9.4'
+  // The generated binding's runtime: JNA (5.19.1: its libjnidispatch.so is
+  // 16 KiB aligned for arm64-v8a and x86_64) and the coroutines version
+  // expo-modules-core already brings.
+  implementation 'net.java.dev.jna:jna:5.19.1@aar'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

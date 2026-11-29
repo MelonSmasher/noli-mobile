@@ -1,0 +1,5395 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Home header on Pixel 6, Evergruv dark radio live 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#1d2021",
+          },
+          {
+            "backgroundColor": "#1d2021",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#ddc7a1",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#a99a7e",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#d8a657",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#141617",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#1d2021"
+    color="#ddc7a1"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="dark"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#ddc7a1"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="dark"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -522336351,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#ddc7a1",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio, playing"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <RNSVGSvgViewAndroid
+            align="xMidYMid"
+            aria-hidden={true}
+            bbHeight={12}
+            bbWidth={40}
+            focusable={false}
+            height={12}
+            meetOrSlice={0}
+            minX={0}
+            minY={0}
+            style={
+              [
+                {
+                  "backgroundColor": "transparent",
+                  "borderWidth": 0,
+                },
+                {
+                  "flex": 0,
+                  "height": 12,
+                  "width": 40,
+                },
+              ]
+            }
+            testID="home.radio.trace"
+            vbHeight={18}
+            vbWidth={60}
+            width={40}
+          >
+            <RNSVGGroup
+              fill={
+                {
+                  "payload": -16777216,
+                  "type": 0,
+                }
+              }
+            >
+              <RNSVGPath
+                d="M1.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M6.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M16.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M26.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M36.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M46.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M56.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0"
+                fill={
+                  {
+                    "payload": -2578857,
+                    "type": 0,
+                  }
+                }
+                opacity={1}
+                propList={
+                  [
+                    "fill",
+                  ]
+                }
+              />
+            </RNSVGGroup>
+          </RNSVGSvgViewAndroid>
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv dark radio live, reduced motion 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="fade"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#1d2021",
+          },
+          {
+            "backgroundColor": "#1d2021",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#ddc7a1",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#a99a7e",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#d8a657",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#141617",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#1d2021"
+    color="#ddc7a1"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="dark"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#ddc7a1"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="dark"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -522336351,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#ddc7a1",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio, playing"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv dark radio off 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#1d2021",
+          },
+          {
+            "backgroundColor": "#1d2021",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#ddc7a1",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#a99a7e",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#d8a657",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#141617",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#1d2021"
+    color="#ddc7a1"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="dark"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#ddc7a1"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="dark"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -522336351,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#ddc7a1",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv dark radio on 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#1d2021",
+          },
+          {
+            "backgroundColor": "#1d2021",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#ddc7a1",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#a99a7e",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#d8a657",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#141617",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#1d2021"
+    color="#ddc7a1"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="dark"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#ddc7a1"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="dark"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -522336351,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -2578857,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#ddc7a1",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv light radio live 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#5c6a72",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#5f6c74",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#8da101",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#30302f",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#f5f5f2"
+    color="#5c6a72"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="light"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#5c6a72"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="light"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -530814350,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#5c6a72",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio, playing"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <RNSVGSvgViewAndroid
+            align="xMidYMid"
+            aria-hidden={true}
+            bbHeight={12}
+            bbWidth={40}
+            focusable={false}
+            height={12}
+            meetOrSlice={0}
+            minX={0}
+            minY={0}
+            style={
+              [
+                {
+                  "backgroundColor": "transparent",
+                  "borderWidth": 0,
+                },
+                {
+                  "flex": 0,
+                  "height": 12,
+                  "width": 40,
+                },
+              ]
+            }
+            testID="home.radio.trace"
+            vbHeight={18}
+            vbWidth={60}
+            width={40}
+          >
+            <RNSVGGroup
+              fill={
+                {
+                  "payload": -16777216,
+                  "type": 0,
+                }
+              }
+            >
+              <RNSVGPath
+                d="M1.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M6.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M11.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M16.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M21.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M26.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M31.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M36.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M41.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M46.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 3a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 7a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 11a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M51.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0M56.15 15a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0"
+                fill={
+                  {
+                    "payload": -7495423,
+                    "type": 0,
+                  }
+                }
+                opacity={1}
+                propList={
+                  [
+                    "fill",
+                  ]
+                }
+              />
+            </RNSVGGroup>
+          </RNSVGSvgViewAndroid>
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv light radio live, reduced motion 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="fade"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#5c6a72",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#5f6c74",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#8da101",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#30302f",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#f5f5f2"
+    color="#5c6a72"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="light"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#5c6a72"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="light"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -530814350,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#5c6a72",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio, playing"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv light radio off 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#5c6a72",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#5f6c74",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#8da101",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#30302f",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#f5f5f2"
+    color="#5c6a72"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="light"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#5c6a72"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="light"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -530814350,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#5c6a72",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;
+
+exports[`Home header on Pixel 6, Evergruv light radio on 1`] = `
+<RNSScreen
+  activityState={2}
+  androidResetScreenShadowStateOnOrientationChangeEnabled={true}
+  aria-hidden={false}
+  bottomScrollEdgeEffect="automatic"
+  collapsable={false}
+  fullScreenSwipeEnabled="undefined"
+  fullScreenSwipeShadowEnabled={true}
+  gestureEnabled={false}
+  gestureResponseDistance={
+    {
+      "bottom": -1,
+      "end": -1,
+      "start": -1,
+      "top": -1,
+    }
+  }
+  hasLargeHeader={false}
+  iosOrientationInheritanceFixEnabled={true}
+  leftScrollEdgeEffect="automatic"
+  nativeBackButtonDismissalEnabled={false}
+  onAppear={[Function]}
+  onDisappear={[Function]}
+  onDismissed={[Function]}
+  onGestureCancel={[Function]}
+  onHeaderBackButtonClicked={[Function]}
+  onHeaderHeightChange={[Function]}
+  onNativeDismissCancelled={[Function]}
+  onSheetDetentChanged={[Function]}
+  onTransitionProgress={[Function]}
+  onWillAppear={[Function]}
+  onWillDisappear={[Function]}
+  replaceAnimation="push"
+  rightScrollEdgeEffect="automatic"
+  sheetAllowedDetents={
+    [
+      1,
+    ]
+  }
+  sheetCornerRadius={-1}
+  sheetDefaultResizeAnimationEnabled={true}
+  sheetElevation={24}
+  sheetExpandsWhenScrolledToEdge={true}
+  sheetGrabberVisible={false}
+  sheetInitialDetent={0}
+  sheetInitialDetentIndex={0}
+  sheetLargestUndimmedDetent={-1}
+  sheetLargestUndimmedDetentIndex={-1}
+  sheetShouldOverflowTopInset={false}
+  stackAnimation="default"
+  stackPresentation="push"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+      "top": 0,
+      "zIndex": undefined,
+    }
+  }
+  swipeDirection="horizontal"
+  synchronousShadowStateUpdatesEnabled={true}
+  topScrollEdgeEffect="automatic"
+>
+  <RNSScreenContentWrapper
+    collapsable={false}
+    style={
+      [
+        {
+          "flex": 1,
+        },
+        [
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+          {
+            "backgroundColor": "#f5f5f2",
+          },
+        ],
+      ]
+    }
+  >
+    <View
+      onTouchStartCapture={[Function]}
+      style={
+        {
+          "flex": 1,
+        }
+      }
+      testID="home.route"
+    >
+      <View
+        style={
+          [
+            {
+              "flex": 1,
+            },
+            {
+              "paddingHorizontal": 14,
+              "paddingTop": 28,
+            },
+            {
+              "paddingTop": 28,
+            },
+          ]
+        }
+        testID="home.screen"
+      >
+        <View
+          style={
+            {
+              "alignItems": "center",
+              "paddingHorizontal": 28,
+              "paddingVertical": 28,
+            }
+          }
+          testID="home.empty"
+        >
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.6}
+            style={
+              [
+                {
+                  "color": "#5c6a72",
+                  "fontSize": 21,
+                  "fontWeight": "700",
+                  "lineHeight": 28,
+                },
+                false,
+                {
+                  "textAlign": "center",
+                },
+              ]
+            }
+          >
+            No machines paired
+          </Text>
+          <Text
+            maxFontSizeMultiplier={2}
+            style={
+              [
+                {
+                  "color": "#5f6c74",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 23,
+                },
+                false,
+                [
+                  {
+                    "marginTop": 7,
+                  },
+                  {
+                    "textAlign": "center",
+                  },
+                ],
+              ]
+            }
+          >
+            Machines you pair with this phone will appear here, with their threads in one inbox.
+          </Text>
+          <View
+            accessibilityLabel="Pair a machine"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": undefined,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "backgroundColor": "#8da101",
+                    "borderRadius": 999,
+                    "justifyContent": "center",
+                    "marginTop": 21,
+                    "minHeight": 48,
+                    "paddingHorizontal": 21,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.pair"
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={
+                [
+                  {
+                    "color": "#30302f",
+                    "fontSize": 14,
+                    "fontWeight": "700",
+                    "lineHeight": 19,
+                  },
+                  false,
+                  undefined,
+                ]
+              }
+            >
+              Pair a machine
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  </RNSScreenContentWrapper>
+  <RNSScreenStackHeaderConfig
+    backButtonInCustomView={false}
+    backTitleFontFamily="sans-serif"
+    backTitleVisible={false}
+    backgroundColor="#f5f5f2"
+    color="#5c6a72"
+    consumeBottomInset={true}
+    consumeLeftInset={true}
+    consumeRightInset={true}
+    consumeTopInset={true}
+    direction="ltr"
+    disableBackButtonMenu={false}
+    disableTopInsetApplication={false}
+    experimental_userInterfaceStyle="light"
+    hidden={false}
+    hideBackButton={false}
+    hideShadow={true}
+    largeTitle={false}
+    largeTitleFontFamily="sans-serif-medium"
+    largeTitleFontWeight="normal"
+    largeTitleHideShadow={false}
+    legacyTopInsetBehavior={false}
+    pointerEvents="box-none"
+    style={
+      {
+        "alignItems": undefined,
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "position": "absolute",
+        "width": "100%",
+      }
+    }
+    synchronousShadowStateUpdatesEnabled={true}
+    title=""
+    titleColor="#5c6a72"
+    titleFontFamily="sans-serif-medium"
+    titleFontSize={18}
+    titleFontWeight="800"
+    topInsetEnabled={true}
+    translucent={false}
+    userInterfaceStyle="light"
+  >
+    <RNSScreenStackHeaderSubview
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          {
+            "flex": 1,
+          },
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="left"
+    >
+      <View
+        accessibilityLabel="Noli, no machines paired, machines and connection"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        focusable={true}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+        style={
+          [
+            {
+              "alignItems": "center",
+              "flexDirection": "row",
+              "gap": 7,
+            },
+            false,
+          ]
+        }
+        testID="home.title"
+      >
+        <RNSVGSvgViewAndroid
+          accessibilityLabel="Noli"
+          accessibilityRole="image"
+          accessible={true}
+          align="xMidYMid"
+          bbHeight={22}
+          bbWidth={63.743589743589745}
+          focusable={false}
+          height={22}
+          meetOrSlice={0}
+          minX={-10}
+          minY={13}
+          style={
+            [
+              {
+                "backgroundColor": "transparent",
+                "borderWidth": 0,
+              },
+              {
+                "flex": 0,
+                "height": 22,
+                "width": 63,
+              },
+            ]
+          }
+          testID="home.wordmark"
+          vbHeight={78}
+          vbWidth={226}
+          width={63.743589743589745}
+        >
+          <RNSVGGroup
+            fill={
+              {
+                "payload": -16777216,
+                "type": 0,
+              }
+            }
+          >
+            <RNSVGPath
+              d="M34 36H55A21 21 0 0 1 76 57V72A4 4 0 0 0 80 76A6 6 0 0 1 80 88A16 16 0 0 1 64 72V57A9 9 0 0 0 55 48H40V82A6 6 0 0 1 28 82V42A6 6 0 0 1 34 36ZM126.5 34.5A27.5 27.5 0 1 1 126.5 89.5A27.5 27.5 0 1 1 126.5 34.5ZM126.5 46.5A15.5 15.5 0 1 0 126.5 77.5A15.5 15.5 0 1 0 126.5 46.5ZM171 22A6 6 0 0 1 183 22V82A6 6 0 0 1 171 82ZM202 42A6 6 0 0 1 214 42V82A6 6 0 0 1 202 82Z"
+              fill={
+                {
+                  "payload": -530814350,
+                  "type": 0,
+                }
+              }
+              fillRule={0}
+              propList={
+                [
+                  "fill",
+                  "fillRule",
+                ]
+              }
+            />
+            <RNSVGCircle
+              cx={15.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+            <RNSVGCircle
+              cx={-2.5}
+              cy={42}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={5.18}
+            />
+            <RNSVGCircle
+              cx={208}
+              cy={22}
+              fill={
+                {
+                  "payload": -7495423,
+                  "type": 0,
+                }
+              }
+              propList={
+                [
+                  "fill",
+                ]
+              }
+              r={6.48}
+            />
+          </RNSVGGroup>
+        </RNSVGSvgViewAndroid>
+      </View>
+      <View
+        style={
+          {
+            "flex": 1,
+          }
+        }
+      >
+        <Text
+          aria-level="1"
+          collapsable={false}
+          numberOfLines={1}
+          role="heading"
+          style={
+            {
+              "color": "#5c6a72",
+              "fontFamily": "sans-serif-medium",
+              "fontSize": 18,
+              "fontWeight": "800",
+            }
+          }
+        />
+      </View>
+    </RNSScreenStackHeaderSubview>
+    <RNSScreenStackHeaderSubview
+      hidesSharedBackground={false}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "justifyContent": "center",
+          },
+          undefined,
+        ]
+      }
+      synchronousShadowStateUpdatesEnabled={true}
+      type="right"
+    >
+      <View
+        style={
+          {
+            "alignItems": "center",
+            "flexDirection": "row",
+            "flexShrink": 0,
+          }
+        }
+        testID="home.actions"
+      >
+        <View
+          accessibilityHint="Opens the radio"
+          accessibilityLabel="Radio"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": undefined,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              {
+                "alignItems": "center",
+                "height": 48,
+                "justifyContent": "center",
+                "overflow": "hidden",
+                "width": 48,
+              },
+              false,
+            ]
+          }
+          testID="home.radio"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Settings"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.settings"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+        <View
+          accessibilityLabel="Metrics"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 48,
+                  "justifyContent": "center",
+                  "width": 48,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.metrics"
+        >
+          <View
+            collapsable={false}
+            style={
+              [
+                {
+                  "height": 20,
+                  "width": 20,
+                },
+                undefined,
+              ]
+            }
+          />
+        </View>
+      </View>
+    </RNSScreenStackHeaderSubview>
+  </RNSScreenStackHeaderConfig>
+</RNSScreen>
+`;

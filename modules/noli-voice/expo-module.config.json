@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliVoiceModule"],
+    "podspecPath": "NoliVoice.podspec"
+  },
+  "android": {
+    "modules": ["codes.noli.mobile.voice.NoliVoiceModule"]
+  }
+}

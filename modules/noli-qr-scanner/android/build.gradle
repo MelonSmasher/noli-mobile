@@ -1,0 +1,45 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.1.0'
+
+android {
+  namespace 'codes.noli.mobile.qrscanner'
+
+  defaultConfig {
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    // The test APK packages React Native's libraries too: only the app's two
+    // 64-bit ABIs, whose libraries are 16 KiB aligned (check-16k).
+    ndk {
+      abiFilters 'arm64-v8a', 'x86_64'
+    }
+  }
+
+  // The shared fixture: a pairing hint as noli's producer encodes it.
+  sourceSets {
+    androidTest {
+      assets.srcDirs += ['../fixtures']
+    }
+  }
+}
+
+// Exact versions (README: QR scanner); their licences are in
+// scripts/lib/third-party-licences.ts BUNDLED_ARTIFACTS.
+def camerax = '1.6.2'
+
+dependencies {
+  // The preview and frames: CameraX's camera2 back end, bound to the activity's lifecycle.
+  implementation "androidx.camera:camera-core:${camerax}"
+  implementation "androidx.camera:camera-camera2:${camerax}"
+  implementation "androidx.camera:camera-lifecycle:${camerax}"
+  implementation "androidx.camera:camera-view:${camerax}"
+  // QR decoding on the device: pure Java, no Play services, no network.
+  implementation 'com.google.zxing:core:3.5.4'
+
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

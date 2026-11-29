@@ -1,0 +1,69 @@
+# Opening at the latest activity, on a development or
+# preview build's stress screen: a deep link opened once Home has launched
+# shows the synthetic 2,400-item, folded conversation at its newest turn (479)
+# and following it, not at its first; opening it a second time does the same.
+# Desktop opened threads at the top after a relayout.
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/timeline-open-latest.yaml
+appId: ${APP_ID}
+name: Timeline opens at the latest activity
+---
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+- openLink: ${SCHEME}://settings/TimelineStress
+# iOS asks before an app opens its own custom-scheme link; Android does not.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.meter"
+      text: ".*open [0-9]+ ms.*"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      text: ".*Turn 479.*"
+    timeout: 10000
+- assertNotVisible:
+    text: ".*Turn 0: refactor.*"
+- assertNotVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-open-latest-1-cold
+# Leave and open it again: a fresh feed opens at its end once more. Android
+# goes back to Home; Maestro has no back on iOS, so there the app restarts.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          permissions: {}
+          stopApp: true
+      - extendedWaitUntil:
+          visible:
+            id: "home.screen"
+          timeout: 120000
+- openLink: ${SCHEME}://settings/TimelineStress
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.meter"
+      text: ".*open [0-9]+ ms.*"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      text: ".*Turn 479.*"
+    timeout: 10000
+- assertNotVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-open-latest-2-reopened

@@ -1,0 +1,4 @@
+# ktlint reads this (README: Native lint). Line length matches detekt's
+# MaxLineLength (detekt.yml) so the two linters agree on wrapping.
+[*.{kt,kts}]
+max_line_length = 120

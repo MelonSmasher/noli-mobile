@@ -1,0 +1,109 @@
+# JavaScript reloads keep one mesh node and release the old
+# runtimes. The status stays unchanged throughout, so every old runtime has a
+# status call parked in the native runtime when it is reloaded away; each
+# must be cancelled and its module instance destroyed, or the waiter bound
+# (8) fills and the current runtime stops receiving status. After 20 reloads:
+# one node open, one live JavaScript runtime, one parked status call, and a
+# status change still reaches the screen. Nobody signs in.
+appId: ${APP_ID}
+name: Mesh reload stress
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.empty"
+    timeout: 120000
+- tapOn:
+    id: "home.settings"
+- tapOn:
+    id: "settings.machines"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "disabled|starting|needs_login"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "mesh.enable"
+    commands:
+      - tapOn:
+          id: "mesh.enable"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "needs_login"
+    timeout: 120000
+- repeat:
+    times: 20
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "mesh.reload"
+          direction: DOWN
+      # The swipe that brings the row up can overshoot the end of the list,
+      # and a tap while the list is still bouncing back only stops the scroll
+      # (iOS): several CI runs lost their first reload that way,
+      # with the app alive on this screen. Tap once the screen is still.
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "mesh.reload"
+      - extendedWaitUntil:
+          visible:
+            id: "home.empty"
+          timeout: 60000
+      - tapOn:
+          id: "home.settings"
+      - tapOn:
+          id: "settings.machines"
+      - extendedWaitUntil:
+          visible:
+            id: "mesh.state"
+            text: "needs_login"
+          timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "mesh.waiters"
+    direction: DOWN
+- assertVisible:
+    id: "mesh.opens"
+    text: "1"
+# Old runtimes are released (the screen polls the counters every 2 s).
+- extendedWaitUntil:
+    visible:
+      id: "mesh.live"
+      text: "1"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "mesh.waiters"
+      text: "1"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: mesh-stress-1-after-reloads
+# Status still flows to the current runtime.
+- scrollUntilVisible:
+    element:
+      id: "mesh.disconnect"
+    direction: UP
+- tapOn:
+    id: "mesh.disconnect"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "disabled"
+    timeout: 30000
+- tapOn:
+    id: "mesh.enable"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "needs_login"
+    timeout: 120000
+- takeScreenshot: mesh-stress-2-status-flows

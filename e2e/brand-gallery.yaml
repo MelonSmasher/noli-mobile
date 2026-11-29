@@ -1,0 +1,59 @@
+# Brand gallery screenshot regression: each section of
+# Settings → About → Brand (development builds only), opened on its own by a
+# `?section=` link so it sits unscrolled under the header, and captured.
+# Run it through scripts/brand-gallery.sh, which turns on reduced motion (the
+# motifs show their still frames), sets the system appearance and compares
+# the captures with the reviewed baselines in
+# e2e/baselines/brand/<PLATFORM>-<APPEARANCE>/ pixel for pixel (Maestro's
+# assertScreenshot tolerates colour shifts of up to 10 %).
+# Required -e values: APP_ID, SCHEME, PLATFORM (ios|android), APPEARANCE
+# (light|dark).
+appId: ${APP_ID}
+name: Brand gallery (${APPEARANCE})
+---
+# An explicit permission map: the default (`all: allow`) makes Maestro pull the
+# whole APK on Android, which drops the emulator's adb transport.
+# The app declares no runtime permissions.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Mark and wordmark", QUERY: "Mark%20and%20wordmark", NAME: mark }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Progress", QUERY: "Progress", NAME: progress }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "TaskGlyph", QUERY: "TaskGlyph", NAME: task-glyph }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Thinking effort", QUERY: "Thinking%20effort", NAME: thinking-effort }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Thread status", QUERY: "Thread%20status", NAME: thread-status }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Attention glow", QUERY: "Attention%20glow", NAME: attention-glow }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Timeline sweep", QUERY: "Timeline%20sweep", NAME: timeline-sweep }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Status glyphs", QUERY: "Status%20glyphs", NAME: status-glyphs }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Sub-agent avatars", QUERY: "Sub-agent%20avatars", NAME: subagent-avatars }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Icons 1-35 of 69", QUERY: "Icons%201-35%20of%2069", NAME: icons-1 }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Icons 36-69 of 69", QUERY: "Icons%2036-69%20of%2069", NAME: icons-2 }
+- runFlow:
+    file: flows/brand-section.yaml
+    env: { SECTION: "Provider marks", QUERY: "Provider%20marks", NAME: provider-marks }

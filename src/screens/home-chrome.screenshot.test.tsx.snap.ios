@@ -1,0 +1,947 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Home's bottom chrome on iPhone 17 Pro, Evergruv dark follows T3's arrangement, clears the list's end and keeps contrast 1`] = `
+<View
+  offset={
+    {
+      "closed": 0,
+      "opened": 34,
+    }
+  }
+  pointerEvents="box-none"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+    }
+  }
+  testID="home.bottomBar.keyboard"
+>
+  <View
+    pointerEvents="box-none"
+    style={
+      [
+        {
+          "paddingHorizontal": 14,
+        },
+        {
+          "paddingBottom": 41,
+        },
+      ]
+    }
+    testID="home.bottomBar"
+  >
+    <View
+      onLayout={[Function]}
+      pointerEvents="box-none"
+      style={
+        {
+          "alignItems": "center",
+          "flexDirection": "row",
+          "gap": 7,
+        }
+      }
+      testID="home.bottomBar.row"
+    >
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="dark"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#000000",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.22,
+              "shadowRadius": 28,
+            },
+            undefined,
+          ]
+        }
+        testID="home.bottomBar.filter"
+      >
+        <MenuView
+          actions={
+            [
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Amachine",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "machine%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "All machines",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Machine",
+                "titleColor": undefined,
+              },
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Aproject",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "project%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "All projects",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Project",
+                "titleColor": undefined,
+              },
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Astatus",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Any status",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3Aworking",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Working",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3AneedsYou",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Needs you",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3Aunread",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Unread",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Status",
+                "titleColor": undefined,
+              },
+            ]
+          }
+          actionsHash="28730201923"
+          hitSlop={
+            {
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "top": 0,
+            }
+          }
+          onPressAction={[Function]}
+          shouldOpenOnLongPress={false}
+          testID="home.filterMenu"
+          themeVariant="dark"
+          title="Thread list options"
+        >
+          <View
+            accessibilityLabel="Filter"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": false,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "alignItems": "center",
+                    "height": 44,
+                    "justifyContent": "center",
+                    "width": 44,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.filter"
+          >
+            <ViewManagerAdapter_SymbolModule
+              animated={false}
+              colors={[]}
+              name="line.3.horizontal.decrease.circle"
+              size={20}
+              style={
+                {
+                  "height": 20,
+                  "width": 20,
+                }
+              }
+              tint={4292724641}
+              tintColor="#ddc7a1"
+              type="monochrome"
+            />
+          </View>
+        </MenuView>
+      </ViewManagerAdapter_ExpoGlassEffect>
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="dark"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#000000",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.22,
+              "shadowRadius": 28,
+            },
+            {
+              "flex": 1,
+            },
+          ]
+        }
+        testID="home.bottomBar.search"
+      >
+        <View
+          style={
+            {
+              "flex": 1,
+            }
+          }
+        >
+          <View
+            style={
+              {
+                "alignItems": "center",
+                "borderCurve": "continuous",
+                "borderRadius": 14,
+                "flexDirection": "row",
+                "gap": 7,
+                "minHeight": 44,
+                "paddingHorizontal": 14,
+              }
+            }
+          >
+            <ViewManagerAdapter_SymbolModule
+              animated={false}
+              colors={[]}
+              name="magnifyingglass"
+              size={16}
+              style={
+                {
+                  "height": 16,
+                  "width": 16,
+                }
+              }
+              tint={4289305214}
+              tintColor="#a99a7e"
+              type="monochrome"
+            />
+            <TextInput
+              accessibilityLabel="Search threads"
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              cursorColor="#d8a657"
+              keyboardAppearance="dark"
+              maxFontSizeMultiplier={2}
+              onChangeText={[Function]}
+              onSubmitEditing={[Function]}
+              placeholder="Search"
+              placeholderTextColor="#a99a7e"
+              returnKeyType="search"
+              selectionColor="#d8a657"
+              style={
+                {
+                  "color": "#ddc7a1",
+                  "flex": 1,
+                  "fontSize": 16,
+                  "minHeight": 44,
+                }
+              }
+              testID="home.search"
+              value="pair"
+            />
+          </View>
+        </View>
+      </ViewManagerAdapter_ExpoGlassEffect>
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="dark"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#000000",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.22,
+              "shadowRadius": 28,
+            },
+            undefined,
+          ]
+        }
+        testID="home.bottomBar.compose"
+      >
+        <View
+          accessibilityLabel="New thread"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 44,
+                  "justifyContent": "center",
+                  "width": 44,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.compose"
+        >
+          <ViewManagerAdapter_SymbolModule
+            animated={false}
+            colors={[]}
+            name="square.and.pencil"
+            size={20}
+            style={
+              {
+                "height": 20,
+                "width": 20,
+              }
+            }
+            tint={4292724641}
+            tintColor="#ddc7a1"
+            type="monochrome"
+          />
+        </View>
+      </ViewManagerAdapter_ExpoGlassEffect>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`Home's bottom chrome on iPhone 17 Pro, Evergruv light follows T3's arrangement, clears the list's end and keeps contrast 1`] = `
+<View
+  offset={
+    {
+      "closed": 0,
+      "opened": 34,
+    }
+  }
+  pointerEvents="box-none"
+  style={
+    {
+      "bottom": 0,
+      "left": 0,
+      "position": "absolute",
+      "right": 0,
+    }
+  }
+  testID="home.bottomBar.keyboard"
+>
+  <View
+    pointerEvents="box-none"
+    style={
+      [
+        {
+          "paddingHorizontal": 14,
+        },
+        {
+          "paddingBottom": 41,
+        },
+      ]
+    }
+    testID="home.bottomBar"
+  >
+    <View
+      onLayout={[Function]}
+      pointerEvents="box-none"
+      style={
+        {
+          "alignItems": "center",
+          "flexDirection": "row",
+          "gap": 7,
+        }
+      }
+      testID="home.bottomBar.row"
+    >
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="light"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#5c6a72",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.08,
+              "shadowRadius": 28,
+            },
+            undefined,
+          ]
+        }
+        testID="home.bottomBar.filter"
+      >
+        <MenuView
+          actions={
+            [
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Amachine",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "machine%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "All machines",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Machine",
+                "titleColor": undefined,
+              },
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Aproject",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "project%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "All projects",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Project",
+                "titleColor": undefined,
+              },
+              {
+                "attributes": {
+                  "destructive": undefined,
+                  "disabled": undefined,
+                },
+                "id": "menu%3Astatus",
+                "image": undefined,
+                "imageColor": undefined,
+                "state": undefined,
+                "subactions": [
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3A*",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "on",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Any status",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3Aworking",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Working",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3AneedsYou",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Needs you",
+                    "titleColor": undefined,
+                  },
+                  {
+                    "attributes": {
+                      "destructive": undefined,
+                      "disabled": undefined,
+                    },
+                    "id": "status%3Aunread",
+                    "image": undefined,
+                    "imageColor": undefined,
+                    "state": "off",
+                    "subactions": undefined,
+                    "subtitle": undefined,
+                    "title": "Unread",
+                    "titleColor": undefined,
+                  },
+                ],
+                "subtitle": undefined,
+                "title": "Status",
+                "titleColor": undefined,
+              },
+            ]
+          }
+          actionsHash="28730201923"
+          hitSlop={
+            {
+              "bottom": 0,
+              "left": 0,
+              "right": 0,
+              "top": 0,
+            }
+          }
+          onPressAction={[Function]}
+          shouldOpenOnLongPress={false}
+          testID="home.filterMenu"
+          themeVariant="light"
+          title="Thread list options"
+        >
+          <View
+            accessibilityLabel="Filter"
+            accessibilityRole="button"
+            accessibilityState={
+              {
+                "busy": undefined,
+                "checked": undefined,
+                "disabled": false,
+                "expanded": undefined,
+                "selected": undefined,
+              }
+            }
+            accessibilityValue={
+              {
+                "max": undefined,
+                "min": undefined,
+                "now": undefined,
+                "text": undefined,
+              }
+            }
+            accessible={true}
+            collapsable={false}
+            focusable={true}
+            onBlur={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onResponderGrant={[Function]}
+            onResponderMove={[Function]}
+            onResponderRelease={[Function]}
+            onResponderTerminate={[Function]}
+            onResponderTerminationRequest={[Function]}
+            onStartShouldSetResponder={[Function]}
+            style={
+              [
+                [
+                  {
+                    "alignItems": "center",
+                    "height": 44,
+                    "justifyContent": "center",
+                    "width": 44,
+                  },
+                  false,
+                ],
+                false,
+              ]
+            }
+            testID="home.filter"
+          >
+            <ViewManagerAdapter_SymbolModule
+              animated={false}
+              colors={[]}
+              name="line.3.horizontal.decrease.circle"
+              size={20}
+              style={
+                {
+                  "height": 20,
+                  "width": 20,
+                }
+              }
+              tint={4284246642}
+              tintColor="#5c6a72"
+              type="monochrome"
+            />
+          </View>
+        </MenuView>
+      </ViewManagerAdapter_ExpoGlassEffect>
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="light"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#5c6a72",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.08,
+              "shadowRadius": 28,
+            },
+            {
+              "flex": 1,
+            },
+          ]
+        }
+        testID="home.bottomBar.search"
+      >
+        <View
+          style={
+            {
+              "flex": 1,
+            }
+          }
+        >
+          <View
+            style={
+              {
+                "alignItems": "center",
+                "borderCurve": "continuous",
+                "borderRadius": 14,
+                "flexDirection": "row",
+                "gap": 7,
+                "minHeight": 44,
+                "paddingHorizontal": 14,
+              }
+            }
+          >
+            <ViewManagerAdapter_SymbolModule
+              animated={false}
+              colors={[]}
+              name="magnifyingglass"
+              size={16}
+              style={
+                {
+                  "height": 16,
+                  "width": 16,
+                }
+              }
+              tint={4284443764}
+              tintColor="#5f6c74"
+              type="monochrome"
+            />
+            <TextInput
+              accessibilityLabel="Search threads"
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              cursorColor="#8da101"
+              keyboardAppearance="light"
+              maxFontSizeMultiplier={2}
+              onChangeText={[Function]}
+              onSubmitEditing={[Function]}
+              placeholder="Search"
+              placeholderTextColor="#5f6c74"
+              returnKeyType="search"
+              selectionColor="#8da101"
+              style={
+                {
+                  "color": "#5c6a72",
+                  "flex": 1,
+                  "fontSize": 16,
+                  "minHeight": 44,
+                }
+              }
+              testID="home.search"
+              value="pair"
+            />
+          </View>
+        </View>
+      </ViewManagerAdapter_ExpoGlassEffect>
+      <ViewManagerAdapter_ExpoGlassEffect
+        colorScheme="light"
+        glassEffectStyle="regular"
+        style={
+          [
+            {
+              "alignItems": "center",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+              "flexDirection": "row",
+              "paddingHorizontal": 3.5,
+            },
+            {
+              "shadowColor": "#5c6a72",
+              "shadowOffset": {
+                "height": 14,
+                "width": 0,
+              },
+              "shadowOpacity": 0.08,
+              "shadowRadius": 28,
+            },
+            undefined,
+          ]
+        }
+        testID="home.bottomBar.compose"
+      >
+        <View
+          accessibilityLabel="New thread"
+          accessibilityRole="button"
+          accessibilityState={
+            {
+              "busy": undefined,
+              "checked": undefined,
+              "disabled": false,
+              "expanded": undefined,
+              "selected": undefined,
+            }
+          }
+          accessibilityValue={
+            {
+              "max": undefined,
+              "min": undefined,
+              "now": undefined,
+              "text": undefined,
+            }
+          }
+          accessible={true}
+          collapsable={false}
+          focusable={true}
+          onBlur={[Function]}
+          onClick={[Function]}
+          onFocus={[Function]}
+          onResponderGrant={[Function]}
+          onResponderMove={[Function]}
+          onResponderRelease={[Function]}
+          onResponderTerminate={[Function]}
+          onResponderTerminationRequest={[Function]}
+          onStartShouldSetResponder={[Function]}
+          style={
+            [
+              [
+                {
+                  "alignItems": "center",
+                  "height": 44,
+                  "justifyContent": "center",
+                  "width": 44,
+                },
+                false,
+              ],
+              false,
+            ]
+          }
+          testID="home.compose"
+        >
+          <ViewManagerAdapter_SymbolModule
+            animated={false}
+            colors={[]}
+            name="square.and.pencil"
+            size={20}
+            style={
+              {
+                "height": 20,
+                "width": 20,
+              }
+            }
+            tint={4284246642}
+            tintColor="#5c6a72"
+            type="monochrome"
+          />
+        </View>
+      </ViewManagerAdapter_ExpoGlassEffect>
+    </View>
+  </View>
+</View>
+`;

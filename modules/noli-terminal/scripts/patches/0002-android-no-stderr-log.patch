@@ -1,0 +1,12 @@
+diff --git a/src/terminal/c/sys.zig b/src/terminal/c/sys.zig
+index 9d084270..cf72571a 100644
+--- a/src/terminal/c/sys.zig
++++ b/src/terminal/c/sys.zig
+@@ -256,6 +256,7 @@ pub fn logStderr(
+     message_len: usize,
+ ) callconv(lib.calling_conv) void {
+     if (comptime builtin.target.cpu.arch.isWasm()) return;
++    if (comptime builtin.target.abi.isAndroid()) return;
+ 
+     const scope = scope_ptr[0..scope_len];
+     const message = message_ptr[0..message_len];

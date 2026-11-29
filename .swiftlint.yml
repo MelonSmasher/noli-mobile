@@ -1,0 +1,8 @@
+# Lints hand-written Swift in plugins/ and modules/ (scripts/native-static-check.ts
+# passes the files). Generated ios/ is never linted.
+excluded:
+  - ios
+  - node_modules
+line_length:
+  warning: 120
+  error: 160

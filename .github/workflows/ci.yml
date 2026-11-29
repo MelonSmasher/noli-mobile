@@ -1,0 +1,1325 @@
+name: CI
+# No paid developer accounts: Android APKs are self-signed, iOS builds target
+# the simulator only, signed ad hoc (CODE_SIGN_IDENTITY=-, no team). Device
+# installs run locally through scripts/ios-device.ts and
+# scripts/android-device.ts (README).
+#
+# Every run verifies the JavaScript, lints the Kotlin and Swift, and builds the
+# three Android variants and the iOS simulator app. Full runs (nightly, a
+# manual run with `full`, and release tags through release.yml) add the
+# from-source libghostty-vt rebuilds, the iOS hosted unit tests, the simulator
+# and emulator smokes, predictive back on API 35 and the brand galleries.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full suite (smokes, hosted tests, brand galleries)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full:
+        description: Run the full suite (smokes, hosted tests, brand galleries)
+        type: boolean
+        default: false
+    secrets:
+      NOLI_ANDROID_RELEASE_KEYSTORE:
+        required: false
+      NOLI_ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      NOLI_ANDROID_KEY_PASSWORD:
+        required: false
+permissions:
+  contents: read
+# A newer commit cancels the older run of the same pull request or branch;
+# runs for a tag are never cancelled. Scheduled and manual runs keep their own
+# groups, so a push does not cancel a nightly run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+defaults:
+  run:
+    shell: bash
+env:
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "26.11.1"
+  # The Node the Android builds were qualified on (the React Native Android
+  # image's Node 22; jest.android-sdk.config.js).
+  ANDROID_NODE_VERSION: "22"
+  # React Native 0.88's version catalog (compileSdk 37, buildTools 37.0.0,
+  # NDK 27.1.12297006) via Expo's root-project plugin defaults.
+  ANDROID_NDK_VERSION: "27.1.12297006"
+  ANDROID_BUILD_TOOLS_VERSION: "37.0.0"
+  # macOS jobs: Xcode 27.0, which the iOS brand gallery baselines were
+  # recorded with (the image also carries 27.1 and 27.2).
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+  EXPO_NO_TELEMETRY: "1"
+  EXPO_NO_GIT_STATUS: "1"
+jobs:
+  verify-js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # ---- Provenance negative controls ------------------------------------
+      # One changed byte in each installed Noli package must fail
+      # scripts/check-contracts-provenance.ts with exactly this message. Keep
+      # these in step with scripts/lib/contracts-provenance.ts.
+      PROVENANCE_CONTROL_CONTRACTS_FILE: generated/manifest.js
+      PROVENANCE_CONTROL_CONTRACTS_MESSAGE: "contracts: installed generated/manifest.js differs from the verified tarball."
+      PROVENANCE_CONTROL_PRESENTATION_FILE: themes/palette.js
+      PROVENANCE_CONTROL_PRESENTATION_MESSAGE: "presentation: installed themes/palette.js differs from the verified tarball."
+      # -----------------------------------------------------------------------
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Prebuild output is not committed
+        run: test -z "$(git ls-files ios android)" || { echo "ios/ and android/ are prebuild output and must not be committed"; exit 1; }
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Provenance negative controls
+        run: |
+          # One changed byte in each installed Noli package must fail the check
+          # for exactly that reason. Any other failure (registry, download,
+          # extraction) fails the job instead of passing the control.
+          control() {
+            tampered="$(mktemp -d)/$(basename "$1")"
+            cp -R "node_modules/$1" "$tampered"
+            printf ' ' >> "$tampered/$2"
+            if problems="$(bun scripts/check-contracts-provenance.ts --installed "$1=$tampered" 2>&1 >/dev/null)"; then
+              echo "check-contracts-provenance.ts accepted a modified $1"; exit 1
+            fi
+            printf '%s\n' "$problems"
+            test "$problems" = "$3" || { echo "the negative control failed for another reason; expected: $3"; exit 1; }
+          }
+          control @melonsmasher/noli-contracts "$PROVENANCE_CONTROL_CONTRACTS_FILE" "$PROVENANCE_CONTROL_CONTRACTS_MESSAGE"
+          control @melonsmasher/noli-presentation "$PROVENANCE_CONTROL_PRESENTATION_FILE" "$PROVENANCE_CONTROL_PRESENTATION_MESSAGE"
+      - name: Dependency pins
+        run: bun scripts/check-dependency-pins.ts
+      - name: Offline Expo dependency check
+        run: |
+          # The blocking Expo check must not change verdict when Expo publishes a
+          # release or its API is unreachable, so it runs with the network
+          # blocked: Node sends every request to a closed local port
+          # (NODE_USE_ENV_PROXY). EXPO_OFFLINE makes `expo install --check`
+          # compare the installed packages with expo/bundledNativeModules.json of
+          # the installed expo. expo-doctor needs the network (config schema,
+          # React Native Directory), so it runs only in expo-drift.
+          blocked() { env NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY= no_proxy= CI=1 "$@"; }
+          expo=node_modules/expo/bin/cli
+          # Control: the block is effective for the Expo CLI (online mode must
+          # fail to connect).
+          if output="$(blocked node "$expo" install --check 2>&1)"; then
+            echo "online expo install --check succeeded with the network blocked"; exit 1
+          fi
+          grep -q "ECONNREFUSED 127.0.0.1:9" <<<"$output" || { printf '%s\n' "$output"; echo "the network block was not what failed"; exit 1; }
+          echo "network block effective: online expo install --check cannot connect"
+          # The gate: offline, network blocked.
+          blocked env EXPO_OFFLINE=1 node "$expo" install --check
+          # Negative control: an installed native module outside the installed
+          # SDK's range still fails the offline check.
+          manifest=node_modules/expo-font/package.json
+          cp "$manifest" "$manifest.orig"
+          sed -i 's/"version": "[^"]*"/"version": "0.0.0"/' "$manifest"
+          status=0; output="$(blocked env EXPO_OFFLINE=1 node "$expo" install --check 2>&1)" || status=$?
+          mv "$manifest.orig" "$manifest"
+          printf '%s\n' "$output"
+          test "$status" -ne 0 || { echo "offline expo install --check accepted expo-font 0.0.0"; exit 1; }
+          grep -q "expo-font@0.0.0 - expected version: ~" <<<"$output" || { echo "the offline check failed for another reason"; exit 1; }
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: Format
+        run: bun run format:check
+      - name: Unit tests
+        run: bun run test --ci
+      # Render baselines of every primitive and route, Evergruv light + dark,
+      # iPhone 17 Pro (iOS preset) and Pixel 6 (Android preset).
+      - name: Screenshot tests
+        run: bun run test:screenshots --ci
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-android-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      # Mesh Core's mobile packages, pinned by
+      # modules/noli-runtime/mesh-core.lock.json, and the Rust client facade,
+      # pinned by modules/noli-runtime/client-mobile.lock.json: each is
+      # downloaded from its public release, every byte checked against the
+      # lock, and only then installed where the build reads it. The cache holds
+      # verified downloads only.
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/mesh-core.ts fetch android --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      # The licence manifest lists Mesh Core's linked Go modules from the
+      # verified packages' notices.
+      - name: Licences
+        run: bun scripts/licences.ts check
+      # The vendored libghostty-vt (modules/noli-terminal) is the build its lock
+      # records; the full run's libghostty-vt jobs rebuild it from source.
+      - name: Vendored libghostty-vt
+        run: bun scripts/libghostty-vt.ts check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: third-party-licenses
+          path: third-party-licenses.json
+          retention-days: 30
+          if-no-files-found: error
+
+  # Non-blocking: reports when Expo has published newer versions than the
+  # pinned SDK (live versions endpoint) and runs the full expo-doctor (pinned
+  # devDependency; config schema and React Native Directory need the network).
+  # A failure here means "upgrade available" or "doctor finding", not a broken
+  # build; act on it with an exact-pin bump or a fix.
+  expo-drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Expo versions and expo-doctor
+        run: |
+          status=0
+          CI=1 node node_modules/expo/bin/cli install --check || status=1
+          CI=1 node node_modules/expo-doctor/bin/expo-doctor.js || status=1
+          exit "$status"
+
+  # ktlint and detekt for hand-written Kotlin (scripts/native-static-check.ts)
+  # on Linux: they only need a JVM. SwiftLint runs in build-ios-simulator.
+  # Same versions as the Brewfile installed when they were pinned; downloads
+  # pinned by SHA-256.
+  kotlin-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      KTLINT_VERSION: "1.8.0"
+      KTLINT_SHA256: a3fd620207d5c40da6ca789b95e7f823c54e854b7fade7f613e91096a3706d75
+      DETEKT_VERSION: "1.23.8"
+      DETEKT_SHA256: ff9f9258879ff2ec4349114740221498afec46a85cf6302c9f80b06eb4429501
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install ktlint and detekt
+        run: |
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint" -o "$bin/ktlint"
+          echo "${KTLINT_SHA256}  $bin/ktlint" | sha256sum -c -
+          chmod +x "$bin/ktlint"
+          curl -fsSL --retry 3 "https://github.com/detekt/detekt/releases/download/v${DETEKT_VERSION}/detekt-cli-${DETEKT_VERSION}.zip" -o "$RUNNER_TEMP/detekt.zip"
+          echo "${DETEKT_SHA256}  $RUNNER_TEMP/detekt.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/detekt.zip" -d "$RUNNER_TEMP"
+          ln -s "$RUNNER_TEMP/detekt-cli-${DETEKT_VERSION}/bin/detekt-cli" "$bin/detekt"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: ktlint and detekt
+        run: |
+          ktlint --version && detekt --version
+          bun scripts/native-static-check.ts kotlin
+
+  build-android:
+    needs: verify-js
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [development, preview, production]
+    env:
+      APP_VARIANT: ${{ matrix.variant }}
+      # "true" only for pushes to master and v* tags: the one place the
+      # project release key is used (Release build, APK signatures).
+      PROJECT_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
+      # Gradle: withGradleMemory's 8 workers suit a large build host; the hosted
+      # runner has 4 vCPUs and 16 GiB, so both builds pass --max-workers=4.
+      # --stacktrace keeps a failed task's cause in the log.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Gradle's caches, the NDK and React Native's native builds for every
+      # ABI outgrow the runner's free disk otherwise.
+      - name: Free runner disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.ANDROID_NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Android SDK, pinned NDK and build-tools
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh "ndk;${ANDROID_NDK_VERSION}" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.gradle/caches/
+            ~/.gradle/wrapper/
+          key: gradle-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-android-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Prebuild reproducibility
+        if: matrix.variant == 'development'
+        run: bun scripts/check-prebuild-reproducible.ts android
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch android --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      - name: Prebuild
+        run: bunx expo prebuild --clean --no-install --platform android
+      # Plus the modules' instrumentation test APKs, which the emulator smoke
+      # runs: noli-runtime's against the real library, noli-radio's (ExoPlayer,
+      # the PCM tap, the media session, audio focus), noli-vault's (SQLCipher
+      # keying, sealed files, key isolation), noli-terminal's (the JNI binding
+      # on the real libghostty-vt) and the rest. The module test APKs go to
+      # dist/tests/: they carry no Mesh Core or app manifest, so the
+      # one-Go-runtime and app-APK checks do not apply; check-android-16k checks
+      # the terminal's libraries too.
+      - name: Debug build and instrumentation test APKs
+        if: matrix.variant == 'development'
+        run: |
+          mkdir -p dist/tests
+          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=4 assembleDebug :noli-runtime:assembleDebugAndroidTest :noli-radio:assembleDebugAndroidTest :noli-vault:assembleDebugAndroidTest :noli-terminal:assembleDebugAndroidTest :noli-qr-scanner:assembleDebugAndroidTest :noli-voice:assembleDebugAndroidTest :noli-composer-keys:assembleDebugAndroidTest :noli-storage:assembleDebugAndroidTest)
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/noli-development-debug.apk"
+          cp modules/noli-runtime/android/build/outputs/apk/androidTest/debug/noli-runtime-debug-androidTest.apk dist/
+          cp modules/noli-radio/android/build/outputs/apk/androidTest/debug/noli-radio-debug-androidTest.apk dist/tests/
+          cp modules/noli-vault/android/build/outputs/apk/androidTest/debug/noli-vault-debug-androidTest.apk dist/tests/
+          cp modules/noli-terminal/android/build/outputs/apk/androidTest/debug/noli-terminal-debug-androidTest.apk dist/tests/
+          cp modules/noli-qr-scanner/android/build/outputs/apk/androidTest/debug/noli-qr-scanner-debug-androidTest.apk dist/tests/
+          cp modules/noli-voice/android/build/outputs/apk/androidTest/debug/noli-voice-debug-androidTest.apk dist/tests/
+          cp modules/noli-composer-keys/android/build/outputs/apk/androidTest/debug/noli-composer-keys-debug-androidTest.apk dist/tests/
+          cp modules/noli-storage/android/build/outputs/apk/androidTest/debug/noli-storage-debug-androidTest.apk dist/tests/
+      # Release builds are signed with the project keystore (README: Android
+      # release keystore) only for pushes to master and v* tags (release.yml
+      # calls this workflow on the tag push, so the event is still `push` and
+      # the ref the tag). Pull requests, scheduled and manual runs never
+      # receive the key: their APK is signed with a key generated in this job
+      # and named so; it cannot update a project-key install. The development
+      # release build carries the brand gallery for brand-gallery-android.
+      - name: Release build
+        env:
+          NOLI_ANDROID_RELEASE_KEYSTORE: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
+          NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
+          # The alias names the key inside the keystore; it is not a secret.
+          NOLI_ANDROID_KEY_ALIAS: ${{ env.PROJECT_KEY == 'true' && 'noli' || '' }}
+          NOLI_ANDROID_KEY_PASSWORD: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          mkdir -p dist
+          if [ "$PROJECT_KEY" = true ]; then
+            for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
+              test -n "${!name}" || { echo "$name is not set; $GITHUB_REF builds sign with the project key (README: Android release keystore)."; exit 1; }
+            done
+            # The secret holds the base64 of the PKCS12 keystore.
+            export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            suffix=release
+          else
+            echo "NOTICE: $GITHUB_EVENT_NAME runs on $GITHUB_REF are signed with an ephemeral job key, not the project key (README: Android release keystore)."
+            export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/ephemeral-release.keystore"
+            suffix=release-ephemeral-key
+          fi
+          trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
+          if [ "$suffix" = release ]; then
+            printf '%s' "$NOLI_ANDROID_RELEASE_KEYSTORE" | base64 -d > "$NOLI_ANDROID_KEYSTORE"
+          else
+            NOLI_ANDROID_KEYSTORE_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -d '/+=')"
+            export NOLI_ANDROID_KEYSTORE_PASSWORD
+            export NOLI_ANDROID_KEY_PASSWORD="$NOLI_ANDROID_KEYSTORE_PASSWORD"
+            export NOLI_ANDROID_KEY_ALIAS=noli-ephemeral
+            keytool -genkeypair -noprompt -keystore "$NOLI_ANDROID_KEYSTORE" -storetype PKCS12 \
+              -storepass "$NOLI_ANDROID_KEYSTORE_PASSWORD" -alias "$NOLI_ANDROID_KEY_ALIAS" \
+              -keyalg RSA -keysize 4096 -validity 2 -dname "CN=Noli Mobile CI ephemeral ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          fi
+          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=4 assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/noli-${APP_VARIANT}-${suffix}.apk"
+      - name: APK signatures
+        run: |
+          apksigner="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/apksigner"
+          for apk in dist/*.apk; do "$apksigner" verify --print-certs "$apk"; done
+          # A project-key APK must carry the project key's certificate, so a
+          # wrong keystore secret fails here; an ephemeral-key build must not
+          # produce a project-key file name.
+          if [ "$PROJECT_KEY" = true ]; then
+            .github/scripts/verify-apk-signer.sh "$apksigner" "dist/noli-${APP_VARIANT}-release.apk"
+          else
+            test -f "dist/noli-${APP_VARIANT}-release-ephemeral-key.apk" && test ! -e "dist/noli-${APP_VARIANT}-release.apk"
+          fi
+      # Mesh Core's link rule: one Go runtime, libnolimesh.so, in every ABI.
+      - name: One Go runtime
+        run: bun scripts/check-go-runtimes.ts dist/*.apk
+      - name: Checksums
+        run: (cd dist && for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done && cat ./*.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-${{ matrix.variant }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  check-android-16k:
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.ANDROID_NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Android SDK, pinned NDK and build-tools
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh "ndk;${ANDROID_NDK_VERSION}" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: android-*
+          path: dist
+          merge-multiple: true
+      # Negative controls first: misaligned fixture libraries must fail.
+      - name: Android SDK tool tests
+        run: bun run test:android-sdk --ci
+      # Plus the terminal's test APK (libghostty-vt and its JNI library), not
+      # the radio's: that one builds React Native's 32-bit ABIs too and ships
+      # no app.
+      - name: 16 KB page alignment
+        run: bun scripts/check-16k.ts dist/*.apk dist/tests/noli-terminal-debug-androidTest.apk
+      # The generated launcher icons (adaptive foreground/background/
+      # monochrome), splash logo and colours reached every APK, with a distinct
+      # variant ribbon. Not the noli-runtime instrumentation APK, which has no
+      # app icons.
+      - name: Built brand
+        run: bun scripts/check-built-brand.ts android dist/noli-{development,preview,production}-*.apk
+      # The merged manifests: no VpnService, BIND_VPN_SERVICE or VPN control
+      # permission (a dependency could add one at merge time); network access
+      # for Mesh Core's report.
+      - name: Merged manifests
+        run: bun scripts/check-android-manifest.ts dist/*.apk
+      # The timeline stress screen and the frame meter's JavaScript are in the
+      # preview bundle and absent from production's.
+      - name: Bundle exclusions
+        run: bun scripts/check-bundle-exclusions.ts dist/noli-{development,preview,production}-*.apk
+
+  build-ios-simulator:
+    needs: verify-js
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: preview
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - name: Install SwiftLint
+        run: .github/scripts/install-swiftlint.sh
+      - name: SwiftLint
+        run: bun scripts/native-static-check.ts swift
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      - name: Prebuild reproducibility
+        run: bun scripts/check-prebuild-reproducible.ts ios
+      - name: Prebuild
+        run: bunx expo prebuild --clean --platform ios
+      # Signed ad hoc ("Sign to Run Locally", no team): the simulator grants an
+      # unsigned app no Keychain access (errSecMissingEntitlement), and the
+      # mesh node then refuses to open with key_unavailable. The NoliUITests
+      # scheme builds the app and its XCUITest runner, so the smoke jobs can
+      # run both Maestro and XCUITest without rebuilding. The full log goes to
+      # the logs artifact; the step prints its tail.
+      - name: Build the simulator app and its UI tests
+        run: |
+          mkdir -p logs
+          xcodebuild build-for-testing \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliUITests -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGN_IDENTITY=- ARCHS=arm64 \
+            > logs/xcodebuild.log 2>&1 \
+            || { tail -n 200 logs/xcodebuild.log; exit 1; }
+          tail -n 5 logs/xcodebuild.log
+      # The light/dark/tinted AppIcon and the light/dark splash reached the
+      # compiled Assets.car.
+      - name: Built brand
+        run: bun scripts/check-built-brand.ts ios "$APP_VARIANT" build/ios/Build/Products/Release-iphonesimulator/NoliPreview.app
+      - name: One Go runtime
+        run: bun scripts/check-go-runtimes.ts build/ios/Build/Products/Release-iphonesimulator/NoliPreview.app
+      - name: Package and checksums
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent build/ios/Build/Products/Release-iphonesimulator/NoliPreview.app dist/noli-preview-simulator.app.zip
+          (cd build/ios/Build/Products && ditto -c -k . "$GITHUB_WORKSPACE/dist/noli-preview-simulator-uitests.zip")
+          (cd dist && for file in *.zip; do shasum -a 256 "$file" > "$file.sha256"; done && cat ./*.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ios-simulator
+          path: |
+            dist/
+            logs/
+          retention-days: 30
+
+  # libghostty-vt rebuilt from source: Zig 0.16.0 (tarball SHA-256 in the
+  # lock) and the pinned Ghostty commit, whose dependencies Zig checks against
+  # build.zig.zon's hashes. The output must equal the vendored files byte for
+  # byte. The build root is a fixed path (Zig embeds it): /tmp/noli-libghostty-vt.
+  # The macOS library it also builds runs the shared terminal core's host test
+  # under ASan and UBSan.
+  libghostty-vt-apple:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode
+        run: test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Rebuild libghostty-vt for Apple platforms
+        run: bun scripts/libghostty-vt.ts verify apple --macos "$GITHUB_WORKSPACE/.libghostty-vt-macos"
+      - name: Terminal core host test (ASan, UBSan)
+        run: LIBGHOSTTY_VT_DIR="$GITHUB_WORKSPACE/.libghostty-vt-macos" modules/noli-terminal/cpp/test/run.sh
+
+  # The Android libraries, rebuilt with the pinned NDK.
+  libghostty-vt-android:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Android SDK and pinned NDK
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh "ndk;${ANDROID_NDK_VERSION}" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Rebuild libghostty-vt for Android
+        run: bun scripts/libghostty-vt.ts verify android
+
+  # noli-terminal's hosted unit and performance tests (modules/noli-terminal/
+  # ios/Tests) on one simulator: the module's calls on the real core, CoreText
+  # drawing of predictions and the caret, IME commits, hardware keys, and the
+  # renderer's throughput and frame time (printed as NOLI-PERF lines).
+  test-ios-terminal:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: verify-js
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: preview
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      - name: Prebuild
+        run: bunx expo prebuild --clean --platform ios
+      - name: Boot a simulator
+        run: |
+          SIM_UDID="$(xcrun simctl create noli-terminal com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+      - name: NoliTerminal unit tests
+        run: |
+          mkdir -p logs artifacts
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliTerminal-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-terminal-tests \
+            -resultBundlePath artifacts/NoliTerminalTests.xcresult CODE_SIGN_IDENTITY=- ARCHS=arm64 \
+            > logs/xcodebuild-terminal-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-terminal-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed|NOLI-PERF" logs/xcodebuild-terminal-tests.log | tail -n 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: test-ios-terminal
+          path: |
+            logs/
+            artifacts/
+          retention-days: 30
+
+  # The modules' hosted unit tests on one simulator created for the job.
+  # noli-runtime's (modules/noli-runtime/ios/Tests) against the real NoliMesh
+  # library: key material never reaches JavaScript values, a reload keeps one
+  # node, a second node is refused with busy, status waiters are bounded, path
+  # updates reach the core. The node reaches needs_login over the network;
+  # nobody signs in. noli-vault's (modules/noli-vault/ios/Tests) against
+  # expo-sqlite's SQLCipher and the simulator Keychain: the cache and sealed
+  # files are unreadable without the key, a locked or failing keystore fails
+  # closed, a cache without its key starts empty, no key reaches JavaScript.
+  test-ios-runtime:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: verify-js
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: preview
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      - name: Prebuild
+        run: bunx expo prebuild --clean --platform ios
+      - name: Boot a simulator
+        run: |
+          SIM_UDID="$(xcrun simctl create noli-runtime com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+      - name: NoliRuntime unit tests
+        run: |
+          mkdir -p logs artifacts
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliRuntime-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/NoliRuntimeTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-runtime-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-runtime-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-runtime-tests.log | tail -n 20
+      # noli-radio's hosted tests on the same simulator and prebuild: the PCM
+      # tap, Now Playing, remote command handlers, interruptions and route
+      # changes, playing generated local files.
+      - name: NoliRadio unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliRadio-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/NoliRadioTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-radio-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-radio-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-radio-tests.log | tail -n 20
+      - name: NoliVault unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliVault-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/NoliVaultTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-vault-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-vault-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-vault-tests.log | tail -n 25
+      # noli-voice's hosted tests: on-device sessions require on-device
+      # recognition, the audio session shared with the radio is restored,
+      # interruptions and the limit end a recording with its text, and a
+      # recorded sample is recognized on the device (skipped without the
+      # simulator's on-device model or speech authorization).
+      - name: NoliVoice unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliVoice-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/NoliVoiceTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-voice-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-voice-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed|skipped" logs/xcodebuild-voice-tests.log | tail -n 25
+      # The patched @react-native-menu/menu: a long-press menu leaves taps to
+      # the content it wraps; a tap menu still takes them.
+      - name: react-native-menu unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme react-native-menu-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/MenuTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-menu-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-menu-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-menu-tests.log | tail -n 20
+      # The patched react-native-worklets: a runtime created at a dead
+      # runtime's address is never handed, and never releases, the dead
+      # runtime's values.
+      - name: RNWorklets unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme RNWorklets-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/WorkletsTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-worklets-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-worklets-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-worklets-tests.log | tail -n 20
+      # noli-qr-scanner: Apple's QR reader (Core Image) returns the shared
+      # pairing-hint fixture byte for byte; without camera access the view
+      # starts no session and changes no permission.
+      - name: NoliQrScanner unit tests
+        run: |
+          xcodebuild test \
+            -workspace ios/NoliPreview.xcworkspace -scheme NoliQrScanner-Unit-Tests \
+            -destination "id=$SIM_UDID" -derivedDataPath build/ios-tests \
+            -resultBundlePath artifacts/NoliQrScannerTests.xcresult CODE_SIGN_IDENTITY=- \
+            > logs/xcodebuild-qr-scanner-tests.log 2>&1 \
+            || { grep -E "error:|Test Case|Executed" logs/xcodebuild-qr-scanner-tests.log | tail -n 60; exit 1; }
+          grep -E "Test Case|Executed" logs/xcodebuild-qr-scanner-tests.log | tail -n 20
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: test-ios-runtime
+          path: |
+            artifacts/
+            logs/
+          retention-days: 30
+
+  smoke-ios-simulator:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      # Maestro's iOS driver (an XCUITest runner) has to come up on a freshly
+      # booted simulator; its default wait loses that race ("iOS driver not
+      # ready in time"). Milliseconds.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+      # One invocation for all flows, so the driver starts once. SCHEME is only
+      # read by nav-map and timeline-pinning. mesh-needs-login drives the mesh
+      # runtime over the real network: needs_login with a sign-in link (nobody
+      # signs in), then a JavaScript reload finds the same node.
+      # timeline-pinning streams a reply on the stress screen and checks scroll
+      # pinning; timeline-open-latest opens it at its newest turn.
+      - name: Maestro flows
+        run: |
+          maestro --device "$SIM_UDID" test \
+            -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview \
+            --format JUNIT --output artifacts/maestro-ios/report.xml \
+            --test-output-dir artifacts/maestro-ios \
+            e2e/smoke.yaml e2e/nav-map.yaml e2e/mesh-needs-login.yaml e2e/timeline-pinning.yaml e2e/timeline-open-latest.yaml
+      # The XCUITest smoke on the same build. The 20-reload mesh test runs in
+      # smoke-ios-reload-stress. testNothingMovesUnderReduceMotion needs Reduce
+      # Motion, which the simulator reads at boot, so it runs on its own after
+      # a reboot below.
+      - name: XCUITest smoke
+        run: |
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
+          xcodebuild test-without-building \
+            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
+            -derivedDataPath build/uitests-dd \
+            -skip-testing:NoliUITests/NoliMeshUITests \
+            -skip-testing:NoliUITests/NoliAccessibilityUITests/testNothingMovesUnderReduceMotion \
+            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliUITests.xcresult
+      # Reduce Motion on, reboot, and the one test under it. Required, not
+      # skipped: TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION reaches the test as
+      # NOLI_REQUIRE_REDUCE_MOTION, which turns a missing setting into a
+      # failure. xcodebuild leaves the simulator shut down (or shutting down):
+      # boot it again first, waiting up to 2 minutes.
+      - name: Reduce Motion
+        run: |
+          for _ in $(seq 60); do xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null 2>&1 && break; sleep 2; done
+          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool YES
+          xcrun simctl shutdown "$SIM_UDID" && xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION=1 xcodebuild test-without-building \
+            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
+            -derivedDataPath build/uitests-dd \
+            -only-testing:NoliUITests/NoliAccessibilityUITests/testNothingMovesUnderReduceMotion \
+            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliReduceMotion.xcresult
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-ios-simulator
+          path: artifacts/
+          retention-days: 30
+
+  # JavaScript reload stress on iOS: e2e/mesh-reload-stress.yaml (20 reloads,
+  # one node, one live runtime, one waiting status call, status still flows)
+  # and the XCUITest NoliMeshUITests (20 reloads and a background trip), on
+  # its own simulator. A reload once crashed the app in jsi::Value::~Value
+  # under worklets::cleanupRuntimeAware because react-native-worklets 0.13.0
+  # mistook a new runtime at a dead runtime's address for the dead one;
+  # patches/react-native-worklets@0.13.0.patch fixes it. No retry: a crash must
+  # show, and the app's crash reports are kept. One node per reload is also
+  # checked by test-ios-runtime and the Android reload stress.
+  smoke-ios-reload-stress:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # The crash report search below takes reports newer than this file.
+          touch sim-created
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+      - name: Reload stress
+        run: |
+          status=0
+          maestro --device "$SIM_UDID" test \
+            -e APP_ID=codes.noli.mobile.preview \
+            --format JUNIT --output artifacts/maestro-ios/report.xml \
+            --test-output-dir artifacts/maestro-ios \
+            e2e/mesh-reload-stress.yaml || status=1
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
+          xcodebuild test-without-building \
+            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
+            -derivedDataPath build/uitests-dd \
+            -only-testing:NoliUITests/NoliMeshUITests \
+            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliMeshUITests.xcresult \
+            || status=1
+          # The app's crash reports from this run, if any.
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-ios-reload-stress
+          path: artifacts/
+          retention-days: 30
+
+  # An x86_64 Android 36 emulator on the Linux runner, with KVM.
+  smoke-android-emulator:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EMULATOR_PORT: "5554"
+      SYSTEM_IMAGE: "system-images;android-36;google_apis;x86_64"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: KVM and emulator libraries
+        run: .github/scripts/emulator-host.sh
+      - name: Android SDK, emulator and system image
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-preview
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-development
+          path: dist
+      # The emulator's console and adb ports must be free on this runner; this
+      # fails the job instead of colliding with another emulator.
+      - name: Emulator ports are free
+        run: |
+          mkdir -p artifacts/maestro-android
+          for port in "$EMULATOR_PORT" "$((EMULATOR_PORT + 1))"; do
+            if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+              echo "127.0.0.1:$port is already in use on this runner; the CI emulator would collide with another emulator"
+              exit 1
+            fi
+          done
+      # Negative control: the readiness wait fails, within its timeout, for an
+      # emulator that never comes up (none listens on 5556), instead of
+      # hanging.
+      - name: Readiness wait negative control
+        run: |
+          status=0; output="$(EMULATOR_READY_TIMEOUT=10 scripts/emulator-ready.sh emulator-5556 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 1 || { echo "emulator-ready.sh accepted an emulator that does not exist"; exit 1; }
+          test "$output" = "emulator-5556 did not boot within 10s (adb state: none, sys.boot_completed: unset)." || { echo "the negative control failed for another reason"; exit 1; }
+      # Listed by adb, sys.boot_completed and the package manager answering;
+      # fails the job after 10 minutes otherwise. The flows' launchApp sets an
+      # explicit (empty) permission map: Maestro's default pulls the whole
+      # installed APK, and that bulk transfer dropped the emulator's adb
+      # transport under load ("device offline").
+      - name: Boot the emulator
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd noli-ci -port "$EMULATOR_PORT" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > artifacts/emulator.log 2>&1 &
+          scripts/emulator-ready.sh "emulator-$EMULATOR_PORT"
+      - name: Maestro smoke
+        run: bun scripts/android-device.ts smoke "emulator-$EMULATOR_PORT" "$(find dist -maxdepth 1 -name 'noli-preview-*.apk' | sort | head -n 1)" --output artifacts/maestro-android
+      # The mesh runtime over the real network: needs_login with a sign-in
+      # link (nobody signs in), then a JavaScript reload finds the same node;
+      # then scroll pinning while a reply streams, the stress screen opening at
+      # its newest turn, and Home's filter and a thread's ⋯ press menus opening
+      # without a crash.
+      - name: Maestro flows
+        run: maestro --device "emulator-$EMULATOR_PORT" test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview --test-output-dir artifacts/maestro-android e2e/mesh-needs-login.yaml e2e/mesh-reload-stress.yaml e2e/timeline-pinning.yaml e2e/timeline-open-latest.yaml e2e/android-press-menus.yaml
+      # Android predictive back: an edge swipe from a pushed screen and from a
+      # sheet lands on Home, and the system's back navigation log shows both
+      # gestures reached the app's predictive back callback (they go to the
+      # KEYCODE_BACK compatibility callback when enableOnBackInvokedCallback is
+      # off).
+      - name: Predictive back
+        run: scripts/predictive-back.sh "emulator-$EMULATOR_PORT" codes.noli.mobile.preview noli-preview artifacts/predictive-back
+      # noli-runtime's instrumentation tests against the real library: keys
+      # never reach JavaScript values, a reload keeps one node, a second node
+      # is refused with busy, the network is reported before enable, waiters
+      # are bounded.
+      - name: noli-runtime instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/noli-runtime-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.runtime.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-runtime-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-runtime-instrumentation.txt || { echo "noli-runtime instrumentation tests failed"; exit 1; }
+      # noli-radio's on generated local files: tapped PCM while playing and
+      # none while no trace is shown, the media session's metadata,
+      # play/pause/next/stop, audio focus loss, the forced tap failure, HTTPS
+      # only.
+      - name: noli-radio instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-radio-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.radio.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-radio-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-radio-instrumentation.txt || { echo "noli-radio instrumentation tests failed"; exit 1; }
+      # noli-vault's against expo-sqlite's SQLCipher and the emulator's
+      # Keystore: the cache and sealed files are unreadable without the key, a
+      # locked or failing keystore fails closed, a cache without its key
+      # starts empty, no key reaches a JavaScript value.
+      - name: noli-vault instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-vault-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.vault.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-vault-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-vault-instrumentation.txt || { echo "noli-vault instrumentation tests failed"; exit 1; }
+      # noli-voice's: an on-device session gets only the on-device recognizer,
+      # never the default one; request extras; error codes.
+      - name: noli-voice instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-voice-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.voice.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-voice-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-voice-instrumentation.txt || { echo "noli-voice instrumentation tests failed"; exit 1; }
+      # noli-terminal's JNI binding on the real libghostty-vt core.
+      - name: noli-terminal instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-terminal-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.terminal.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-terminal-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-terminal-instrumentation.txt || { echo "noli-terminal instrumentation tests failed"; exit 1; }
+      # noli-qr-scanner's ZXing decoder on the shared fixture: a pairing hint
+      # as Noli's producer encodes it, read back as UTF-8.
+      - name: noli-qr-scanner instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-qr-scanner-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.qrscanner.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-qr-scanner-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-qr-scanner-instrumentation.txt || { echo "noli-qr-scanner instrumentation tests failed"; exit 1; }
+      # The app's hardware-keyboard shortcuts, and a focused terminal keeping
+      # its own Ctrl chords.
+      - name: noli-composer-keys instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-composer-keys-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.composerkeys.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-composer-keys-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-composer-keys-instrumentation.txt || { echo "noli-composer-keys instrumentation tests failed"; exit 1; }
+      # noli-storage's bounded copy of a shared file: a pipe from a provider is
+      # copied whole, and one past the limit stops reading.
+      - name: noli-storage instrumentation tests
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r -t dist/tests/noli-storage-debug-androidTest.apk
+          adb -s "emulator-$EMULATOR_PORT" shell am instrument -w -r codes.noli.mobile.storage.test/androidx.test.runner.AndroidJUnitRunner | tee artifacts/noli-storage-instrumentation.txt
+          grep -q "^OK (" artifacts/noli-storage-instrumentation.txt || { echo "noli-storage instrumentation tests failed"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-android-emulator
+          path: artifacts/
+          retention-days: 30
+
+  # Predictive back on Android 15 (API 35), where the manifest flag decides
+  # alone: absent or "false" both mean the system replays KEYCODE_BACK, and
+  # withAndroidPredictiveBackCompat's callback (Android 13-15 only) carries the
+  # gesture to JavaScript. API 36 with targetSdk 36 turns predictive back on
+  # without the flag, so smoke-android-emulator alone cannot catch a removed
+  # attribute.
+  smoke-android-predictive-back-api35:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EMULATOR_PORT: "5554"
+      SYSTEM_IMAGE: "system-images;android-35;google_apis;x86_64"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: KVM and emulator libraries
+        run: .github/scripts/emulator-host.sh
+      - name: Android SDK, emulator and system image
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          echo no | avdmanager create avd -n noli-api35 -k "$SYSTEM_IMAGE" -d pixel_7
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-preview
+          path: dist
+      - name: Boot the emulator
+        run: |
+          mkdir -p artifacts
+          nohup "$ANDROID_HOME/emulator/emulator" -avd noli-api35 -port "$EMULATOR_PORT" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > artifacts/emulator.log 2>&1 &
+          scripts/emulator-ready.sh "emulator-$EMULATOR_PORT"
+          test "$(adb -s "emulator-$EMULATOR_PORT" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+      - name: Predictive back
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r "$(find dist -maxdepth 1 -name 'noli-preview-*.apk' | sort | head -n 1)"
+          scripts/predictive-back.sh "emulator-$EMULATOR_PORT" codes.noli.mobile.preview noli-preview artifacts/predictive-back
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-android-predictive-back-api35
+          path: artifacts/
+          retention-days: 30
+
+  # Brand gallery screenshot regression: every gallery section in Evergruv
+  # light and dark on the development release build, compared with the
+  # reviewed baselines in e2e/baselines/brand/ (scripts/brand-gallery.sh). A
+  # failure attaches the captures and diff images (changed pixels in red).
+  # Record new baselines with
+  # `scripts/brand-gallery.sh <platform> <device> <dir> --update`, review them
+  # and commit them with the change. The baselines are exact pixels, so both
+  # jobs pin their renderer: the emulator and system image revisions
+  # (scripts/pin-android-emulator.sh) and the Xcode and simulator runtime
+  # builds.
+  brand-gallery-android:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EMULATOR_PORT: "5554"
+      SYSTEM_IMAGE: "system-images;android-36;google_apis;x86_64"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: KVM and emulator libraries
+        run: .github/scripts/emulator-host.sh
+      # Then the emulator and system image the baselines were recorded on.
+      - name: Android SDK, pinned emulator and system image
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+          scripts/pin-android-emulator.sh
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-development
+          path: dist
+      - name: Boot the emulator
+        run: |
+          mkdir -p artifacts
+          nohup "$ANDROID_HOME/emulator/emulator" -avd noli-ci -port "$EMULATOR_PORT" -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > artifacts/emulator.log 2>&1 &
+          scripts/emulator-ready.sh "emulator-$EMULATOR_PORT"
+      - name: Brand gallery
+        run: |
+          adb -s "emulator-$EMULATOR_PORT" install -r "$(find dist -maxdepth 1 -name 'noli-development-release*.apk' | sort | head -n 1)"
+          scripts/brand-gallery.sh android "emulator-$EMULATOR_PORT" artifacts/brand-gallery
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: brand-gallery-android
+          path: artifacts/
+          retention-days: 30
+
+  brand-gallery-ios:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: verify-js
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: development
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
+      # What the iOS baselines were recorded with.
+      GALLERY_XCODE: "Xcode 27.0 (27A266a)"
+      GALLERY_SIM_RUNTIME: "iOS 27.0 (24A434)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Renderer matches the baselines
+        run: |
+          xcode="$(xcodebuild -version | awk 'NR == 1 { v = $0 } NR == 2 { print v " (" $3 ")" }')"
+          runtime="$(xcrun simctl list runtimes | sed -n 's/^\(iOS 27\.0\) ([^ ]* - \([^)]*\)) - com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$/\1 (\2)/p')"
+          if [ "$xcode" != "$GALLERY_XCODE" ] || [ "$runtime" != "$GALLERY_SIM_RUNTIME" ]; then
+            echo "The iOS brand gallery baselines were recorded with $GALLERY_XCODE and the $GALLERY_SIM_RUNTIME simulator; this runner has $xcode and ${runtime:-no iOS 27.0 runtime}. Re-record them (scripts/brand-gallery.sh ios <udid> <dir> --update) and update GALLERY_XCODE / GALLERY_SIM_RUNTIME."
+            exit 1
+          fi
+          echo "Rendering with $xcode and the $runtime simulator."
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - name: Install Maestro
+        run: .github/scripts/install-maestro.sh
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('modules/noli-runtime/mesh-core.lock.json') }}
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/client-mobile-cache
+          key: client-mobile-${{ runner.os }}-${{ hashFiles('modules/noli-runtime/client-mobile.lock.json') }}
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      - name: Prebuild
+        run: bunx expo prebuild --clean --platform ios
+      - name: Build the development app
+        run: |
+          mkdir -p logs artifacts
+          xcodebuild build \
+            -workspace ios/NoliDev.xcworkspace -scheme NoliDev -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGN_IDENTITY=- ARCHS=arm64 \
+            > logs/xcodebuild.log 2>&1 \
+            || { tail -n 200 logs/xcodebuild.log; exit 1; }
+          tail -n 3 logs/xcodebuild.log
+      # The baselines are iPhone 17 Pro sized (402 x 874 pt at 3x).
+      - name: Brand gallery
+        run: |
+          SIM_UDID="$(xcrun simctl create noli-gallery com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-dev codes.noli.mobile.dev
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl install "$SIM_UDID" build/ios/Build/Products/Release-iphonesimulator/NoliDev.app
+          scripts/brand-gallery.sh ios "$SIM_UDID" artifacts/brand-gallery
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: brand-gallery-ios
+          path: |
+            artifacts/
+            logs/
+          retention-days: 30

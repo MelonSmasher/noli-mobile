@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.1.0'
+
+android {
+  namespace 'codes.noli.mobile.radio'
+
+  defaultConfig {
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
+}
+
+dependencies {
+  // Media3 (Apache-2.0): ExoPlayer for the progressive MP3/AAC/FLAC streams
+  // (no HLS or DASH modules), its TeeAudioProcessor for the oscilloscope's
+  // PCM, and MediaSessionService for the media notification and controls.
+  def media3 = '1.9.1'
+  implementation "androidx.media3:media3-exoplayer:${media3}"
+  implementation "androidx.media3:media3-session:${media3}"
+
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

@@ -1,0 +1,55 @@
+# Android predictive back, run by scripts/predictive-back.sh
+# with gesture navigation on: an edge swipe from a pushed screen (Thread) and
+# from a sheet (Session) lands back on Home. The runner then checks in the
+# system's back navigation log that both gestures reached the app's predictive
+# back callback (android:enableOnBackInvokedCallback="true"), which the route
+# alone cannot show.
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/predictive-back.yaml
+appId: ${APP_ID}
+name: Predictive back
+---
+# An explicit permission map: the default (`all: allow`) makes Maestro pull the
+# whole APK, which drops the emulator's adb transport. The
+# app declares no runtime permissions.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+# A link opens Thread pushed over Home.
+- openLink: "${SCHEME}://thread/workstation/t1"
+- extendedWaitUntil:
+    visible:
+      id: "thread\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+# Back gesture: a swipe in from the left edge.
+- swipe:
+    start: "1%, 50%"
+    end: "70%, 50%"
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "home\\.screen"
+    timeout: 10000
+- assertNotVisible:
+    id: "thread\\.screen"
+# A link opens the Session sheet over Home.
+- openLink: "${SCHEME}://thread/workstation/t1/session"
+- extendedWaitUntil:
+    visible:
+      id: "session\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- swipe:
+    start: "1%, 50%"
+    end: "70%, 50%"
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "home\\.screen"
+    timeout: 10000
+- assertNotVisible:
+    id: "session\\.sheet"

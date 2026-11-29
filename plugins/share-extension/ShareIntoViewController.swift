@@ -1,0 +1,183 @@
+import UIKit
+import UniformTypeIdentifiers
+
+/// Noli's share extension: copies what another app shares
+/// (text, web links, images, files) into the App Group container, then opens
+/// Noli at `<scheme>://share`, where the user reviews it and picks the
+/// machine, project or thread it goes to. The extension never connects to the
+/// network, never starts a mesh node and never sends anything: web links are
+/// kept as text and not fetched.
+///
+/// Layout: `Shares/.partial-<id>/` while writing, renamed to `Shares/<id>/`
+/// once its `manifest.json` is complete, so the app only ever reads whole
+/// shares. Files are written with Complete Until First User Authentication
+/// protection. Replaces expo-sharing's template (plugins/withNoliShareExtension.cjs).
+final class ShareIntoViewController: UIViewController {
+  /// Larger files are listed as not copied; Noli's own limits are far smaller.
+  private static let maxFileBytes = 32 * 1024 * 1024
+  private static let maxItems = 16
+  /// Text one item may carry, in UTF-16 code units: the app's bound (manifest.ts MAX_SHARE_TEXT).
+  private static let maxTextUnits = 1024 * 1024
+  private static let protection = FileProtectionType.completeUntilFirstUserAuthentication
+
+  private var started = false
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    guard !started else { return }
+    started = true
+    let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
+      .flatMap { $0.attachments ?? [] }
+    Task { @MainActor in
+      let saved = await Self.save(providers)
+      if saved { openNoli() }
+      extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+    }
+  }
+
+  // MARK: - Writing a share
+
+  private static func info(_ key: String) -> String? {
+    Bundle.main.object(forInfoDictionaryKey: key) as? String
+  }
+
+  /// Copies every provider into a new share; false when nothing could be written.
+  private static func save(_ providers: [NSItemProvider]) async -> Bool {
+    guard let group = info("AppGroupId"),
+      let container = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: group)
+    else { return false }
+    let shares = container.appendingPathComponent("Shares", isDirectory: true)
+    let id = UUID().uuidString.lowercased()
+    let partial = shares.appendingPathComponent(".partial-\(id)", isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(
+        at: partial, withIntermediateDirectories: true,
+        attributes: [.protectionKey: protection])
+      // Plaintext waiting for Noli never goes into a backup (the app's inbox isn't backed up either).
+      try excludeFromBackup(shares)
+      var items: [[String: Any]] = []
+      for (index, provider) in providers.prefix(maxItems).enumerated() {
+        if let item = await entry(provider, index: index, into: partial) { items.append(item) }
+      }
+      guard !items.isEmpty else {
+        try? FileManager.default.removeItem(at: partial)
+        return false
+      }
+      let manifest: [String: Any] = [
+        "version": 1,
+        "id": id,
+        "createdMs": Int64(Date().timeIntervalSince1970 * 1000),
+        "items": items
+      ]
+      let data = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+      try data.write(
+        to: partial.appendingPathComponent("manifest.json"),
+        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      try FileManager.default.moveItem(at: partial, to: shares.appendingPathComponent(id))
+      return true
+    } catch {
+      try? FileManager.default.removeItem(at: partial)
+      return false
+    }
+  }
+
+  private static func excludeFromBackup(_ directory: URL) throws {
+    var url = directory
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try url.setResourceValues(values)
+  }
+
+  private static func entry(_ provider: NSItemProvider, index: Int, into directory: URL) async -> [String: Any]? {
+    let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
+    let isFile = types.contains { $0.conforms(to: .fileURL) }
+    if !isFile, types.contains(where: { $0.conforms(to: .url) }) {
+      if let url = await loadItem(provider, .url) as? URL, !url.isFileURL {
+        return ["kind": "url", "url": url.absoluteString]
+      }
+    }
+    let fileType = types.first(where: { $0.conforms(to: .image) })
+      ?? types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .plainText) })
+    if let type = fileType {
+      return await copyFile(provider, type: type, index: index, into: directory)
+    }
+    if types.contains(where: { $0.conforms(to: .plainText) }) {
+      if let text = await loadItem(provider, .plainText) as? String, !text.isEmpty {
+        // Longer text is listed as left out in Noli rather than failing the whole share.
+        if text.utf16.count > maxTextUnits {
+          return ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
+        }
+        return ["kind": "text", "text": text]
+      }
+    }
+    return nil
+  }
+
+  private static func loadItem(_ provider: NSItemProvider, _ type: UTType) async -> NSSecureCoding? {
+    await withCheckedContinuation { continuation in
+      provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+        continuation.resume(returning: item)
+      }
+    }
+  }
+
+  /// Copies the provider's file inside the load callback (its URL is valid only there).
+  private static func copyFile(
+    _ provider: NSItemProvider, type: UTType, index: Int, into directory: URL
+  ) async -> [String: Any]? {
+    await withCheckedContinuation { continuation in
+      _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+        guard let url else {
+          continuation.resume(returning: ["kind": "unreadable", "name": provider.suggestedName ?? "File"])
+          return
+        }
+        let name = provider.suggestedName.map { Self.withExtension($0, of: url) }
+          ?? url.lastPathComponent
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= maxFileBytes else {
+          continuation.resume(returning: ["kind": "unreadable", "name": name, "reason": "too_large"])
+          return
+        }
+        let ext = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension.lowercased())"
+        let file = "\(index)\(ext)"
+        let target = directory.appendingPathComponent(file)
+        do {
+          try FileManager.default.copyItem(at: url, to: target)
+          try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: target.path)
+          let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+            ?? type.preferredMIMEType
+          var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": size]
+          if let mime { item["mimeType"] = mime }
+          continuation.resume(returning: item)
+        } catch {
+          continuation.resume(returning: ["kind": "unreadable", "name": name])
+        }
+      }
+    }
+  }
+
+  /// `suggestedName` often lacks the extension the file has ("IMG_0001" for a HEIC photo).
+  private static func withExtension(_ name: String, of url: URL) -> String {
+    let ext = url.pathExtension
+    guard !ext.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
+    return "\(name).\(ext)"
+  }
+
+  // MARK: - Opening Noli
+
+  /// Extensions can't call UIApplication.shared; the app is reached through the responder chain.
+  private func openNoli() {
+    guard let scheme = Self.info("MainTargetUrlScheme"),
+      let url = URL(string: "\(scheme)://share")
+    else { return }
+    var responder: UIResponder? = self
+    while let current = responder {
+      if let application = current as? UIApplication {
+        application.open(url, options: [:], completionHandler: nil)
+        return
+      }
+      responder = current.next
+    }
+  }
+}

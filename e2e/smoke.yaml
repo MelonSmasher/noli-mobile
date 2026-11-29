@@ -1,0 +1,13 @@
+# Cold-launch smoke for self-contained builds (preview, production, and any
+# Release build). Run: maestro test -e APP_ID=codes.noli.mobile.preview e2e/smoke.yaml
+appId: ${APP_ID}
+name: Smoke
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- runFlow: flows/smoke-steps.yaml

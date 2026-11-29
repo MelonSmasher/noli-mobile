@@ -1,0 +1,36 @@
+# Smoke for the development dev client. Metro must be serving the project
+# (bun run start) and DEV_SERVER_URL is its URL-encoded address as the device
+# sees it: http%3A%2F%2Flocalhost%3A8081 on the iOS simulator and on Android
+# after `adb reverse tcp:8081 tcp:8081` (scripts/android-device.ts smoke does it).
+# Run: maestro test -e APP_ID=codes.noli.mobile.dev -e DEV_SERVER_URL=... e2e/smoke-dev-client.yaml
+appId: ${APP_ID}
+name: Smoke (dev client)
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: true
+# The __expo_* parameters keep expo-dev-menu's onboarding sheet, floating
+# button and launch-time menu out of the app under test.
+- openLink: "noli-dev://expo-development-client/?url=${DEV_SERVER_URL}&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1"
+# iOS asks before an app opens its own custom-scheme link, and the dev client
+# can raise the prompt again once the bundle loads. Android opens directly.
+- repeat:
+    times: 3
+    commands:
+      - extendedWaitUntil:
+          visible: "Open in .*"
+          timeout: 10000
+          optional: true
+      - tapOn:
+          text: "Open"
+          optional: true
+# The first load bundles the app in Metro, which can take minutes.
+- extendedWaitUntil:
+    visible:
+      id: "home.empty"
+    timeout: 300000
+- runFlow: flows/smoke-steps.yaml

@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliRuntimeModule"],
+    "podspecPath": "NoliRuntime.podspec"
+  },
+  "android": {
+    "modules": ["codes.noli.mobile.runtime.NoliRuntimeModule"]
+  }
+}

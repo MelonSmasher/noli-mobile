@@ -1,0 +1,42 @@
+{
+  "mobile_c_abi": 1,
+  "platforms": {
+    "android": {
+      "archive": {
+        "filename": "noli-mesh-android.tar.gz",
+        "sha256": "4c40083d4d00b41677c1cf9cf28f771820aec5ab989236b110381c8ca4adeee7",
+        "size": 16036902
+      },
+      "manifest": {
+        "filename": "manifest-android.json",
+        "sha256": "657f13ae0f5fd56efabec62523baa51df986fd0692b794f37cbe5237dd2a46b6",
+        "size": 18788
+      },
+      "targets": [
+        "android-arm64-v8a",
+        "android-x86_64"
+      ]
+    },
+    "ios": {
+      "archive": {
+        "filename": "noli-mesh-ios.tar.gz",
+        "sha256": "41c35a9c075a30fc790ad336d50bb28991aa4215caed034427af1c79a3b7b8aa",
+        "size": 30673123
+      },
+      "manifest": {
+        "filename": "manifest-ios.json",
+        "sha256": "3b03274e2122aa0d8c85127e82e7795a5327f5971022692dade1c8ac46a4421a",
+        "size": 19826
+      },
+      "targets": [
+        "ios-arm64",
+        "ios-arm64-simulator"
+      ]
+    }
+  },
+  "registry": "https://github.com/MelonSmasher/noli-mesh-core/releases/download/v0.1.0",
+  "schema_version": 1,
+  "source_commit": "2824b040e55b635b8f9944b277ed7ccd5fa494e4",
+  "tag": "v0.1.0",
+  "version": "0.1.0"
+}

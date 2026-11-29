@@ -1,0 +1,68 @@
+# Press menus open on Android. A button inside a press menu
+# opens it through the menu package's show(), whose command once reached
+# Android without its args array ("UnexpectedNativeTypeException: expected
+# Array, got a null"), and the app crashed on the tap. On the inbox stress list
+# (development and preview builds): Home's filter menu, then a row's thread
+# and its ⋯ menu. Each menu shows its items, and back closes only the menu.
+# Android only: iOS opens these menus natively, without show().
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/android-press-menus.yaml
+appId: ${APP_ID}
+name: Android press menus open
+---
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+- openLink: ${SCHEME}://settings/InboxStress
+- extendedWaitUntil:
+    visible:
+      id: "inbox\\.list"
+    timeout: 15000
+- waitForAnimationToEnd
+# Home's filter menu (FilterMenu.tsx): its Machine, Project and Status submenus.
+- assertNotVisible:
+    text: "Status"
+- tapOn:
+    id: "home\\.filter"
+- extendedWaitUntil:
+    visible:
+      text: "Status"
+    timeout: 10000
+- assertVisible:
+    text: "Machine"
+- takeScreenshot: android-press-menus-1-filter
+- back
+- extendedWaitUntil:
+    notVisible:
+      text: "Status"
+    timeout: 10000
+- assertVisible:
+    id: "inbox\\.list"
+# The thread's ⋯ menu (ThreadScreen.tsx), on a row's unpaired thread.
+- tapOn:
+    id: "inbox\\.row\\..*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "thread\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible:
+    text: "Find in conversation"
+- tapOn:
+    id: "thread\\.moreButton"
+- extendedWaitUntil:
+    visible:
+      text: "Find in conversation"
+    timeout: 10000
+- takeScreenshot: android-press-menus-2-thread
+- back
+- extendedWaitUntil:
+    notVisible:
+      text: "Find in conversation"
+    timeout: 10000
+- assertVisible:
+    id: "thread\\.screen"

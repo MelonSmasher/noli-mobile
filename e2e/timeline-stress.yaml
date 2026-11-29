@@ -1,0 +1,53 @@
+# Timeline perf run on a development or preview build: opens
+# the synthetic 2,400-item conversation, flings through its history and back,
+# then streams a long answer for 20 s. The screen logs each second's JS/UI
+# frame rates and the cold-open time with the [timeline-stress] tag:
+#   Android: adb logcat -s ReactNativeJS | grep timeline-stress
+#   iOS:     xcrun simctl spawn booted log stream --predicate 'eventMessage CONTAINS "timeline-stress"'
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/timeline-stress.yaml
+appId: ${APP_ID}
+name: Timeline stress
+---
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+- openLink: ${SCHEME}://settings/TimelineStress
+# iOS asks before an app opens its own custom-scheme link; Android does not.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.meter"
+      text: ".*open [0-9]+ ms.*"
+    timeout: 60000
+- takeScreenshot: timeline-stress-1-open
+# Scroll back through history and return to the live end.
+- repeat:
+    times: 12
+    commands:
+      - swipe:
+          direction: DOWN
+          duration: 250
+- repeat:
+    times: 12
+    commands:
+      - swipe:
+          direction: UP
+          duration: 250
+- takeScreenshot: timeline-stress-2-scrolled
+- tapOn:
+    id: "timeline.stress.stream"
+- assertVisible:
+    id: "timeline.stress.stream"
+    text: "Stop"
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.stream"
+      text: "Stream"
+    timeout: 40000
+- takeScreenshot: timeline-stress-3-streamed

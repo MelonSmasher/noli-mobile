@@ -1,0 +1,5 @@
+{
+  "directory": "noli-storage",
+  "database": "noli-cache.db",
+  "attachments": "attachments"
+}

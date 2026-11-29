@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Scanning a pairing code, asked for only when the user taps Scan. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <!-- Phones without a camera still install Noli; they enter the code instead. -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+</manifest>

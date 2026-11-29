@@ -1,0 +1,76 @@
+diff --git a/android/src/main/java/expo/modules/sharing/SharingRecords.kt b/android/src/main/java/expo/modules/sharing/SharingRecords.kt
+index 1113a0adbb951081dea5214a711fe1dbb5a3e814..18c0850c37f89da087e724278557ffcd2aa65f14 100644
+--- a/android/src/main/java/expo/modules/sharing/SharingRecords.kt	
++++ b/android/src/main/java/expo/modules/sharing/SharingRecords.kt
+@@ -51,7 +51,9 @@ enum class ContentType(val value: String) : Enumerable {
+ internal data class SharePayload(
+   @Field var value: String = "",
+   @Field var shareType: ShareType = ShareType.Text,
+-  @Field var mimeType: String = "text/plain"
++  @Field var mimeType: String = "text/plain",
++  // The provider's display name (OpenableColumns.DISPLAY_NAME); content URIs rarely carry it.
++  @Field var originalName: String? = null
+ ) : Record
+ 
+ @OptimizedRecord
+diff --git a/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt b/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt
+index 3381c5fd207ebb4cd8e0301aac59d307939ff162..4d5e95dcac86ca2a85eb778f21fd3007ef994dab 100644
+--- a/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt	
++++ b/android/src/main/java/expo/modules/sharing/dataParsers/SimpleShareIntentDataParser.kt
+@@ -18,10 +18,15 @@ internal class SimpleShareIntentDataParser {
+ 
+     private fun handleSendAction(context: Context, intent: Intent, type: String): List<SharePayload> {
+       return if (type == "text/plain") {
+-        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return emptyList()
++        // A .txt file shared as text/plain comes as EXTRA_STREAM, often without EXTRA_TEXT.
++        val stream = intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
++        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
++        if (text == null) {
++          return listOfNotNull(stream?.let { createUriPayload(context, it, type) })
++        }
+         val isUrl = android.util.Patterns.WEB_URL.matcher(text).matches()
+ 
+-        listOf(
++        listOfNotNull(
+           SharePayload().apply {
+             value = text
+             shareType = if (isUrl) {
+@@ -30,7 +35,8 @@ internal class SimpleShareIntentDataParser {
+               ShareType.Text
+             }
+             mimeType = "text/plain"
+-          }
++          },
++          stream?.let { createUriPayload(context, it, type) }
+         )
+       } else {
+         val uri = intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)
+@@ -44,11 +50,27 @@ internal class SimpleShareIntentDataParser {
+     }
+ 
+     private fun createUriPayload(context: Context, uri: Uri, defaultType: String): SharePayload {
+-      val specificType = context.contentResolver.getType(uri) ?: defaultType
++      // A provider that refuses this app (no read grant) throws; one item must not drop the share.
++      val specificType = try {
++        context.contentResolver.getType(uri)
++      } catch (_: Exception) {
++        null
++      } ?: defaultType
+       return SharePayload().apply {
+         value = uri.toString()
+         shareType = ShareType.fromMimeType(specificType)
+         mimeType = specificType
++        originalName = displayName(context, uri)
++      }
++    }
++
++    private fun displayName(context: Context, uri: Uri): String? {
++      return try {
++        context.contentResolver
++          .query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
++          ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
++      } catch (_: Exception) {
++        null
+       }
+     }
+   }

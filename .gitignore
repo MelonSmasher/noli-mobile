@@ -1,0 +1,38 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Expo prebuild output is generated from app.config.ts and config plugins
+/ios/
+/android/
+.expo/
+web-build/
+
+# Native build products
+*.apk
+*.aab
+*.ipa
+*.xcarchive
+DerivedData/
+.gradle/
+local.properties
+*.keystore
+*.p12
+!debug.keystore
+
+# Tooling
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+.unlazy/
+.unlazy-hook-state.json
+.omp/
+
+# Verified native packages (bun scripts/mesh-core.ts fetch)
+modules/noli-runtime/vendor/
+__pycache__/

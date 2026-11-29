@@ -1,0 +1,471 @@
+# Visits every route of the screen map by deep link and checks
+# its real (empty) state, screenshotting each. Mirrors src/navigation/route-map.ts;
+# src/navigation/nav-map-flow.test.ts fails when they drift. iOS asks before an
+# app opens its own custom-scheme link ("Open"); Android does not, hence the
+# optional tap after each link.
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/nav-map.yaml
+appId: ${APP_ID}
+name: Nav map
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+- openLink: "${SCHEME}://"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Home
+- openLink: "${SCHEME}://thread/workstation/t1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "thread\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Thread
+- openLink: "${SCHEME}://thread/workstation/t1/child/c1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "child\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ChildThread
+- openLink: "${SCHEME}://thread/workstation/t1/session"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "session\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-SessionSheet
+- openLink: "${SCHEME}://thread/workstation/t1/agents"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "agents\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Agents
+- openLink: "${SCHEME}://thread/workstation/t1/changes"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "changes\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Changes
+- openLink: "${SCHEME}://thread/workstation/t1/changes/files"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "changesFiles\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ChangesFiles
+- openLink: "${SCHEME}://thread/workstation/t1/changes/review"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "createReview\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-CreateReview
+- openLink: "${SCHEME}://thread/workstation/t1/terminal"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "terminal\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Terminal
+- openLink: "${SCHEME}://thread/workstation/t1/attachment/a1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "attachment\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-AttachmentViewer
+- openLink: "${SCHEME}://tasks/workstation/noli"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "tasks\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Tasks
+- openLink: "${SCHEME}://tasks/workstation/noli/issues/12"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskIssue\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskIssue
+- openLink: "${SCHEME}://tasks/workstation/noli/attempts/a1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskAttempt\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskAttempt
+- openLink: "${SCHEME}://tasks/workstation/noli/board"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskBoard\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskBoard
+- openLink: "${SCHEME}://tasks/workstation/noli/reviews/15"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskReview\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskReview
+- openLink: "${SCHEME}://tasks/workstation/noli/ci/0123456789abcdef0123456789abcdef01234567"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskCi\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskCi
+- openLink: "${SCHEME}://tasks/workstation/noli/ci/0123456789abcdef0123456789abcdef01234567/log"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskCiLog\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskCiLog
+- openLink: "${SCHEME}://approvals"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "forgeApprovals\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ForgeApprovals
+- openLink: "${SCHEME}://approvals/workstation/op1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "forgeApproval\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ForgeApproval
+- openLink: "${SCHEME}://new"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "newThread\\.machine"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-NewThreadMachine
+- openLink: "${SCHEME}://new/workstation"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "newThread\\.project"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-NewThreadProject
+- openLink: "${SCHEME}://new/workstation/draft/noli"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "newThread\\.draft"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-NewThreadDraft
+- openLink: "${SCHEME}://settings"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "settings\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-SettingsHome
+- openLink: "${SCHEME}://settings/appearance"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "appearance\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Appearance
+- openLink: "${SCHEME}://settings/machines"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "machines\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Machines
+- openLink: "${SCHEME}://settings/machines/workstation"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "machine\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Machine
+- openLink: "${SCHEME}://settings/machines/workstation/log"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "connectionLog\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ConnectionLog
+- openLink: "${SCHEME}://settings/metrics"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "metrics\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Metrics
+- openLink: "${SCHEME}://settings/tasks"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "taskProjects\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-TaskProjects
+- openLink: "${SCHEME}://settings/radio"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "radioSettings\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Radio
+- openLink: "${SCHEME}://settings/voice"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "voiceSettings\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Voice
+- openLink: "${SCHEME}://settings/voice/languages"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "voiceLanguages\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-VoiceLanguages
+- openLink: "${SCHEME}://settings/privacy"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "privacy\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Privacy
+- openLink: "${SCHEME}://settings/storage"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "storage\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Storage
+- openLink: "${SCHEME}://settings/archived"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "archived\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-ArchivedThreads
+- openLink: "${SCHEME}://settings/about"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "about\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-About
+- openLink: "${SCHEME}://settings/about/licences"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "licences\\.list"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Licences
+- openLink: "${SCHEME}://settings/about/licences/npm/react-native/0.88.1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "licence\\.text"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Licence
+- openLink: "${SCHEME}://radio"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "radio\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-RadioPlayer
+- openLink: "${SCHEME}://welcome"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "onboarding\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Onboarding
+- openLink: "${SCHEME}://pair"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "pair\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Pair
+- openLink: "${SCHEME}://share"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "share\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-Share
+- openLink: "${SCHEME}://no/such/route"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "notFound\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-NotFound
+# An inbox row opens its thread on a tap. The inbox stress
+# list (development and preview builds) has rows without a paired machine; the
+# opened thread shows its unpaired state.
+- openLink: "${SCHEME}://settings/InboxStress"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "inbox\\.list"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: "inbox\\.row\\..*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "thread\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: nav-map-InboxRowThread

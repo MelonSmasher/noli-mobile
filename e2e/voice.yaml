@@ -1,0 +1,65 @@
+# Voice input on a fresh install: Settings → Voice asks for
+# the microphone (and on iOS speech recognition) with the app's purpose
+# strings, and the new-thread composer shows the microphone beside Attach.
+# The system prompts are screenshotted, then allowed.
+#
+#   maestro --device <udid|serial> test -e APP_ID=codes.noli.mobile.dev -e SCHEME=noli-dev e2e/voice.yaml
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    # Maestro grants every permission by default; this flow needs the prompts.
+    permissions:
+      microphone: unset
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+# Through the UI, not a link: the development variant's iOS build does not
+# route custom-scheme links (they land on Home), the preview variant does.
+- tapOn:
+    id: "home\\.settings"
+- tapOn:
+    id: "settings\\.voice"
+- extendedWaitUntil:
+    visible:
+      id: "voiceSettings\\.screen"
+    timeout: 20000
+- takeScreenshot: voice-settings
+- extendedWaitUntil:
+    visible:
+      id: "voiceSettings\\.allow"
+    timeout: 15000
+- tapOn:
+    id: "voiceSettings\\.allow"
+- extendedWaitUntil:
+    visible:
+      # iOS: "… Would Like to Access the Microphone"; Android: "Allow … to record audio?"
+      text: ".*([Mm]icrophone|record audio).*"
+    timeout: 15000
+- takeScreenshot: voice-microphone-prompt
+- tapOn:
+    text: "(Allow|OK|While using the app)"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            text: ".*[Ss]peech [Rr]ecognition.*"
+          timeout: 15000
+      - takeScreenshot: voice-speech-prompt
+      - tapOn:
+          text: "(Allow|OK)"
+- takeScreenshot: voice-settings-allowed
+# The composer needs a draft route; reached by link where the build routes links.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - openLink: "${SCHEME}://new/workstation/draft/noli"
+      - extendedWaitUntil:
+          visible:
+            id: "draftComposer\\.mic"
+          timeout: 20000
+      - takeScreenshot: voice-composer-mic

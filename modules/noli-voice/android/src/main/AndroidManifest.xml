@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Voice input in the composer: the microphone, asked for
+       on first use. The recognizer service query lets the app see the
+       phone's speech recognizers (package visibility, API 30+); without it
+       SpeechRecognizer.isRecognitionAvailable is false. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+  <queries>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+  </queries>
+</manifest>

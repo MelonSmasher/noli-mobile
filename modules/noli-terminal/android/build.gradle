@@ -1,0 +1,69 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.1.0'
+
+// libghostty-vt as vendored by scripts/libghostty-vt.ts from the commit and
+// Zig release in ../libghostty-vt.lock.json (CI rebuilds it and requires the
+// same bytes). The app ships the same two ABIs as Mesh Core.
+def terminalAbis = ['arm64-v8a', 'x86_64']
+def libghosttyVtDir = file('../vendor/libghostty-vt')
+def libghosttyJniDir = new File(libghosttyVtDir, 'android/jniLibs')
+terminalAbis.each { abi ->
+  def library = new File(libghosttyJniDir, "${abi}/libghostty-vt.so")
+  if (!library.isFile()) {
+    throw new GradleException("libghostty-vt for ${abi} is missing (${library}): run bun scripts/libghostty-vt.ts check")
+  }
+}
+
+android {
+  namespace 'codes.noli.mobile.terminal'
+  if (rootProject.ext.has('ndkVersion')) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    ndk {
+      abiFilters(*terminalAbis)
+    }
+    externalNativeBuild {
+      cmake {
+        abiFilters(*terminalAbis)
+        arguments '-DANDROID_STL=c++_shared'
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
+  }
+
+  // The C++ core uses the NDK's shared libc++, which React Native packages
+  // too: one copy (the same NDK's) goes into the test APK.
+  packaging {
+    jniLibs {
+      pickFirsts += ['lib/*/libc++_shared.so']
+    }
+  }
+
+  sourceSets {
+    main {
+      jniLibs.srcDirs(libghosttyJniDir)
+    }
+  }
+}
+
+dependencies {
+  // ReactFontManager: the bundled font by the family name React Native registered.
+  implementation 'com.facebook.react:react-android'
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

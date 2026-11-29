@@ -1,0 +1,51 @@
+# Shared smoke steps: Home's real empty state -> Settings -> About (variant,
+# version, native fingerprint, contracts package version, source commit and
+# client schema SHA-256) -> licences. Mirrors
+# plugins/ios-ui-tests/NoliSmokeUITests.swift. No network or mesh mocks.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: "home.empty"
+    timeout: 120000
+- assertVisible: "No machines paired"
+- waitForAnimationToEnd
+- takeScreenshot: smoke-1-home
+- tapOn:
+    id: "home.settings"
+- tapOn:
+    id: "settings.about"
+- assertVisible:
+    id: "about.variant"
+    text: "development|preview|production"
+- assertVisible:
+    id: "about.version"
+- assertVisible:
+    id: "about.fingerprint"
+    text: "[0-9a-f]{40,64}"
+- assertVisible:
+    id: "about.contracts.version"
+    text: "[0-9]+\\.[0-9]+\\.[0-9]+"
+- assertVisible:
+    id: "about.contracts.commit"
+    text: "[0-9a-f]{40}"
+- assertVisible:
+    id: "about.contracts.schema"
+    text: "[0-9a-f]{64}"
+- waitForAnimationToEnd
+- takeScreenshot: smoke-2-about
+- tapOn:
+    id: "about.licences"
+- extendedWaitUntil:
+    visible:
+      id: "licences\\.item\\..*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: smoke-3-licences
+- tapOn:
+    id: "licences\\.item\\..*"
+    index: 0
+- assertVisible:
+    id: "licence.text"
+- waitForAnimationToEnd
+- takeScreenshot: smoke-4-licence

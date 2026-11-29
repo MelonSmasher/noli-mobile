@@ -1,0 +1,339 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Home's bottom chrome on Pixel 6, Evergruv dark follows T3's arrangement, clears the list's end and keeps contrast 1`] = `
+<View
+  accessibilityLabel="New thread"
+  accessibilityRole="button"
+  accessibilityState={
+    {
+      "busy": undefined,
+      "checked": undefined,
+      "disabled": undefined,
+      "expanded": undefined,
+      "selected": undefined,
+    }
+  }
+  accessibilityValue={
+    {
+      "max": undefined,
+      "min": undefined,
+      "now": undefined,
+      "text": undefined,
+    }
+  }
+  accessible={true}
+  collapsable={false}
+  focusable={true}
+  onBlur={[Function]}
+  onClick={[Function]}
+  onFocus={[Function]}
+  onResponderGrant={[Function]}
+  onResponderMove={[Function]}
+  onResponderRelease={[Function]}
+  onResponderTerminate={[Function]}
+  onResponderTerminationRequest={[Function]}
+  onStartShouldSetResponder={[Function]}
+  style={
+    [
+      [
+        {
+          "alignItems": "center",
+          "backgroundColor": "#d8a657",
+          "borderRadius": 16,
+          "elevation": 3,
+          "end": 17.5,
+          "flexDirection": "row",
+          "gap": 7,
+          "height": 56,
+          "justifyContent": "center",
+          "minWidth": 56,
+          "position": "absolute",
+        },
+        {
+          "paddingHorizontal": 16,
+        },
+        {
+          "bottom": 50,
+        },
+      ],
+      false,
+    ]
+  }
+  testID="home.compose"
+>
+  <View
+    collapsable={false}
+    style={
+      [
+        {
+          "height": 24,
+          "width": 24,
+        },
+        undefined,
+      ]
+    }
+  />
+  <Text
+    maxFontSizeMultiplier={2}
+    style={
+      [
+        {
+          "color": "#141617",
+          "fontSize": 16,
+          "fontWeight": "600",
+          "lineHeight": 23,
+        },
+        false,
+        undefined,
+      ]
+    }
+  >
+    New thread
+  </Text>
+</View>
+`;
+
+exports[`Home's bottom chrome on Pixel 6, Evergruv dark follows T3's arrangement, clears the list's end and keeps contrast 2`] = `
+<View
+  accessibilityLabel="New thread"
+  accessibilityRole="button"
+  accessibilityState={
+    {
+      "busy": undefined,
+      "checked": undefined,
+      "disabled": undefined,
+      "expanded": undefined,
+      "selected": undefined,
+    }
+  }
+  accessibilityValue={
+    {
+      "max": undefined,
+      "min": undefined,
+      "now": undefined,
+      "text": undefined,
+    }
+  }
+  accessible={true}
+  collapsable={false}
+  focusable={true}
+  onBlur={[Function]}
+  onClick={[Function]}
+  onFocus={[Function]}
+  onResponderGrant={[Function]}
+  onResponderMove={[Function]}
+  onResponderRelease={[Function]}
+  onResponderTerminate={[Function]}
+  onResponderTerminationRequest={[Function]}
+  onStartShouldSetResponder={[Function]}
+  style={
+    [
+      [
+        {
+          "alignItems": "center",
+          "backgroundColor": "#d8a657",
+          "borderRadius": 16,
+          "elevation": 3,
+          "end": 17.5,
+          "flexDirection": "row",
+          "gap": 7,
+          "height": 56,
+          "justifyContent": "center",
+          "minWidth": 56,
+          "position": "absolute",
+        },
+        {
+          "width": 56,
+        },
+        {
+          "bottom": 50,
+        },
+      ],
+      false,
+    ]
+  }
+  testID="home.compose"
+>
+  <View
+    collapsable={false}
+    style={
+      [
+        {
+          "height": 24,
+          "width": 24,
+        },
+        undefined,
+      ]
+    }
+  />
+</View>
+`;
+
+exports[`Home's bottom chrome on Pixel 6, Evergruv light follows T3's arrangement, clears the list's end and keeps contrast 1`] = `
+<View
+  accessibilityLabel="New thread"
+  accessibilityRole="button"
+  accessibilityState={
+    {
+      "busy": undefined,
+      "checked": undefined,
+      "disabled": undefined,
+      "expanded": undefined,
+      "selected": undefined,
+    }
+  }
+  accessibilityValue={
+    {
+      "max": undefined,
+      "min": undefined,
+      "now": undefined,
+      "text": undefined,
+    }
+  }
+  accessible={true}
+  collapsable={false}
+  focusable={true}
+  onBlur={[Function]}
+  onClick={[Function]}
+  onFocus={[Function]}
+  onResponderGrant={[Function]}
+  onResponderMove={[Function]}
+  onResponderRelease={[Function]}
+  onResponderTerminate={[Function]}
+  onResponderTerminationRequest={[Function]}
+  onStartShouldSetResponder={[Function]}
+  style={
+    [
+      [
+        {
+          "alignItems": "center",
+          "backgroundColor": "#8da101",
+          "borderRadius": 16,
+          "elevation": 3,
+          "end": 17.5,
+          "flexDirection": "row",
+          "gap": 7,
+          "height": 56,
+          "justifyContent": "center",
+          "minWidth": 56,
+          "position": "absolute",
+        },
+        {
+          "paddingHorizontal": 16,
+        },
+        {
+          "bottom": 50,
+        },
+      ],
+      false,
+    ]
+  }
+  testID="home.compose"
+>
+  <View
+    collapsable={false}
+    style={
+      [
+        {
+          "height": 24,
+          "width": 24,
+        },
+        undefined,
+      ]
+    }
+  />
+  <Text
+    maxFontSizeMultiplier={2}
+    style={
+      [
+        {
+          "color": "#30302f",
+          "fontSize": 16,
+          "fontWeight": "600",
+          "lineHeight": 23,
+        },
+        false,
+        undefined,
+      ]
+    }
+  >
+    New thread
+  </Text>
+</View>
+`;
+
+exports[`Home's bottom chrome on Pixel 6, Evergruv light follows T3's arrangement, clears the list's end and keeps contrast 2`] = `
+<View
+  accessibilityLabel="New thread"
+  accessibilityRole="button"
+  accessibilityState={
+    {
+      "busy": undefined,
+      "checked": undefined,
+      "disabled": undefined,
+      "expanded": undefined,
+      "selected": undefined,
+    }
+  }
+  accessibilityValue={
+    {
+      "max": undefined,
+      "min": undefined,
+      "now": undefined,
+      "text": undefined,
+    }
+  }
+  accessible={true}
+  collapsable={false}
+  focusable={true}
+  onBlur={[Function]}
+  onClick={[Function]}
+  onFocus={[Function]}
+  onResponderGrant={[Function]}
+  onResponderMove={[Function]}
+  onResponderRelease={[Function]}
+  onResponderTerminate={[Function]}
+  onResponderTerminationRequest={[Function]}
+  onStartShouldSetResponder={[Function]}
+  style={
+    [
+      [
+        {
+          "alignItems": "center",
+          "backgroundColor": "#8da101",
+          "borderRadius": 16,
+          "elevation": 3,
+          "end": 17.5,
+          "flexDirection": "row",
+          "gap": 7,
+          "height": 56,
+          "justifyContent": "center",
+          "minWidth": 56,
+          "position": "absolute",
+        },
+        {
+          "width": 56,
+        },
+        {
+          "bottom": 50,
+        },
+      ],
+      false,
+    ]
+  }
+  testID="home.compose"
+>
+  <View
+    collapsable={false}
+    style={
+      [
+        {
+          "height": 24,
+          "width": 24,
+        },
+        undefined,
+      ]
+    }
+  />
+</View>
+`;

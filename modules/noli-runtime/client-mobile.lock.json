@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "registry": "https://github.com/MelonSmasher/noli/releases/download/client-mobile-v0.1.0",
+  "package": "noli-client-mobile",
+  "version": "0.1.0",
+  "tag": "client-mobile-v0.1.0",
+  "source_commit": "9cc4cc40376ba920ce4947a9d893384234c6f35f",
+  "mobile_c_abi": 1,
+  "uniffi": "0.32.2",
+  "provenance": {
+    "sha256": "85291fbfd5468c805bca2ffd6d4806901f05a896c77ca5c6e3a8d3682fd32864",
+    "size": 34830
+  },
+  "files": {
+    "NoliClientMobile.xcframework.zip": {
+      "sha256": "e1a403277f23d1a27906402fa030e0186b7a76fc947ec69d61dae77723454690",
+      "size": 26611893
+    },
+    "noli-client-mobile-android.zip": {
+      "sha256": "99896f51d62a2752741d10a4ad2b91f61521478bbe039ff6e69180e94250a9c7",
+      "size": 17456001
+    },
+    "noli-client-mobile-bindings.zip": {
+      "sha256": "100795ce3cf1ed339ae84eac82f0b3617d05087cd5e210b79deb03e508130584",
+      "size": 32534
+    },
+    "noli-client-mobile-notices.zip": {
+      "sha256": "bdf4a4f22805b2ee9091f0104d3014086d06db978a830d8fc7f92d64e1f1ed11",
+      "size": 484450
+    },
+    "licenses.json": {
+      "sha256": "9edce39b1e714b5a8354cd4d85d148f1c91bce245b997a2964951b20d98c31f7",
+      "size": 2101491
+    }
+  }
+}
