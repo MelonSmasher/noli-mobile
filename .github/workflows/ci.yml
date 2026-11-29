@@ -598,8 +598,19 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Install dependencies and verify Noli package provenance
         run: .github/scripts/bun-install.sh
+      # The x86_64 library once rebuilt to other bytes on one runner while
+      # every other runner (and clean local builds) matched the lock: the CPU
+      # model and, on a mismatch, the rebuilt files are kept to tell why.
       - name: Rebuild libghostty-vt for Android
-        run: bun scripts/libghostty-vt.ts verify android
+        run: |
+          sed -n 's/^Model name:[[:space:]]*/runner CPU: /p' <(lscpu)
+          bun scripts/libghostty-vt.ts verify android --out "$RUNNER_TEMP/libghostty-vt-android"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: libghostty-vt-android-rebuilt
+          path: ${{ runner.temp }}/libghostty-vt-android/android/
+          retention-days: 30
 
   # noli-terminal's hosted unit and performance tests (modules/noli-terminal/
   # ios/Tests) on one simulator: the module's calls on the real core, CoreText
