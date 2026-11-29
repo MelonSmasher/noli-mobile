@@ -22,6 +22,8 @@ export interface SearchFieldProps {
   readonly inputRef?: Ref<ComponentRef<typeof TextInput>>;
   /** Return in the field, which blurs it. */
   readonly onSubmitEditing?: () => void;
+  /** The field lost the cursor. */
+  readonly onBlur?: () => void;
   readonly testID?: string;
 }
 
@@ -35,6 +37,7 @@ export function SearchField({
   filled = true,
   inputRef,
   onSubmitEditing,
+  onBlur,
   testID,
 }: SearchFieldProps) {
   const { appearance, colors } = useTheme();
@@ -49,6 +52,7 @@ export function SearchField({
       <TextInput
         ref={inputRef}
         onSubmitEditing={onSubmitEditing}
+        onBlur={onBlur}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

@@ -62,7 +62,8 @@ export function HomeBottomBar({ onHeight }: { readonly onHeight: (height: number
                 placeholder="Search"
                 accessibilityLabel="Search threads"
                 filled={false}
-                inputRef={searchInput}
+                inputRef={searchInput.ref}
+                onBlur={searchInput.onBlur}
                 onSubmitEditing={homeControls.userInteracted}
                 testID="home.search"
               />

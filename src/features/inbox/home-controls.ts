@@ -1,5 +1,13 @@
 import { NavigationContext } from "@react-navigation/native";
-import { type ComponentRef, use, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type ComponentRef,
+  type RefObject,
+  use,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { Keyboard, TextInput } from "react-native";
 
 import { NO_FILTERS, type InboxFilters, type InboxView } from "./model/inbox";
@@ -175,26 +183,58 @@ export function useFilterOptions(): FilterOptions {
 }
 
 /**
- * Longer than a sheet's dismissal animation. A timer, not an event: the
- * popped sheet leaves the navigation state at once, so its scene unmounts
- * and native-stack's closing transitionEnd never reaches JS.
+ * About a sheet's dismissal animation on a current device: by then the field
+ * is refocused if it holds no cursor. A timer, not an event: the popped sheet
+ * leaves the navigation state at once, so its scene unmounts and
+ * native-stack's closing transitionEnd never reaches JS.
  */
 const SHEET_DISMISS_MS = 600;
+/**
+ * How long a slower device's dismissal may take: until then the blur iOS
+ * causes when the dismissal ends (it hands first responder back to what held
+ * it before the sheet) still refocuses the field.
+ */
+const SHEET_DISMISS_LIMIT_MS = 5000;
+
+/** Home's search input as ⌘F / Ctrl+F focuses it: its ref and its blur handler. */
+export interface SearchFocusTarget {
+  readonly ref: RefObject<ComponentRef<typeof TextInput> | null>;
+  readonly onBlur: () => void;
+}
 
 /** A ref for Home's search input that takes focus when ⌘F / Ctrl+F asks. */
-export function useSearchFocusTarget() {
+export function useSearchFocusTarget(): SearchFocusTarget {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const blurred = useRef<() => void>(() => undefined);
+  const target = useMemo<SearchFocusTarget>(
+    () => ({ ref: input, onBlur: () => blurred.current() }),
+    [],
+  );
   // Outside a navigator (render tests of the field alone) the field counts as focused.
   const navigation = use(NavigationContext);
   useEffect(() => {
-    let retry: ReturnType<typeof setTimeout> | undefined;
+    // After ⌘F closed a sheet: the field takes the cursor back once more.
+    let armed = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const stopRetrying: (() => void)[] = [];
     const cancel = () => {
-      clearTimeout(retry);
-      retry = undefined;
+      armed = false;
+      for (const timer of timers.splice(0)) clearTimeout(timer);
       for (const stop of stopRetrying.splice(0)) stop();
     };
     const homeFocused = () => !navigation || navigation.isFocused();
+    // The one refocus, then nothing more: only while Home is in front and no
+    // input holds the cursor (Home's Rename or Snooze dialog keeps it).
+    const refocus = () => {
+      const focus = armed && homeFocused() && TextInput.State.currentlyFocusedInput() == null;
+      cancel();
+      if (focus) input.current?.focus();
+    };
+    blurred.current = () => {
+      // The dismissal ended and iOS moved first responder off the field.
+      // Deferred past the responder change; a cancel in between wins.
+      if (armed) setTimeout(refocus, 0);
+    };
     const take = () => {
       if (!homeFocused()) return;
       const request = homeControls.takeSearchFocus();
@@ -206,24 +246,26 @@ export function useSearchFocusTarget() {
       // nothing happened since: a change to the search or filters (typing
       // included), a touch on Home, a shortcut key, Return in the field, or
       // Home losing focus cancels it.
-      // At fire time no input may hold the cursor either (Home's Rename or
-      // Snooze dialog), so a keyboard the user put away or moved never moves back.
+      armed = true;
       stopRetrying.push(homeControls.subscribe(cancel), homeControls.onUserInteraction(cancel));
       if (navigation) stopRetrying.push(navigation.addListener("blur", cancel));
-      retry = setTimeout(() => {
-        const refocus = homeFocused() && TextInput.State.currentlyFocusedInput() == null;
-        cancel();
-        if (refocus) input.current?.focus();
-      }, SHEET_DISMISS_MS);
+      timers.push(
+        setTimeout(() => {
+          // Still focused: the dismissal is not over yet, so wait for its blur.
+          if (TextInput.State.currentlyFocusedInput() == null) refocus();
+        }, SHEET_DISMISS_MS),
+        setTimeout(cancel, SHEET_DISMISS_LIMIT_MS),
+      );
     };
     take();
     const stopRequests = homeControls.onSearchFocusRequest(take);
     const stopFocus = navigation?.addListener("focus", take);
     return () => {
       cancel();
+      blurred.current = () => undefined;
       stopRequests();
       stopFocus?.();
     };
   }, [navigation]);
-  return input;
+  return target;
 }
