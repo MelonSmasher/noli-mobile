@@ -993,7 +993,13 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          # avdmanager and the emulator no longer share a default AVD
+          # directory, so both read this one.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-ci.ini" || { echo "avdmanager did not create noli-ci in $ANDROID_AVD_HOME"; exit 1; }
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
       - name: Install dependencies and verify Noli package provenance
@@ -1151,7 +1157,11 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-api35 -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-api35.ini" || { echo "avdmanager did not create noli-api35 in $ANDROID_AVD_HOME"; exit 1; }
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
       - name: Install dependencies and verify Noli package provenance
@@ -1214,7 +1224,11 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-ci.ini" || { echo "avdmanager did not create noli-ci in $ANDROID_AVD_HOME"; exit 1; }
           scripts/pin-android-emulator.sh
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
