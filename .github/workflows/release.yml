@@ -1,0 +1,113 @@
+name: Release
+# A `v<version>` tag runs the full CI suite, then publishes the signed
+# production APK. iOS has no binary release: it is built from source.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  # The tag names the version package.json and app.config.ts (the Android
+  # versionName) carry, before the full suite spends hours on it.
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches the app version
+        run: |
+          version="$(jq -r .version package.json)"
+          config="$(sed -n 's/^    version: "\([^"]*\)",$/\1/p' app.config.ts)"
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
+          test "$config" = "$version" || { echo "app.config.ts version ${config:-not found} does not match package.json version $version"; exit 1; }
+          echo "Releasing Noli Mobile $version."
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      full: true
+    secrets:
+      NOLI_ANDROID_RELEASE_KEYSTORE: ${{ secrets.NOLI_ANDROID_RELEASE_KEYSTORE }}
+      NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NOLI_ANDROID_KEYSTORE_PASSWORD }}
+      NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      ANDROID_BUILD_TOOLS_VERSION: "37.0.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android build-tools
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          .github/scripts/sdk-install.sh "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-production
+          path: dist
+      - name: Verify and name the APK
+        run: |
+          version="$(jq -r .version package.json)"
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
+          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION"
+          apk=dist/noli-production-release.apk
+          test -f "$apk" || { echo "$apk is missing: the production build was not signed with the project key"; ls dist; exit 1; }
+          (cd dist && sha256sum -c noli-production-release.apk.sha256)
+          .github/scripts/verify-apk-signer.sh "$tools/apksigner" "$apk"
+          badging="$("$tools/aapt2" dump badging "$apk" | sed -n 1p)"
+          echo "$badging"
+          version_name="$(printf '%s\n' "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
+          test "$version_name" = "$version" || { echo "the APK's versionName ${version_name:-not found} does not match $version"; exit 1; }
+          mkdir assets
+          cp "$apk" "assets/noli-mobile-$version.apk"
+          (cd assets && sha256sum "noli-mobile-$version.apk" > SHA256SUMS && cat SHA256SUMS)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Create, verify and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only a genuine 404 permits creation; an existing release, or an
+          # authentication or network failure, refuses.
+          status="$(curl --silent --show-error --output "$RUNNER_TEMP/release-response" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")"
+          if [ "$status" != 404 ]; then
+            cat "$RUNNER_TEMP/release-response" >&2
+            echo "Release lookup for $GITHUB_REF_NAME returned $status; refusing to create it" >&2
+            exit 1
+          fi
+          notes="Android: noli-mobile-$VERSION.apk, signed with the Noli Mobile release key; SHA-256 in SHA256SUMS.
+
+          iOS has no binary release; build it from source (README)."
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Noli Mobile $VERSION" --notes "$notes" \
+            "assets/noli-mobile-$VERSION.apk" assets/SHA256SUMS
+          # Every uploaded asset must match the local bytes before the release
+          # is made public.
+          mkdir "$RUNNER_TEMP/release-verification"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-verification"
+          test "$(find "$RUNNER_TEMP/release-verification" -type f -printf '%f\n' | sort)" = "$(find assets -type f -printf '%f\n' | sort)" || { echo "the release's assets differ from the uploaded set"; exit 1; }
+          for asset in assets/*; do
+            cmp "$asset" "$RUNNER_TEMP/release-verification/$(basename "$asset")"
+          done
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

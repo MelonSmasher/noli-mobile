@@ -1,0 +1,19 @@
+# One brand gallery section by its link, captured cropped to its bounds (no
+# header, no status bar). Used by e2e/brand-gallery.yaml: SECTION is the section
+# testID's title as a regular expression, QUERY the URL-encoded title, NAME
+# the baseline file.
+appId: ${APP_ID}
+---
+- openLink: "${SCHEME}://settings/BrandGallery?section=${QUERY}"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "brand\\.section\\.${SECTION}"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot:
+    path: brand-${PLATFORM}-${APPEARANCE}-${NAME}
+    cropOn:
+      id: "brand\\.section\\.${SECTION}"

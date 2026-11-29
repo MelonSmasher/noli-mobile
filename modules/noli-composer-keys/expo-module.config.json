@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliComposerKeysModule"],
+    "podspecPath": "NoliComposerKeys.podspec"
+  },
+  "android": {
+    "modules": ["codes.noli.mobile.composerkeys.NoliComposerKeysModule"]
+  }
+}

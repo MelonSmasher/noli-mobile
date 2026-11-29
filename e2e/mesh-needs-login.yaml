@@ -1,0 +1,102 @@
+# The native runtime on a real network: the app opens its one
+# mesh node through modules/noli-runtime, turning the mesh on reaches
+# `needs_login` with a Tailscale sign-in link (nobody signs in), and a
+# JavaScript reload finds the same node instead of opening a second one.
+# Run on a fresh install: maestro test -e APP_ID=codes.noli.mobile.preview e2e/mesh-needs-login.yaml
+appId: ${APP_ID}
+name: Mesh needs_login and reload
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.empty"
+    timeout: 120000
+- tapOn:
+    id: "home.settings"
+- tapOn:
+    id: "settings.machines"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "disabled|starting|needs_login"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "mesh.enable"
+    commands:
+      - tapOn:
+          id: "mesh.enable"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "needs_login"
+    timeout: 120000
+- assertVisible:
+    id: "mesh.auth"
+- assertVisible:
+    id: "mesh.auth.host"
+    text: "login\\.tailscale\\.com|controlplane\\.tailscale\\.com"
+- scrollUntilVisible:
+    element:
+      id: "mesh.modules"
+    direction: DOWN
+- assertVisible:
+    id: "mesh.opens"
+    text: "1"
+- assertVisible:
+    id: "mesh.modules"
+    text: "1"
+- waitForAnimationToEnd
+- takeScreenshot: mesh-1-needs-login
+- copyTextFrom:
+    id: "mesh.instance"
+# The Rust client facade started with the node (Mesh Core ABI accepted).
+- scrollUntilVisible:
+    element:
+      id: "mesh.client"
+    direction: DOWN
+- assertVisible:
+    id: "mesh.client"
+    text: "running.*"
+- scrollUntilVisible:
+    element:
+      id: "mesh.reload"
+    direction: DOWN
+- tapOn:
+    id: "mesh.reload"
+- extendedWaitUntil:
+    visible:
+      id: "home.empty"
+    timeout: 60000
+- tapOn:
+    id: "home.settings"
+- tapOn:
+    id: "settings.machines"
+- extendedWaitUntil:
+    visible:
+      id: "mesh.state"
+      text: "needs_login"
+    timeout: 30000
+# Same node, still opened once, now seen by a second JavaScript runtime.
+- scrollUntilVisible:
+    element:
+      id: "mesh.modules"
+    direction: DOWN
+- assertVisible:
+    id: "mesh.instance"
+    text: "${maestro.copiedText}"
+- assertVisible:
+    id: "mesh.opens"
+    text: "1"
+- assertVisible:
+    id: "mesh.modules"
+    text: "2"
+- waitForAnimationToEnd
+- takeScreenshot: mesh-2-after-reload

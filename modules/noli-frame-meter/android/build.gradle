@@ -1,0 +1,13 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+// Development and preview builds only: production builds
+// exclude this module from autolinking (plugins/withFrameMeterGate.cjs).
+group = 'codes.noli.mobile'
+version = '1.0.0'
+
+android {
+  namespace 'codes.noli.mobile.framemeter'
+}

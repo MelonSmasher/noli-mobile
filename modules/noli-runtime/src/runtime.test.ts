@@ -1,0 +1,209 @@
+import { MeshError } from "./errors";
+import type { NativeStatusSnapshot } from "./native";
+import { type RuntimeNative, createRuntimeClient } from "./runtime";
+import type { StatusSnapshot } from "./status";
+
+const status = (state: string) =>
+  JSON.stringify({
+    enabled: state !== "disabled",
+    state,
+    auth_url: null,
+    error: null,
+    instance_id: "a".repeat(64),
+    name: "Noli",
+    peers: [],
+    servers: [],
+    controllers: [],
+    pairings: [],
+  });
+
+interface Pending {
+  readonly after: string;
+  readonly resolve: (value: NativeStatusSnapshot) => void;
+  readonly reject: (error: unknown) => void;
+}
+
+/** A native module whose status calls the test answers one by one. */
+function fakeNative() {
+  const pending: Pending[] = [];
+  const calls: string[] = [];
+  let started = false;
+  const native: RuntimeNative = {
+    start: jest.fn(async () => {
+      const opened = !started;
+      started = true;
+      return { abiVersion: 1, opens: 1, opened };
+    }),
+    enable: jest.fn(async () => undefined),
+    login: jest.fn(async () => {
+      throw Object.assign(new Error("Not valid now"), { code: "state" });
+    }),
+    disconnect: jest.fn(async () => undefined),
+    forget: jest.fn(async () => undefined),
+    reset: jest.fn(async () => {
+      throw Object.assign(new Error("keystore locked"), { code: "key_locked" });
+    }),
+    acknowledgeStateReset: jest.fn(async () => undefined),
+    status: jest.fn(async () => status("online")),
+    discardProtectedState: jest.fn(async () => {
+      throw Object.assign(new Error("open"), { code: "busy" });
+    }),
+    diagnostics: jest.fn(),
+    nextStatus: (after: string) => {
+      calls.push(after);
+      if (!started) {
+        return Promise.reject(Object.assign(new Error("not started"), { code: "not_started" }));
+      }
+      const { promise, resolve, reject } = Promise.withResolvers<NativeStatusSnapshot>();
+      pending.push({ after, resolve, reject });
+      return promise;
+    },
+  };
+  const answer = async (seq: string, state: string) => {
+    // A retry after a failure waits for a timer first.
+    for (let turn = 0; turn < 10 && pending.length === 0; turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    const next = pending.shift();
+    if (!next) throw new Error("no status call is waiting");
+    next.resolve({ seq, json: status(state) });
+    await flush();
+  };
+  return { native, pending, calls, answer };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("createRuntimeClient", () => {
+  it("keeps one status call outstanding however many screens subscribe", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    const first: StatusSnapshot[] = [];
+    const second: StatusSnapshot[] = [];
+    client.subscribe((snapshot) => first.push(snapshot));
+    client.subscribe((snapshot) => second.push(snapshot));
+    await flush();
+    expect(fake.pending).toHaveLength(1);
+
+    await fake.answer("1", "disabled");
+    expect(fake.pending).toHaveLength(1);
+    expect(fake.calls).toEqual(["0", "1"]);
+    expect(first.map((s) => s.status.state)).toEqual(["disabled"]);
+    expect(second.map((s) => s.status.state)).toEqual(["disabled"]);
+  });
+
+  it("asks for the next snapshot by the exact u64 string, beyond 2^53", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    const seen: string[] = [];
+    client.subscribe((snapshot) => seen.push(snapshot.seq));
+    await flush();
+    await fake.answer("9007199254740993", "starting");
+    await fake.answer("18446744073709551615", "needs_login");
+    expect(seen).toEqual(["9007199254740993", "18446744073709551615"]);
+    expect(fake.calls).toEqual(["0", "9007199254740993", "18446744073709551615"]);
+  });
+
+  it("never delivers a snapshot older than or equal to the one it has", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    const seen: string[] = [];
+    client.subscribe((snapshot) => seen.push(snapshot.seq));
+    await flush();
+    await fake.answer("9007199254740993", "starting");
+    await fake.answer("9007199254740992", "online"); // would compare equal as doubles
+    await fake.answer("9007199254740993", "online");
+    expect(seen).toEqual(["9007199254740993"]);
+    expect(client.latest()?.status.state).toBe("starting");
+  });
+
+  it("waits for start when subscribed first, then follows the stream", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    const errors: string[] = [];
+    const states: string[] = [];
+    client.subscribe(
+      (snapshot) => states.push(snapshot.status.state),
+      (error) => errors.push(error.code),
+    );
+    await flush();
+    expect(errors).toEqual(["not_started"]);
+    expect(fake.pending).toHaveLength(0);
+
+    await client.start();
+    await flush();
+    await fake.answer("1", "disabled");
+    expect(states).toEqual(["disabled"]);
+  });
+
+  it("stops asking once nobody listens", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    const unsubscribe = client.subscribe(() => undefined);
+    await flush();
+    unsubscribe();
+    await fake.answer("1", "disabled");
+    expect(fake.pending).toHaveLength(0);
+    expect(client.latest()?.seq).toBe("1");
+  });
+
+  it("rejects commands with typed mesh errors", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await expect(client.login()).rejects.toEqual(expect.any(MeshError));
+    await expect(client.login()).rejects.toMatchObject({ code: "state" });
+  });
+
+  it("drops a malformed snapshot and keeps polling", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    await client.start();
+    const errors: string[] = [];
+    const states: string[] = [];
+    client.subscribe(
+      (snapshot) => states.push(snapshot.status.state),
+      (error) => errors.push(error.code),
+    );
+    await flush();
+    fake.pending.shift()?.resolve({ seq: "1", json: status("rebooting") });
+    await flush();
+    await fake.answer("2", "online");
+    expect(errors).toEqual(["internal"]);
+    expect(states).toEqual(["online"]);
+  });
+
+  it("forgets a server only by its 64-hex instance id, never by a name", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.forget("b".repeat(64));
+    expect(fake.native.forget).toHaveBeenCalledWith("b".repeat(64));
+    for (const bad of ["studio", "B".repeat(64), "b".repeat(63), ""]) {
+      await expect(client.forget(bad)).rejects.toMatchObject({ code: "invalid_argument" });
+    }
+    expect(fake.native.forget).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes reset and discard failures through with their codes", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await expect(client.reset()).rejects.toMatchObject({ code: "key_locked" });
+    await expect(client.discardProtectedState()).rejects.toMatchObject({ code: "busy" });
+    await expect(client.acknowledgeStateReset()).resolves.toBeUndefined();
+  });
+
+  it("reads the node's status now, parsed, without touching the stream", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await expect(client.status()).resolves.toMatchObject({
+      state: "online",
+      instance_id: "a".repeat(64),
+    });
+    expect(client.latest()).toBeNull();
+    jest.mocked(fake.native.status).mockResolvedValueOnce("{");
+    await expect(client.status()).rejects.toBeInstanceOf(TypeError);
+  });
+});

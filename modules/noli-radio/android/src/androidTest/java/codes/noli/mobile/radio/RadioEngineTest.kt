@@ -1,0 +1,326 @@
+package codes.noli.mobile.radio
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import androidx.annotation.OptIn
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+/**
+ * The engine against real ExoPlayer, audio focus and the media session,
+ * playing generated local WAV files (no network): the tap's samples, the
+ * session's play/pause/next and metadata, focus loss, forced tap failure.
+ */
+@OptIn(UnstableApi::class)
+@RunWith(AndroidJUnit4::class)
+class RadioEngineTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context = instrumentation.targetContext
+    private lateinit var stations: List<RadioStation>
+
+    private fun tone(
+        name: String,
+        frequency: Double,
+    ): File {
+        val file = File(context.cacheDir, "$name.wav")
+        if (file.exists()) return file
+        val rate = 44_100
+        val frames = rate * 30
+        RandomAccessFile(file, "rw").use { out ->
+            val header =
+                java.nio.ByteBuffer
+                    .allocate(44)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            header.put("RIFF".toByteArray()).putInt(36 + frames * 4).put("WAVE".toByteArray())
+            header
+                .put("fmt ".toByteArray())
+                .putInt(16)
+                .putShort(1)
+                .putShort(2)
+            header
+                .putInt(rate)
+                .putInt(rate * 4)
+                .putShort(4)
+                .putShort(16)
+            header.put("data".toByteArray()).putInt(frames * 4)
+            out.write(header.array())
+            val body =
+                java.nio.ByteBuffer
+                    .allocate(frames * 4)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (frame in 0 until frames) {
+                val value = (0.5 * sin(2 * PI * frequency * frame / rate) * Short.MAX_VALUE).toInt().toShort()
+                body.putShort(value).putShort(value)
+            }
+            out.write(body.array())
+        }
+        return file
+    }
+
+    private fun onMain(body: () -> Unit) = instrumentation.runOnMainSync(body)
+
+    private fun waitFor(
+        description: String,
+        timeoutMs: Long = 15_000,
+        condition: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            if (System.currentTimeMillis() >
+                deadline
+            ) {
+                fail("Timed out waiting for $description; state ${RadioEngine.state}")
+            }
+            Thread.sleep(50)
+        }
+    }
+
+    private fun playLive(index: Int = 0) {
+        onMain { RadioEngine.play(stations[index], stations, 0.01f) }
+        waitFor("live") { RadioEngine.state.status == RadioStatus.LIVE }
+    }
+
+    private fun controller(): MediaController {
+        val token = SessionToken(context, ComponentName(context, RadioService::class.java))
+        return MediaController.Builder(context, token).buildAsync().get(10, TimeUnit.SECONDS)
+    }
+
+    @Before
+    fun setUp() {
+        RadioEngine.attach(context)
+        RadioEngine.allowFileUris = true
+        RadioEngine.samples.enabled = false
+        onMain { RadioEngine.setDiagnostics(heartbeat = false, failTap = false) }
+        stations =
+            listOf(
+                RadioStation("a", "Tone A", "file://${tone("tone-a", 440.0).path}", "Tests"),
+                RadioStation("b", "Tone B", "file://${tone("tone-b", 660.0).path}", "Tests"),
+            )
+    }
+
+    @After
+    fun tearDown() {
+        onMain { RadioEngine.stop() }
+        RadioEngine.samples.enabled = false
+        RadioEngine.allowFileUris = false
+    }
+
+    @Test
+    fun tapCopiesThePlayingStreamsSamples() {
+        RadioEngine.samples.enabled = true
+        playLive()
+        waitFor("tapped samples") { RadioEngine.samples.read(512) != null }
+        Thread.sleep(300)
+        val read = assertNotNullAndGet(RadioEngine.samples.read(512))
+        assertEquals(512, read.samples.size)
+        assertEquals(44_100, read.rate)
+        assertTrue("samples are current while playing (${read.ageMs} ms)", read.ageMs < 750)
+        // The tee sits before the player's volume: a 0.5 sine at gain 0.01 is tapped at its own level.
+        assertTrue(read.samples.maxOf { abs(it) } > 0.3f)
+        assertNull(RadioEngine.state.tapError)
+    }
+
+    @Test
+    fun tapCopiesNothingWhileNoTraceIsShown() {
+        playLive()
+        Thread.sleep(500)
+        assertNull(RadioEngine.samples.read(512))
+    }
+
+    @Test
+    fun forcedTapFailureIsReportedWithItsReason() {
+        onMain { RadioEngine.setDiagnostics(heartbeat = false, failTap = true) }
+        RadioEngine.samples.enabled = true
+        playLive()
+        assertEquals("The tap was made to fail (development diagnostics).", RadioEngine.state.tapError)
+        Thread.sleep(500)
+        assertNull(RadioEngine.samples.read(512))
+    }
+
+    @Test
+    fun mediaSessionShowsTheStationAndDrivesPlayback() {
+        playLive()
+        val controller = controller()
+        try {
+            waitFor("session playing") { callOnMain { controller.isPlaying } }
+            val commands = callOnMain { controller.availableCommands }
+            for (absent in listOf(
+                Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+                Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+                Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_BACK,
+                Player.COMMAND_SEEK_FORWARD,
+            )) {
+                assertFalse("session advertises seek command $absent", commands.contains(absent))
+            }
+            assertTrue(commands.contains(Player.COMMAND_SEEK_TO_NEXT))
+            assertEquals("Tone A", callOnMain { controller.mediaMetadata.title?.toString() })
+            assertEquals("Tests", callOnMain { controller.mediaMetadata.artist?.toString() })
+
+            onMain { RadioEngine.setTrack("Midnight", "Someone") }
+            waitFor("track metadata") { callOnMain { controller.mediaMetadata.title?.toString() } == "Midnight" }
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+
+            onMain { controller.pause() }
+            waitFor("paused by the session") { RadioEngine.state.status == RadioStatus.PAUSED }
+            onMain { controller.play() }
+            waitFor("live after session play") { RadioEngine.state.status == RadioStatus.LIVE }
+
+            onMain { controller.seekToNext() }
+            waitFor("next station") { RadioEngine.state.station?.id == "b" }
+            waitFor("next station live") { RadioEngine.state.status == RadioStatus.LIVE }
+            waitFor("next station metadata") { callOnMain { controller.mediaMetadata.title?.toString() } == "Tone B" }
+            onMain { controller.seekToNext() }
+            waitFor("next wraps to the first station") { RadioEngine.state.station?.id == "a" }
+
+            onMain { controller.stop() }
+            waitFor("stopped by the session") { RadioEngine.state.status == RadioStatus.STOPPED }
+        } finally {
+            onMain { controller.release() }
+        }
+    }
+
+    @Test
+    fun anotherAppTakingAudioFocusPausesTheRadio() {
+        playLive()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val request =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                ).setOnAudioFocusChangeListener { }
+                .build()
+        assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
+        try {
+            waitFor("paused by focus loss") { RadioEngine.state.status == RadioStatus.PAUSED }
+        } finally {
+            audio.abandonAudioFocusRequest(request)
+        }
+    }
+
+    /**
+     * The speech recognizer's transient focus request (what
+     * SpeechRecognizer's service does when it opens the microphone) does not
+     * pause the radio while dictation holds it, and the radio takes focus
+     * back and keeps playing once the hold ends.
+     */
+    @Test
+    fun aDictationHoldKeepsPlayingThroughTransientFocusLoss() {
+        playLive()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val request =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                ).setOnAudioFocusChangeListener { }
+                .build()
+        val holder = Any()
+        onMain { RadioEngine.setDictationHold(holder, true) }
+        try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+        } finally {
+            audio.abandonAudioFocusRequest(request)
+            onMain { RadioEngine.setDictationHold(holder, false) }
+        }
+        Thread.sleep(HOLD_CHECK_MS)
+        assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+    }
+
+    /**
+     * A JavaScript runtime that goes away mid-dictation (reload, crash)
+     * releases its hold on teardown: the radio then pauses for another app's
+     * focus again, while another runtime's hold still keeps it playing.
+     */
+    @Test
+    fun aHoldReleasedWithItsRuntimeLetsFocusPauseTheRadioAgain() {
+        playLive()
+        val gone = Any()
+        val other = Any()
+        onMain {
+            RadioEngine.setDictationHold(gone, true)
+            RadioEngine.setDictationHold(other, true)
+            RadioEngine.releaseDictationHold(gone)
+        }
+        val audio = context.getSystemService(AudioManager::class.java)
+        val request =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setOnAudioFocusChangeListener { }
+                .build()
+        try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals("another runtime still holds it", RadioStatus.LIVE, RadioEngine.state.status)
+            audio.abandonAudioFocusRequest(request)
+            onMain { RadioEngine.releaseDictationHold(other) }
+            playLive()
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
+            waitFor("paused by focus loss once no hold remains") { RadioEngine.state.status == RadioStatus.PAUSED }
+        } finally {
+            audio.abandonAudioFocusRequest(request)
+        }
+    }
+
+    @Test
+    fun onlyCredentialFreeHttpsStreamsPlay() {
+        RadioEngine.allowFileUris = false
+        val plain = RadioStation("http", "Plain", "http://example.com/stream", null)
+        onMain { RadioEngine.play(plain, listOf(plain), 0.01f) }
+        assertEquals(RadioStatus.ERROR, RadioEngine.state.status)
+    }
+
+    private fun <T> callOnMain(body: () -> T): T {
+        var result: Result<T>? = null
+        onMain { result = runCatching(body) }
+        return result!!.getOrThrow()
+    }
+
+    private fun <T> assertNotNullAndGet(value: T?): T {
+        assertNotNull(value)
+        return value!!
+    }
+
+    companion object {
+        /**
+         * How long a pause would take to show after a focus change: there is no
+         * event for "kept playing", so the check waits this long and then looks.
+         */
+        private const val HOLD_CHECK_MS = 1_500L
+    }
+}

@@ -1,0 +1,507 @@
+package codes.noli.mobile.radio
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import java.util.concurrent.ConcurrentHashMap
+
+/** A station as the engine plays and shows it. */
+data class RadioStation(
+    val id: String,
+    val name: String,
+    val url: String,
+    val provider: String?,
+) {
+    fun same(other: RadioStation) = id == other.id || url == other.url
+}
+
+enum class RadioStatus(
+    val wire: String,
+) {
+    STOPPED("stopped"),
+    CONNECTING("connecting"),
+    LIVE("live"),
+    PAUSED("paused"),
+    ERROR("error"),
+}
+
+/** Why the state changed (the `reason` of JavaScript's `onState`). */
+enum class StateReason(
+    val wire: String,
+) {
+    PLAY("play"),
+    PAUSE("pause"),
+    STOP("stop"),
+    REMOTE("remote"),
+    INTERRUPTION("interruption"),
+    FOCUS("focus"),
+    NOISY("noisy"),
+    BUFFERING("buffering"),
+    FAILURE("failure"),
+    TIMEOUT("timeout"),
+}
+
+data class RadioState(
+    val status: RadioStatus = RadioStatus.STOPPED,
+    val station: RadioStation? = null,
+    val error: String? = null,
+    val tapError: String? = null,
+)
+
+/** Receives state and route changes; one per JavaScript runtime. */
+interface RadioObserver {
+    fun onState(
+        state: RadioState,
+        reason: StateReason,
+    )
+
+    fun onRoute(
+        reason: String,
+        output: String,
+    )
+}
+
+/**
+ * The process's one radio player: Media3 ExoPlayer on the
+ * main thread with audio focus (transient loss pauses or ducks, permanent
+ * loss pauses) and becoming-noisy handling, wrapped for [RadioService]'s
+ * media session, which runs the media-playback foreground service and the
+ * notification. State and samples can be read from any thread. It outlives
+ * JavaScript reloads.
+ */
+@OptIn(UnstableApi::class)
+@Suppress("TooManyFunctions")
+object RadioEngine {
+    private const val TAG = "NoliRadio"
+    private const val CONNECT_TIMEOUT_MS = 15_000L
+    private const val STALE_AFTER_MS = 30_000L
+    private const val HEARTBEAT_MS = 1_000L
+
+    /** Desktop's default volume (25 of 100) until JavaScript sets the gain. */
+    private const val DEFAULT_GAIN = 0.25f
+
+    private val main = Handler(Looper.getMainLooper())
+    val samples = RadioSamples()
+    private val observers = ConcurrentHashMap<Any, RadioObserver>()
+
+    @Volatile
+    var state = RadioState()
+        private set
+
+    /** Instrumentation tests play generated local files; the app plays HTTPS only. */
+    @Volatile
+    var allowFileUris = false
+
+    private var context: Context? = null
+    private var exo: ExoPlayer? = null
+    private val attributes =
+        AudioAttributes
+            .Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+    /**
+     * The JavaScript runtimes (module instances) whose dictation is recording;
+     * the player leaves audio focus alone while any holds it (see
+     * [setDictationHold]). Keyed by holder so a runtime that goes away (a
+     * reload, a crash) releases its hold with it (main thread).
+     */
+    private val dictationHolders = mutableSetOf<Any>()
+    private val dictationHold get() = dictationHolders.isNotEmpty()
+    private var sessionPlayer: RadioSessionPlayer? = null
+    private var routes: RadioRoutes? = null
+    private var queue: List<RadioStation> = emptyList()
+    private var gain = DEFAULT_GAIN
+    private var trackTitle: String? = null
+    private var trackArtist: String? = null
+    private var pausedAt = 0L
+    private var failTap = false
+    private var heartbeat = false
+    private var generation = 0
+    private val connectTimeout = Runnable { timedOut() }
+    private val heartbeatTick =
+        object : Runnable {
+            override fun run() {
+                val player = exo
+                if (heartbeat && state.status == RadioStatus.LIVE && player != null) {
+                    Log.i(TAG, "heartbeat status=live station=${state.station?.id} position=${player.currentPosition}")
+                }
+                if (heartbeat) main.postDelayed(this, HEARTBEAT_MS)
+            }
+        }
+
+    fun attach(context: Context) {
+        this.context = context.applicationContext
+    }
+
+    fun addObserver(
+        token: Any,
+        observer: RadioObserver,
+    ) {
+        observers[token] = observer
+    }
+
+    fun removeObserver(token: Any) {
+        observers.remove(token)
+    }
+
+    internal fun publishRoute(
+        reason: String,
+        output: String,
+    ) {
+        Log.i(TAG, "route change reason=$reason output=$output")
+        observers.values.forEach { it.onRoute(reason, output) }
+    }
+
+    private fun update(
+        reason: StateReason,
+        change: (RadioState) -> RadioState,
+    ) {
+        val next = change(state)
+        state = next
+        Log.i(TAG, "state ${next.status.wire} reason=${reason.wire}")
+        observers.values.forEach { it.onState(next, reason) }
+    }
+
+    /** The player [RadioService]'s media session wraps (main thread). */
+    fun sessionPlayer(context: Context): Player {
+        attach(context)
+        return sessionPlayer ?: RadioSessionPlayer(exoPlayer()).also { sessionPlayer = it }
+    }
+
+    private fun exoPlayer(): ExoPlayer =
+        exo ?: run {
+            val context = requireNotNull(context) { "RadioEngine.attach was not called" }
+            val renderers =
+                object : DefaultRenderersFactory(context) {
+                    override fun buildAudioSink(
+                        context: Context,
+                        enableFloatOutput: Boolean,
+                        enableAudioOutputPlaybackParams: Boolean,
+                    ): AudioSink =
+                        DefaultAudioSink
+                            .Builder(context)
+                            .setAudioProcessors(arrayOf(TeeAudioProcessor(samples)))
+                            .build()
+                }
+            ExoPlayer
+                .Builder(context, renderers)
+                .setAudioAttributes(attributes, !dictationHold)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build()
+                .also { player ->
+                    player.addListener(PlayerEvents())
+                    samples.onUnsupported = { encoding ->
+                        val loading = generation
+                        main.post {
+                            tapFailed(
+                                "The stream decodes to PCM encoding $encoding, which the tap cannot read.",
+                                loading,
+                            )
+                        }
+                    }
+                    exo = player
+                    routes = RadioRoutes(context).also { it.start() }
+                }
+        }
+
+    // Controls (main thread).
+
+    fun play(
+        station: RadioStation,
+        queue: List<RadioStation>,
+        gain: Float,
+        reason: StateReason = StateReason.PLAY,
+    ) {
+        this.queue = queue
+        this.gain = gain.coerceIn(0f, 1f)
+        load(station, reason)
+    }
+
+    fun pause(reason: StateReason = StateReason.PAUSE) {
+        val player = exo ?: return
+        if (state.status != RadioStatus.LIVE && state.status != RadioStatus.CONNECTING) return
+        pausedAt = SystemClock.elapsedRealtime()
+        main.removeCallbacks(connectTimeout)
+        update(reason) { it.copy(status = RadioStatus.PAUSED) }
+        player.pause()
+    }
+
+    /** Continues a paused stream, or reconnects (after 30 s paused, a failure or a stop). */
+    fun resume(reason: StateReason = StateReason.PLAY) {
+        val station = state.station ?: return
+        val player = exo
+        when {
+            state.status == RadioStatus.LIVE || state.status == RadioStatus.CONNECTING -> {
+                Unit
+            }
+
+            state.status == RadioStatus.PAUSED && player != null && player.mediaItemCount > 0 &&
+                SystemClock.elapsedRealtime() - pausedAt < STALE_AFTER_MS -> {
+                update(reason) { it.copy(status = RadioStatus.CONNECTING) }
+                armConnectTimeout()
+                player.play()
+            }
+
+            else -> {
+                load(station, reason)
+            }
+        }
+    }
+
+    fun stop(reason: StateReason = StateReason.STOP) {
+        generation++
+        teardown()
+        update(reason) { it.copy(status = RadioStatus.STOPPED, error = null) }
+        stopService()
+    }
+
+    /** The station after the current one in the queue, as remote Next plays it. */
+    fun next(reason: StateReason = StateReason.PLAY) {
+        if (queue.isEmpty()) return
+        val current = state.station
+        val index = if (current == null) -1 else queue.indexOfFirst { it.same(current) }
+        load(queue[(index + 1) % queue.size], reason)
+    }
+
+    fun setQueue(queue: List<RadioStation>) {
+        this.queue = queue
+    }
+
+    /**
+     * Dictation opens the microphone through the platform
+     * SpeechRecognizer, whose service requests transient audio focus; with
+     * ExoPlayer handling focus that would pause the radio until it ends. While
+     * the hold is set the player stops handling focus (giving it up) and plays
+     * on at the ducked gain JavaScript sets; releasing it requests focus again.
+     */
+    fun setDictationHold(
+        holder: Any,
+        active: Boolean,
+    ) {
+        val before = dictationHold
+        if (active) dictationHolders += holder else dictationHolders -= holder
+        if (dictationHold != before) exo?.setAudioAttributes(attributes, !dictationHold)
+    }
+
+    /** The holder's runtime went away: its hold goes with it. */
+    fun releaseDictationHold(holder: Any) = setDictationHold(holder, false)
+
+    fun setGain(gain: Float) {
+        this.gain = gain.coerceIn(0f, 1f)
+        exo?.volume = this.gain
+    }
+
+    /** Updates the notification's track line without interrupting the stream. */
+    fun setTrack(
+        title: String?,
+        artist: String?,
+    ) {
+        trackTitle = title
+        trackArtist = artist
+        val player = exo
+        val station = state.station
+        val item = player?.currentMediaItem
+        if (player != null && station != null && item != null) {
+            player.replaceMediaItem(0, item.buildUpon().setMediaMetadata(metadata(station)).build())
+        }
+    }
+
+    fun setDiagnostics(
+        heartbeat: Boolean,
+        failTap: Boolean,
+    ) {
+        this.failTap = failTap
+        this.heartbeat = heartbeat
+        main.removeCallbacks(heartbeatTick)
+        if (heartbeat) main.post(heartbeatTick)
+    }
+
+    /** The media notification and Now Playing: track and artist when known, else station and provider. */
+    internal fun metadata(station: RadioStation): MediaMetadata =
+        MediaMetadata
+            .Builder()
+            .setTitle(trackTitle ?: station.name)
+            .setArtist(trackArtist ?: station.provider ?: "Noli Radio")
+            .setAlbumTitle(station.name)
+            .setStation(station.name)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .build()
+
+    // Loading.
+
+    private fun load(
+        station: RadioStation,
+        reason: StateReason,
+    ) {
+        generation++
+        val loading = generation
+        teardown()
+        val uri = Uri.parse(station.url)
+        val allowed = uri.scheme == "https" || (allowFileUris && uri.scheme == "file")
+        if (!allowed || uri.userInfo != null) {
+            update(StateReason.FAILURE) {
+                RadioState(RadioStatus.ERROR, station, "Only credential-free HTTPS streams play.", null)
+            }
+            return
+        }
+        trackTitle = null
+        trackArtist = null
+        samples.reset()
+        samples.blocked = failTap
+        val player = exoPlayer()
+        startService()
+        update(reason) { RadioState(RadioStatus.CONNECTING, station, null, null) }
+        if (failTap) tapFailed("The tap was made to fail (development diagnostics).", loading)
+        player.volume = gain
+        player.setMediaItem(
+            MediaItem
+                .Builder()
+                .setUri(uri)
+                .setMediaId(station.id)
+                .setMediaMetadata(metadata(station))
+                .build(),
+        )
+        player.prepare()
+        player.play()
+        armConnectTimeout()
+    }
+
+    private fun teardown() {
+        main.removeCallbacks(connectTimeout)
+        exo?.let {
+            it.stop()
+            it.clearMediaItems()
+        }
+        pausedAt = 0
+    }
+
+    internal fun fail(
+        message: String,
+        reason: StateReason,
+    ) {
+        generation++
+        teardown()
+        update(reason) { it.copy(status = RadioStatus.ERROR, error = message) }
+        stopService()
+    }
+
+    private fun timedOut() {
+        if (state.status == RadioStatus.CONNECTING) {
+            fail("The stream did not start within 15 seconds.", StateReason.TIMEOUT)
+        }
+    }
+
+    private fun armConnectTimeout() {
+        main.removeCallbacks(connectTimeout)
+        main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
+    }
+
+    private fun tapFailed(
+        reason: String,
+        loading: Int,
+    ) {
+        if (loading != generation || state.tapError == reason) return
+        Log.w(TAG, "PCM tap unavailable: $reason")
+        update(StateReason.FAILURE) { it.copy(tapError = reason) }
+    }
+
+    private fun startService() {
+        val context = context ?: return
+        try {
+            context.startService(Intent(context, RadioService::class.java))
+        } catch (error: IllegalStateException) {
+            // Started from the background (not allowed since Android 8): the
+            // session is already running whenever a remote control reaches us.
+            Log.w(TAG, "radio service not started: ${error.message}")
+        }
+    }
+
+    private fun stopService() {
+        val context = context ?: return
+        context.stopService(Intent(context, RadioService::class.java))
+    }
+
+    // Player events: map ExoPlayer's state onto the radio's.
+
+    private class PlayerEvents : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && state.status != RadioStatus.LIVE) {
+                main.removeCallbacks(connectTimeout)
+                update(StateReason.PLAY) { it.copy(status = RadioStatus.LIVE) }
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val player = exo ?: return
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    if (state.status == RadioStatus.LIVE && player.playWhenReady) {
+                        armConnectTimeout()
+                        update(StateReason.BUFFERING) { it.copy(status = RadioStatus.CONNECTING) }
+                    }
+                }
+
+                Player.STATE_ENDED -> {
+                    fail("The stream ended.", StateReason.FAILURE)
+                }
+
+                else -> {
+                    Unit
+                }
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            val playing = state.status == RadioStatus.LIVE || state.status == RadioStatus.CONNECTING
+            if (playWhenReady || !playing) return
+            val why =
+                when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> StateReason.FOCUS
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> StateReason.NOISY
+                    else -> StateReason.INTERRUPTION
+                }
+            pausedAt = SystemClock.elapsedRealtime()
+            main.removeCallbacks(connectTimeout)
+            update(why) { it.copy(status = RadioStatus.PAUSED) }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            // Transient focus loss (a notification sound, navigation prompt): paused until it ends.
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                state.status == RadioStatus.LIVE
+            ) {
+                pausedAt = SystemClock.elapsedRealtime()
+                update(StateReason.FOCUS) { it.copy(status = RadioStatus.PAUSED) }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            fail(error.message ?: "The stream could not be played.", StateReason.FAILURE)
+        }
+    }
+}

@@ -1,0 +1,38 @@
+package codes.noli.mobile.vault
+
+import java.security.SecureRandom
+
+/** A key store the tests can lock, empty or swap, recording every key it hands out. */
+class MemoryKeyStore : VaultKeyStore {
+    var stored: ByteArray? = null
+    var locked = false
+    var failing = false
+
+    /** Only [create] fails (load still succeeds): locked when true, unavailable when false. */
+    var createFailure: Boolean? = null
+    val issued = mutableListOf<ByteArray>()
+
+    override fun load(): ByteArray? {
+        check()
+        return stored?.copyOf()?.also { issued += it.copyOf() }
+    }
+
+    override fun create(): ByteArray {
+        check()
+        createFailure?.let { throw VaultKeyException(locked = it, "create failed") }
+        val keys = ByteArray(KeystoreVaultKeyStore.KEYS_LENGTH).also { SecureRandom().nextBytes(it) }
+        stored = keys.copyOf()
+        issued += keys.copyOf()
+        return keys
+    }
+
+    override fun delete() {
+        check()
+        stored = null
+    }
+
+    private fun check() {
+        if (locked) throw VaultKeyException(locked = true, "locked")
+        if (failing) throw VaultKeyException(locked = false, "failing")
+    }
+}

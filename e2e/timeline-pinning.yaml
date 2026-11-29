@@ -1,0 +1,144 @@
+# Scroll pinning while a reply streams, on a development or
+# preview build's stress screen: at the live end the feed follows a streaming
+# reply; a reader who dragged into history stays on the same turn while a
+# reply starts and streams; jump-to-latest re-pins to the reply while it
+# still streams; and a drag made while the reply streams stops following
+# just the same, then jump-to-latest re-pins again.
+# Swipes use explicit points inside the feed. Maestro waits for a screen
+# that never settles after each one (~20 s on the iOS 27 simulator), which
+# the 10 min answer leaves room for.
+# Run: maestro test -e APP_ID=codes.noli.mobile.preview -e SCHEME=noli-preview e2e/timeline-pinning.yaml
+appId: ${APP_ID}
+name: Timeline pinning
+---
+- launchApp:
+    permissions: {}
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: "home.screen"
+    timeout: 120000
+# A 10 min answer, so no stream ends by itself mid-flow. On the CI emulator
+# each tap waits 25-50 s for a screen that never settles; with a 60 s answer
+# the first stream ended just before the Stop tap landed, and the tap started
+# a new one. Jump-to-latest shows whether the feed follows:
+# it is up whenever the feed is away from the live end.
+- openLink: ${SCHEME}://settings/TimelineStress?seconds=600
+# iOS asks before an app opens its own custom-scheme link; Android does not.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.meter"
+      text: ".*open [0-9]+ ms.*"
+    timeout: 60000
+# Following: at the live end the streaming reply comes into view.
+- tapOn:
+    id: "timeline.stress.stream"
+- extendedWaitUntil:
+    visible:
+      id: "draft.stress-draft.cursor"
+    timeout: 10000
+- assertNotVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-pinning-1-following
+- tapOn:
+    id: "timeline.stress.stream"
+    text: "Stop"
+- extendedWaitUntil:
+    notVisible:
+      id: "draft.stress-draft"
+    timeout: 10000
+# A drag into history stops following. Explicit points inside the feed: a
+# directional swipe starts at the screen centre and did not scroll it.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 85%
+          duration: 600
+- extendedWaitUntil:
+    visible:
+      id: "conversation.jump-latest"
+    timeout: 5000
+# A turn on screen: the list keeps rows mounted above the viewport too, and
+# one of those can unmount as the window moves, which would read as a jump.
+# The feed scrolls under the glass header, so the turn is one below its title.
+- copyTextFrom:
+    text: "Turn [0-9]+: .*"
+    below:
+      text: "Timeline stress"
+    index: 0
+# Stays put: a reply streams for the rest of the flow and must not move the
+# reader; the same history turn is on screen 4 s into it, with no reply.
+- tapOn:
+    id: "timeline.stress.stream"
+    text: "Stream"
+- extendedWaitUntil:
+    visible:
+      id: "timeline.stress.stream"
+      text: "Stop"
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      text: ${maestro.copiedText}
+    timeout: 4000
+    optional: true
+- assertVisible:
+    text: ${maestro.copiedText}
+- assertVisible:
+    id: "conversation.jump-latest"
+- assertNotVisible:
+    id: "draft.stress-draft"
+- takeScreenshot: timeline-pinning-2-stayed
+# Jump-to-latest re-pins to the reply while it is still streaming.
+- tapOn:
+    id: "conversation.jump-latest"
+- extendedWaitUntil:
+    visible:
+      id: "draft.stress-draft.cursor"
+    timeout: 10000
+- assertVisible:
+    id: "timeline.stress.stream"
+    text: "Stop"
+- assertNotVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-pinning-3-repinned
+# A drag while the reply streams stops following too. The reader is inside
+# the long reply now, so staying put shows as its growing end (the cursor)
+# staying off screen through 4 s more of streaming.
+- repeat:
+    times: 2
+    commands:
+      - swipe:
+          start: 50%, 40%
+          end: 50%, 85%
+          duration: 600
+- extendedWaitUntil:
+    visible:
+      id: "conversation.jump-latest"
+    timeout: 5000
+- assertVisible:
+    id: "timeline.stress.stream"
+    text: "Stop"
+- extendedWaitUntil:
+    visible:
+      id: "draft.stress-draft.cursor"
+    timeout: 4000
+    optional: true
+- assertNotVisible:
+    id: "draft.stress-draft.cursor"
+- assertVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-pinning-4-dragged-while-streaming
+- tapOn:
+    id: "conversation.jump-latest"
+- extendedWaitUntil:
+    visible:
+      id: "draft.stress-draft.cursor"
+    timeout: 10000
+- assertNotVisible:
+    id: "conversation.jump-latest"
+- takeScreenshot: timeline-pinning-5-repinned-again

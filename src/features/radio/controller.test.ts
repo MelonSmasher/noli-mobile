@@ -1,0 +1,330 @@
+import type { RadioNetwork } from "@melonsmasher/noli-presentation/radio";
+
+import { FakeEngine } from "./__fixtures__/engine";
+import { fakeNetwork, json, memoryFile } from "./__fixtures__/network";
+import { ArtistCache } from "./artists";
+import { RadioController } from "./controller";
+import { DUCK_RECOVERY_MS } from "./ducking";
+import { NOW_PLAYING_POLL_MS } from "./now-playing";
+import { setDictationRecording } from "./recording-signal";
+import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
+import { PRESETS, stationQueue } from "./stations";
+
+const NIGHTRIDE = PRESETS[1]!;
+const KEXP = PRESETS.find((item) => item.id === "kexp")!;
+
+function setup(
+  options: {
+    settings?: Partial<RadioSettings>;
+    network?: RadioNetwork & { requests: { url: string }[] };
+    appActive?: boolean;
+    engine?: FakeEngine;
+  } = {},
+) {
+  const engine = options.engine ?? new FakeEngine();
+  const file = memoryFile(serializeSettings({ ...DEFAULT_SETTINGS, ...options.settings }));
+  const network = options.network ?? fakeNetwork(async () => json({}));
+  const engines: FakeEngine[] = [];
+  const radio = new RadioController({
+    settings: new SettingsStore(file),
+    artists: new ArtistCache(memoryFile()),
+    network,
+    engine: () => {
+      engines.push(engine);
+      return engine;
+    },
+    clock: {
+      now: () => Date.now(),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (handle) => clearTimeout(handle as number),
+    },
+    appActive: () => options.appActive ?? true,
+    development: false,
+  });
+  return { radio, engine, engines, file, network };
+}
+
+beforeEach(() => jest.useFakeTimers({ now: 10_000_000 }));
+afterEach(() => {
+  setDictationRecording(false);
+  jest.useRealTimers();
+});
+
+describe("off until opened", () => {
+  it("creates no engine and contacts nothing while disabled", async () => {
+    const { radio, engines, network } = setup();
+    radio.play();
+    radio.toggle();
+    radio.next();
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(engines).toHaveLength(0);
+    expect(network.requests).toHaveLength(0);
+    expect(radio.getSnapshot().status).toBe("stopped");
+  });
+
+  it("enabling records the disclosure, persists, and does not start playback", () => {
+    const { radio, engine, engines, file } = setup();
+    radio.enable();
+    expect(engines).toHaveLength(1);
+    expect(engine.calls).toEqual([]);
+    expect(JSON.parse(file.text!)).toMatchObject({ enabled: true, disclosureAccepted: true });
+  });
+
+  it("disabling stops playback and polling", async () => {
+    const { radio, engine, network } = setup({ settings: { enabled: true } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    await jest.advanceTimersByTimeAsync(0);
+    const before = network.requests.length;
+    radio.disable();
+    expect(engine.calls).toContain("stop");
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS * 3);
+    expect(network.requests).toHaveLength(before);
+    expect(radio.getSnapshot().settings.enabled).toBe(false);
+  });
+});
+
+describe("playback", () => {
+  it("plays the last station at the selected volume with the Next queue", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, station: KEXP, volume: 40 } });
+    radio.toggle();
+    expect(engine.calls).toEqual(["play:kexp"]);
+    expect(engine.gains).toEqual([0.4]);
+    expect(engine.queue.map((item) => item.id)).toEqual(
+      stationQueue([], KEXP).map((item) => item.id),
+    );
+    expect(radio.getSnapshot().status).toBe("connecting");
+  });
+
+  it("toggles pause and resume, and reports failures", () => {
+    const { radio, engine } = setup({ settings: { enabled: true } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    radio.toggle();
+    expect(radio.getSnapshot().status).toBe("paused");
+    radio.toggle();
+    expect(engine.calls).toEqual(["play:nightride", "pause", "resume"]);
+    engine.emit({ ...engine.current, status: "error", error: "HTTP 404" }, "failure");
+    expect(radio.getSnapshot()).toMatchObject({ status: "error", error: "HTTP 404" });
+    radio.toggle();
+    expect(engine.calls.at(-1)).toBe("play:nightride");
+  });
+
+  it("Next follows favourites then presets and persists the station", () => {
+    const { radio, engine, file } = setup({
+      settings: { enabled: true, favorites: [KEXP], station: KEXP },
+    });
+    radio.next();
+    expect(engine.calls).toEqual([`play:${PRESETS[0]!.id}`]);
+    expect(JSON.parse(file.text!).station.id).toBe(PRESETS[0]!.id);
+  });
+
+  it("follows a remote Next and keeps the station's full record", () => {
+    const { radio, engine, file } = setup({ settings: { enabled: true } });
+    radio.play(PRESETS[0]!);
+    engine.emit(
+      {
+        status: "connecting",
+        station: { id: NIGHTRIDE.id, name: NIGHTRIDE.name, url: NIGHTRIDE.url },
+        error: null,
+        tapError: null,
+      },
+      "remote",
+    );
+    expect(radio.getSnapshot().station).toEqual(NIGHTRIDE);
+    expect(JSON.parse(file.text!).station.homepage).toBe(NIGHTRIDE.homepage);
+  });
+
+  it("rebuilds the queue on remote Next: a searched station leaves it, presets cycle and wrap", () => {
+    const searched = {
+      id: "searched",
+      name: "Searched",
+      url: "https://radio.example/searched.mp3",
+      provider: "Radio Browser",
+    };
+    const { radio, engine } = setup({ settings: { enabled: true } });
+    radio.play(searched);
+    expect(engine.queue.map((item) => item.id)).toEqual([
+      ...PRESETS.map((item) => item.id),
+      "searched",
+    ]);
+    // From the searched station, Next wraps to the first preset; from there
+    // on the queue is the presets alone (desktop's order around the current one).
+    const visited: string[] = [];
+    for (let step = 0; step < PRESETS.length + 1; step++) {
+      engine.remoteNext();
+      visited.push(radio.getSnapshot().station.id);
+    }
+    expect(visited).toEqual([...PRESETS.map((item) => item.id), PRESETS[0]!.id]);
+    expect(engine.queue.map((item) => item.id)).toEqual(PRESETS.map((item) => item.id));
+  });
+
+  it("keeps the engine's queue in step with favourites", () => {
+    const { radio, engine } = setup({ settings: { enabled: true } });
+    radio.favorite(KEXP);
+    expect(engine.queue[0]!.id).toBe("kexp");
+    radio.clearFavorites();
+    expect(engine.queue[0]!.id).toBe(PRESETS[0]!.id);
+  });
+
+  it("picks up the process's player after a JavaScript reload", () => {
+    const engine = new FakeEngine();
+    engine.current = {
+      status: "live",
+      station: { id: KEXP.id, name: KEXP.name, url: KEXP.url },
+      error: null,
+      tapError: null,
+    };
+    const { radio } = setup({ settings: { enabled: true }, engine });
+    expect(radio.getSnapshot()).toMatchObject({ status: "live", station: KEXP });
+  });
+
+  it("mutes and restores the previous volume", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 70 } });
+    radio.mute();
+    expect(radio.getSnapshot().settings.volume).toBe(0);
+    expect(engine.gains.at(-1)).toBe(0);
+    radio.mute();
+    expect(radio.getSnapshot().settings.volume).toBe(70);
+    expect(engine.gains.at(-1)).toBe(0.7);
+  });
+});
+
+describe("dictation ducking", () => {
+  it("drops to min(volume, 50)/100 × 0.2 at once and fades back over 3 s without touching the stream", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    const calls = [...engine.calls];
+
+    setDictationRecording(true);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.1);
+    expect(radio.getSnapshot()).toMatchObject({ ducked: true, settings: { volume: 80 } });
+
+    setDictationRecording(false);
+    jest.advanceTimersByTime(DUCK_RECOVERY_MS / 2);
+    expect(engine.gains.at(-1)!).toBeGreaterThan(0.4);
+    expect(engine.gains.at(-1)!).toBeLessThan(0.5);
+    jest.advanceTimersByTime(DUCK_RECOVERY_MS / 2);
+    expect(engine.gains.at(-1)).toBe(0.8);
+    jest.advanceTimersByTime(1_000);
+    expect(engine.gains.at(-1)).toBe(0.8);
+
+    expect(engine.calls).toEqual(calls);
+    expect(radio.getSnapshot()).toMatchObject({ ducked: false, settings: { volume: 80 } });
+  });
+
+  it("caps a low volume's duck and applies volume changes made while ducked", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 25 } });
+    setDictationRecording(true);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.05);
+    radio.setVolume(30);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.06);
+    expect(radio.getSnapshot().settings.volume).toBe(30);
+  });
+
+  it("holds the stream through the recognizer's audio focus while recording, then lets go", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 60 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    const calls = [...engine.calls];
+    setDictationRecording(true);
+    expect(engine.holds).toEqual([false, true]);
+    setDictationRecording(false);
+    expect(engine.holds).toEqual([false, true, false]);
+    // Ducked and restored, never paused or restarted for the microphone.
+    expect(engine.calls).toEqual(calls);
+    expect(radio.getSnapshot().status).toBe("live");
+  });
+
+  it("releases a hold a surviving player kept from a runtime that reloaded mid-dictation", () => {
+    const { radio, engine } = setup({ settings: { enabled: false } });
+    radio.enable();
+    expect(engine.holds).toEqual([false]);
+  });
+
+  it("holds an engine created while dictation records", () => {
+    setDictationRecording(true);
+    const { radio, engine } = setup({ settings: { enabled: false } });
+    radio.enable();
+    expect(engine.holds).toEqual([true]);
+  });
+
+  it("plays a station chosen while ducked at the ducked gain", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 100 } });
+    setDictationRecording(true);
+    radio.play(KEXP);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.1);
+  });
+});
+
+describe("now playing metadata", () => {
+  const icecast = (title: string) =>
+    json({
+      icestats: { source: [{ listenurl: "https://stream.nightride.fm/nightride.mp3", title }] },
+    });
+
+  it("polls every 25 s while live, updates the lock screen, and stops when paused", async () => {
+    let title = "Kavinsky - Nightcall";
+    const network = fakeNetwork(async (url) =>
+      url.includes("status-json") ? icecast(title) : json({ results: [] }),
+    );
+    const { radio, engine } = setup({ settings: { enabled: true }, network, appActive: false });
+    radio.play(NIGHTRIDE);
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS);
+    expect(network.requests).toHaveLength(0);
+
+    engine.live();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(engine.track).toEqual({ title: "Nightcall", artist: "Kavinsky" });
+    expect(radio.getSnapshot().credit).toEqual({ artist: "Kavinsky", title: "Nightcall" });
+
+    title = "Perturbator - Venger";
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS);
+    expect(engine.track).toEqual({ title: "Venger", artist: "Perturbator" });
+    // In the background only the lock-screen line is refreshed: no artist lookups.
+    expect(network.requests.every((request) => request.url.includes("status-json"))).toBe(true);
+
+    radio.toggle();
+    const polls = network.requests.length;
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS * 2);
+    expect(network.requests).toHaveLength(polls);
+  });
+
+  it("looks up the artist link in the foreground", async () => {
+    const network = fakeNetwork(async (url) =>
+      url.includes("status-json")
+        ? icecast("Kavinsky - Nightcall")
+        : json({
+            results: [
+              {
+                wrapperType: "artist",
+                artistName: "Kavinsky",
+                artistLinkUrl: "https://music.apple.com/fr/artist/kavinsky/185853",
+              },
+            ],
+          }),
+    );
+    const { radio, engine } = setup({ settings: { enabled: true }, network });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(radio.getSnapshot().artistUrl).toBe("https://music.apple.com/fr/artist/kavinsky/185853");
+  });
+
+  it("never polls stations without a status endpoint, and failures leave playback alone", async () => {
+    const network = fakeNetwork(async () => {
+      throw new Error("offline");
+    });
+    const { radio, engine } = setup({ settings: { enabled: true }, network });
+    radio.play(KEXP);
+    engine.live();
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS * 2);
+    expect(network.requests).toHaveLength(0);
+    radio.play(NIGHTRIDE);
+    engine.live();
+    await jest.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS);
+    expect(network.requests.length).toBeGreaterThan(0);
+    expect(radio.getSnapshot().status).toBe("live");
+  });
+});

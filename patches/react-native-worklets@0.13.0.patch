@@ -1,0 +1,543 @@
+react-native-worklets 0.13.0 identifies a runtime only by its
+jsi::Runtime address. On a JavaScript reload (React Native 0.88, Hermes V1),
+Hermes finalizes the old runtime's NativeState on a background thread while
+the new runtimes start, and a new runtime can be allocated at the address of
+the old UI runtime. WorkletRuntimeRegistry then reports the dead runtime as
+alive, and ~RetainingSerializableStore releases the dead runtime's jsi::Value
+into freed memory: SIGSEGV/SIGBUS in jsi::Value::~Value under
+worklets::cleanupRuntimeAware. Each registration now gets a process-unique
+epoch, and every value kept for a runtime records it: a value is only used or
+released while the same registration is alive, and is abandoned otherwise.
+
+Upstream: software-mansion/react-native-reanimated#10910 (same diagnosis and
+approach); #10815 (marks runtimes dead on teardown; does not cover a new
+runtime at a reused address). No release fixes it as of 0.14.0-nightly.
+Drop this patch when a pinned release does.
+
+diff --git a/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.cpp b/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.cpp
+index d9a031be0739375663f43b8a430eb2e422751a7d..e9798e96eef8a1485aa456027d047beb7b3a3636 100644
+--- a/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.cpp
++++ b/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.cpp
+@@ -1,10 +1,12 @@
+ #include <worklets/Registries/WorkletRuntimeRegistry.h>
+ 
+-#include <set>
++#include <cstdint>
++#include <unordered_map>
+ 
+ namespace worklets {
+ 
+-std::set<jsi::Runtime *> WorkletRuntimeRegistry::registry_{};
++std::unordered_map<jsi::Runtime *, uint64_t> WorkletRuntimeRegistry::registry_{};
++uint64_t WorkletRuntimeRegistry::lastEpoch_{WorkletRuntimeRegistry::kNoEpoch};
+ std::shared_mutex WorkletRuntimeRegistry::mutex_{};
+ 
+ } // namespace worklets
+diff --git a/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.h b/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.h
+index b7a5e2a214baeb5f27162aca9b0d7b840811c3a9..c226502664be666c9180ba67afe6a7f32c5b57c5 100644
+--- a/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.h
++++ b/Common/cpp/worklets/Registries/WorkletRuntimeRegistry.h
+@@ -3,24 +3,33 @@
+ #include <jsi/jsi.h>
+ #include <react/debug/react_native_assert.h>
+ 
+-#include <set>
++#include <cstdint>
+ #include <shared_mutex>
++#include <unordered_map>
+ #include <utility>
+ 
+ using namespace facebook;
+ 
+ namespace worklets {
+ 
++// A runtime's address does not identify it: once a runtime is destroyed, the
++// next one (a JavaScript reload's new React Native or UI runtime) can be
++// allocated at the same address. Every registration therefore gets a
++// process-unique, nonzero epoch. Code that keeps a jsi::Value for a runtime
++// records the epoch with it and only uses or releases the value while that
++// same registration (address and epoch) is alive; otherwise the value belongs
++// to a dead runtime whose handles must not be touched.
+ class WorkletRuntimeRegistry {
+  private:
+-  static std::set<jsi::Runtime *> registry_;
++  static std::unordered_map<jsi::Runtime *, uint64_t> registry_;
++  static uint64_t lastEpoch_;
+   static std::shared_mutex mutex_;
+ 
+   WorkletRuntimeRegistry() {}
+ 
+   static void registerRuntime(jsi::Runtime &runtime) {
+     std::lock_guard<std::shared_mutex> lock(mutex_);
+-    registry_.insert(&runtime);
++    registry_[&runtime] = ++lastEpoch_;
+   }
+ 
+   static void unregisterRuntime(jsi::Runtime &runtime) {
+@@ -31,11 +40,26 @@ class WorkletRuntimeRegistry {
+   friend class WorkletRuntimeCollector;
+ 
+  public:
++  static constexpr uint64_t kNoEpoch = 0;
++
++  /** The epoch of the runtime registered at this address, or kNoEpoch. */
++  static uint64_t epochOf(jsi::Runtime *runtime) {
++    std::shared_lock<std::shared_mutex> lock(mutex_);
++    const auto it = registry_.find(runtime);
++    return it == registry_.end() ? kNoEpoch : it->second;
++  }
++
++  /**
++   * Runs `fn(isAlive)` with the registry locked. `isAlive` is true only while
++   * the runtime registered with `epoch` is still registered at `runtime`, not
++   * a newer runtime that reused the address.
++   */
+   template <typename TFn>
+-  static void runWhileLocked(jsi::Runtime *runtime, TFn &&fn) {
++  static void runWhileLocked(jsi::Runtime *runtime, uint64_t epoch, TFn &&fn) {
+     react_native_assert(runtime != nullptr && "runtime is nullptr");
+     std::shared_lock<std::shared_mutex> lock(mutex_);
+-    const bool isAlive = registry_.find(runtime) != registry_.end();
++    const auto it = registry_.find(runtime);
++    const bool isAlive = epoch != kNoEpoch && it != registry_.end() && it->second == epoch;
+     std::forward<TFn>(fn)(isAlive);
+   }
+ };
+diff --git a/Common/cpp/worklets/SharedItems/Serializable/RetainingSerializable.h b/Common/cpp/worklets/SharedItems/Serializable/RetainingSerializable.h
+index 3b096a60e9602288365eb5b07d025b38cb6ee973..d586b0c26f2450db1be4612be1b3f1d79ac56459 100644
+--- a/Common/cpp/worklets/SharedItems/Serializable/RetainingSerializable.h
++++ b/Common/cpp/worklets/SharedItems/Serializable/RetainingSerializable.h
+@@ -11,6 +11,7 @@
+ #include <array>
+ #include <atomic>
+ #include <cstddef>
++#include <cstdint>
+ #include <memory>
+ #include <type_traits>
+ #include <utility>
+@@ -23,8 +24,15 @@ class RetainingSerializableStore {
+  private:
+   static constexpr std::size_t kSlotsPerChunk = 4;
+ 
++  // A slot belongs to one runtime registration: its address and its
++  // WorkletRuntimeRegistry epoch. Slots are never cleared, and a runtime
++  // created after another one died can get the dead one's address, so the
++  // address alone would hand the new runtime the dead runtime's value and
++  // release that value into the new runtime.
+   struct Slot {
+     std::atomic<facebook::jsi::Runtime *> runtime{nullptr};
++    // Written after `value`, so a reader that sees its epoch sees the value.
++    std::atomic<uint64_t> epoch{WorkletRuntimeRegistry::kNoEpoch};
+     facebook::jsi::Value value{facebook::jsi::Value::undefined()};
+   };
+ 
+@@ -33,19 +41,20 @@ class RetainingSerializableStore {
+   std::atomic<RetainingSerializableStore *> nextChunk_{nullptr};
+   std::unique_ptr<RetainingSerializableStore> nextChunkOwner_{};
+ 
+-  const facebook::jsi::Value *find(facebook::jsi::Runtime *rt) {
++  const facebook::jsi::Value *find(facebook::jsi::Runtime *rt, uint64_t epoch) {
+     for (auto &slot : slots_) {
+-      if (slot.runtime.load(std::memory_order_acquire) == rt) {
++      if (slot.epoch.load(std::memory_order_acquire) == epoch &&
++          slot.runtime.load(std::memory_order_relaxed) == rt) {
+         return &slot.value;
+       }
+     }
+     if (auto *next = nextChunk_.load(std::memory_order_acquire)) {
+-      return next->find(rt);
++      return next->find(rt, epoch);
+     }
+     return nullptr;
+   }
+ 
+-  void store(facebook::jsi::Runtime *rt, facebook::jsi::Value value) {
++  void store(facebook::jsi::Runtime *rt, uint64_t epoch, facebook::jsi::Value value) {
+     for (auto &slot : slots_) {
+       if (slot.runtime.load(std::memory_order_relaxed) != nullptr) {
+         continue;
+@@ -53,6 +62,7 @@ class RetainingSerializableStore {
+       facebook::jsi::Runtime *expected = nullptr;
+       if (slot.runtime.compare_exchange_strong(expected, rt, std::memory_order_acq_rel)) {
+         slot.value = std::move(value);
++        slot.epoch.store(epoch, std::memory_order_release);
+         return;
+       }
+     }
+@@ -66,7 +76,7 @@ class RetainingSerializableStore {
+         next = freshChunk;
+       }
+     }
+-    next->store(rt, std::move(value));
++    next->store(rt, epoch, std::move(value));
+   }
+ 
+  public:
+@@ -74,17 +84,24 @@ class RetainingSerializableStore {
+ 
+   ~RetainingSerializableStore() {
+     for (auto &slot : slots_) {
+-      cleanupRuntimeAware(slot.runtime.load(std::memory_order_relaxed), slot.value);
++      cleanupRuntimeAware(
++          slot.runtime.load(std::memory_order_relaxed), slot.epoch.load(std::memory_order_relaxed), slot.value);
+     }
+   }
+ 
+   facebook::jsi::Value getOrStore(facebook::jsi::Runtime &rt, TSerializable &serializable) {
+-    if (const auto *cachedValue = find(&rt)) {
++    const uint64_t epoch = WorkletRuntimeRegistry::epochOf(&rt);
++    if (epoch == WorkletRuntimeRegistry::kNoEpoch) {
++      // An unregistered runtime: nothing could tell later whether it is still
++      // alive, so its value is not retained.
++      return serializable.TSerializable::toJSValue(rt);
++    }
++    if (const auto *cachedValue = find(&rt, epoch)) {
+       return facebook::jsi::Value(rt, *cachedValue);
+     }
+ 
+     auto jsValue = serializable.TSerializable::toJSValue(rt);
+-    store(&rt, facebook::jsi::Value(rt, jsValue));
++    store(&rt, epoch, facebook::jsi::Value(rt, jsValue));
+ 
+     return jsValue;
+   }
+diff --git a/Common/cpp/worklets/SharedItems/Serializable/Serializable.h b/Common/cpp/worklets/SharedItems/Serializable/Serializable.h
+index 5bd7a51a112b43a2bfe7e0cca82e17a03e23cf6d..aa0a6b090b6930f5e19584a0edf8bfe450cf4844 100644
+--- a/Common/cpp/worklets/SharedItems/Serializable/Serializable.h
++++ b/Common/cpp/worklets/SharedItems/Serializable/Serializable.h
+@@ -4,6 +4,7 @@
+ #include <worklets/Compat/StableApi.h>
+ #include <worklets/Registries/WorkletRuntimeRegistry.h>
+ 
++#include <cstdint>
+ #include <memory>
+ #include <new>
+ #include <stdexcept>
+@@ -23,11 +24,17 @@ inline void freeWithoutCallingDestructor(std::unique_ptr<facebook::jsi::Value> &
+   ::operator delete(value.release());
+ }
+ 
+-inline void cleanupRuntimeAware(facebook::jsi::Runtime *rt, std::unique_ptr<facebook::jsi::Value> &value) {
++// Releases a value of the runtime registered at `rt` with `epoch` (see
++// WorkletRuntimeRegistry), or abandons it if that runtime is gone, including
++// when a newer runtime now lives at the same address.
++inline void cleanupRuntimeAware(
++    facebook::jsi::Runtime *rt,
++    uint64_t epoch,
++    std::unique_ptr<facebook::jsi::Value> &value) {
+   if (value == nullptr || rt == nullptr) {
+     return;
+   }
+-  WorkletRuntimeRegistry::runWhileLocked(rt, [&value](bool isAlive) {
++  WorkletRuntimeRegistry::runWhileLocked(rt, epoch, [&value](bool isAlive) {
+     if (isAlive) {
+       value.reset();
+     } else {
+@@ -36,11 +43,11 @@ inline void cleanupRuntimeAware(facebook::jsi::Runtime *rt, std::unique_ptr<face
+   });
+ }
+ 
+-inline void cleanupRuntimeAware(facebook::jsi::Runtime *rt, facebook::jsi::Value &value) {
++inline void cleanupRuntimeAware(facebook::jsi::Runtime *rt, uint64_t epoch, facebook::jsi::Value &value) {
+   if (rt == nullptr || value.isUndefined()) {
+     return;
+   }
+-  WorkletRuntimeRegistry::runWhileLocked(rt, [&value](bool isAlive) {
++  WorkletRuntimeRegistry::runWhileLocked(rt, epoch, [&value](bool isAlive) {
+     if (isAlive) {
+       value.~Value();
+     }
+diff --git a/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.cpp b/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.cpp
+index fe5307a7bf75e5322c85272bb41f95e4e823a77c..52275929f16952239b75694f2eb7dd1134df5345 100644
+--- a/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.cpp
++++ b/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.cpp
+@@ -31,12 +31,14 @@ SerializableRemoteFunction::~SerializableRemoteFunction() {
+       }
+     });
+   } else {
+-    cleanupRuntimeAware(hostRuntime_, function_);
++    cleanupRuntimeAware(hostRuntime_, hostRuntimeEpoch_, function_);
+   }
+ }
+ 
+ jsi::Value SerializableRemoteFunction::toJSValue(jsi::Runtime &rt) {
+-  if (&rt == hostRuntime_) {
++  // The host is the runtime registered at `hostRuntime_` when this function
++  // was created, not one that reused its address after the host died.
++  if (&rt == hostRuntime_ && WorkletRuntimeRegistry::epochOf(&rt) == hostRuntimeEpoch_) {
+     return jsi::Value(rt, *function_);
+   } else {
+     const auto name = name_.empty() ? jsi::Value::undefined() : jsi::String::createFromUtf8(rt, name_);
+diff --git a/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.h b/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.h
+index 0abed8ccce417cbfc4c016b4ed6d2b9ebe775a5e..b7faf591a9856565915b2ee98bba1f57c9323b3b 100644
+--- a/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.h
++++ b/Common/cpp/worklets/SharedItems/Serializable/SerializableRemoteFunction.h
+@@ -6,6 +6,7 @@
+ #include <worklets/Tools/RNRuntimeStatus.h>
+ #include <worklets/WorkletRuntime/RuntimeData.h>
+ 
++#include <cstdint>
+ #include <memory>
+ #include <string>
+ 
+@@ -25,6 +26,7 @@ class SerializableRemoteFunction : public Serializable,
+       const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus)
+       : Serializable(ValueType::RemoteFunctionType),
+         hostRuntime_(&rnRuntime),
++        hostRuntimeEpoch_(WorkletRuntimeRegistry::epochOf(&rnRuntime)),
+         hostRuntimeId_(RuntimeData::rnRuntimeId),
+         function_(std::make_unique<facebook::jsi::Value>(rnRuntime, std::move(function))),
+         name_(name),
+@@ -39,6 +41,7 @@ class SerializableRemoteFunction : public Serializable,
+       RuntimeData::RuntimeId hostRuntimeId)
+       : Serializable(ValueType::RemoteFunctionType),
+         hostRuntime_(&workletRuntime),
++        hostRuntimeEpoch_(WorkletRuntimeRegistry::epochOf(&workletRuntime)),
+         hostRuntimeId_(hostRuntimeId),
+         function_(std::make_unique<facebook::jsi::Value>(workletRuntime, std::move(function))),
+         name_(name),
+@@ -66,6 +69,9 @@ class SerializableRemoteFunction : public Serializable,
+ 
+  private:
+   facebook::jsi::Runtime *hostRuntime_;
++  // The host's WorkletRuntimeRegistry epoch: a runtime that later reuses
++  // `hostRuntime_`'s address is not the host.
++  const uint64_t hostRuntimeEpoch_;
+   const RuntimeData::RuntimeId hostRuntimeId_;
+   std::unique_ptr<facebook::jsi::Value> function_;
+   const std::string name_;
+diff --git a/RNWorklets.podspec b/RNWorklets.podspec
+index a0487e1795ce1971ee0766a02a953370be603568..2f125d27fb52716ce64de29838d89739594405dc 100644
+--- a/RNWorklets.podspec
++++ b/RNWorklets.podspec
+@@ -90,4 +90,12 @@ Pod::Spec.new do |s|
+     ].join(' '),
+   }
+   
++  # Runtime identity when a new runtime reuses a dead one's address
++  # (our patch); the app's Podfile enables it for its
++  # unit-test scheme.
++  s.test_spec 'Tests' do |test|
++    # XCTest needs iOS 15 or later; the library's own floor is 13.4.
++    test.platforms = { :ios => '15.1' }
++    test.source_files = 'apple/WorkletRuntimeEpochTests.mm'
++  end
+ end
+diff --git a/apple/WorkletRuntimeEpochTests.mm b/apple/WorkletRuntimeEpochTests.mm
+new file mode 100644
+index 0000000000000000000000000000000000000000..5decfa027f1b14dc86dbb3efe1cf47d807471008
+--- /dev/null
++++ b/apple/WorkletRuntimeEpochTests.mm
+@@ -0,0 +1,212 @@
++#import <XCTest/XCTest.h>
++
++#include <hermes/hermes.h>
++#include <jsi/decorator.h>
++#include <jsi/jsi.h>
++#include <worklets/SharedItems/Serializable/RetainingSerializable.h>
++#include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
++#include <worklets/WorkletRuntime/RuntimeData.h>
++#include <worklets/WorkletRuntime/WorkletRuntimeCollector.h>
++
++#include <map>
++#include <memory>
++#include <string>
++
++using namespace facebook;
++using namespace worklets;
++
++namespace {
++
++// A JavaScript reload destroys the React Native and UI
++// runtimes and creates new ones, which can be allocated at the dead ones'
++// addresses. Values cached for a runtime must then be treated as the dead
++// runtime's: never handed to the new runtime, never released into it.
++//
++// A runtime's identity in WorkletRuntimeRegistry is its registration
++// (WorkletRuntimeCollector). These tests keep one jsi::Runtime object and
++// replace its registration, which is exactly what a new runtime at a reused
++// address looks like to the registry. Objects the tests create are tracked
++// pointer values, so the tests can see which handles were cloned and which
++// were released.
++class TrackingRuntime : public jsi::RuntimeDecorator<jsi::Runtime> {
++ public:
++  explicit TrackingRuntime(jsi::Runtime &plain) : RuntimeDecorator(plain) {}
++
++  /** Live handles per tracked value. */
++  std::map<int, int> live;
++  /** Handles created per tracked value, including clones. */
++  std::map<int, int> created;
++
++  jsi::Object makeTracked(int id) {
++    return make<jsi::Object>(new Tracked(*this, id));
++  }
++
++  jsi::Function makeTrackedFunction(int id) {
++    return make<jsi::Function>(new Tracked(*this, id));
++  }
++
++  PointerValue *cloneObject(const PointerValue *pv) override {
++    if (const auto *tracked = dynamic_cast<const Tracked *>(pv)) {
++      return new Tracked(*this, tracked->id);
++    }
++    return RuntimeDecorator::cloneObject(pv);
++  }
++
++ private:
++  struct Tracked final : PointerValue {
++    Tracked(TrackingRuntime &rt, int id) : rt(rt), id(id) {
++      ++rt.live[id];
++      ++rt.created[id];
++    }
++
++    void invalidate() noexcept override {
++      --rt.live[id];
++      delete this;
++    }
++
++    TrackingRuntime &rt;
++    const int id;
++  };
++};
++
++/** Serializes to a new tracked object (1, 2, ...) on every call. */
++class CountingSerializable : public Serializable {
++ public:
++  CountingSerializable() : Serializable(ValueType::ObjectType) {}
++
++  jsi::Value toJSValue(jsi::Runtime &rt) override {
++    return static_cast<TrackingRuntime &>(rt).makeTracked(++calls);
++  }
++
++  int calls = 0;
++};
++
++/** Registers `rt` as a new runtime for as long as it is held. */
++std::shared_ptr<WorkletRuntimeCollector> registerRuntime(jsi::Runtime &rt) {
++  return std::make_shared<WorkletRuntimeCollector>(rt);
++}
++
++} // namespace
++
++@interface WorkletRuntimeEpochTests : XCTestCase
++@end
++
++@implementation WorkletRuntimeEpochTests {
++  std::unique_ptr<jsi::Runtime> _hermes;
++  std::unique_ptr<TrackingRuntime> _rt;
++}
++
++- (void)setUp
++{
++  _hermes = facebook::hermes::makeHermesRuntime();
++  _rt = std::make_unique<TrackingRuntime>(*_hermes);
++}
++
++- (void)tearDown
++{
++  _rt.reset();
++  _hermes.reset();
++}
++
++- (void)testRetainedValueIsReusedWhileItsRuntimeLives
++{
++  auto &rt = *_rt;
++  CountingSerializable serializable;
++  {
++    auto runtime = registerRuntime(rt);
++    RetainingSerializableStore<CountingSerializable> store;
++    store.getOrStore(rt, serializable);
++    store.getOrStore(rt, serializable);
++    XCTAssertEqual(serializable.calls, 1);
++  }
++  // The store released its handle into the live runtime.
++  XCTAssertEqual(rt.live[1], 0);
++}
++
++- (void)testRuntimeAtADeadRuntimesAddressGetsItsOwnValue
++{
++  auto &rt = *_rt;
++  CountingSerializable serializable;
++  RetainingSerializableStore<CountingSerializable> store;
++
++  auto dead = registerRuntime(rt);
++  store.getOrStore(rt, serializable);
++  dead.reset();
++
++  auto reused = registerRuntime(rt);
++  const jsi::Value value = store.getOrStore(rt, serializable);
++  XCTAssertEqual(serializable.calls, 2, @"the new runtime was handed the dead runtime's value");
++  XCTAssertEqual(rt.created[1], 2, @"the dead runtime's handle was cloned into the new runtime");
++}
++
++- (void)testStoreDoesNotReleaseADeadRuntimesValueIntoTheRuntimeAtItsAddress
++{
++  auto &rt = *_rt;
++  CountingSerializable serializable;
++  auto store = std::make_unique<RetainingSerializableStore<CountingSerializable>>();
++
++  auto dead = registerRuntime(rt);
++  store->getOrStore(rt, serializable);
++  dead.reset();
++
++  auto reused = registerRuntime(rt);
++  store->getOrStore(rt, serializable);
++  store.reset();
++
++  // The dead runtime's handle is abandoned, as for any dead runtime; only the
++  // live runtime's handle is released.
++  XCTAssertEqual(rt.live[1], 1, @"the dead runtime's handle was released into the runtime at its address");
++  XCTAssertEqual(rt.live[2], 0);
++}
++
++- (void)testRemoteFunctionDoesNotReleaseADeadHostsFunctionIntoTheRuntimeAtItsAddress
++{
++  auto &rt = *_rt;
++  auto dead = registerRuntime(rt);
++  auto remoteFunction =
++      std::make_shared<SerializableRemoteFunction>(rt, "f", rt.makeTrackedFunction(7), RuntimeData::uiRuntimeId);
++  XCTAssertEqual(rt.live[7], 1);
++  dead.reset();
++
++  auto reused = registerRuntime(rt);
++  remoteFunction.reset();
++  XCTAssertEqual(rt.live[7], 1, @"the dead host's function was released into the runtime at its address");
++}
++
++- (void)testRemoteFunctionReleasesItsFunctionWhileItsHostLives
++{
++  auto &rt = *_rt;
++  auto host = registerRuntime(rt);
++  auto remoteFunction =
++      std::make_shared<SerializableRemoteFunction>(rt, "f", rt.makeTrackedFunction(7), RuntimeData::uiRuntimeId);
++  remoteFunction.reset();
++  XCTAssertEqual(rt.live[7], 0);
++}
++
++- (void)testRemoteFunctionIsNotTheHostOfARuntimeAtItsHostsAddress
++{
++  auto &rt = *_rt;
++  // The holder another runtime gets for a remote function.
++  _hermes->evaluateJavaScript(
++      std::make_shared<jsi::StringBuffer>("globalThis.__remoteFunctionUnpacker = function () { return function () {}; };"),
++      "remoteFunctionUnpacker.js");
++
++  auto dead = registerRuntime(rt);
++  auto remoteFunction =
++      std::make_shared<SerializableRemoteFunction>(rt, "f", rt.makeTrackedFunction(7), RuntimeData::uiRuntimeId);
++  const int created = rt.created[7];
++  {
++    const jsi::Value own = remoteFunction->toJSValue(rt);
++    XCTAssertEqual(rt.created[7], created + 1, @"the host gets its own function");
++  }
++  dead.reset();
++
++  auto reused = registerRuntime(rt);
++  {
++    const jsi::Value value = remoteFunction->toJSValue(rt);
++    XCTAssertEqual(rt.created[7], created + 1, @"the dead host's function was handed to the runtime at its address");
++  }
++  remoteFunction.reset();
++}
++
++@end

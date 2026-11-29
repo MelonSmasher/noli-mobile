@@ -1,0 +1,10 @@
+ios/
+android/
+node_modules/
+coverage/
+dist/
+bun.lock
+third-party-licenses.json
+# Written by the Mesh Core reference consumer (mobile_consumer.py pin)
+modules/noli-runtime/mesh-core.lock.json
+modules/noli-runtime/vendor/

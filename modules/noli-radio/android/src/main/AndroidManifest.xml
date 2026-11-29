@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The radio's background playback: a media-playback
+       foreground service with Media3's media notification (not push), and a
+       network wake lock so a streaming radio keeps its connection with the
+       screen off. INTERNET comes from React Native. The notification is a
+       media-session notification, which needs no POST_NOTIFICATIONS. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <application>
+    <service
+      android:name="codes.noli.mobile.radio.RadioService"
+      android:exported="true"
+      android:foregroundServiceType="mediaPlayback">
+      <intent-filter>
+        <action android:name="androidx.media3.session.MediaSessionService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

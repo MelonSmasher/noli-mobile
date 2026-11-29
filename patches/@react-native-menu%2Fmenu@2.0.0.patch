@@ -1,0 +1,201 @@
+diff --git a/ios/MenuViewImplementationTests.swift b/ios/MenuViewImplementationTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..526f9cbe58d4ff3798f021011c25f8867b6acb12
+--- /dev/null
++++ b/ios/MenuViewImplementationTests.swift
+@@ -0,0 +1,69 @@
++import UIKit
++import XCTest
++
++@testable import react_native_menu
++
++/// A long-press menu must leave taps to the content it wraps.
++/// Fabric mounts the menu button as the host component view's full-bounds
++/// contentView and inserts the React children below it, which these tests
++/// reproduce: the children first, the button on top.
++final class MenuViewImplementationTests: XCTestCase {
++  private let bounds = CGRect(x: 0, y: 0, width: 320, height: 96)
++  private var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
++
++  /// The host component view, a wrapped child (a row's Pressable) and the
++  /// menu button above it.
++  private func mount(longPress: Bool) -> (host: UIView, child: UIView, menu: MenuViewImplementation) {
++    let host = UIView(frame: bounds)
++    let child = UIView(frame: bounds)
++    host.addSubview(child)
++    let menu = MenuViewImplementation(frame: bounds)
++    menu.shouldOpenOnLongPress = longPress
++    host.insertSubview(menu, aboveSubview: child)
++    return (host, child, menu)
++  }
++
++  /// The view hosting the menu's own interaction (UIButton keeps a second,
++  /// built-in one for its tap menu, so counting interactions says nothing).
++  private func menuHost(_ menu: MenuViewImplementation) -> UIView? {
++    menu.menuInteraction?.view
++  }
++
++  func testLongPressMenuLetsATapReachTheWrappedContent() {
++    let (host, child, _) = mount(longPress: true)
++    XCTAssertTrue(host.hitTest(center, with: nil) === child)
++  }
++
++  func testLongPressMenuKeepsItsInteractionOnTheHost() {
++    let (host, _, menu) = mount(longPress: true)
++    XCTAssertTrue(menuHost(menu) === host)
++    XCTAssertFalse(menu.showsMenuAsPrimaryAction)
++  }
++
++  /// Negative control: a tap menu (header buttons) still takes the tap and
++  /// opens as its primary action.
++  func testTapMenuTakesTheTapItself() {
++    let (host, _, menu) = mount(longPress: false)
++    XCTAssertTrue(host.hitTest(center, with: nil) === menu)
++    XCTAssertTrue(menu.showsMenuAsPrimaryAction)
++    XCTAssertTrue(menuHost(menu) === menu)
++  }
++
++  func testSwitchingBackToTapModeReturnsTheInteractionToTheButton() {
++    let (host, _, menu) = mount(longPress: true)
++    menu.shouldOpenOnLongPress = false
++    XCTAssertTrue(menuHost(menu) === menu)
++    XCTAssertTrue(host.hitTest(center, with: nil) === menu)
++  }
++
++  /// Set before it has a superview (props arrive before mounting): the
++  /// interaction moves to the host once the button is added.
++  func testLongPressSetBeforeMountingMovesTheInteractionOnMount() {
++    let host = UIView(frame: bounds)
++    let menu = MenuViewImplementation(frame: bounds)
++    menu.shouldOpenOnLongPress = true
++    XCTAssertTrue(menuHost(menu) === menu)
++    host.addSubview(menu)
++    XCTAssertTrue(menuHost(menu) === host)
++  }
++}
+diff --git a/ios/MenuViewManager.mm b/ios/MenuViewManager.mm
+index 3d149b3e7426b8f7c999603ddf1e15e12331c33a..6816e948876d6b4370e4accfe8717571a94c4812 100644
+--- a/ios/MenuViewManager.mm	
++++ b/ios/MenuViewManager.mm
+@@ -1,6 +1,6 @@
+ #import <React/RCTViewManager.h>
+ #import <React/RCTUIManager.h>
+-#import "RCTBridge.h"
++#import <React/RCTBridge.h>
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+ // NEW ARCH
+diff --git a/ios/Shared/MenuViewImplementation.swift b/ios/Shared/MenuViewImplementation.swift
+index 5c4e0da4292b15d3a27b5ea1555f11452a470815..531afe9b44e34f2ef09d16a061cab18c3c5ec1a6 100644
+--- a/ios/Shared/MenuViewImplementation.swift	
++++ b/ios/Shared/MenuViewImplementation.swift
+@@ -52,10 +52,15 @@ public class MenuViewImplementation: UIButton {
+ 
+     @objc public var hitSlop: UIEdgeInsets = .zero
+ 
++    /// The long-press menu's interaction. Long-press mode hosts it on the
++    /// superview (the component view that holds the wrapped React children).
++    private(set) var menuInteraction: UIContextMenuInteraction?
++
+     override init(frame: CGRect) {
+         super.init(frame: frame)
+         let interaction = UIContextMenuInteraction(delegate: self)
+         self.addInteraction(interaction)
++        self.menuInteraction = interaction
+         self.setup()
+     }
+    
+@@ -88,6 +93,27 @@ public class MenuViewImplementation: UIButton {
+ 
+         self.menu = menu
+         self.showsMenuAsPrimaryAction = !shouldOpenOnLongPress
++        // Long-press mode: this button is the component view's full-bounds
++        // contentView, added above the React children, so taking touches here
++        // would swallow every tap meant for them (a Pressable row wrapped in a
++        // long-press menu never sees onPress). Let touches through and hold
++        // the menu's interaction on the superview instead, which still sees
++        // the long press and previews the wrapped content.
++        self.isUserInteractionEnabled = !shouldOpenOnLongPress
++        self.placeMenuInteraction()
++    }
++
++    public override func didMoveToSuperview() {
++        super.didMoveToSuperview()
++        self.placeMenuInteraction()
++    }
++
++    private func placeMenuInteraction() {
++        guard let interaction = menuInteraction else { return }
++        let host: UIView? = shouldOpenOnLongPress ? self.superview : self
++        guard let host = host, interaction.view !== host else { return }
++        interaction.view?.removeInteraction(interaction)
++        host.addInteraction(interaction)
+     }
+ 
+     public override func reactSetFrame(_ frame: CGRect) {
+diff --git a/lib/commonjs/UIMenuView.android.js b/lib/commonjs/UIMenuView.android.js
+index aed934a443b407bc74c02de6adc29d9df67cc1cf..ecd1d6ae177b3e8aa6acbecc8154f20d93484d96 100644
+--- a/lib/commonjs/UIMenuView.android.js
++++ b/lib/commonjs/UIMenuView.android.js
+@@ -15,7 +15,7 @@ const MenuComponent = /*#__PURE__*/(0, _react.forwardRef)((props, ref) => {
+       if (nativeRef.current) {
+         const node = (0, _reactNative.findNodeHandle)(nativeRef.current);
+         const command = _reactNative.UIManager.getViewManagerConfig("MenuView").Commands.show;
+-        _reactNative.UIManager.dispatchViewManagerCommand(node, command, undefined);
++        _reactNative.UIManager.dispatchViewManagerCommand(node, command, []);
+       }
+     }
+   }), []);
+diff --git a/lib/module/UIMenuView.android.js b/lib/module/UIMenuView.android.js
+index e698dd3f12ae3fbe30fd40de64a023225955e6a4..51b6569c97c52460b15f4c44f810e89b68ab2f76 100644
+--- a/lib/module/UIMenuView.android.js
++++ b/lib/module/UIMenuView.android.js
+@@ -11,7 +11,7 @@ const MenuComponent = /*#__PURE__*/forwardRef((props, ref) => {
+       if (nativeRef.current) {
+         const node = findNodeHandle(nativeRef.current);
+         const command = UIManager.getViewManagerConfig("MenuView").Commands.show;
+-        UIManager.dispatchViewManagerCommand(node, command, undefined);
++        UIManager.dispatchViewManagerCommand(node, command, []);
+       }
+     }
+   }), []);
+diff --git a/react-native-menu.podspec b/react-native-menu.podspec
+index ab655089c679652840c38efde22e3cf562ac49ac..3287e8e684938564792638f10a4347d25f1995ad 100644
+--- a/react-native-menu.podspec	
++++ b/react-native-menu.podspec
+@@ -10,10 +10,19 @@ Pod::Spec.new do |s|
+   s.license      = package["license"]
+   s.authors      = package["author"]
+ 
+-  s.platforms    = { :ios => "11.0", :visionos => "1.0"}
++  # 15.1, React Native's minimum: the test bundle below takes this target,
++  # and Xcode no longer builds for iOS 11.
++  s.platforms    = { :ios => "15.1", :visionos => "1.0"}
+   s.source       = { :git => "https://github.com/react-native-menu/menu.git", :tag => "#{s.version}" }
+ 
+   s.source_files = "ios/**/*.{h,m,mm,swift}"
++  s.exclude_files = "ios/MenuViewImplementationTests.swift"
+ 
+   install_modules_dependencies(s)
++
++  # Hit-testing and context-menu placement of MenuViewImplementation
++  # (our patch); the app's Podfile enables it for its unit-test scheme.
++  s.test_spec 'Tests' do |test|
++    test.source_files = 'ios/MenuViewImplementationTests.swift'
++  end
+ end
+diff --git a/src/UIMenuView.android.tsx b/src/UIMenuView.android.tsx
+index 967e37571a5cc1d1ca0dafa4495d31f42bb323de..2fa1b4b62b51fa25d127d005a955a6da4ddf49a6 100644
+--- a/src/UIMenuView.android.tsx
++++ b/src/UIMenuView.android.tsx
+@@ -24,7 +24,9 @@ const MenuComponent = forwardRef<MenuComponentRef, NativeMenuComponentProps>(
+ 						const command =
+ 							UIManager.getViewManagerConfig("MenuView").Commands.show;
+ 
+-						UIManager.dispatchViewManagerCommand(node, command, undefined);
++						// The native command takes an args array; undefined
++						// reaches Android as null and throws UnexpectedNativeTypeException.
++						UIManager.dispatchViewManagerCommand(node, command, []);
+ 					}
+ 				},
+ 			}),

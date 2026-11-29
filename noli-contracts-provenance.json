@@ -1,0 +1,15 @@
+{
+  "package": "@melonsmasher/noli-contracts",
+  "version": "0.1.0",
+  "integrity": "sha512-r3C9tM2vC+mxQkvNhxdCr8btZB5/L0gKZll7hvlmwB8RXpvWaxb9ABnutsNL/IToiQIxNMhk9/xgn5ubWFKHKw==",
+  "sourceCommit": "9cc4cc40376ba920ce4947a9d893384234c6f35f",
+  "provenanceUrl": "https://github.com/MelonSmasher/noli/releases/download/packages-v0.1.0/provenance.json",
+  "provenanceSha256": "43130f4b0574189d72d7f639468ebea257b54a831b62072bd073729af5d6782f",
+  "releasedWith": [
+    {
+      "package": "@melonsmasher/noli-presentation",
+      "version": "0.1.0",
+      "integrity": "sha512-kLahA6OTzusY6nNq39ikKDtFbw3+sUScSTAaOTr8aTszjHfZvMkguWK+8q/sHDEW9nZfJs4zVjGRf5XiX8+ulQ=="
+    }
+  ]
+}

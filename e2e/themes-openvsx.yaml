@@ -1,0 +1,140 @@
+# Live Open VSX check: searches "Dracula" on open-vsx.org from
+# its suggestion chip, installs the official Dracula theme on the phone, and
+# screenshots the repaint across the app and the mode cycle. Needs network;
+# not part of CI. The app must already be running (any variant); it ends on
+# Evergruv in System mode with Dracula removed again.
+# Run: maestro test -e APP_ID=codes.noli.mobile.dev -e SCHEME=noli-dev e2e/themes-openvsx.yaml
+appId: ${APP_ID}
+name: Themes from Open VSX
+---
+# No permission map would mean `all: allow`, for which Maestro pulls the whole
+# installed APK to list its permissions; under load that bulk transfer drops
+# the emulator's adb transport. The app declares no runtime
+# permissions, so there is nothing to grant.
+- launchApp:
+    permissions: {}
+    stopApp: false
+# Home first, so Appearance opens fresh at the top.
+- openLink: "${SCHEME}://"
+- extendedWaitUntil:
+    visible:
+      id: "home\\.screen"
+    timeout: 30000
+- openLink: "${SCHEME}://settings/appearance"
+- extendedWaitUntil:
+    visible:
+      id: "appearance\\.screen"
+    timeout: 30000
+# Start from Evergruv: a Dracula left by an earlier run is removed first.
+- scrollUntilVisible:
+    element:
+      id: "appearance\\.theme\\.georglauterbach\\.evergruv"
+    direction: UP
+    # The first row sits partly under the sheet's header in the hierarchy.
+    visibilityPercentage: 50
+- tapOn:
+    id: "appearance\\.remove\\.dracula-theme\\.theme-dracula"
+    optional: true
+- takeScreenshot: themes-01-evergruv
+- scrollUntilVisible:
+    element:
+      id: "appearance\\.suggestion\\.Dracula"
+    direction: DOWN
+- tapOn:
+    id: "appearance\\.suggestion\\.Dracula"
+- scrollUntilVisible:
+    element:
+      id: "appearance\\.install\\.dracula-theme\\.theme-dracula"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: themes-02-dracula-found
+- tapOn:
+    id: "appearance\\.install\\.dracula-theme\\.theme-dracula"
+- scrollUntilVisible:
+    element:
+      id: "appearance\\.use\\.dracula-theme\\.theme-dracula"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "appearance\\.use\\.dracula-theme\\.theme-dracula"
+    text: "In use"
+- takeScreenshot: themes-03-dracula-installed
+# Every route repaints without a restart.
+- openLink: "${SCHEME}://"
+- extendedWaitUntil:
+    visible:
+      id: "home\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-04-home
+- openLink: "${SCHEME}://thread/workstation/t1"
+- extendedWaitUntil:
+    visible:
+      id: "thread\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-05-thread
+- openLink: "${SCHEME}://thread/workstation/t1/session"
+- extendedWaitUntil:
+    visible:
+      id: "session\\.sheet"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-06-session
+- openLink: "${SCHEME}://thread/workstation/t1/terminal"
+- extendedWaitUntil:
+    visible:
+      id: "terminal\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-07-terminal
+- openLink: "${SCHEME}://thread/workstation/t1/changes"
+- extendedWaitUntil:
+    visible:
+      id: "changes\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-08-changes
+- openLink: "${SCHEME}://settings/metrics"
+- extendedWaitUntil:
+    visible:
+      id: "metrics\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-09-metrics
+- openLink: "${SCHEME}://settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings\\.screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: themes-10-settings
+# Mode cycle on the Appearance screen: light → dark → day-night → system.
+- openLink: "${SCHEME}://settings/appearance"
+- extendedWaitUntil:
+    visible:
+      id: "appearance\\.screen"
+    timeout: 15000
+- tapOn:
+    id: "appearance\\.theme\\.georglauterbach\\.evergruv"
+- tapOn:
+    id: "appearance\\.mode\\.light"
+- takeScreenshot: themes-11-mode-light
+- tapOn:
+    id: "appearance\\.mode\\.dark"
+- takeScreenshot: themes-12-mode-dark
+- tapOn:
+    id: "appearance\\.mode\\.day-night"
+- assertVisible:
+    id: "appearance\\.modeDetail"
+    text: "Approx\\. daylight .*|Fallback daylight .*"
+- takeScreenshot: themes-13-mode-day-night
+- tapOn:
+    id: "appearance\\.mode\\.system"
+- takeScreenshot: themes-14-mode-system
+# Clean up: remove Dracula; Evergruv stays.
+- tapOn:
+    id: "appearance\\.remove\\.dracula-theme\\.theme-dracula"
+- assertNotVisible:
+    id: "appearance\\.theme\\.dracula-theme\\.theme-dracula"
+- takeScreenshot: themes-15-removed

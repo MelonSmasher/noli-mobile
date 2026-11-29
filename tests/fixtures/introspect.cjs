@@ -1,0 +1,94 @@
+// @ts-check
+// Runs `expo config --type introspect` the way the Expo CLI does
+// (@expo/cli config/configAsync.js: getPrebuildConfigAsync, then
+// compileModsAsync with `introspect: true`) and prints the resolved config as
+// JSON, with opt-in faults for tests/expo-introspect.test.ts's negative
+// controls. Nothing in the project is modified:
+//
+//   --restore-fingerprint-write   withNativeFingerprint without its
+//       introspection guard: the real plugin's source with its `introspect` guard
+//       removed, loaded in this process only. Its mods run against a temporary
+//       mirror of the project without ios/ and android/, so the write it now
+//       attempts can never land in the checkout.
+//   --uses-non-exempt-encryption  `ios.config.usesNonExemptEncryption: false`
+//       set on the resolved config before the mods run, as if app.config.ts
+//       declared it.
+//
+// Usage: APP_VARIANT=<variant> node tests/fixtures/introspect.cjs [flags]
+const fs = require("node:fs");
+const Module = require("node:module");
+const os = require("node:os");
+const path = require("node:path");
+
+// Real paths: Expo resolves plugins through them (macOS /tmp is /private/tmp),
+// and the injected plugin has to sit under the same cache key.
+const projectRoot = fs.realpathSync(path.join(__dirname, "..", ".."));
+const projectRequire = Module.createRequire(path.join(projectRoot, "package.json"));
+const flags = new Set(process.argv.slice(2));
+const FLAGS = ["--restore-fingerprint-write", "--uses-non-exempt-encryption"];
+for (const flag of flags) {
+  if (!FLAGS.includes(flag)) throw new Error(`Unknown flag ${flag}; expected ${FLAGS.join(", ")}.`);
+}
+
+/** Loads withNativeFingerprint with its write unconditional, in place of the real one. */
+function restoreFingerprintWrite() {
+  const pluginPath = path.join(projectRoot, "plugins", "withNativeFingerprint.cjs");
+  const source = fs.readFileSync(pluginPath, "utf8");
+  const guard = "  if (!introspect) {\n";
+  if (source.split(guard).length !== 2) {
+    throw new Error(`Expected exactly one \`${guard.trim()}\` in ${pluginPath}.`);
+  }
+  const plugin = new Module(pluginPath);
+  plugin.filename = pluginPath;
+  // @ts-expect-error: Node's internal lookup paths, as Module.prototype.load sets them.
+  plugin.paths = Module._nodeModulePaths(path.dirname(pluginPath));
+  // @ts-expect-error: Module.prototype._compile is internal but stable.
+  plugin._compile(source.replace(guard, "  {\n"), pluginPath);
+  plugin.loaded = true;
+  require.cache[pluginPath] = plugin;
+}
+
+/** A temporary project root linking every top-level entry except the native directories. */
+function mirrorWithoutNativeDirectories() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "noli-introspect-"));
+  for (const entry of fs.readdirSync(projectRoot)) {
+    if (entry === "ios" || entry === "android" || entry === ".git") continue;
+    fs.symlinkSync(path.join(projectRoot, entry), path.join(root, entry));
+  }
+  return root;
+}
+
+async function main() {
+  // As `expo config --json`: plugin logging must not reach the JSON on stdout.
+  console.log = console.info = console.warn = () => undefined;
+  if (flags.has("--restore-fingerprint-write")) restoreFingerprintWrite();
+  const { getPrebuildConfigAsync } = projectRequire("@expo/prebuild-config");
+  const { compileModsAsync } = projectRequire("@expo/config-plugins/build/plugins/mod-compiler.js");
+  const platforms = ["ios", "android"];
+  const config = await getPrebuildConfigAsync(projectRoot, { platforms });
+  if (flags.has("--uses-non-exempt-encryption")) {
+    config.exp.ios = {
+      ...config.exp.ios,
+      config: { ...config.exp.ios?.config, usesNonExemptEncryption: false },
+    };
+  }
+  const modRoot = flags.has("--restore-fingerprint-write")
+    ? mirrorWithoutNativeDirectories()
+    : projectRoot;
+  try {
+    await compileModsAsync(config.exp, {
+      projectRoot: modRoot,
+      introspect: true,
+      platforms,
+      assertMissingModProviders: false,
+    });
+  } finally {
+    if (modRoot !== projectRoot) fs.rmSync(modRoot, { recursive: true, force: true });
+  }
+  process.stdout.write(JSON.stringify(config.exp));
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : error}\n`);
+  process.exitCode = 1;
+});

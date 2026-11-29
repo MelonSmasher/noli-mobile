@@ -1,0 +1,45 @@
+{
+  "id": "noli-test.edge-cases",
+  "name": "Edge cases",
+  "publisher": "noli-test",
+  "version": "1.0.0",
+  "variants": [
+    {
+      "label": "Pale, transparent focus",
+      "appearance": "light",
+      "colors": {
+        "editor.background": "#fafaf0",
+        "editor.foreground": "#c8c8c0",
+        "focusBorder": "#00000000",
+        "button.background": "#2a7a4b80",
+        "textLink.foreground": "#1167bd",
+        "terminal.ansiGreen": "#2e9e2e",
+        "terminal.ansiRed": "#d01818",
+        "terminal.ansiMagenta": "#a020a0"
+      }
+    },
+    {
+      "label": "Translucent editor, shorthand colours",
+      "appearance": "dark",
+      "colors": {
+        "editor.background": "#1238",
+        "foreground": "#eee",
+        "sideBar.background": "#0a0a14",
+        "badge.background": "#f80",
+        "button.foreground": "#000",
+        "editorError.foreground": "#ff000040",
+        "errorForeground": "#ff5555",
+        "editorWarning.foreground": "#e5c07b",
+        "editorInfo.foreground": "#61afef",
+        "gitDecoration.addedResourceForeground": "#98c379"
+      }
+    },
+    {
+      "label": "Nothing but a pane",
+      "appearance": "dark",
+      "colors": {
+        "editorPane.background": "#000000"
+      }
+    }
+  ]
+}
