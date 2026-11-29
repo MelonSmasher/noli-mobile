@@ -909,6 +909,8 @@ jobs:
           mkdir -p artifacts/xcuitest build/sim build/uitests
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # NoliNavMapUITests opens every route by link: no "Open in…" prompt.
+          .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
           xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
           ditto -x -k dist/noli-preview-simulator.app.zip build/sim
           xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
