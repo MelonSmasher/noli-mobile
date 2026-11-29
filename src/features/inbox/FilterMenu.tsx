@@ -193,7 +193,8 @@ export function HomeSearchToolbar() {
           onChangeText={(search) => homeControls.setFilters({ search })}
           placeholder="Search"
           accessibilityLabel="Search threads"
-          inputRef={searchInput}
+          inputRef={searchInput.ref}
+          onBlur={searchInput.onBlur}
           onSubmitEditing={homeControls.userInteracted}
           testID="home.search"
         />

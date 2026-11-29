@@ -357,6 +357,7 @@ exports[`Home's bottom chrome on iPhone 17 Pro, Evergruv dark follows T3's arran
               cursorColor="#d8a657"
               keyboardAppearance="dark"
               maxFontSizeMultiplier={2}
+              onBlur={[Function]}
               onChangeText={[Function]}
               onSubmitEditing={[Function]}
               placeholder="Search"
@@ -830,6 +831,7 @@ exports[`Home's bottom chrome on iPhone 17 Pro, Evergruv light follows T3's arra
               cursorColor="#8da101"
               keyboardAppearance="light"
               maxFontSizeMultiplier={2}
+              onBlur={[Function]}
               onChangeText={[Function]}
               onSubmitEditing={[Function]}
               placeholder="Search"
