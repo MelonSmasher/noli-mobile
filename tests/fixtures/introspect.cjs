@@ -10,9 +10,9 @@
 //       removed, loaded in this process only. Its mods run against a temporary
 //       mirror of the project without ios/ and android/, so the write it now
 //       attempts can never land in the checkout.
-//   --uses-non-exempt-encryption  `ios.config.usesNonExemptEncryption: false`
-//       set on the resolved config before the mods run, as if app.config.ts
-//       declared it.
+//   --drop-non-exempt-encryption  app.config.ts's `ITSAppUsesNonExemptEncryption`
+//       removed from the resolved config before the mods run, as if it had
+//       lost the declaration.
 //
 // Usage: APP_VARIANT=<variant> node tests/fixtures/introspect.cjs [flags]
 const fs = require("node:fs");
@@ -25,7 +25,7 @@ const path = require("node:path");
 const projectRoot = fs.realpathSync(path.join(__dirname, "..", ".."));
 const projectRequire = Module.createRequire(path.join(projectRoot, "package.json"));
 const flags = new Set(process.argv.slice(2));
-const FLAGS = ["--restore-fingerprint-write", "--uses-non-exempt-encryption"];
+const FLAGS = ["--restore-fingerprint-write", "--drop-non-exempt-encryption"];
 for (const flag of flags) {
   if (!FLAGS.includes(flag)) throw new Error(`Unknown flag ${flag}; expected ${FLAGS.join(", ")}.`);
 }
@@ -66,11 +66,10 @@ async function main() {
   const { compileModsAsync } = projectRequire("@expo/config-plugins/build/plugins/mod-compiler.js");
   const platforms = ["ios", "android"];
   const config = await getPrebuildConfigAsync(projectRoot, { platforms });
-  if (flags.has("--uses-non-exempt-encryption")) {
-    config.exp.ios = {
-      ...config.exp.ios,
-      config: { ...config.exp.ios?.config, usesNonExemptEncryption: false },
-    };
+  if (flags.has("--drop-non-exempt-encryption")) {
+    const { ITSAppUsesNonExemptEncryption: _dropped, ...infoPlist } =
+      config.exp.ios?.infoPlist ?? {};
+    config.exp.ios = { ...config.exp.ios, infoPlist };
   }
   const modRoot = flags.has("--restore-fingerprint-write")
     ? mirrorWithoutNativeDirectories()

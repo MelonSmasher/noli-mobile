@@ -1,6 +1,13 @@
 name: Release
-# A `v<version>` tag runs the full CI suite, then publishes the signed
-# production APK. iOS has no binary release: it is built from source.
+# A `v<version>` tag runs the full CI suite, then, each independently of the
+# others:
+# - publish: the signed production APK as a GitHub release;
+# - testflight: the production iOS app, archived and uploaded to App Store
+#   Connect for TestFlight;
+# - play-internal: the production App Bundle on Google Play's internal
+#   testing track.
+# A store upload failing never holds back the GitHub release. Submitting a
+# build for store review stays manual (README: Store releases).
 on:
   push:
     tags: ["v*"]
@@ -12,9 +19,17 @@ concurrency:
 defaults:
   run:
     shell: bash
+env:
+  # As ci.yml's.
+  BUN_VERSION: "1.4.4"
+  NODE_VERSION: "26.11.1"
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+  EXPO_NO_TELEMETRY: "1"
+  EXPO_NO_GIT_STATUS: "1"
 jobs:
   # The tag names the version package.json and app.config.ts (the Android
-  # versionName) carry, before the full suite spends hours on it.
+  # versionName and iOS version, whose store build number derives from it)
+  # carry, before the full suite spends hours on it.
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -25,7 +40,7 @@ jobs:
       - name: Tag matches the app version
         run: |
           version="$(jq -r .version package.json)"
-          config="$(sed -n 's/^    version: "\([^"]*\)",$/\1/p' app.config.ts)"
+          config="$(sed -n 's/^export const APP_VERSION = "\([^"]*\)";$/\1/p' app.config.ts)"
           test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
           test "$config" = "$version" || { echo "app.config.ts version ${config:-not found} does not match package.json version $version"; exit 1; }
           echo "Releasing Noli Mobile $version."
@@ -73,7 +88,7 @@ jobs:
           apk=dist/noli-production-release.apk
           test -f "$apk" || { echo "$apk is missing: the production build was not signed with the project key"; ls dist; exit 1; }
           (cd dist && sha256sum -c noli-production-release.apk.sha256)
-          .github/scripts/verify-apk-signer.sh "$tools/apksigner" "$apk"
+          APKSIGNER="$tools/apksigner" .github/scripts/verify-release-signer.sh "$apk"
           badging="$("$tools/aapt2" dump badging "$apk" | sed -n 1p)"
           echo "$badging"
           version_name="$(printf '%s\n' "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
@@ -123,3 +138,147 @@ jobs:
             cmp "$asset" "$RUNNER_TEMP/release-verification/$(basename "$asset")"
           done
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  # Automatic signing in the cloud: the App Store Connect API key (Admin, so
+  # it may create the certificate and the app's and share extension's
+  # profiles) lets xcodebuild provision both targets and upload the export.
+  # The team ID is a secret: GitHub masks it in the log, and neither the
+  # xcodebuild logs nor the archive (whose profiles carry it) leave the job.
+  testflight:
+    needs: ci
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      APP_VARIANT: production
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: App Store Connect secrets are set
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          for name in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY; do
+            test -n "${!name}" || { echo "$name is not set (README: Store releases)."; exit 1; }
+          done
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - name: Install dependencies and verify Noli package provenance
+        run: .github/scripts/bun-install.sh
+      - name: Fetch Mesh Core and the client library
+        run: |
+          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
+      # The paid team: App Groups and the share extension
+      # (codes.noli.mobile.expo-sharing-extension, group.codes.noli.mobile).
+      - name: Prebuild
+        env:
+          NOLI_IOS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOLI_IOS_TEAM_KIND: paid
+        run: bunx expo prebuild --clean --platform ios
+      - name: Archive, export and upload to App Store Connect
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
+          mkdir -p "$(dirname "$key")" logs
+          printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID")
+          # The version and build number come from app.config.ts
+          # (storeBuildNumber); App Store Connect must not rewrite them.
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist" > /dev/null
+          # The full logs stay on the runner; a failure prints their tail.
+          xcodebuild archive \
+            -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Noli.xcarchive" \
+            "${auth[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            > logs/archive.log 2>&1 \
+            || { tail -n 200 logs/archive.log; exit 1; }
+          tail -n 5 logs/archive.log
+          bun scripts/check-go-runtimes.ts "$RUNNER_TEMP/Noli.xcarchive/Products/Applications/Noli.app"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" \
+            > logs/export.log 2>&1 \
+            || { tail -n 200 logs/export.log; exit 1; }
+          tail -n 20 logs/export.log
+      - name: Remove the API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/app-store-connect"
+
+  # The project key is the upload key Play App Signing expects (README: Store
+  # releases). Play's API refuses an app's first bundle, so the first
+  # release is uploaded by hand.
+  play-internal:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-production
+          path: dist
+      - name: Verify the bundle
+        run: |
+          aab=dist/noli-production-release.aab
+          test -f "$aab" || { echo "$aab is missing: the production build was not signed with the project key"; ls dist; exit 1; }
+          (cd dist && sha256sum -c noli-production-release.aab.sha256)
+          .github/scripts/verify-release-signer.sh "$aab"
+      - name: Google Cloud credentials
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          # Only the access token is used; no credentials file in the workspace.
+          create_credentials_file: false
+      - name: Upload to the internal testing track
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: bun scripts/play-upload.ts dist/noli-production-release.aab --track internal
