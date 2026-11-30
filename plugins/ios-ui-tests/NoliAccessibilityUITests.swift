@@ -9,6 +9,12 @@ import XCTest
 /// - the app's ⌘ shortcuts.
 final class NoliAccessibilityUITests: XCTestCase {
   private let timeout: TimeInterval = 15
+  /// How long the search field may take to report the cursor after ⌘F
+  /// closed a sheet. The app asks for it within milliseconds, but on the
+  /// 3-vCPU hosted runner UIKit took up to 3.5 s to make the field first
+  /// responder, and up to 9.7 s again after the dismissal took it back
+  /// (14.5 s after ⌘F in all); a local simulator takes about 50 ms.
+  private let focusTimeout: TimeInterval = 60
 
   private struct Surface {
     let name: String
@@ -114,7 +120,8 @@ final class NoliAccessibilityUITests: XCTestCase {
     XCTAssertTrue(search.waitForExistence(timeout: timeout), "Home's search field")
     let focused = NSPredicate(format: "hasKeyboardFocus == true")
     let focus = expectation(for: focused, evaluatedWith: search)
-    XCTAssertEqual(XCTWaiter.wait(for: [focus], timeout: timeout), .completed, "⌘F puts the cursor in search")
+    let result = XCTWaiter.wait(for: [focus], timeout: focusTimeout)
+    XCTAssertEqual(result, .completed, "⌘F puts the cursor in search")
     attach(app, "keyboard-search")
     // Only one Home: ⌘[ has nothing to go back to, so neither screen comes back.
     app.typeKey("[", modifierFlags: .command)
