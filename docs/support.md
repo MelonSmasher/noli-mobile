@@ -23,6 +23,6 @@ A paired phone acts as the machine's own user, so pair only phones you control.
 
 ## Lost phone
 
-Revoke the phone on each machine (in Noli under Settings → Connection, or with `noli-server mesh revoke`), then remove its node in the Tailscale admin console.
+Revoke the phone on each machine: in the Noli desktop app under Settings → Mesh, or on a headless server with `noli-server mesh revoke <controller id>` (`noli-server mesh status` lists the controllers). Then remove the phone's node in the Tailscale admin console.
 
 See also the [privacy policy](../privacy/).
