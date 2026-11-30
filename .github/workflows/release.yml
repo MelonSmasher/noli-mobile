@@ -97,6 +97,17 @@ jobs:
             echo "Release lookup for $GITHUB_REF_NAME returned $status; refusing to create it" >&2
             exit 1
           fi
+          # A draft has no tag until it is published, so the lookup above
+          # misses one: refuse if this tag already has a draft too.
+          drafts="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\")] | length")"
+          if [ "$drafts" != 0 ]; then
+            echo "A draft release for $GITHUB_REF_NAME already exists; delete it before re-running" >&2
+            exit 1
+          fi
+          # From here on a failure deletes this run's draft (never a published
+          # release), so a re-run of the job starts clean.
+          trap 'if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes; fi' EXIT
           notes="Android: noli-mobile-$VERSION.apk, signed with the Noli Mobile release key; SHA-256 in SHA256SUMS.
 
           iOS has no binary release; build it from source (README)."
