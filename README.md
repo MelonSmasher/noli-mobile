@@ -93,7 +93,36 @@ Everything the app takes from Noli is pinned to an exact release and verified by
 - `bun run test:screenshots`: rendered baselines of every primitive and route, Evergruv light and dark, at iPhone and Pixel sizes.
 - `e2e/*.yaml`: Maestro smoke, navigation map and stress flows; XCUITest targets come from `plugins/withIosUiTests.cjs`.
 
-GitHub Actions (`.github/workflows/`) runs the JavaScript checks, native lint and the Android and iOS simulator builds on every push and pull request. Nightly and release runs add the simulator and emulator suites, the native library rebuilds and the brand gallery. A `v*` tag publishes the signed Android APK.
+GitHub Actions (`.github/workflows/`) runs the JavaScript checks, native lint and the Android and iOS simulator builds on every push and pull request. Nightly and release runs add the simulator and emulator suites, the native library rebuilds and the brand gallery. A `v*` tag publishes the signed Android APK and uploads the store builds (below).
+
+## Store releases
+
+A `v<version>` tag (matching `package.json` and `APP_VERSION` in `app.config.ts`) runs `release.yml`. After the full CI suite, three jobs run independently, so a store failure never holds back the GitHub release:
+
+- `publish`: the signed production APK on GitHub Releases.
+- `testflight`: archives the production iOS app with automatic signing and uploads it to App Store Connect, where it appears in TestFlight.
+- `play-internal`: uploads the production App Bundle (`noli-production-release.aab`, signed with the project key as Play's upload key) to Google Play's internal testing track through the Play Developer API.
+
+Both stores get the build number `major * 10000 + minor * 100 + patch` (0.1.0 is 100) as Android `versionCode` and iOS `CFBundleVersion`. Each store refuses a number it has seen, so every store release needs a new version, and minor and patch stay below 100.
+
+Repository secrets:
+
+| Secret                                                                                         | Used for                                                                                                          |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `APPLE_TEAM_ID`                                                                                | The paid Apple team that signs the App Store build. Kept out of the repository.                                   |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY` (`.p8`) | An Admin App Store Connect API key: cloud signing of the app and its share extension, and the upload.             |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PLAY_SERVICE_ACCOUNT`                                   | Workload Identity Federation for a service account with release access in Play Console; no long-lived Google key. |
+| `NOLI_ANDROID_RELEASE_KEYSTORE`, `NOLI_ANDROID_KEYSTORE_PASSWORD`, `NOLI_ANDROID_KEY_PASSWORD` | The project release key (base64 PKCS12, alias `noli`): the APK's signing key and Play's upload key.               |
+
+The App Store build signs `codes.noli.mobile` and its share extension `codes.noli.mobile.expo-sharing-extension`, both with the App Group `group.codes.noli.mobile`.
+
+Done by hand:
+
+- **Play App Signing enrollment**, once: run the `Play signing key` workflow from master with the encryption public key Play Console shows under App signing ("Export and upload a key from Java keystore"), then upload the `noli-signing-key.zip` artifact there. It holds the release key encrypted to Google by Google's `pepk.jar`, which the workflow pins by SHA-256.
+- **The first Play upload.** The Play Developer API refuses an app's first bundle; upload that one in Play Console. `play-internal` handles every later release.
+- **Store review.** CI stops at TestFlight and the internal track. Promoting a build to production and submitting it for review happen in App Store Connect and Play Console.
+
+Export compliance: the app uses encryption iOS does not provide (WireGuard in the embedded Tailscale node, SQLCipher), so `Info.plist` declares `ITSAppUsesNonExemptEncryption`. The App Store release excludes France, so no French encryption documentation is filed.
 
 ## License
 

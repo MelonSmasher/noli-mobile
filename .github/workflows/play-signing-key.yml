@@ -1,0 +1,73 @@
+name: Play signing key
+# Exports the project release key for Play App Signing (README: Store
+# releases), once, when the app is enrolled: Play Console > Test and release >
+# App integrity > App signing > "Export and upload a key from Java keystore".
+# The key Google shows there goes into `encryption_public_key`; the
+# noli-signing-key.zip this uploads is encrypted to Google, so only Play can
+# read the private key in it. Upload the zip on the same Play Console page.
+#
+# Google's pepk.jar is pinned by its SHA-256: the URL is unversioned, so a
+# changed tool fails here instead of handling the release key unreviewed.
+on:
+  workflow_dispatch:
+    inputs:
+      encryption_public_key:
+        description: Play Console's encryption public key (the PEM, or the older hex key)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  PEPK_URL: https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+  PEPK_SHA256: aaccc0774b240aa5304bdad2a49865e92f229ca73209ecb6eaafe75dc858e24e
+jobs:
+  export:
+    # The keystore secrets are only ever handed to master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download and verify pepk
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/pepk.jar" "$PEPK_URL"
+          echo "${PEPK_SHA256}  $RUNNER_TEMP/pepk.jar" | sha256sum -c -
+      - name: Export the encrypted release key
+        env:
+          NOLI_ANDROID_RELEASE_KEYSTORE: ${{ secrets.NOLI_ANDROID_RELEASE_KEYSTORE }}
+          NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NOLI_ANDROID_KEYSTORE_PASSWORD }}
+          NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
+          PLAY_ENCRYPTION_PUBLIC_KEY: ${{ inputs.encryption_public_key }}
+        run: |
+          for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
+            test -n "${!name}" || { echo "$name is not set (README: Android release keystore)."; exit 1; }
+          done
+          umask 077
+          # The secret holds the base64 of the PKCS12 keystore.
+          printf '%s' "$NOLI_ANDROID_RELEASE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          mkdir -p dist
+          # pepk prompts for both passwords; pepk-export.py answers on a
+          # terminal so they never appear on a command line or in the log.
+          .github/scripts/pepk-export.py "$RUNNER_TEMP/pepk.jar" "$RUNNER_TEMP/release.keystore" noli dist/noli-signing-key.zip
+          unzip -l dist/noli-signing-key.zip
+      - name: Remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: noli-signing-key
+          path: dist/noli-signing-key.zip
+          retention-days: 1
+          if-no-files-found: error

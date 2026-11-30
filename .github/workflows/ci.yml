@@ -350,6 +350,9 @@ jobs:
       # receive the key: their APK is signed with a key generated in this job
       # and named so; it cannot update a project-key install. The development
       # release build carries the brand gallery for brand-gallery-android.
+      # Production with the project key also builds the Android App Bundle
+      # release.yml uploads to Google Play: the project key is its upload key
+      # (README: Store releases), so an ephemeral-key bundle would be useless.
       - name: Release build
         env:
           NOLI_ANDROID_RELEASE_KEYSTORE: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
@@ -383,25 +386,35 @@ jobs:
               -storepass "$NOLI_ANDROID_KEYSTORE_PASSWORD" -alias "$NOLI_ANDROID_KEY_ALIAS" \
               -keyalg RSA -keysize 4096 -validity 2 -dname "CN=Noli Mobile CI ephemeral ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
-          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=4 assembleRelease)
+          tasks=(assembleRelease)
+          if [ "$suffix" = release ] && [ "$APP_VARIANT" = production ]; then
+            tasks+=(bundleRelease)
+          fi
+          (cd android && ./gradlew --no-daemon --stacktrace --max-workers=4 "${tasks[@]}")
           cp android/app/build/outputs/apk/release/app-release.apk "dist/noli-${APP_VARIANT}-${suffix}.apk"
-      - name: APK signatures
+          if [ "$suffix" = release ] && [ "$APP_VARIANT" = production ]; then
+            cp android/app/build/outputs/bundle/release/app-release.aab "dist/noli-production-release.aab"
+          fi
+      - name: APK and bundle signatures
         run: |
-          apksigner="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/apksigner"
-          for apk in dist/*.apk; do "$apksigner" verify --print-certs "$apk"; done
-          # A project-key APK must carry the project key's certificate, so a
-          # wrong keystore secret fails here; an ephemeral-key build must not
-          # produce a project-key file name.
+          export APKSIGNER="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION/apksigner"
+          for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk"; done
+          # A project-key APK or bundle must carry the project key's
+          # certificate, so a wrong keystore secret fails here; an
+          # ephemeral-key build must not produce a project-key file name.
           if [ "$PROJECT_KEY" = true ]; then
-            .github/scripts/verify-apk-signer.sh "$apksigner" "dist/noli-${APP_VARIANT}-release.apk"
+            .github/scripts/verify-release-signer.sh "dist/noli-${APP_VARIANT}-release.apk"
+            if [ "$APP_VARIANT" = production ]; then
+              .github/scripts/verify-release-signer.sh dist/noli-production-release.aab
+            fi
           else
-            test -f "dist/noli-${APP_VARIANT}-release-ephemeral-key.apk" && test ! -e "dist/noli-${APP_VARIANT}-release.apk"
+            test -f "dist/noli-${APP_VARIANT}-release-ephemeral-key.apk" && test ! -e "dist/noli-${APP_VARIANT}-release.apk" && test ! -e dist/noli-production-release.aab
           fi
       # Mesh Core's link rule: one Go runtime, libnolimesh.so, in every ABI.
       - name: One Go runtime
         run: bun scripts/check-go-runtimes.ts dist/*.apk
       - name: Checksums
-        run: (cd dist && for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done && cat ./*.sha256)
+        run: (cd dist && for file in *.apk *.aab; do [ -e "$file" ] || continue; sha256sum "$file" > "$file.sha256"; done && cat ./*.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-${{ matrix.variant }}
