@@ -908,6 +908,8 @@ jobs:
           mkdir -p artifacts/xcuitest build/sim build/uitests
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # The crash report search below takes reports newer than this file.
+          touch sim-created
           # NoliNavMapUITests opens every route by link: no "Open in…" prompt.
           .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
           xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
@@ -946,6 +948,11 @@ jobs:
             -derivedDataPath build/uitests-dd \
             -only-testing:NoliUITests/NoliAccessibilityUITests/testNothingMovesUnderReduceMotion \
             -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliReduceMotion.xcresult
+      # NoliNavMapUITests once lost the app between two links (the home screen
+      # showed, then a fresh launch): keep any crash report it leaves.
+      - name: Crash reports
+        if: always()
+        run: find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
