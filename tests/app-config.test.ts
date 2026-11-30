@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -7,10 +7,12 @@ import type { ExpoConfig } from "expo/config";
 import { withPlugins, type ModConfig } from "expo/config-plugins";
 
 import {
+  APP_VERSION,
   createAppConfig,
   NATIVE_FINGERPRINT_FILE,
   NATIVE_VARIANT_FILE,
   resolveAppVariant,
+  storeBuildNumber,
 } from "../app.config";
 
 type EntitlementsMod = NonNullable<NonNullable<ModConfig["ios"]>["entitlements"]>;
@@ -62,6 +64,44 @@ describe("platform floors", () => {
         [string, Record<string, unknown>] | undefined;
     expect(plugin("expo-build-properties")?.[1]).toMatchObject({ android: { minSdkVersion: 26 } });
     expect(plugin("./plugins/withIosUiTests.cjs")?.[1]).toEqual({ deploymentTarget: "17.0" });
+  });
+});
+
+describe("store build numbers", () => {
+  it("derives one build number from major.minor.patch", () => {
+    expect(storeBuildNumber("0.1.0")).toBe(100);
+    expect(storeBuildNumber("0.1.1")).toBe(101);
+    expect(storeBuildNumber("0.2.0")).toBe(200);
+    expect(storeBuildNumber("1.0.0")).toBe(10000);
+    expect(storeBuildNumber("12.99.99")).toBe(129999);
+  });
+
+  it("refuses versions whose number could collide or is not a store version", () => {
+    for (const version of ["0.100.0", "0.1.100", "0.2.0-rc.1", "1.0", "01.0.0", "v1.0.0", ""]) {
+      expect(() => storeBuildNumber(version)).toThrow(/major\.minor\.patch/);
+    }
+  });
+
+  it("refuses a version above Google Play's largest versionCode", () => {
+    expect(storeBuildNumber("210000.0.0")).toBe(2_100_000_000);
+    expect(() => storeBuildNumber("210000.0.1")).toThrow(/above Google Play's 2100000000/);
+  });
+
+  it.each(["development", "preview", "production"])(
+    "gives %s the version's Android versionCode and iOS build number",
+    (variant) => {
+      const config = createAppConfig({ APP_VARIANT: variant }, projectRoot);
+      expect(config.version).toBe(APP_VERSION);
+      expect(config.android?.versionCode).toBe(storeBuildNumber(APP_VERSION));
+      expect(config.ios?.buildNumber).toBe(String(storeBuildNumber(APP_VERSION)));
+    },
+  );
+
+  it("keeps package.json on the same version", () => {
+    const manifest: unknown = JSON.parse(
+      readFileSync(path.join(__dirname, "..", "package.json"), "utf8"),
+    );
+    expect(manifest).toMatchObject({ version: APP_VERSION });
   });
 });
 

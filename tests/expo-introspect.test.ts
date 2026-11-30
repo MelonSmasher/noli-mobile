@@ -60,9 +60,12 @@ function introspectWith(variant: string, flags: string[]) {
   });
 }
 
-/** The store answers export compliance at submission (README, #6). */
-function expectNoExportComplianceAnswer(infoPlist: Record<string, unknown>) {
-  expect(infoPlist).not.toHaveProperty("ITSAppUsesNonExemptEncryption");
+/**
+ * The app ships non-exempt encryption (WireGuard, SQLCipher): app.config.ts
+ * declares it so App Store Connect does not ask per build (README: Store releases).
+ */
+function expectExportComplianceDeclared(infoPlist: Record<string, unknown>) {
+  expect(infoPlist.ITSAppUsesNonExemptEncryption).toBe(true);
 }
 
 const snapshotFingerprintFiles = () =>
@@ -88,8 +91,8 @@ describe.each(VARIANTS)("expo config --type introspect (%s)", (variant, name, sc
     expect(infoPlist().CFBundleURLTypes).toContainEqual({ CFBundleURLSchemes: [scheme, id] });
   });
 
-  it("leaves the export-compliance answer to store submission (README, #6)", () => {
-    expectNoExportComplianceAnswer(infoPlist());
+  it("declares non-exempt encryption for export compliance (README: Store releases)", () => {
+    expectExportComplianceDeclared(infoPlist());
   });
 
   it("locks the phone to portrait", () => {
@@ -127,11 +130,11 @@ describe("negative controls", () => {
     });
   }, 120_000);
 
-  it("fails the export-compliance assertion when usesNonExemptEncryption is declared", async () => {
-    const { stdout } = await introspectWith("preview", ["--uses-non-exempt-encryption"]);
+  it("fails the export-compliance assertion when app.config.ts loses the declaration", async () => {
+    const { stdout } = await introspectWith("preview", ["--drop-non-exempt-encryption"]);
     const infoPlist = (JSON.parse(stdout) as Introspected)._internal.modResults.ios.infoPlist;
-    expect(infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
-    expect(() => expectNoExportComplianceAnswer(infoPlist)).toThrow();
+    expect(infoPlist).not.toHaveProperty("ITSAppUsesNonExemptEncryption");
+    expect(() => expectExportComplianceDeclared(infoPlist)).toThrow();
   }, 120_000);
 });
 

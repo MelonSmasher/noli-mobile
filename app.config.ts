@@ -23,6 +23,38 @@ export const VARIANTS: Readonly<Record<AppVariant, VariantConfig>> = {
   production: { name: "Noli", scheme: "noli", applicationId: "codes.noli.mobile" },
 };
 
+/**
+ * The app's version (CFBundleShortVersionString, Android versionName).
+ * release.yml checks a `v*` tag against it and package.json.
+ */
+export const APP_VERSION = "0.1.0";
+
+/**
+ * The store build number for a version: major * 10000 + minor * 100 + patch,
+ * so 0.1.0 is 100 and 0.1.1 is 101. Android's versionCode and iOS's
+ * CFBundleVersion both use it. Each store refuses a number it has already
+ * seen and Play refuses a lower one, so it must grow with every release;
+ * minor and patch are therefore capped at 99 and pre-release versions
+ * (0.2.0-rc.1, which App Store Connect refuses as a version anyway) have no
+ * number. Every variant shares APP_VERSION, so a version no store could take
+ * fails every build, in pull-request CI rather than first at a release tag.
+ */
+export function storeBuildNumber(version: string): number {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(version);
+  if (!match) {
+    throw new Error(
+      `The app version must be major.minor.patch with minor and patch at most 99 for a store build number; got ${JSON.stringify(version)}.`,
+    );
+  }
+  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const number = major * 10000 + minor * 100 + patch;
+  // Google Play's largest versionCode.
+  if (number > 2_100_000_000) {
+    throw new Error(`${version} gives build number ${number}, above Google Play's 2100000000.`);
+  }
+  return number;
+}
+
 // Floors qualified with Mesh Core's mobile artifacts: its release builds the
 // XCFramework for iOS 17.0 and the AAR for API 26, so the
 // app declares the same. Both are above the SDK floors (Expo SDK 58 modules
@@ -205,7 +237,7 @@ export function createAppConfig(
   return {
     name: ids.name,
     slug: "noli-mobile",
-    version: "0.1.0",
+    version: APP_VERSION,
     platforms: ["ios", "android"],
     scheme: ids.scheme,
     orientation: "portrait",
@@ -214,20 +246,23 @@ export function createAppConfig(
     icon: `${BRAND_ASSETS}/icon-${variant}.png`,
     ios: {
       bundleIdentifier: iosBundleIdentifier,
+      buildNumber: String(storeBuildNumber(APP_VERSION)),
       supportsTablet: false,
       deploymentTarget: IOS_DEPLOYMENT_TARGET,
       ...(iosTeam ? { appleTeamId: iosTeam.teamId } : {}),
-      // Mesh Core's embedded Tailscale node takes direct LAN paths when it
-      // may; iOS asks for Local Network access the first time it tries
-      // (discovery or a connection), never at launch. Denied, traffic uses
-      // Tailscale's relays.
       infoPlist: {
+        // Mesh Core's embedded Tailscale node takes direct LAN paths when it
+        // may; iOS asks for Local Network access the first time it tries
+        // (discovery or a connection), never at launch. Denied, traffic uses
+        // Tailscale's relays.
         NSLocalNetworkUsageDescription:
           "Noli connects directly to your machines on this network when possible. Otherwise it uses Tailscale relays.",
+        // Export compliance: the app ships encryption iOS does not provide
+        // (WireGuard in the embedded Tailscale node, SQLCipher for the cache),
+        // so it is not exempt. The App Store release excludes France, so no
+        // French import documentation is needed (README: Store releases).
+        ITSAppUsesNonExemptEncryption: true,
       },
-      // No ITSAppUsesNonExemptEncryption: the export classification of the
-      // bundled WireGuard/TLS stack is answered for store builds
-      // (#6), not declared here (README: Export compliance).
       icon: {
         light: `${BRAND_ASSETS}/icon-${variant}.png`,
         dark: `${BRAND_ASSETS}/icon-${variant}-dark.png`,
@@ -236,6 +271,7 @@ export function createAppConfig(
     },
     android: {
       package: ids.applicationId,
+      versionCode: storeBuildNumber(APP_VERSION),
       // Android 13+ OnBackInvokedCallback dispatch, which gives the stack the
       // predictive-back animation on Android 14+. withAndroidPredictiveBackCompat
       // keeps JS back handling alive on Android 13-15.
