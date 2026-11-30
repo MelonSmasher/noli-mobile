@@ -3424,7 +3424,7 @@ This phone hasn't reached it yet.
               ]
             }
           >
-            On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+            On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
           </Text>
         </View>
         <View
@@ -3569,7 +3569,7 @@ This phone hasn't reached it yet.
               ]
             }
           >
-            No other machines found. Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+            No other machines found. Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
           </Text>
         </View>
       </View>
@@ -3810,7 +3810,7 @@ This phone hasn't reached it yet.
             ]
           }
         >
-          Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+          Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
         </Text>
       </View>
       <View
@@ -8351,7 +8351,7 @@ This phone hasn't reached it yet.
               ]
             }
           >
-            On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+            On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
           </Text>
         </View>
         <View
@@ -8496,7 +8496,7 @@ This phone hasn't reached it yet.
               ]
             }
           >
-            No other machines found. Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+            No other machines found. Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
           </Text>
         </View>
       </View>
@@ -8737,7 +8737,7 @@ This phone hasn't reached it yet.
             ]
           }
         >
-          Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+          Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
         </Text>
       </View>
       <View

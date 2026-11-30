@@ -251,7 +251,7 @@ export function RecoverySection({
   return (
     <ListSection
       title="Recovery"
-      footer="Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone."
+      footer="Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone."
     >
       <ListRow
         label="This phone's controller ID"

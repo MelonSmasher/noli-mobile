@@ -109,9 +109,9 @@ function ScannerBody({ port, onCode, onClose }: Omit<PairingCodeScannerProps, "v
             Scan a pairing code
           </AppText>
           <AppText variant="footnote" tone="muted">
-            On the machine, open Noli → Settings → Noli Mesh and choose Pair a phone, or run
-            noli-server mesh hint. The code only picks the machine: you still compare the emoji and
-            approve there.
+            On the machine, open Noli → Settings → Mesh and choose Pair a phone, or run noli-server
+            mesh hint. The code only picks the machine: you still compare the emoji and approve
+            there.
           </AppText>
         </View>
         {view.kind === "camera" ? (
