@@ -61,7 +61,8 @@ describe("app shortcuts", () => {
           onChangeText={() => undefined}
           placeholder="Search"
           accessibilityLabel="Search threads"
-          inputRef={input}
+          inputRef={input.ref}
+          onBlur={input.onBlur}
           onSubmitEditing={homeControls.userInteracted}
           testID="home.search"
         />
@@ -164,6 +165,49 @@ describe("app shortcuts", () => {
     expect(focus).toHaveBeenCalledTimes(1);
     return ref;
   }
+
+  /** Stands in for UIKit reporting Home's search field as the first responder. */
+  function searchHoldsCursor() {
+    const field = screen.getByTestId("home.search") as unknown as HostInstance;
+    return jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue(field);
+  }
+
+  it("⌘F from a sheet that dismisses slowly refocuses when the dismissal takes the cursor", async () => {
+    await searchFromSheet();
+    const responder = searchHoldsCursor();
+    try {
+      // A slow device: the field still holds the cursor when a current
+      // device's dismissal would be over.
+      await act(async () => jest.advanceTimersByTime(1500));
+      expect(focus).toHaveBeenCalledTimes(1);
+      // The dismissal ends: iOS hands first responder back, and the field
+      // blurs (the real state again: no input holds the cursor).
+      responder.mockRestore();
+      await fireEvent(screen.getByTestId("home.search"), "blur");
+      await act(async () => jest.advanceTimersByTime(0));
+      expect(focus).toHaveBeenCalledTimes(2);
+      // Once only: a later blur is the user's, and the field stays blurred.
+      await fireEvent(screen.getByTestId("home.search"), "blur");
+      await act(async () => jest.advanceTimersByTime(100));
+      expect(focus).toHaveBeenCalledTimes(2);
+    } finally {
+      responder.mockRestore();
+    }
+  });
+
+  it("⌘F from a sheet leaves a blur after the dismissal limit alone", async () => {
+    await searchFromSheet();
+    const responder = searchHoldsCursor();
+    try {
+      await act(async () => jest.advanceTimersByTime(5000));
+      responder.mockRestore();
+      await fireEvent(screen.getByTestId("home.search"), "blur");
+      await act(async () => jest.advanceTimersByTime(100));
+      expect(focus).toHaveBeenCalledTimes(1);
+    } finally {
+      responder.mockRestore();
+    }
+  });
 
   it("⌘F from a sheet, then Return in the search, leaves the field blurred", async () => {
     await searchFromSheet();

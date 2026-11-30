@@ -598,8 +598,19 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Install dependencies and verify Noli package provenance
         run: .github/scripts/bun-install.sh
+      # The x86_64 library once rebuilt to other bytes on one runner while
+      # every other runner (and clean local builds) matched the lock: the CPU
+      # model and, on a mismatch, the rebuilt files are kept to tell why.
       - name: Rebuild libghostty-vt for Android
-        run: bun scripts/libghostty-vt.ts verify android
+        run: |
+          sed -n 's/^Model name:[[:space:]]*/runner CPU: /p' <(lscpu)
+          bun scripts/libghostty-vt.ts verify android --out "$RUNNER_TEMP/libghostty-vt-android"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: libghostty-vt-android-rebuilt
+          path: ${{ runner.temp }}/libghostty-vt-android/android/
+          retention-days: 30
 
   # noli-terminal's hosted unit and performance tests (modules/noli-terminal/
   # ios/Tests) on one simulator: the module's calls on the real core, CoreText
@@ -840,7 +851,7 @@ jobs:
           name: ios-simulator
       - name: Boot a simulator and install the app
         run: |
-          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          mkdir -p artifacts/maestro-ios build/sim
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
@@ -860,13 +871,59 @@ jobs:
             --format JUNIT --output artifacts/maestro-ios/report.xml \
             --test-output-dir artifacts/maestro-ios \
             e2e/smoke.yaml e2e/nav-map.yaml e2e/mesh-needs-login.yaml e2e/timeline-pinning.yaml e2e/timeline-open-latest.yaml
-      # The XCUITest smoke on the same build. The 20-reload mesh test runs in
-      # smoke-ios-reload-stress. testNothingMovesUnderReduceMotion needs Reduce
-      # Motion, which the simulator reads at boot, so it runs on its own after
-      # a reboot below.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: smoke-ios-simulator
+          path: artifacts/
+          retention-days: 30
+
+  # The XCUITest smoke on the same build, on its own runner and a fresh
+  # simulator: after the Maestro flows on one runner, the job ran past its
+  # time limit. The 20-reload mesh test runs in xcuitest-ios-mesh.
+  # testNothingMovesUnderReduceMotion needs Reduce Motion, which the
+  # simulator reads at boot, so it runs on its own after a reboot below.
+  xcuitest-ios-smoke:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # The crash report search below takes reports newer than this file.
+          touch sim-created
+          # NoliNavMapUITests opens every route by link: no "Open in…" prompt.
+          .github/scripts/approve-url-scheme.sh "$SIM_UDID" noli-preview codes.noli.mobile.preview
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          # XCTest evaluates UI queries inside the app and logs every
+          # attribute it reads (about 130,000 lines a minute), and xcodebuild
+          # mirrors the app's os_log to its stderr. On the hosted runner the
+          # app's main thread blocked in writev on that stream until a query
+          # timed out. The setting persists across the reboot below.
+          xcrun simctl spawn "$SIM_UDID" log config --subsystem com.apple.dt.xctest --mode level:off
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
       - name: XCUITest smoke
         run: |
-          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
           xcodebuild test-without-building \
             -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
             -derivedDataPath build/uitests-dd \
@@ -877,28 +934,36 @@ jobs:
       # skipped: TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION reaches the test as
       # NOLI_REQUIRE_REDUCE_MOTION, which turns a missing setting into a
       # failure. xcodebuild leaves the simulator shut down (or shutting down):
-      # boot it again first, waiting up to 2 minutes.
+      # boot it again first, waiting up to 2 minutes. The test compares two
+      # frames 1.5 s apart, status bar included, so the clock is pinned after
+      # the reboot: a minute turning over between them failed it once.
       - name: Reduce Motion
         run: |
           for _ in $(seq 60); do xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null 2>&1 && break; sleep 2; done
           xcrun simctl spawn "$SIM_UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool YES
           xcrun simctl shutdown "$SIM_UDID" && xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl status_bar "$SIM_UDID" override --time 9:41
           TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION=1 xcodebuild test-without-building \
             -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
             -derivedDataPath build/uitests-dd \
             -only-testing:NoliUITests/NoliAccessibilityUITests/testNothingMovesUnderReduceMotion \
             -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliReduceMotion.xcresult
+      # NoliNavMapUITests once lost the app between two links (the home screen
+      # showed, then a fresh launch): keep any crash report it leaves.
+      - name: Crash reports
+        if: always()
+        run: find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: smoke-ios-simulator
+          name: xcuitest-ios-smoke
           path: artifacts/
           retention-days: 30
 
   # JavaScript reload stress on iOS: e2e/mesh-reload-stress.yaml (20 reloads,
   # one node, one live runtime, one waiting status call, status still flows)
-  # and the XCUITest NoliMeshUITests (20 reloads and a background trip), on
-  # its own simulator. A reload once crashed the app in jsi::Value::~Value
+  # on its own simulator; xcuitest-ios-mesh runs the XCUITest half. A reload
+  # once crashed the app in jsi::Value::~Value
   # under worklets::cleanupRuntimeAware because react-native-worklets 0.13.0
   # mistook a new runtime at a dead runtime's address for the dead one;
   # patches/react-native-worklets@0.13.0.patch fixes it. No retry: a crash must
@@ -933,7 +998,7 @@ jobs:
           name: ios-simulator
       - name: Boot a simulator and install the app
         run: |
-          mkdir -p artifacts/maestro-ios artifacts/xcuitest build/sim build/uitests
+          mkdir -p artifacts/maestro-ios build/sim
           SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           # The crash report search below takes reports newer than this file.
@@ -949,13 +1014,6 @@ jobs:
             --format JUNIT --output artifacts/maestro-ios/report.xml \
             --test-output-dir artifacts/maestro-ios \
             e2e/mesh-reload-stress.yaml || status=1
-          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
-          xcodebuild test-without-building \
-            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
-            -derivedDataPath build/uitests-dd \
-            -only-testing:NoliUITests/NoliMeshUITests \
-            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliMeshUITests.xcresult \
-            || status=1
           # The app's crash reports from this run, if any.
           find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
           exit "$status"
@@ -963,6 +1021,60 @@ jobs:
         if: always()
         with:
           name: smoke-ios-reload-stress
+          path: artifacts/
+          retention-days: 30
+
+  # The XCUITest half of the reload stress (NoliMeshUITests: 20 reloads, one
+  # node, released runtimes, background and back) on its own runner and a
+  # fresh simulator, with XCTest's in-app query log off (see
+  # xcuitest-ios-smoke).
+  xcuitest-ios-mesh:
+    if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
+    needs: build-ios-simulator
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode and simulator runtime
+        run: |
+          test "$(xcodebuild -version | sed -n 1p)" = "Xcode 27.0" || { echo "Xcode 27.0 required"; exit 1; }
+          runtimes="$(xcrun simctl list runtimes)"
+          grep -q 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-0$' <<<"$runtimes" || { echo "the iOS 27.0 simulator runtime is not installed"; exit 1; }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-simulator
+      - name: Boot a simulator and install the app
+        run: |
+          mkdir -p artifacts/xcuitest build/sim build/uitests
+          SIM_UDID="$(xcrun simctl create noli-ci com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-0)"
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          # The crash report search below takes reports newer than this file.
+          touch sim-created
+          xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl spawn "$SIM_UDID" log config --subsystem com.apple.dt.xctest --mode level:off
+          ditto -x -k dist/noli-preview-simulator.app.zip build/sim
+          xcrun simctl install "$SIM_UDID" build/sim/NoliPreview.app
+          ditto -x -k dist/noli-preview-simulator-uitests.zip build/uitests
+      - name: NoliMeshUITests
+        run: |
+          status=0
+          xcodebuild test-without-building \
+            -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
+            -derivedDataPath build/uitests-dd \
+            -only-testing:NoliUITests/NoliMeshUITests \
+            -destination "id=$SIM_UDID" -resultBundlePath artifacts/xcuitest/NoliMeshUITests.xcresult \
+            || status=1
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'NoliPreview-*.ips' -newer sim-created -exec cp {} artifacts/ \; || true
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: xcuitest-ios-mesh
           path: artifacts/
           retention-days: 30
 
@@ -993,7 +1105,13 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          # avdmanager and the emulator no longer share a default AVD
+          # directory, so both read this one.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-ci.ini" || { echo "avdmanager did not create noli-ci in $ANDROID_AVD_HOME"; exit 1; }
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
       - name: Install dependencies and verify Noli package provenance
@@ -1151,7 +1269,11 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-api35 -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-api35.ini" || { echo "avdmanager did not create noli-api35 in $ANDROID_AVD_HOME"; exit 1; }
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
       - name: Install dependencies and verify Noli package provenance
@@ -1214,7 +1336,11 @@ jobs:
           .github/scripts/android-sdk.sh
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           .github/scripts/sdk-install.sh emulator "$SYSTEM_IMAGE"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | avdmanager create avd -n noli-ci -k "$SYSTEM_IMAGE" -d pixel_7
+          test -f "$ANDROID_AVD_HOME/noli-ci.ini" || { echo "avdmanager did not create noli-ci in $ANDROID_AVD_HOME"; exit 1; }
           scripts/pin-android-emulator.sh
       - name: Install Maestro
         run: .github/scripts/install-maestro.sh
