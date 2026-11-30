@@ -130,10 +130,12 @@ final class NoliAccessibilityUITests: XCTestCase {
     return app
   }
 
+  /// Opens the surface's link in the running app, as the system delivers a
+  /// tapped link (`XCUIApplication.open` would relaunch the app for each one).
   @discardableResult
   private func open(_ app: XCUIApplication, _ surface: Surface) throws -> XCUIElement {
     let url = try XCTUnwrap(URL(string: "\(NoliUITestConfig.scheme)://\(surface.path)"), surface.path)
-    app.open(url)
+    XCUIDevice.shared.system.open(url)
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let openButton = springboard.buttons["Open"]
     if openButton.waitForExistence(timeout: 2) { openButton.tap() }
