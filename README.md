@@ -4,7 +4,7 @@ The [Noli](https://github.com/MelonSmasher/noli) app for iPhone and Android. Pai
 
 The phone is a controller only. It never runs agents or exposes anything of its own. It reaches your machines over Noli Mesh through an app-owned Tailscale node, with no system VPN, VPN profile or device-wide route or DNS change.
 
-**Status:** 0.1.0, the first public release, for Noli 0.1.0. Expect rough edges.
+**Status:** 0.1.1, the first store release, for Noli 0.1.0. Expect rough edges.
 
 ## Install
 
