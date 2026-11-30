@@ -21,28 +21,30 @@ The app connects only to machines you pair with it. Pairing needs approval on th
 
 ## Tailscale
 
-Noli Mobile runs its own Tailscale node inside the app (no system VPN) to reach your machines.
+Noli Mobile runs its own Tailscale node inside the app (no system VPN) to reach your machines. Like any Tailscale device, it shares the following with Tailscale:
 
-- You sign in with your own Tailscale account. Tailscale's coordination server (`controlplane.tailscale.com`) receives what any Tailscale device sends: the node's name (`noli-` followed by your device's name), its public keys, and the network addresses it can be reached at.
-- When no direct path to a machine exists, traffic may pass through Tailscale's relay servers. It stays end-to-end encrypted, and Tailscale cannot read it.
-- The app turns off Tailscale's client log uploads. It refuses to join a tailnet that requires network flow logs, because those need log uploads.
+- **Sign-in:** you sign in to your own Tailscale account in the browser, with Tailscale and the identity provider you choose there.
+- **Coordination server** (`controlplane.tailscale.com`): the node's name (`noli-` followed by your device's name), its node and machine keys, the phone's OS and version, and the network addresses it can be reached at. The server sends back your tailnet's map of devices.
+- **Relays:** when no direct path to a machine exists, Tailscale's DERP relays carry the traffic. It stays end-to-end encrypted and Tailscale cannot read it, but the relays see node keys, IP addresses and the timing of packets.
+- **Connectivity checks:** STUN requests to Tailscale's servers, which learn the phone's public address.
+- **Logs:** the app turns off Tailscale's client log uploads. It refuses to join a tailnet that requires network flow logs, because those need log uploads.
 
 Tailscale's handling of this data is covered by [Tailscale's privacy policy](https://tailscale.com/privacy-policy).
 
 ## Optional features
 
-**Radio.** Off until you turn it on, and nothing is contacted while it's off. When it plays, the app connects directly to these hosts:
+**Radio.** Off until you turn it on, and nothing is contacted while it's off. Once it's on, the app connects directly to these hosts as you use it, including station searches before anything plays:
 
-- the station's stream host;
-- `api.radio-browser.info` for station search;
-- the stations' status pages for the track playing;
-- `itunes.apple.com` and `musicbrainz.org` for artist links.
+- the station's stream host (for example `stream.nightride.fm`), for the audio;
+- `*.api.radio-browser.info`, for station search;
+- `stream.nightride.fm` and `media01.gamingnow.net`, for the track playing;
+- `itunes.apple.com` and `musicbrainz.org`, for artist links.
 
 These requests carry no cookies or credentials, and nothing about your threads or machines.
 
 **Themes.** Browsing or installing a VS Code theme contacts [Open VSX](https://open-vsx.org) (`open-vsx.org`) with your search and the theme you choose.
 
-**Dictation.** Speech is recognized on the device whenever your language allows. Some languages can only be recognized by Apple's (iOS) or Google's (Android) speech service. For those, the app asks first, separately for each language. Only if you accept is the audio of your dictation sent to that service, under Apple's or Google's privacy policy. The microphone is used only while you dictate.
+**Dictation.** Speech is recognized on the device whenever your language allows. Some languages need a network speech service: Apple's on iOS, or on Android the phone's default speech recognition service (Google's on most phones). For those, the app asks first, separately for each language. Only if you accept is the audio of your dictation sent to that service, under its provider's privacy policy. The microphone is used only while you dictate.
 
 ## On your phone
 
@@ -51,17 +53,18 @@ These requests carry no cookies or credentials, and nothing about your threads o
 - On Android, the app's data is excluded from cloud backups and device-to-device transfer.
 - Items you share to Noli from other apps wait on the phone until Noli opens them as a draft.
 
-The app asks for these permissions, each only when a feature needs it:
+The app asks for these permissions, each only when a feature first needs it:
 
 - **Camera:** to attach a photo or scan a machine's pairing code.
 - **Microphone and speech recognition:** for dictation.
 - **Local network (iOS):** to connect directly to your machines on the same network.
-- **Media playback service (Android):** to keep the radio playing in the background.
+
+On Android the app also holds permissions that need no prompt: network access (`INTERNET`, `ACCESS_NETWORK_STATE`); `WAKE_LOCK` and a media-playback foreground service, to keep the radio playing in the background; `VIBRATE`, for haptic feedback; and `USE_BIOMETRIC` and `USE_FINGERPRINT`, which its secure-storage library declares but the app never uses.
 
 ## Deleting your data
 
-- Uninstalling the app deletes everything it stored on the phone.
-- To remove the phone's access, revoke it on each machine (in Noli under Settings → Connection, or with `noli-server mesh revoke`), then remove its node in the Tailscale admin console.
+- Uninstalling the app deletes its data from the phone. iOS may keep the app's Keychain items after it is deleted: the keys that encrypted that data. Without the data they unlock nothing, and a reinstall replaces them instead of reusing them.
+- To remove the phone's access, revoke it on each machine: in the Noli desktop app under Settings → Mesh, or on a headless server with `noli-server mesh revoke <controller id>` (`noli-server mesh status` lists the controllers). Then remove the phone's node in the Tailscale admin console.
 
 ## Children
 
