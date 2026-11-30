@@ -36,7 +36,8 @@ export const APP_VERSION = "0.1.0";
  * seen and Play refuses a lower one, so it must grow with every release;
  * minor and patch are therefore capped at 99 and pre-release versions
  * (0.2.0-rc.1, which App Store Connect refuses as a version anyway) have no
- * number.
+ * number. Every variant shares APP_VERSION, so a version no store could take
+ * fails every build, in pull-request CI rather than first at a release tag.
  */
 export function storeBuildNumber(version: string): number {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(version);
@@ -46,7 +47,12 @@ export function storeBuildNumber(version: string): number {
     );
   }
   const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
-  return major * 10000 + minor * 100 + patch;
+  const number = major * 10000 + minor * 100 + patch;
+  // Google Play's largest versionCode.
+  if (number > 2_100_000_000) {
+    throw new Error(`${version} gives build number ${number}, above Google Play's 2100000000.`);
+  }
+  return number;
 }
 
 // Floors qualified with Mesh Core's mobile artifacts: its release builds the
