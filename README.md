@@ -97,11 +97,11 @@ GitHub Actions (`.github/workflows/`) runs the JavaScript checks, native lint an
 
 ## Store releases
 
-A `v<version>` tag (matching `package.json` and `APP_VERSION` in `app.config.ts`) runs `release.yml`. After the full CI suite, three jobs run independently, so a store failure never holds back the GitHub release:
+A `v<version>` tag (matching `package.json` and `APP_VERSION` in `app.config.ts`, on a commit on master) runs `release.yml`. Only repository admins may create, move or delete `v*` tags (the `protect-release-tags` ruleset), and the workflow refuses a tag whose commit is not on master before any job gets signing or store credentials. After the full CI suite, three jobs run independently, so a store failure never holds back the GitHub release:
 
 - `publish`: the signed production APK on GitHub Releases.
 - `testflight`: archives the production iOS app with automatic signing and uploads it to App Store Connect, where it appears in TestFlight.
-- `play-internal`: uploads the production App Bundle (`noli-production-release.aab`, signed with the project key as Play's upload key) to Google Play's internal testing track through the Play Developer API.
+- `play-internal`: uploads the production App Bundle (`noli-production-release.aab`, signed with the project key as Play's upload key) to Google Play's internal testing track through the Play Developer API. It succeeds without uploading when the track already has that versionCode (a re-run) or a higher one (a newer release went first).
 
 Both stores get the build number `major * 10000 + minor * 100 + patch` (0.1.0 is 100) as Android `versionCode` and iOS `CFBundleVersion`. Each store refuses a number it has seen, so every store release needs a new version, and minor and patch stay below 100.
 
@@ -118,7 +118,7 @@ The App Store build signs `codes.noli.mobile` and its share extension `codes.nol
 
 Done by hand:
 
-- **Play App Signing enrollment**, once: run the `Play signing key` workflow from master with the encryption public key Play Console shows under App signing ("Export and upload a key from Java keystore"), then upload the `noli-signing-key.zip` artifact there. It holds the release key encrypted to Google by Google's `pepk.jar`, which the workflow pins by SHA-256.
+- **Play App Signing enrollment**, once: run the `Play signing key` workflow from master, then upload its `noli-signing-key.zip` artifact in Play Console under App signing ("Export and upload a key from Java keystore"). It holds the release key encrypted by Google's `pepk.jar`, which the workflow pins by SHA-256, to `.github/play-encryption-public-key.pem`: the encryption public key Play Console shows there. If Play shows a different key, replace that file in a pull request first.
 - **The first Play upload.** The Play Developer API refuses an app's first bundle; upload that one in Play Console. `play-internal` handles every later release.
 - **Store review.** CI stops at TestFlight and the internal track. Promoting a build to production and submitting it for review happen in App Store Connect and Play Console.
 

@@ -29,7 +29,11 @@ env:
 jobs:
   # The tag names the version package.json and app.config.ts (the Android
   # versionName and iOS version, whose store build number derives from it)
-  # carry, before the full suite spends hours on it.
+  # carry, and a commit on master, before the full suite spends hours on it
+  # and before any job gets signing or store credentials. Master only takes
+  # reviewed pull requests, and only repository admins may create, move or
+  # delete `v*` tags (the protect-release-tags ruleset), so a tag can't hand
+  # the credentials to a workflow that never went through review.
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -37,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Tag matches the app version
         run: |
           version="$(jq -r .version package.json)"
@@ -44,6 +49,10 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
           test "$config" = "$version" || { echo "app.config.ts version ${config:-not found} does not match package.json version $version"; exit 1; }
           echo "Releasing Noli Mobile $version."
+      - name: Tag is on master
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on master"; exit 1; }
+          echo "$GITHUB_SHA is on master."
 
   ci:
     needs: version
@@ -281,4 +290,4 @@ jobs:
       - name: Upload to the internal testing track
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: bun scripts/play-upload.ts dist/noli-production-release.aab --track internal
+        run: bun scripts/play-upload.ts dist/noli-production-release.aab

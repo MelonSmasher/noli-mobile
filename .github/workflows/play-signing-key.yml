@@ -2,19 +2,17 @@ name: Play signing key
 # Exports the project release key for Play App Signing (README: Store
 # releases), once, when the app is enrolled: Play Console > Test and release >
 # App integrity > App signing > "Export and upload a key from Java keystore".
-# The key Google shows there goes into `encryption_public_key`; the
-# noli-signing-key.zip this uploads is encrypted to Google, so only Play can
-# read the private key in it. Upload the zip on the same Play Console page.
+# The release key is encrypted to .github/play-encryption-public-key.pem, the
+# encryption public key Play Console showed there, committed so whoever runs
+# this can't encrypt the release key to a key of their own. Only Play can read
+# the private key in the noli-signing-key.zip this uploads; upload the zip on
+# the same Play Console page. If Play shows a different key, replace the file
+# in a pull request.
 #
 # Google's pepk.jar is pinned by its SHA-256: the URL is unversioned, so a
 # changed tool fails here instead of handling the release key unreviewed.
 on:
   workflow_dispatch:
-    inputs:
-      encryption_public_key:
-        description: Play Console's encryption public key (the PEM, or the older hex key)
-        type: string
-        required: true
 permissions:
   contents: read
 concurrency:
@@ -49,7 +47,6 @@ jobs:
           NOLI_ANDROID_RELEASE_KEYSTORE: ${{ secrets.NOLI_ANDROID_RELEASE_KEYSTORE }}
           NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NOLI_ANDROID_KEYSTORE_PASSWORD }}
           NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
-          PLAY_ENCRYPTION_PUBLIC_KEY: ${{ inputs.encryption_public_key }}
         run: |
           for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
             test -n "${!name}" || { echo "$name is not set (README: Android release keystore)."; exit 1; }
@@ -60,7 +57,7 @@ jobs:
           mkdir -p dist
           # pepk prompts for both passwords; pepk-export.py answers on a
           # terminal so they never appear on a command line or in the log.
-          .github/scripts/pepk-export.py "$RUNNER_TEMP/pepk.jar" "$RUNNER_TEMP/release.keystore" noli dist/noli-signing-key.zip
+          .github/scripts/pepk-export.py "$RUNNER_TEMP/pepk.jar" "$RUNNER_TEMP/release.keystore" noli .github/play-encryption-public-key.pem dist/noli-signing-key.zip
           unzip -l dist/noli-signing-key.zip
       - name: Remove the keystore
         if: always()

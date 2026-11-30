@@ -6,21 +6,29 @@ import type { Fetch } from "./contracts-provenance";
 import type { Env } from "./process";
 
 /**
- * Uploads a signed Android App Bundle to a Google Play testing track through
- * the Play Developer API's edits flow: open an edit, upload the bundle, put
- * its versionCode on the track as a completed release, commit. Nothing is
- * visible on Play until the commit; a failure after the edit opens deletes
- * the edit, so a re-run starts clean.
+ * Uploads a signed Android App Bundle to Google Play's internal testing
+ * track through the Play Developer API's edits flow: open an edit, read the
+ * track, upload the bundle, put its versionCode on the track as a completed
+ * release, commit. Nothing is visible on Play until the commit; a failure
+ * after the edit opens deletes the edit, so a re-run starts clean.
+ *
+ * Only the internal track: promotion to production stays a manual step in
+ * Play Console (README: Store releases), and the service account has no
+ * production release permission.
+ *
+ * When the track already has this versionCode (a re-run after a commit whose
+ * response was lost) or a higher one (a newer tag released first), there is
+ * nothing to upload and the edit is discarded unchanged.
  *
  * https://developers.google.com/android-publisher/edits
  */
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const UPLOAD_API =
   "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications";
+export const TRACK = "internal";
 
 export interface PlayUploadOptions {
   readonly packageName: string;
-  readonly track: string;
   readonly bundle: Uint8Array<ArrayBuffer>;
   /** The versionCode the bundle must carry; Play reports the one it read. */
   readonly versionCode: number;
@@ -30,10 +38,10 @@ export interface PlayUploadOptions {
   readonly log?: (line: string) => void;
 }
 
-export interface PlayUploadResult {
-  readonly editId: string;
-  readonly versionCode: number;
-}
+export type PlayUploadResult =
+  | { readonly status: "released"; readonly editId: string; readonly versionCode: number }
+  /** The track already had `onTrack`, this versionCode or a higher one. */
+  | { readonly status: "already-on-track"; readonly onTrack: number };
 
 function field(body: unknown, name: string): unknown {
   return typeof body === "object" && body !== null ? Reflect.get(body, name) : undefined;
@@ -63,6 +71,20 @@ export async function uploadToPlay(options: PlayUploadOptions): Promise<PlayUplo
   log(`Opened edit ${editId} for ${options.packageName}.`);
   const editUrl = `${app}/edits/${encodeURIComponent(editId)}`;
   try {
+    const track = await call(`Reading the ${TRACK} track`, `${editUrl}/tracks/${TRACK}`, {
+      method: "GET",
+    });
+    const onTrack = Math.max(
+      0,
+      ...trackVersionCodes(track).filter((code) => code >= options.versionCode),
+    );
+    if (onTrack > 0) {
+      log(
+        `The ${TRACK} track already has versionCode ${onTrack}; nothing to upload for ${options.versionCode}.`,
+      );
+      await fetcher(editUrl, { method: "DELETE", headers: auth }).catch(() => undefined);
+      return { status: "already-on-track", onTrack };
+    }
     const uploaded = await call(
       "Uploading the bundle",
       `${UPLOAD_API}/${encodeURIComponent(options.packageName)}/edits/${encodeURIComponent(editId)}/bundles?uploadType=media`,
@@ -86,21 +108,17 @@ export async function uploadToPlay(options: PlayUploadOptions): Promise<PlayUplo
       );
     }
     log(`Uploaded versionCode ${versionCode} (SHA-256 ${sha256}).`);
-    await call(
-      `Releasing to the ${options.track} track`,
-      `${editUrl}/tracks/${encodeURIComponent(options.track)}`,
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          track: options.track,
-          releases: [{ versionCodes: [String(versionCode)], status: "completed" }],
-        }),
-      },
-    );
+    await call(`Releasing to the ${TRACK} track`, `${editUrl}/tracks/${TRACK}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        track: TRACK,
+        releases: [{ versionCodes: [String(versionCode)], status: "completed" }],
+      }),
+    });
     await call("Committing the edit", `${editUrl}:commit`, { method: "POST" });
-    log(`Committed: versionCode ${versionCode} is on the ${options.track} track.`);
-    return { editId, versionCode };
+    log(`Committed: versionCode ${versionCode} is on the ${TRACK} track.`);
+    return { status: "released", editId, versionCode };
   } catch (error) {
     // Best effort: an abandoned edit expires on its own, and the original
     // failure is the one to report.
@@ -109,33 +127,50 @@ export async function uploadToPlay(options: PlayUploadOptions): Promise<PlayUplo
   }
 }
 
-const USAGE = `Usage: PLAY_ACCESS_TOKEN=<token> bun scripts/play-upload.ts <bundle.aab> [--track internal]
+/** Every versionCode in any release on a track (Play sends them as strings). */
+function trackVersionCodes(track: unknown): number[] {
+  const releases = field(track, "releases");
+  if (releases === undefined) return [];
+  if (!Array.isArray(releases)) {
+    throw new Error(`Play returned a track without a release list: ${JSON.stringify(track)}`);
+  }
+  return releases.flatMap((release: unknown) => {
+    const codes = field(release, "versionCodes") ?? [];
+    if (!Array.isArray(codes)) {
+      throw new Error(`Play returned a release without versionCodes: ${JSON.stringify(release)}`);
+    }
+    return codes.map((code: unknown) => {
+      const value = Number(code);
+      if (!Number.isSafeInteger(value)) {
+        throw new Error(
+          `Play returned a versionCode that is not a number: ${JSON.stringify(code)}`,
+        );
+      }
+      return value;
+    });
+  });
+}
+
+const USAGE = `Usage: PLAY_ACCESS_TOKEN=<token> bun scripts/play-upload.ts <bundle.aab>
 
 Uploads the production bundle (${VARIANTS.production.applicationId}, versionCode
-${storeBuildNumber(APP_VERSION)} from app.config.ts) to a Google Play track as a completed release.`;
+${storeBuildNumber(APP_VERSION)} from app.config.ts) to Google Play's ${TRACK} testing track as a
+completed release.`;
 
 export async function main(
   argv: readonly string[],
   env: Env = process.env,
   fetcher: Fetch = fetch,
 ): Promise<number> {
-  const positional: string[] = [];
-  let track = "internal";
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index]!;
-    if (arg === "--track") track = argv[++index] ?? "";
-    else positional.push(arg);
-  }
   const accessToken = env.PLAY_ACCESS_TOKEN ?? "";
-  if (positional.length !== 1 || track === "" || accessToken === "") {
+  if (argv.length !== 1 || argv[0]!.startsWith("-") || accessToken === "") {
     console.error(USAGE);
     return 2;
   }
   try {
     await uploadToPlay({
       packageName: VARIANTS.production.applicationId,
-      track,
-      bundle: readFileSync(positional[0]!),
+      bundle: readFileSync(argv[0]!),
       versionCode: storeBuildNumber(APP_VERSION),
       accessToken,
       fetch: fetcher,

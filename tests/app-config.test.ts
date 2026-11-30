@@ -82,6 +82,11 @@ describe("store build numbers", () => {
     }
   });
 
+  it("refuses a version above Google Play's largest versionCode", () => {
+    expect(storeBuildNumber("210000.0.0")).toBe(2_100_000_000);
+    expect(() => storeBuildNumber("210000.0.1")).toThrow(/above Google Play's 2100000000/);
+  });
+
   it.each(["development", "preview", "production"])(
     "gives %s the version's Android versionCode and iOS build number",
     (variant) => {
