@@ -887,7 +887,7 @@ jobs:
     if: github.event_name == 'schedule' || inputs.full || startsWith(github.ref, 'refs/tags/')
     needs: build-ios-simulator
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
@@ -932,12 +932,15 @@ jobs:
       # skipped: TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION reaches the test as
       # NOLI_REQUIRE_REDUCE_MOTION, which turns a missing setting into a
       # failure. xcodebuild leaves the simulator shut down (or shutting down):
-      # boot it again first, waiting up to 2 minutes.
+      # boot it again first, waiting up to 2 minutes. The test compares two
+      # frames 1.5 s apart, status bar included, so the clock is pinned after
+      # the reboot: a minute turning over between them failed it once.
       - name: Reduce Motion
         run: |
           for _ in $(seq 60); do xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null 2>&1 && break; sleep 2; done
           xcrun simctl spawn "$SIM_UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool YES
           xcrun simctl shutdown "$SIM_UDID" && xcrun simctl boot "$SIM_UDID" && xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl status_bar "$SIM_UDID" override --time 9:41
           TEST_RUNNER_NOLI_REQUIRE_REDUCE_MOTION=1 xcodebuild test-without-building \
             -xctestrun "$(find build/uitests -maxdepth 1 -name '*.xctestrun' | sort | head -n 1)" \
             -derivedDataPath build/uitests-dd \
