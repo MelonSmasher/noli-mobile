@@ -425,12 +425,12 @@ export function lockedFiles(tree: Readonly<Record<string, string>>, platform: Pl
 
 const USAGE = `Usage:
   bun scripts/libghostty-vt.ts build <apple|android> [--out DIR] [--macos DIR]
-  bun scripts/libghostty-vt.ts verify <apple|android> [--macos DIR]
+  bun scripts/libghostty-vt.ts verify <apple|android> [--macos DIR] [--out DIR]
   bun scripts/libghostty-vt.ts check
   bun scripts/libghostty-vt.ts lock <apple|android>
 
 build   rebuilds from the pinned Ghostty commit and Zig into vendor/libghostty-vt (or --out).
-verify  rebuilds into a scratch directory and fails unless every file matches the lock.
+verify  rebuilds into a scratch directory (or --out, kept) and fails unless every file matches the lock.
 check   fails unless the vendored files match the lock (no build).
 lock    records the vendored files' SHA-256 in the lock (after a deliberate rebuild).
 --macos also writes the macOS static library and headers there (for the core's host test).
@@ -484,7 +484,8 @@ export function main(argv: readonly string[], env: Env = process.env): number {
   }
   if (command === "verify") {
     const lock = readLock();
-    const scratch = mkdtempSync(path.join(tmpdir(), "libghostty-vt-verify-"));
+    // --out keeps the rebuilt files (CI uploads them when they differ).
+    const scratch = out ?? mkdtempSync(path.join(tmpdir(), "libghostty-vt-verify-"));
     try {
       build(platform, { out: scratch, macos, env });
       const problems = compareOutputs(
@@ -499,7 +500,7 @@ export function main(argv: readonly string[], env: Env = process.env): number {
       );
       return 0;
     } finally {
-      rmSync(scratch, { recursive: true, force: true });
+      if (out === undefined) rmSync(scratch, { recursive: true, force: true });
     }
   }
   console.error(USAGE);

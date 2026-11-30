@@ -54,9 +54,11 @@ final class NoliAccessibilityUITests: XCTestCase {
 
   /// Needs Reduce Motion on in the simulator (Settings → Accessibility →
   /// Motion, or `simctl spawn <udid> defaults write com.apple.Accessibility
-  /// ReduceMotionEnabled -bool YES`, then a reboot). Skipped without it,
-  /// unless NOLI_REQUIRE_REDUCE_MOTION is set (CI's smoke:ios-simulator sets
-  /// it), where a missing setting fails instead.
+  /// ReduceMotionEnabled -bool YES`, then a reboot) and a pinned status bar
+  /// clock (`simctl status_bar <udid> override --time 9:41`): the frames
+  /// include the status bar, so a minute turning over between them fails.
+  /// Skipped without Reduce Motion, unless NOLI_REQUIRE_REDUCE_MOTION is set
+  /// (CI's xcuitest-ios-smoke sets it), where a missing setting fails instead.
   func testNothingMovesUnderReduceMotion() throws {
     guard UIAccessibility.isReduceMotionEnabled else {
       if ProcessInfo.processInfo.environment["NOLI_REQUIRE_REDUCE_MOTION"] != nil {
