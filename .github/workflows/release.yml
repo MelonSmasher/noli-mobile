@@ -78,9 +78,10 @@ jobs:
           echo "$badging"
           version_name="$(printf '%s\n' "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
           test "$version_name" = "$version" || { echo "the APK's versionName ${version_name:-not found} does not match $version"; exit 1; }
-          mkdir assets
-          cp "$apk" "assets/noli-mobile-$version.apk"
-          (cd assets && sha256sum "noli-mobile-$version.apk" > SHA256SUMS && cat SHA256SUMS)
+          # Staged outside the checkout, which has its own assets/ directory.
+          mkdir "$RUNNER_TEMP/release-assets"
+          cp "$apk" "$RUNNER_TEMP/release-assets/noli-mobile-$version.apk"
+          (cd "$RUNNER_TEMP/release-assets" && sha256sum "noli-mobile-$version.apk" > SHA256SUMS && cat SHA256SUMS)
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Create, verify and publish the release
         env:
@@ -96,18 +97,29 @@ jobs:
             echo "Release lookup for $GITHUB_REF_NAME returned $status; refusing to create it" >&2
             exit 1
           fi
+          # A draft has no tag until it is published, so the lookup above
+          # misses one: refuse if this tag already has a draft too.
+          drafts="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\")] | length")"
+          if [ "$drafts" != 0 ]; then
+            echo "A draft release for $GITHUB_REF_NAME already exists; delete it before re-running" >&2
+            exit 1
+          fi
+          # From here on a failure deletes this run's draft (never a published
+          # release), so a re-run of the job starts clean.
+          trap 'if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes; fi' EXIT
           notes="Android: noli-mobile-$VERSION.apk, signed with the Noli Mobile release key; SHA-256 in SHA256SUMS.
 
           iOS has no binary release; build it from source (README)."
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Noli Mobile $VERSION" --notes "$notes" \
-            "assets/noli-mobile-$VERSION.apk" assets/SHA256SUMS
+            "$RUNNER_TEMP/release-assets/noli-mobile-$VERSION.apk" "$RUNNER_TEMP/release-assets/SHA256SUMS"
           # Every uploaded asset must match the local bytes before the release
           # is made public.
           mkdir "$RUNNER_TEMP/release-verification"
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-verification"
-          test "$(find "$RUNNER_TEMP/release-verification" -type f -printf '%f\n' | sort)" = "$(find assets -type f -printf '%f\n' | sort)" || { echo "the release's assets differ from the uploaded set"; exit 1; }
-          for asset in assets/*; do
+          test "$(find "$RUNNER_TEMP/release-verification" -type f -printf '%f\n' | sort)" = "$(find "$RUNNER_TEMP/release-assets" -type f -printf '%f\n' | sort)" || { echo "the release's assets differ from the uploaded set"; exit 1; }
+          for asset in "$RUNNER_TEMP/release-assets"/*; do
             cmp "$asset" "$RUNNER_TEMP/release-verification/$(basename "$asset")"
           done
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
