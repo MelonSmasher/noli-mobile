@@ -186,7 +186,7 @@ export function PairingPanel({
         ) : (
           <>
             <AppText tone="text2" testID="pair.instructions">
-              {`On ${machine}, open Noli → Settings → Connection and approve ${phoneName}. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:`}
+              {`On ${machine}, open Noli → Settings → Mesh and approve ${phoneName}. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:`}
             </AppText>
             <AppText variant="caption" mono selectable testID="pair.request">
               {pairing.request_id}

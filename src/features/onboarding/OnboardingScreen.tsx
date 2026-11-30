@@ -37,7 +37,7 @@ function Steps({ stage, joined, paired }: { stage: NodeStage; joined: boolean; p
     {
       label: "Approve on the machine",
       description:
-        "In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.",
+        "In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.",
       done: paired,
     },
   ];

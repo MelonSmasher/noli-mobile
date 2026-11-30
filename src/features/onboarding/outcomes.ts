@@ -68,7 +68,7 @@ export function forgetOutcome({ machine, pin, unpaired, cache }: ForgetSteps): R
     ],
     kept,
     next: [
-      `To end this phone's access, revoke it on ${machine}: Noli → Settings → Connection, or noli-server mesh revoke <controller id>.`,
+      `To end this phone's access, revoke it on ${machine}: Noli → Settings → Mesh, or noli-server mesh revoke <controller id>.`,
       ...(cacheGone ? [] : ["Clear what's left in Settings → Storage & cache."]),
     ],
     // A failure the core reported although the pin is gone stays visible.
@@ -135,7 +135,7 @@ export function resetOutcome({
     ],
     kept,
     next: [
-      "Revoke this phone on each machine: Noli → Settings → Connection, or noli-server mesh revoke <controller id>.",
+      "Revoke this phone on each machine: Noli → Settings → Mesh, or noli-server mesh revoke <controller id>.",
       "Tailscale was asked to log this device out, but that isn't confirmed. If it's still listed in the Tailscale admin console, remove it there.",
       ...(code(reset) === "reset_incomplete"
         ? ["Unlock the phone and reset again to delete the old key, or relaunch Noli."]

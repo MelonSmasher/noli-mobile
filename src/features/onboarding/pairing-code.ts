@@ -20,7 +20,7 @@ export type PairingCode =
 const NOT_A_PAIRING_CODE = {
   title: "That isn't a Noli pairing code",
   detail:
-    "Scan the code under Pair a phone in Noli → Settings → Noli Mesh on the machine, or the one noli-server mesh hint prints.",
+    "Scan the code under Pair a phone in Noli → Settings → Mesh on the machine, or the one noli-server mesh hint prints.",
 };
 
 const REFUSALS: Readonly<Record<PairingHintProblem, { title: string; detail: string }>> = {

@@ -86,7 +86,7 @@ export function clearCacheOutcome(input: {
 /** What a lost or stolen phone needs, and what cannot be done from elsewhere. */
 export const LOST_PHONE = {
   steps: [
-    "On each paired machine, revoke the phone in Noli under Settings → Noli Mesh → Controllers, or run `noli-server mesh revoke <controller-id>`.",
+    "On each paired machine, revoke the phone in Noli under Settings → Mesh → Devices that control this one, or run `noli-server mesh revoke <controller-id>`.",
     "Remove the phone from your tailnet in the Tailscale admin console (login.tailscale.com/admin/machines).",
   ],
   caveat:

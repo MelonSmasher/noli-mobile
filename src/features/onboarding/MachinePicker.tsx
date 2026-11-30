@@ -23,7 +23,7 @@ import type { MeshPort } from "./port";
 import { ProblemNotice } from "./ProblemNotice";
 
 export const EMPTY_DISCOVERY =
-  "Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.";
+  "Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.";
 
 export interface MachinePickerProps {
   readonly port: MeshPort;
@@ -259,7 +259,7 @@ export function MachinePicker({ port, status, machines, showPaired }: MachinePic
           <AppText tone="muted">Looking for Noli machines on your tailnet…</AppText>
         </View>
       ) : null}
-      <ListSection footer="On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.">
+      <ListSection footer="On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.">
         <ListRow
           label="Scan a pairing code"
           onPress={() => setScanning(true)}

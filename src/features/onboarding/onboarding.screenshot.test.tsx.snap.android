@@ -255,7 +255,7 @@ exports[`onboarding on Pixel 6, Evergruv dark Machines: recovery and outcomes 1`
           ]
         }
       >
-        Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+        Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
       </Text>
     </View>
     <View
@@ -458,7 +458,7 @@ exports[`onboarding on Pixel 6, Evergruv dark Machines: recovery and outcomes 1`
               ]
             }
           >
-            • To end this phone's access, revoke it on studio: Noli → Settings → Connection, or noli-server mesh revoke &lt;controller id&gt;.
+            • To end this phone's access, revoke it on studio: Noli → Settings → Mesh, or noli-server mesh revoke &lt;controller id&gt;.
           </Text>
         </View>
         <View
@@ -789,7 +789,7 @@ exports[`onboarding on Pixel 6, Evergruv dark Machines: recovery and outcomes 1`
               ]
             }
           >
-            • Revoke this phone on each machine: Noli → Settings → Connection, or noli-server mesh revoke &lt;controller id&gt;.
+            • Revoke this phone on each machine: Noli → Settings → Mesh, or noli-server mesh revoke &lt;controller id&gt;.
           </Text>
           <Text
             maxFontSizeMultiplier={2}
@@ -1549,7 +1549,7 @@ exports[`onboarding on Pixel 6, Evergruv dark approval 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -2215,7 +2215,7 @@ exports[`onboarding on Pixel 6, Evergruv dark discovered 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -2794,7 +2794,7 @@ exports[`onboarding on Pixel 6, Evergruv dark discovered 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -3444,7 +3444,7 @@ exports[`onboarding on Pixel 6, Evergruv dark discoveredNone 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -3598,7 +3598,7 @@ exports[`onboarding on Pixel 6, Evergruv dark discoveredNone 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -3653,7 +3653,7 @@ exports[`onboarding on Pixel 6, Evergruv dark discoveredNone 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -4227,7 +4227,7 @@ exports[`onboarding on Pixel 6, Evergruv dark failed 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -4958,7 +4958,7 @@ exports[`onboarding on Pixel 6, Evergruv dark keyLocked 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -5689,7 +5689,7 @@ exports[`onboarding on Pixel 6, Evergruv dark off 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -6470,7 +6470,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairedNext 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
                 <Text
@@ -7153,7 +7153,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairedNext 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -7913,7 +7913,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingApproved 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -9456,7 +9456,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingApproved 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -10106,7 +10106,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingExpired 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -10497,7 +10497,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingExpired 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -10552,7 +10552,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingExpired 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -11150,7 +11150,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingMalformed 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -11801,7 +11801,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingMalformed 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -12451,7 +12451,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingPending 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -13373,7 +13373,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingPending 1`] = `
                 }
                 testID="pair.instructions"
               >
-                On studio, open Noli → Settings → Connection and approve Pixel 6. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:
+                On studio, open Noli → Settings → Mesh and approve Pixel 6. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:
               </Text>
               <Text
                 maxFontSizeMultiplier={1.6}
@@ -14016,7 +14016,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingPending 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -14666,7 +14666,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingRejected 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -15079,7 +15079,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingRejected 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -15134,7 +15134,7 @@ exports[`onboarding on Pixel 6, Evergruv dark pairingRejected 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -15708,7 +15708,7 @@ exports[`onboarding on Pixel 6, Evergruv dark policy 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -16463,7 +16463,7 @@ exports[`onboarding on Pixel 6, Evergruv dark signIn 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -17280,7 +17280,7 @@ exports[`onboarding on Pixel 6, Evergruv dark signInWaiting 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -18016,7 +18016,7 @@ exports[`onboarding on Pixel 6, Evergruv dark starting 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -18752,7 +18752,7 @@ exports[`onboarding on Pixel 6, Evergruv dark stateReset 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -19461,7 +19461,7 @@ exports[`onboarding on Pixel 6, Evergruv dark stateUnreadable 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -19978,7 +19978,7 @@ exports[`onboarding on Pixel 6, Evergruv light Machines: recovery and outcomes 1
           ]
         }
       >
-        Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+        Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
       </Text>
     </View>
     <View
@@ -20189,7 +20189,7 @@ exports[`onboarding on Pixel 6, Evergruv light Machines: recovery and outcomes 1
               ]
             }
           >
-            • To end this phone's access, revoke it on studio: Noli → Settings → Connection, or noli-server mesh revoke &lt;controller id&gt;.
+            • To end this phone's access, revoke it on studio: Noli → Settings → Mesh, or noli-server mesh revoke &lt;controller id&gt;.
           </Text>
         </View>
         <View
@@ -20528,7 +20528,7 @@ exports[`onboarding on Pixel 6, Evergruv light Machines: recovery and outcomes 1
               ]
             }
           >
-            • Revoke this phone on each machine: Noli → Settings → Connection, or noli-server mesh revoke &lt;controller id&gt;.
+            • Revoke this phone on each machine: Noli → Settings → Mesh, or noli-server mesh revoke &lt;controller id&gt;.
           </Text>
           <Text
             maxFontSizeMultiplier={2}
@@ -21288,7 +21288,7 @@ exports[`onboarding on Pixel 6, Evergruv light approval 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -21962,7 +21962,7 @@ exports[`onboarding on Pixel 6, Evergruv light discovered 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -22541,7 +22541,7 @@ exports[`onboarding on Pixel 6, Evergruv light discovered 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -23191,7 +23191,7 @@ exports[`onboarding on Pixel 6, Evergruv light discoveredNone 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -23345,7 +23345,7 @@ exports[`onboarding on Pixel 6, Evergruv light discoveredNone 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -23408,7 +23408,7 @@ exports[`onboarding on Pixel 6, Evergruv light discoveredNone 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -23982,7 +23982,7 @@ exports[`onboarding on Pixel 6, Evergruv light failed 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -24721,7 +24721,7 @@ exports[`onboarding on Pixel 6, Evergruv light keyLocked 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -25460,7 +25460,7 @@ exports[`onboarding on Pixel 6, Evergruv light off 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -26249,7 +26249,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairedNext 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
                 <Text
@@ -26940,7 +26940,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairedNext 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -27700,7 +27700,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingApproved 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -29251,7 +29251,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingApproved 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -29901,7 +29901,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingExpired 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -30300,7 +30300,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingExpired 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -30363,7 +30363,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingExpired 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -30961,7 +30961,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingMalformed 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -31620,7 +31620,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingMalformed 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -32270,7 +32270,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingPending 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -33200,7 +33200,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingPending 1`] = `
                 }
                 testID="pair.instructions"
               >
-                On studio, open Noli → Settings → Connection and approve Pixel 6. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:
+                On studio, open Noli → Settings → Mesh and approve Pixel 6. Headless servers: run noli-server mesh status, then noli-server mesh approve with this request ID:
               </Text>
               <Text
                 maxFontSizeMultiplier={1.6}
@@ -33843,7 +33843,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingPending 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -34493,7 +34493,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingRejected 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -34914,7 +34914,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingRejected 1`] = `
                 ]
               }
             >
-              On the machine: Noli → Settings → Noli Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
+              On the machine: Noli → Settings → Mesh → Pair a phone, or noli-server mesh hint. The code only picks the machine; nothing pairs until you tap Pair.
             </Text>
           </View>
           <View
@@ -34977,7 +34977,7 @@ exports[`onboarding on Pixel 6, Evergruv light pairingRejected 1`] = `
                 ]
               }
             >
-              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Connection. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
+              Start Noli or noli-server on the other machine: a machine can be found only while its Noli app or server is running, and this phone can't start it. Connect it to Tailscale in Noli → Settings → Mesh. Then check that your tailnet policy lets this phone reach it on TCP 7443, and, if the machine is shared from another tailnet, that it's visible to this one.
             </Text>
             <View
               accessibilityLabel="Look again"
@@ -35551,7 +35551,7 @@ exports[`onboarding on Pixel 6, Evergruv light policy 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -36314,7 +36314,7 @@ exports[`onboarding on Pixel 6, Evergruv light signIn 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -37139,7 +37139,7 @@ exports[`onboarding on Pixel 6, Evergruv light signInWaiting 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -37883,7 +37883,7 @@ exports[`onboarding on Pixel 6, Evergruv light starting 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -38627,7 +38627,7 @@ exports[`onboarding on Pixel 6, Evergruv light stateReset 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
@@ -39344,7 +39344,7 @@ exports[`onboarding on Pixel 6, Evergruv light stateUnreadable 1`] = `
                       ]
                     }
                   >
-                    In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                    In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                   </Text>
                 </View>
               </View>
