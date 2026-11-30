@@ -84,7 +84,7 @@ final class NoliNavMapUITests: XCTestCase {
     try checkHomeHeaderWithRadio(app)
 
     for route in routes {
-      let url = try openLink(app, route.path)
+      let url = try openLink(route.path)
       let body = element(app, route.testID)
       XCTAssertTrue(
         body.waitForExistence(timeout: timeout),
@@ -100,11 +100,14 @@ final class NoliNavMapUITests: XCTestCase {
     }
   }
 
-  /// Opens a link to the app the way the OS delivers it.
+  /// Opens a link in the running app the way the OS delivers a tapped one.
+  /// `XCUIApplication.open` launches the app anew for every link: 45 cold
+  /// launches, and on the hosted runner XCTest once lost one ("does not have
+  /// a process ID") although the app had started.
   @discardableResult
-  private func openLink(_ app: XCUIApplication, _ path: String) throws -> URL {
+  private func openLink(_ path: String) throws -> URL {
     let url = try XCTUnwrap(URL(string: "\(NoliUITestConfig.scheme)://\(path)"), path)
-    app.open(url)
+    XCUIDevice.shared.system.open(url)
     acceptOpenPrompt()
     return url
   }
@@ -126,15 +129,18 @@ final class NoliNavMapUITests: XCTestCase {
     )
   }
 
-  /// Settings → Radio's switch, then back to Home.
+  /// Settings → Radio's switch, then back to Home. The switch is controlled
+  /// by the app's state, so its value is waited for rather than read at once.
   private func setRadio(_ app: XCUIApplication, enabled: Bool) throws {
-    try openLink(app, "settings/radio")
+    try openLink("settings/radio")
     let toggle = app.switches["radioSettings.enabled"].firstMatch
     XCTAssertTrue(toggle.waitForExistence(timeout: timeout), "Settings → Radio has no switch")
     let value = enabled ? "1" : "0"
     if toggle.value as? String != value { toggle.tap() }
-    XCTAssertEqual(toggle.value as? String, value, "Settings → Radio: the switch is not \(value)")
-    try openLink(app, "")
+    let switched = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: toggle)
+    let result = XCTWaiter.wait(for: [switched], timeout: timeout)
+    XCTAssertEqual(result, .completed, "Settings → Radio: the switch is not \(value)")
+    try openLink("")
     XCTAssertTrue(element(app, "home.screen").waitForExistence(timeout: timeout))
   }
 
@@ -173,7 +179,7 @@ final class NoliNavMapUITests: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(element(app, "home.screen").waitForExistence(timeout: 120))
-    try openLink(app, "settings/InboxStress")
+    try openLink("settings/InboxStress")
     XCTAssertTrue(element(app, "inbox.list").waitForExistence(timeout: timeout), "no inbox stress list")
     let row = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "inbox.row."))
@@ -317,7 +323,7 @@ extension NoliNavMapUITests {
     app.terminate()
     app.launch()
     XCTAssertTrue(element(app, "home.screen").waitForExistence(timeout: 120))
-    try openLink(app, "settings/InboxStress?connections=mixed")
+    try openLink("settings/InboxStress?connections=mixed")
     XCTAssertTrue(element(app, "inbox.list").waitForExistence(timeout: timeout), "no inbox stress list")
     let rows = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier BEGINSWITH %@", "inbox.row."))

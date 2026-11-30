@@ -100,6 +100,14 @@ name: Mesh reload stress
     timeout: 120000
 - tapOn:
     id: "mesh.disconnect"
+# The scroll up stops as soon as the button shows, which can leave the
+# state row above it off screen (the Android emulator once did, and the
+# wait below then failed with the mesh already off).
+- scrollUntilVisible:
+    element:
+      id: "mesh.state"
+    direction: UP
+    timeout: 120000
 - extendedWaitUntil:
     visible:
       id: "mesh.state"
