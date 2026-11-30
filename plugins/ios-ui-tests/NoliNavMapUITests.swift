@@ -126,14 +126,17 @@ final class NoliNavMapUITests: XCTestCase {
     )
   }
 
-  /// Settings → Radio's switch, then back to Home.
+  /// Settings → Radio's switch, then back to Home. The switch is controlled
+  /// by the app's state, so its value is waited for rather than read at once.
   private func setRadio(_ app: XCUIApplication, enabled: Bool) throws {
     try openLink(app, "settings/radio")
     let toggle = app.switches["radioSettings.enabled"].firstMatch
     XCTAssertTrue(toggle.waitForExistence(timeout: timeout), "Settings → Radio has no switch")
     let value = enabled ? "1" : "0"
     if toggle.value as? String != value { toggle.tap() }
-    XCTAssertEqual(toggle.value as? String, value, "Settings → Radio: the switch is not \(value)")
+    let switched = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: toggle)
+    let result = XCTWaiter.wait(for: [switched], timeout: timeout)
+    XCTAssertEqual(result, .completed, "Settings → Radio: the switch is not \(value)")
     try openLink(app, "")
     XCTAssertTrue(element(app, "home.screen").waitForExistence(timeout: timeout))
   }
