@@ -122,7 +122,7 @@ Done by hand:
 - **The first Play upload.** The Play Developer API refuses an app's first bundle; upload that one in Play Console. `play-internal` handles every later release.
 - **Store review.** CI stops at TestFlight and the internal track. Promoting a build to production and submitting it for review happen in App Store Connect and Play Console.
 
-Export compliance: the app uses encryption iOS does not provide (WireGuard in the embedded Tailscale node, SQLCipher), so `Info.plist` declares `ITSAppUsesNonExemptEncryption`. The App Store release excludes France, so no French encryption documentation is filed.
+Export compliance: the app's own encryption (WireGuard in the embedded Tailscale node, TLS, SQLCipher for the cache) uses only standard algorithms, and the App Store release excludes France. For those answers App Store Connect's encryption documentation step needs no documents and asks for `ITSAppUsesNonExemptEncryption` set to `false` in `Info.plist`, which `app.config.ts` declares. `true` would need an `ITSEncryptionExportComplianceCode`, without which the upload is refused (ITMS-90592).
 
 ## License
 

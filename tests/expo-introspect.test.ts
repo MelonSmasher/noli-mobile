@@ -61,11 +61,14 @@ function introspectWith(variant: string, flags: string[]) {
 }
 
 /**
- * The app ships non-exempt encryption (WireGuard, SQLCipher): app.config.ts
- * declares it so App Store Connect does not ask per build (README: Store releases).
+ * Export compliance is declared in the Info.plist so App Store Connect does
+ * not ask per build. The app's encryption is standard algorithms only and the
+ * App Store release excludes France, which App Store Connect answers with
+ * "no documents needed", i.e. `false` (README: Store releases). A missing key
+ * would make every build wait on the per-build questions.
  */
 function expectExportComplianceDeclared(infoPlist: Record<string, unknown>) {
-  expect(infoPlist.ITSAppUsesNonExemptEncryption).toBe(true);
+  expect(infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
 }
 
 const snapshotFingerprintFiles = () =>
@@ -91,7 +94,7 @@ describe.each(VARIANTS)("expo config --type introspect (%s)", (variant, name, sc
     expect(infoPlist().CFBundleURLTypes).toContainEqual({ CFBundleURLSchemes: [scheme, id] });
   });
 
-  it("declares non-exempt encryption for export compliance (README: Store releases)", () => {
+  it("declares its export compliance answer (README: Store releases)", () => {
     expectExportComplianceDeclared(infoPlist());
   });
 
