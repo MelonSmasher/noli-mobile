@@ -15945,7 +15945,7 @@ exports[`routes on Pixel 6, Evergruv dark Machines 1`] = `
                   }
                   testID="mesh.client.release"
                 >
-                  0.1.0 · C ABI 1
+                  0.1.1 · C ABI 1
                 </Text>
               </View>
             </View>
@@ -41695,7 +41695,7 @@ exports[`routes on Pixel 6, Evergruv light Machines 1`] = `
                   }
                   testID="mesh.client.release"
                 >
-                  0.1.0 · C ABI 1
+                  0.1.1 · C ABI 1
                 </Text>
               </View>
             </View>
