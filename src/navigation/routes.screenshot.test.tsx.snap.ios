@@ -16019,7 +16019,7 @@ exports[`routes on iPhone 17 Pro, Evergruv dark Machines 1`] = `
               ]
             }
           >
-            Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+            Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
           </Text>
         </View>
         <View
@@ -16911,7 +16911,7 @@ exports[`routes on iPhone 17 Pro, Evergruv dark Machines 1`] = `
                   }
                   testID="mesh.client.release"
                 >
-                  0.1.0 · C ABI 1
+                  0.1.1 · C ABI 1
                 </Text>
               </View>
             </View>
@@ -20552,7 +20552,7 @@ exports[`routes on iPhone 17 Pro, Evergruv dark Onboarding 1`] = `
                             ]
                           }
                         >
-                          In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                          In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                         </Text>
                       </View>
                     </View>
@@ -22330,7 +22330,7 @@ exports[`routes on iPhone 17 Pro, Evergruv dark Privacy 1`] = `
                       ]
                     }
                   >
-                    On each paired machine, revoke the phone in Noli under Settings → Noli Mesh → Controllers, or run \`noli-server mesh revoke &lt;controller-id&gt;\`.
+                    On each paired machine, revoke the phone in Noli under Settings → Mesh → Devices that control this one, or run \`noli-server mesh revoke &lt;controller-id&gt;\`.
                   </Text>
                 </View>
               </View>
@@ -42359,7 +42359,7 @@ exports[`routes on iPhone 17 Pro, Evergruv light Machines 1`] = `
               ]
             }
           >
-            Lost this phone? On each machine, revoke it in Noli → Settings → Connection (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
+            Lost this phone? On each machine, revoke it in Noli → Settings → Mesh (or run noli-server mesh revoke with the controller ID above), then remove it in the Tailscale admin console. A phone that's offline can't be erased from here, so don't count on its cache being gone.
           </Text>
         </View>
         <View
@@ -43251,7 +43251,7 @@ exports[`routes on iPhone 17 Pro, Evergruv light Machines 1`] = `
                   }
                   testID="mesh.client.release"
                 >
-                  0.1.0 · C ABI 1
+                  0.1.1 · C ABI 1
                 </Text>
               </View>
             </View>
@@ -46892,7 +46892,7 @@ exports[`routes on iPhone 17 Pro, Evergruv light Onboarding 1`] = `
                             ]
                           }
                         >
-                          In that machine's Noli app (Settings → Connection), or with noli-server mesh approve. Each machine approves separately.
+                          In that machine's Noli app (Settings → Mesh), or with noli-server mesh approve. Each machine approves separately.
                         </Text>
                       </View>
                     </View>
@@ -48686,7 +48686,7 @@ exports[`routes on iPhone 17 Pro, Evergruv light Privacy 1`] = `
                       ]
                     }
                   >
-                    On each paired machine, revoke the phone in Noli under Settings → Noli Mesh → Controllers, or run \`noli-server mesh revoke &lt;controller-id&gt;\`.
+                    On each paired machine, revoke the phone in Noli under Settings → Mesh → Devices that control this one, or run \`noli-server mesh revoke &lt;controller-id&gt;\`.
                   </Text>
                 </View>
               </View>

@@ -239,7 +239,7 @@ describe("onboarding: discovery and pairing", () => {
     expect(screen.getByTestId("pair.countdown")).toHaveTextContent(/Expires in [12]:\d\d/);
     expect(screen.getByTestId("pair.instance")).toHaveTextContent(SERVER_A);
     expect(screen.getByTestId("pair.instructions")).toHaveTextContent(
-      new RegExp(`^On studio, open Noli → Settings → Connection and approve ${PHONE}\\.`),
+      new RegExp(`^On studio, open Noli → Settings → Mesh and approve ${PHONE}\\.`),
     );
     expect(screen.getByTestId("pair.instructions")).toHaveTextContent(/noli-server mesh approve/);
     expect(screen.getByTestId("pair.request")).toHaveTextContent(REQUEST);

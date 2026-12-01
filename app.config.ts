@@ -27,7 +27,7 @@ export const VARIANTS: Readonly<Record<AppVariant, VariantConfig>> = {
  * The app's version (CFBundleShortVersionString, Android versionName).
  * release.yml checks a `v*` tag against it and package.json.
  */
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
 
 /**
  * The store build number for a version: major * 10000 + minor * 100 + patch,
@@ -257,11 +257,14 @@ export function createAppConfig(
         // Tailscale's relays.
         NSLocalNetworkUsageDescription:
           "Noli connects directly to your machines on this network when possible. Otherwise it uses Tailscale relays.",
-        // Export compliance: the app ships encryption iOS does not provide
-        // (WireGuard in the embedded Tailscale node, SQLCipher for the cache),
-        // so it is not exempt. The App Store release excludes France, so no
-        // French import documentation is needed (README: Store releases).
-        ITSAppUsesNonExemptEncryption: true,
+        // Export compliance: the app's own encryption (WireGuard in the
+        // embedded Tailscale node, TLS, SQLCipher for the cache) uses only
+        // standard algorithms, and the App Store release excludes France.
+        // For those answers App Store Connect's encryption documentation step
+        // requires no documents and says to declare the key false. `true`
+        // without an ITSEncryptionExportComplianceCode is refused at upload
+        // (ITMS-90592). README: Store releases.
+        ITSAppUsesNonExemptEncryption: false,
       },
       icon: {
         light: `${BRAND_ASSETS}/icon-${variant}.png`,
