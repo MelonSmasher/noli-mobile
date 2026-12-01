@@ -4,12 +4,12 @@ The [Noli](https://github.com/MelonSmasher/noli) app for iPhone and Android. Pai
 
 The phone is a controller only. It never runs agents or exposes anything of its own. It reaches your machines over Noli Mesh through an app-owned Tailscale node, with no system VPN, VPN profile or device-wide route or DNS change.
 
-**Status:** 0.1.1, the first store release, for Noli 0.1.0. Expect rough edges.
+**Status:** 0.1.1, for Noli 0.1.0, submitted to the App Store and Google Play. Expect rough edges.
 
 ## Install
 
-- **Android 8.0 or newer** (arm64 or x86-64): download `noli-mobile-<version>.apk` from [Releases](https://github.com/MelonSmasher/noli-mobile/releases) and check it against `SHA256SUMS`. Release APKs are signed with the project key, whose certificate SHA-256 is `13:7D:CB:3D:4C:E6:E8:5C:AF:FF:CB:16:6F:73:B7:31:25:08:9D:6E:4B:71:D7:E3:E5:42:2D:DC:9D:33:A7:2C`. An APK signed with any other key cannot update it.
-- **iOS 17.0 or newer:** there is no App Store or TestFlight build yet. Build from source and install with your own Apple ID (see below); a free Personal Team works.
+- **Android 8.0 or newer** (arm64 or x86-64): download `noli-mobile-<version>.apk` from [Releases](https://github.com/MelonSmasher/noli-mobile/releases) and check it against `SHA256SUMS`. Release APKs are signed with the project key, whose certificate SHA-256 is `13:7D:CB:3D:4C:E6:E8:5C:AF:FF:CB:16:6F:73:B7:31:25:08:9D:6E:4B:71:D7:E3:E5:42:2D:DC:9D:33:A7:2C`. An APK signed with any other key cannot update it. Google Play signs with the same key, so the Play build and the APK update each other.
+- **iOS 17.0 or newer:** the App Store build is in review. Until it is out, build from source and install with your own Apple ID (see below); a free Personal Team works.
 
 ## Pair with a machine
 
