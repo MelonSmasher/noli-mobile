@@ -5,8 +5,7 @@ name: Release
 # - testflight: the production iOS app, archived and uploaded to App Store
 #   Connect for TestFlight;
 # - play-internal: the production App Bundle on Google Play's internal
-#   testing track. Play's API refuses an app's first bundle, so that one is
-#   uploaded by hand in Play Console.
+#   testing track.
 # A store upload failing never holds back the GitHub release. Submitting a
 # build for store review stays manual, in App Store Connect and Play Console.
 on:
@@ -201,8 +200,7 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/app-store-connect"
 
-  # The project key is the upload key Play App Signing expects. Play's API
-  # refuses an app's first bundle, so the first release is uploaded by hand.
+  # The project key is the upload key Play App Signing expects.
   play-internal:
     needs: ci
     runs-on: ubuntu-24.04
