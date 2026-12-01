@@ -27,7 +27,7 @@ export const VARIANTS: Readonly<Record<AppVariant, VariantConfig>> = {
  * The app's version (CFBundleShortVersionString, Android versionName).
  * release.yml checks a `v*` tag against it and package.json.
  */
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.1.2";
 
 /**
  * The store build number for a version: major * 10000 + minor * 100 + patch,
