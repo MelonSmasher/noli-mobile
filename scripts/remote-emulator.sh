@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drive an Android emulator on a remote Linux host with KVM over ssh, so the
-# emulator's load stays off the development machine. README: Remote Android emulator.
+# emulator's load stays off the development machine.
 #
 #   NOLI_EMULATOR_HOST=<ssh host> scripts/remote-emulator.sh start|tunnel|connect|stop|status
 #

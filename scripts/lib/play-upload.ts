@@ -13,8 +13,8 @@ import type { Env } from "./process";
  * after the edit opens deletes the edit, so a re-run starts clean.
  *
  * Only the internal track: promotion to production stays a manual step in
- * Play Console (README: Store releases), and the service account has no
- * production release permission.
+ * Play Console, and the service account has no production release
+ * permission.
  *
  * When the track already has this versionCode (a re-run after a commit whose
  * response was lost) or a higher one (a newer tag released first), there is

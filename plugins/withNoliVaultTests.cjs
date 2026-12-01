@@ -3,7 +3,7 @@ const { withPodfile } = require("expo/config-plugins");
 
 const MARKER = "use_expo_modules!";
 const LINE =
-  "  # noli-vault's hosted unit tests (README: Native runtime checks); the app target is unchanged.\n" +
+  "  # noli-vault's hosted unit tests; the app target is unchanged.\n" +
   "  pod 'NoliVault', :path => '../modules/noli-vault', :testspecs => ['Tests'], :appspecs => ['TestHost']\n";
 
 /**

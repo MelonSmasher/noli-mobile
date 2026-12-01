@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The iOS toolchain on the hosted macOS image: the Xcode the job selects with
-# DEVELOPER_DIR, the iOS 27.0 simulator runtime and CocoaPods 1.17.0 (README:
-# toolchain).
+# DEVELOPER_DIR, the iOS 27.0 simulator runtime and CocoaPods 1.17.0.
 set -euo pipefail
 
 COCOAPODS_VERSION=1.17.0

@@ -2,7 +2,7 @@ name: CI
 # No paid developer accounts: Android APKs are self-signed, iOS builds target
 # the simulator only, signed ad hoc (CODE_SIGN_IDENTITY=-, no team). Device
 # installs run locally through scripts/ios-device.ts and
-# scripts/android-device.ts (README).
+# scripts/android-device.ts.
 #
 # Every run verifies the JavaScript, lints the Kotlin and Swift, and builds the
 # three Android variants and the iOS simulator app. Full runs (nightly, a
@@ -343,8 +343,8 @@ jobs:
           cp modules/noli-voice/android/build/outputs/apk/androidTest/debug/noli-voice-debug-androidTest.apk dist/tests/
           cp modules/noli-composer-keys/android/build/outputs/apk/androidTest/debug/noli-composer-keys-debug-androidTest.apk dist/tests/
           cp modules/noli-storage/android/build/outputs/apk/androidTest/debug/noli-storage-debug-androidTest.apk dist/tests/
-      # Release builds are signed with the project keystore (README: Android
-      # release keystore) only for pushes to master and v* tags (release.yml
+      # Release builds are signed with the project keystore only for pushes
+      # to master and v* tags (release.yml
       # calls this workflow on the tag push, so the event is still `push` and
       # the ref the tag). Pull requests, scheduled and manual runs never
       # receive the key: their APK is signed with a key generated in this job
@@ -352,7 +352,7 @@ jobs:
       # release build carries the brand gallery for brand-gallery-android.
       # Production with the project key also builds the Android App Bundle
       # release.yml uploads to Google Play: the project key is its upload key
-      # (README: Store releases), so an ephemeral-key bundle would be useless.
+      # (Play App Signing), so an ephemeral-key bundle would be useless.
       - name: Release build
         env:
           NOLI_ANDROID_RELEASE_KEYSTORE: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
@@ -364,13 +364,13 @@ jobs:
           mkdir -p dist
           if [ "$PROJECT_KEY" = true ]; then
             for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
-              test -n "${!name}" || { echo "$name is not set; $GITHUB_REF builds sign with the project key (README: Android release keystore)."; exit 1; }
+              test -n "${!name}" || { echo "$name is not set; $GITHUB_REF builds sign with the project key."; exit 1; }
             done
             # The secret holds the base64 of the PKCS12 keystore.
             export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
             suffix=release
           else
-            echo "NOTICE: $GITHUB_EVENT_NAME runs on $GITHUB_REF are signed with an ephemeral job key, not the project key (README: Android release keystore)."
+            echo "NOTICE: $GITHUB_EVENT_NAME runs on $GITHUB_REF are signed with an ephemeral job key, not the project key."
             export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/ephemeral-release.keystore"
             suffix=release-ephemeral-key
           fi

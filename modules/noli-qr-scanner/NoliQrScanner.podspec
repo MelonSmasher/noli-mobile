@@ -23,8 +23,7 @@ Pod::Spec.new do |s|
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
   }
 
-  # Hosted unit tests, run by the `NoliQrScanner-Unit-Tests` scheme
-  # (README: QR scanner).
+  # Hosted unit tests, run by the `NoliQrScanner-Unit-Tests` scheme.
   s.app_spec 'TestHost' do |app|
     app.source_files = 'ios/TestHost/*.swift'
     app.info_plist = { 'UIApplicationSceneManifest' => { 'UIApplicationSupportsMultipleScenes' => false } }

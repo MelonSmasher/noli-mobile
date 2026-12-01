@@ -8,7 +8,7 @@ require 'pathname'
 # install fails without them rather than build different libraries.
 mesh_core_link = File.join(__dir__, 'vendor', 'mesh-core', 'ios')
 unless File.directory?(File.join(mesh_core_link, 'NoliMesh.xcframework'))
-  raise "NoliRuntime: #{mesh_core_link} has no NoliMesh.xcframework. Run `bun scripts/mesh-core.ts fetch ios` (README: Native runtime)."
+  raise "NoliRuntime: #{mesh_core_link} has no NoliMesh.xcframework. Run `bun scripts/mesh-core.ts fetch ios`."
 end
 # The fetch switches `vendor/mesh-core/ios` (a symlink) atomically between
 # verified copies. Resolve it once, so the whole build reads one copy, and
@@ -18,7 +18,7 @@ mesh_core = Pathname.new(File.realpath(mesh_core_link)).relative_path_from(Pathn
 client_mobile_link = File.join(__dir__, 'vendor', 'client-mobile')
 unless File.directory?(File.join(client_mobile_link, 'NoliClientMobile.xcframework')) &&
        File.file?(File.join(client_mobile_link, 'bindings', 'swift', 'NoliClientMobile.swift'))
-  raise "NoliRuntime: #{client_mobile_link} has no NoliClientMobile.xcframework and Swift binding. Run `bun scripts/client-mobile.ts fetch` (README: Native runtime)."
+  raise "NoliRuntime: #{client_mobile_link} has no NoliClientMobile.xcframework and Swift binding. Run `bun scripts/client-mobile.ts fetch`."
 end
 # Resolved once, like Mesh Core's.
 client_mobile_root = File.realpath(client_mobile_link)
@@ -70,13 +70,13 @@ Pod::Spec.new do |s|
   s.user_target_xcconfig = client_module.merge(client_link)
 
   # Hosted unit tests against the real library: run with
-  # `bun scripts/ios-runtime-tests.ts` (README: Native runtime).
+  # `bun scripts/ios-runtime-tests.ts`.
   s.app_spec 'TestHost' do |app|
     app.source_files = 'ios/TestHost/*.swift'
     app.info_plist = { 'UIApplicationSceneManifest' => { 'UIApplicationSupportsMultipleScenes' => false } }
     app.libraries = 'c++'
     # A bundle id a free Personal Team can register, so the hosted tests can
-    # be signed for a USB device (README: Native runtime checks).
+    # be signed for a USB device.
     app.pod_target_xcconfig = { 'PRODUCT_BUNDLE_IDENTIFIER' => 'codes.noli.mobile.runtime-tests' }.merge(client_link)
   end
 

@@ -29,7 +29,7 @@ Pod::Spec.new do |s|
   }
 
   # Hosted unit tests against expo-sqlite's SQLCipher and the simulator's
-  # Keychain: `xcodebuild test -scheme NoliVault-Unit-Tests` (README).
+  # Keychain: `xcodebuild test -scheme NoliVault-Unit-Tests`.
   s.app_spec 'TestHost' do |app|
     app.source_files = 'ios/TestHost/*.swift'
     app.info_plist = { 'UIApplicationSceneManifest' => { 'UIApplicationSupportsMultipleScenes' => false } }

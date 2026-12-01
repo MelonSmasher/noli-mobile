@@ -1,13 +1,14 @@
 name: Release
 # A `v<version>` tag runs the full CI suite, then, each independently of the
 # others:
-# - publish: the signed production APK as a GitHub release;
+# - publish: a GitHub release with the tag's notes and no binaries;
 # - testflight: the production iOS app, archived and uploaded to App Store
 #   Connect for TestFlight;
 # - play-internal: the production App Bundle on Google Play's internal
-#   testing track.
+#   testing track. Play's API refuses an app's first bundle, so that one is
+#   uploaded by hand in Play Console.
 # A store upload failing never holds back the GitHub release. Submitting a
-# build for store review stays manual (README: Store releases).
+# build for store review stays manual, in App Store Connect and Play Console.
 on:
   push:
     tags: ["v*"]
@@ -64,53 +65,22 @@ jobs:
       NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NOLI_ANDROID_KEYSTORE_PASSWORD }}
       NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
 
+  # The annotated tag's message, less its first line (the title) and its
+  # signature, is the release notes. The apps ship through the stores, so the
+  # release carries no binaries. The message comes from the API: a tag
+  # checkout can turn an annotated tag into a lightweight one.
   publish:
     needs: ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: write
-    env:
-      ANDROID_BUILD_TOOLS_VERSION: "37.0.0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Android build-tools
-        run: |
-          .github/scripts/android-sdk.sh
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          .github/scripts/sdk-install.sh "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: android-production
-          path: dist
-      - name: Verify and name the APK
-        run: |
-          version="$(jq -r .version package.json)"
-          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
-          tools="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION"
-          apk=dist/noli-production-release.apk
-          test -f "$apk" || { echo "$apk is missing: the production build was not signed with the project key"; ls dist; exit 1; }
-          (cd dist && sha256sum -c noli-production-release.apk.sha256)
-          APKSIGNER="$tools/apksigner" .github/scripts/verify-release-signer.sh "$apk"
-          badging="$("$tools/aapt2" dump badging "$apk" | sed -n 1p)"
-          echo "$badging"
-          version_name="$(printf '%s\n' "$badging" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
-          test "$version_name" = "$version" || { echo "the APK's versionName ${version_name:-not found} does not match $version"; exit 1; }
-          # Staged outside the checkout, which has its own assets/ directory.
-          mkdir "$RUNNER_TEMP/release-assets"
-          cp "$apk" "$RUNNER_TEMP/release-assets/noli-mobile-$version.apk"
-          (cd "$RUNNER_TEMP/release-assets" && sha256sum "noli-mobile-$version.apk" > SHA256SUMS && cat SHA256SUMS)
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Create, verify and publish the release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version="${GITHUB_REF_NAME#v}"
           # Only a genuine 404 permits creation; an existing release, or an
           # authentication or network failure, refuses.
           status="$(curl --silent --show-error --output "$RUNNER_TEMP/release-response" --write-out '%{http_code}' \
@@ -121,32 +91,13 @@ jobs:
             echo "Release lookup for $GITHUB_REF_NAME returned $status; refusing to create it" >&2
             exit 1
           fi
-          # A draft has no tag until it is published, so the lookup above
-          # misses one: refuse if this tag already has a draft too.
-          drafts="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq "[.[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\")] | length")"
-          if [ "$drafts" != 0 ]; then
-            echo "A draft release for $GITHUB_REF_NAME already exists; delete it before re-running" >&2
-            exit 1
-          fi
-          # From here on a failure deletes this run's draft (never a published
-          # release), so a re-run of the job starts clean.
-          trap 'if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes; fi' EXIT
-          notes="Android: noli-mobile-$VERSION.apk, signed with the Noli Mobile release key; SHA-256 in SHA256SUMS.
-
-          iOS has no binary release; build it from source (README)."
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Noli Mobile $VERSION" --notes "$notes" \
-            "$RUNNER_TEMP/release-assets/noli-mobile-$VERSION.apk" "$RUNNER_TEMP/release-assets/SHA256SUMS"
-          # Every uploaded asset must match the local bytes before the release
-          # is made public.
-          mkdir "$RUNNER_TEMP/release-verification"
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release-verification"
-          test "$(find "$RUNNER_TEMP/release-verification" -type f -printf '%f\n' | sort)" = "$(find "$RUNNER_TEMP/release-assets" -type f -printf '%f\n' | sort)" || { echo "the release's assets differ from the uploaded set"; exit 1; }
-          for asset in "$RUNNER_TEMP/release-assets"/*; do
-            cmp "$asset" "$RUNNER_TEMP/release-verification/$(basename "$asset")"
-          done
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')"
+          test -n "$sha" || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes" >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message \
+            | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' | tail -n +3 > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md" || { echo "$GITHUB_REF_NAME's message has no notes after its title" >&2; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Noli Mobile $version" --notes-file "$RUNNER_TEMP/notes.md" --latest
 
   # Automatic signing in the cloud: the App Store Connect API key (Admin, so
   # it may create the certificate and the app's and share extension's
@@ -173,7 +124,7 @@ jobs:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           for name in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY; do
-            test -n "${!name}" || { echo "$name is not set (README: Store releases)."; exit 1; }
+            test -n "${!name}" || { echo "$name is not set."; exit 1; }
           done
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -246,9 +197,8 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/app-store-connect"
 
-  # The project key is the upload key Play App Signing expects (README: Store
-  # releases). Play's API refuses an app's first bundle, so the first
-  # release is uploaded by hand.
+  # The project key is the upload key Play App Signing expects. Play's API
+  # refuses an app's first bundle, so the first release is uploaded by hand.
   play-internal:
     needs: ci
     runs-on: ubuntu-24.04

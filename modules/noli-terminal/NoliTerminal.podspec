@@ -43,7 +43,7 @@ Pod::Spec.new do |s|
   }
 
   # Hosted unit and performance tests against the real library, run by the
-  # `NoliTerminal-Unit-Tests` scheme (README: Native terminal).
+  # `NoliTerminal-Unit-Tests` scheme.
   s.app_spec 'TestHost' do |app|
     app.source_files = 'ios/TestHost/*.swift'
     app.info_plist = { 'UIApplicationSceneManifest' => { 'UIApplicationSupportsMultipleScenes' => false } }
