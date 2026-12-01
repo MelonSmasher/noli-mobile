@@ -9,7 +9,7 @@ const SIGNING_CONFIGS = "    signingConfigs {\n";
 
 const RELEASE_SIGNING_CONFIG = `    signingConfigs {
         release {
-            // Self-signed project key (README: Android release keystore). Read from
+            // Self-signed project key. Read from
             // the environment so the key never enters the generated project.
             def noliKeystore = System.getenv("NOLI_ANDROID_KEYSTORE")
             if (noliKeystore) {
@@ -30,7 +30,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         def missing = ["NOLI_ANDROID_KEYSTORE", "NOLI_ANDROID_KEYSTORE_PASSWORD", "NOLI_ANDROID_KEY_ALIAS", "NOLI_ANDROID_KEY_PASSWORD"]
             .findAll { !System.getenv(it) }
         if (!missing.isEmpty()) {
-            throw new GradleException("Release builds need the project keystore; set " + missing.join(", ") + " (README: Android release keystore).")
+            throw new GradleException("Release builds need the project keystore; set " + missing.join(", ") + ".")
         }
     }
 }

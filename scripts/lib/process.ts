@@ -74,7 +74,7 @@ export const PROJECT_ROOT = realpathSync(path.resolve(__dirname, "..", ".."));
 export function androidHome(env: Env = process.env): string {
   const home = env.ANDROID_HOME ?? env.ANDROID_SDK_ROOT;
   if (!home || !existsSync(home)) {
-    throw new Error("Set ANDROID_HOME to the Android SDK (see README: Toolchain).");
+    throw new Error("Set ANDROID_HOME to the Android SDK.");
   }
   return home;
 }

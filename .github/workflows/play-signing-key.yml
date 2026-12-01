@@ -1,6 +1,6 @@
 name: Play signing key
-# Exports the project release key for Play App Signing (README: Store
-# releases), once, when the app is enrolled: Play Console > Test and release >
+# Exports the project release key for Play App Signing, once, when the app
+# is enrolled: Play Console > Test and release >
 # App integrity > App signing > "Export and upload a key from Java keystore".
 # The release key is encrypted to .github/play-encryption-public-key.pem, the
 # encryption public key Play Console showed there, committed so whoever runs
@@ -49,7 +49,7 @@ jobs:
           NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
         run: |
           for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
-            test -n "${!name}" || { echo "$name is not set (README: Android release keystore)."; exit 1; }
+            test -n "${!name}" || { echo "$name is not set."; exit 1; }
           done
           umask 077
           # The secret holds the base64 of the PKCS12 keystore.

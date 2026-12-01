@@ -273,7 +273,7 @@ export function main(
   for (const file of sources.swift) {
     for (const name of swiftAsyncBodies(readFileSync(path.join(root, file), "utf8"))) {
       console.error(
-        `${file}: AsyncFunction("${name}") has a Swift async body; settle a Promise instead (README: Native lint).`,
+        `${file}: AsyncFunction("${name}") has a Swift async body; settle a Promise instead.`,
       );
       failed = true;
     }
@@ -282,7 +282,7 @@ export function main(
     const result = runner(command.tool, command.args);
     if (result.status === 127) {
       console.error(
-        `${command.tool} is not installed. Add it to the Brewfile and run 'brew bundle' (README: Native lint).`,
+        `${command.tool} is not installed. Add it to the Brewfile and run 'brew bundle'.`,
       );
       failed = true;
     } else if (result.status !== 0) {

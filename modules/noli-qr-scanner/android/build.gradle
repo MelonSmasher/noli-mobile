@@ -26,7 +26,7 @@ android {
   }
 }
 
-// Exact versions (README: QR scanner); their licences are in
+// Exact versions; their licences are in
 // scripts/lib/third-party-licences.ts BUNDLED_ARTIFACTS.
 def camerax = '1.6.2'
 

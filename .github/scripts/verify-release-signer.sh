@@ -30,12 +30,15 @@ aab_digests() {
   # jarsigner exits non-zero on a digest mismatch but zero for an unsigned
   # jar, and -strict would also fail the (expected) self-signed certificate,
   # so its report is checked instead: verified, with no unsigned entries.
+  # The report is read from a here-string, not piped from printf: grep -q
+  # exits at its first match, and with pipefail the writer's broken pipe on
+  # a long report (an App Bundle lists thousands of entries) failed the match.
   verification="$(jarsigner -verify "$1")"
-  if ! printf '%s\n' "$verification" | grep -qx 'jar verified.'; then
+  if ! grep -qx 'jar verified.' <<<"$verification"; then
     printf '%s\n' "$verification" >&2
     return 0
   fi
-  if printf '%s\n' "$verification" | grep -q 'unsigned entries'; then
+  if grep -q 'unsigned entries' <<<"$verification"; then
     printf '%s\n' "$verification" >&2
     return 0
   fi

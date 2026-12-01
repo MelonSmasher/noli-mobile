@@ -263,7 +263,7 @@ export function createAppConfig(
         // For those answers App Store Connect's encryption documentation step
         // requires no documents and says to declare the key false. `true`
         // without an ITSEncryptionExportComplianceCode is refused at upload
-        // (ITMS-90592). README: Store releases.
+        // (ITMS-90592).
         ITSAppUsesNonExemptEncryption: false,
       },
       icon: {
