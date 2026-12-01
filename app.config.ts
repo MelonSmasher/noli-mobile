@@ -351,7 +351,11 @@ export function createAppConfig(
           },
         },
       ],
-      // Composer photos: PHPicker/Android photo picker need no library access.
+      // Composer photos: PHPicker/Android photo picker need no library access,
+      // so iOS never asks for it. The purpose string is still required:
+      // expo-image-picker's binary references the photo library API, and App
+      // Store processing refuses a build without NSPhotoLibraryUsageDescription
+      // (ITMS-90683, build 0.1.1 (101)).
       // The one camera purpose string also covers scanning a pairing code (modules/noli-qr-scanner).
       // Images only; its microphone setting is dictation's: `false` here would
       // drop NSMicrophoneUsageDescription and block RECORD_AUDIO for the whole app.
@@ -360,7 +364,7 @@ export function createAppConfig(
         {
           cameraPermission:
             "Noli uses the camera to attach a photo to a message or to scan a machine's pairing code.",
-          photosPermission: false,
+          photosPermission: "Noli attaches the photos you pick to a message.",
           microphonePermission: VOICE_PURPOSE.microphone,
         },
       ],

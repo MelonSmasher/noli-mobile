@@ -71,6 +71,15 @@ function expectExportComplianceDeclared(infoPlist: Record<string, unknown>) {
   expect(infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
 }
 
+/**
+ * The app never asks for photo library access (PHPicker needs none), but
+ * expo-image-picker's binary references the API, and App Store processing
+ * refuses a build whose Info.plist has no purpose string for it (ITMS-90683).
+ */
+function expectPhotoLibraryPurpose(infoPlist: Record<string, unknown>) {
+  expect(infoPlist.NSPhotoLibraryUsageDescription).toEqual(expect.stringMatching(/\S/));
+}
+
 const snapshotFingerprintFiles = () =>
   FINGERPRINT_FILES.map((file) => (existsSync(file) ? readFileSync(file, "utf8") : null));
 
@@ -96,6 +105,10 @@ describe.each(VARIANTS)("expo config --type introspect (%s)", (variant, name, sc
 
   it("declares its export compliance answer", () => {
     expectExportComplianceDeclared(infoPlist());
+  });
+
+  it("declares the photo library purpose string App Store processing requires", () => {
+    expectPhotoLibraryPurpose(infoPlist());
   });
 
   it("locks the phone to portrait", () => {
@@ -138,6 +151,13 @@ describe("negative controls", () => {
     const infoPlist = (JSON.parse(stdout) as Introspected)._internal.modResults.ios.infoPlist;
     expect(infoPlist).not.toHaveProperty("ITSAppUsesNonExemptEncryption");
     expect(() => expectExportComplianceDeclared(infoPlist)).toThrow();
+  }, 120_000);
+
+  it("fails the photo library assertion when expo-image-picker drops the purpose string", async () => {
+    const { stdout } = await introspectWith("preview", ["--photos-permission-off"]);
+    const infoPlist = (JSON.parse(stdout) as Introspected)._internal.modResults.ios.infoPlist;
+    expect(infoPlist).not.toHaveProperty("NSPhotoLibraryUsageDescription");
+    expect(() => expectPhotoLibraryPurpose(infoPlist)).toThrow();
   }, 120_000);
 });
 
