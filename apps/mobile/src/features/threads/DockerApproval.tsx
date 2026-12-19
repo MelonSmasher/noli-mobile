@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -79,11 +80,11 @@ export function DockerApprovalActions(props: {
     setResponding(true);
     setError(null);
     const result = await answer({ environmentId: thread.environmentId, input: input(choice) });
-    // DockerApprovalUnavailable (answered elsewhere, or closed) reads as its own reason.
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
+      // A refusal (DockerApprovalUnavailable) reads as its reason; a transport error in this language.
       setError(
-        failure instanceof Error ? failure.message : gt`Failed to submit approval decision.`,
+        errorDisplayMessage(squashAtomCommandFailure(result), m) ??
+          gt`Failed to submit approval decision.`,
       );
     }
     setResponding(false);

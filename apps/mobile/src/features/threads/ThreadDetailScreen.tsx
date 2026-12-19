@@ -1071,12 +1071,17 @@ function ThreadDetailBody(
     jumpMessageLoaded,
     selectedThreadKey,
   ]);
+  // An approval a message declines owns the composer: a Docker approval the server holds never does.
+  const composerApproval =
+    props.activePendingApproval !== null && isLiveApproval(props.activePendingApproval)
+      ? props.activePendingApproval
+      : null;
   // A queued-run edit, question or approval owns the composer, and its send carries no fresh session.
   const freshSessionAvailable =
     !props.draftMode &&
     props.canOperateThread &&
     props.queuedRunEdit === null &&
-    props.activePendingApproval === null &&
+    composerApproval === null &&
     props.activePendingUserInput === null &&
     props.selectedThread.latestRun != null &&
     props.serverConfig?.environment.capabilities.freshContext === true;
@@ -2109,14 +2114,14 @@ function ThreadDetailBody(
                         promptSuggestion={
                           props.draftMode ||
                           !props.canOperateThread ||
-                          props.activePendingApproval !== null ||
+                          composerApproval !== null ||
                           props.activePendingUserInput !== null
                             ? null
                             : (props.promptSuggestion ?? null)
                         }
                         placeholder={
-                          props.activePendingApproval?.responseCapability === "live"
-                            ? props.activePendingApproval.supportsFeedback
+                          composerApproval
+                            ? composerApproval.supportsFeedback
                               ? gt`Send feedback to decline this request`
                               : gt`Send a message to decline and redirect the agent`
                             : gt`Ask anything`
@@ -2140,14 +2145,14 @@ function ThreadDetailBody(
                           !props.draftMode &&
                           props.canOperateThread &&
                           props.queuedRunEdit === null &&
-                          props.activePendingApproval === null &&
+                          composerApproval === null &&
                           props.activePendingUserInput === null
                         }
                         serverConfig={props.serverConfig}
                         queueCount={props.selectedThreadQueueCount}
                         activeThreadBusy={props.activeThreadBusy}
                         redirectsApproval={
-                          props.activePendingApprovals.length > 0 &&
+                          props.activePendingApprovals.some(isLiveApproval) &&
                           props.activePendingUserInput === null
                         }
                         canStopThread={props.canStopThread}
