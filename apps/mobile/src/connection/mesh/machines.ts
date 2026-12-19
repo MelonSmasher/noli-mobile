@@ -4,12 +4,15 @@ import {
   createRuntimeCommand,
 } from "@noli/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
-import { MeshFollowerService } from "./follower";
+import { MeshFollowerService, type PendingMachine } from "./follower";
 
 /**
  * The user's Forget, enable switch and Retry for a paired machine. The registry neither removes a
@@ -47,6 +50,88 @@ export const retryMachine = createRuntimeCommand(connectionAtomRuntime, {
     return yield* (yield* MeshFollowerService).retry(environmentId);
   }),
 });
+
+/** Retry for a paired machine that has no registration yet. */
+export const retryPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.retryPairedMachine",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.retryPairedMachine")(function* (instanceId: string) {
+    return yield* (yield* MeshFollowerService).retryMachine(instanceId);
+  }),
+});
+
+/** The waiting machine takes over the environment, and its data, of the older record holding it. */
+export const handOverMachine = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.handOverMachine",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.handOverMachine")(function* (instanceId: string) {
+    return yield* (yield* MeshFollowerService).handOver(instanceId);
+  }),
+});
+
+export const turnOffMesh = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.turnOff",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.turnOff")(function* () {
+    return yield* (yield* MeshFollowerService).turnOff;
+  }),
+});
+
+export const turnOnMesh = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.turnOn",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.turnOn")(function* () {
+    return yield* (yield* MeshFollowerService).turnOn;
+  }),
+});
+
+/** Stops every machine, resets this phone's Mesh identity, and forgets every machine's data. */
+export const resetMeshIdentity = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.resetIdentity",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.resetIdentity")(function* () {
+    return yield* (yield* MeshFollowerService).resetIdentity;
+  }),
+});
+
+/** Forgets every machine's data, then clears the status `state_reset`. */
+export const acknowledgeMeshStateReset = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.acknowledgeStateReset",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.acknowledgeStateReset")(function* () {
+    return yield* (yield* MeshFollowerService).acknowledgeStateReset;
+  }),
+});
+
+/** Opens the node, as the first foreground does; pending until storage is ready. */
+export const startMesh = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.start",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-start" },
+  execute: Effect.fn("mesh.start")(function* () {
+    return yield* (yield* MeshFollowerService).start;
+  }),
+});
+
+const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
+
+const pendingMachinesResultAtom = connectionAtomRuntime.atom(
+  Stream.unwrap(
+    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.pending))),
+  ),
+  { initialValue: EMPTY_PENDING },
+);
+
+/** Paired machines with no registration yet: they denied this phone, or wait for an environment. */
+export const pendingMachinesAtom = Atom.make((get) =>
+  AsyncResult.getOrElse(get(pendingMachinesResultAtom), () => EMPTY_PENDING),
+).pipe(Atom.withLabel("mesh-pending-machines"));
 
 /** Asks before Forget. The follower's version first says how many unsent items Forget deletes. */
 export function confirmForgetMachine(

@@ -47,4 +47,8 @@ export const liveMeshNative: MeshNative = {
     NoliMeshMachines.exchange(instanceId, { method: "POST", path: SESSION_PATH, body }),
   descriptor: (instanceId) =>
     NoliMeshMachines.exchange(instanceId, { method: "GET", path: DESCRIPTOR_PATH }),
+  enable: () => NoliMesh.enable(),
+  disconnect: () => NoliMesh.disconnect(),
+  reset: () => NoliMesh.reset(),
+  acknowledgeStateReset: () => NoliMesh.acknowledgeStateReset(),
 };
