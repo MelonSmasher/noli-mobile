@@ -1,0 +1,179 @@
+import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
+import type { NodeStage } from "./stage";
+
+/**
+ * What the phone shows for each outgoing pairing in Mesh Core's status. Only `complete` grants
+ * anything. The machine's owner rejecting it ends in `error`, so it shows as a failure;
+ * `rejected` is this phone's own cancel.
+ */
+export type PairingOutcome =
+  | { readonly kind: "active"; readonly pairing: Pairing }
+  | { readonly kind: "paired"; readonly pairing: Pairing }
+  | { readonly kind: "expired"; readonly pairing: Pairing }
+  | { readonly kind: "failed"; readonly pairing: Pairing; readonly reason: string | null }
+  | { readonly kind: "cancelled"; readonly pairing: Pairing };
+
+const isActive = (pairing: Pairing) => pairing.state === "pending" || pairing.state === "approved";
+
+/**
+ * One entry per machine: its active pairing if it has one, otherwise its newest ended one, unless
+ * the user dismissed that one.
+ */
+export function pairingOutcomes(
+  pairings: readonly Pairing[],
+  dismissed: ReadonlySet<string>,
+): PairingOutcome[] {
+  const byPeer = new Map<string, Pairing>();
+  for (const pairing of pairings) {
+    if (pairing.direction !== "outgoing") continue;
+    const current = byPeer.get(pairing.peer_id);
+    if (
+      current === undefined ||
+      (isActive(pairing) && !isActive(current)) ||
+      (isActive(pairing) === isActive(current) && pairing.expires_ms > current.expires_ms)
+    ) {
+      byPeer.set(pairing.peer_id, pairing);
+    }
+  }
+  const outcomes: PairingOutcome[] = [];
+  for (const pairing of byPeer.values()) {
+    if (isActive(pairing)) {
+      outcomes.push({ kind: "active", pairing });
+      continue;
+    }
+    if (dismissed.has(pairing.request_id)) continue;
+    switch (pairing.state) {
+      case "complete":
+        outcomes.push({ kind: "paired", pairing });
+        break;
+      case "expired":
+        outcomes.push({ kind: "expired", pairing });
+        break;
+      case "rejected":
+        outcomes.push({ kind: "cancelled", pairing });
+        break;
+      case "error":
+        outcomes.push({ kind: "failed", pairing, reason: pairing.error });
+        break;
+    }
+  }
+  return outcomes;
+}
+
+/** `m:ss` left in the comparison window, or null once it has passed. */
+export function countdown(expiresMs: number, now: number): string | null {
+  const left = Math.ceil((expiresMs - now) / 1000);
+  if (left <= 0) return null;
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+/** The request id in the pairing JSON `pairStart` resolves with, or null if it has none. */
+export function requestIdOf(json: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      "request_id" in parsed &&
+      typeof parsed.request_id === "string"
+      ? parsed.request_id
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A machine this phone is paired with, as the picker lists it. */
+export interface PairedEntry {
+  readonly instanceId: string;
+  readonly name: string;
+  readonly online: boolean | null;
+}
+
+/** A Noli machine discovery found that this phone is not paired with. */
+export interface DiscoveredEntry {
+  readonly instanceId: string;
+  readonly peerId: string;
+  readonly name: string;
+  /** A paired machine answering now under this name or tailnet device with this new key. */
+  readonly replaces: string | null;
+}
+
+export interface PickerList {
+  readonly paired: readonly PairedEntry[];
+  readonly discovered: readonly DiscoveredEntry[];
+}
+
+/**
+ * Another key answering now under a paired machine's tailnet device or name. An offline peer proves
+ * nothing about the key in use, so only an online one counts.
+ */
+function successorOf(peers: readonly MeshPeer[], server: NodeStatus["servers"][number]) {
+  if (peers.some((peer) => peer.instance_id === server.instance_id && peer.online)) return null;
+  return (
+    peers.find(
+      (peer) =>
+        peer.online &&
+        peer.instance_id !== "" &&
+        peer.instance_id !== server.instance_id &&
+        (peer.peer_id === server.peer_id || peer.name === server.name),
+    ) ?? null
+  );
+}
+
+/** Paired machines, then the Noli machines discovery found, each by name. Keyed by instance id. */
+export function pickerList(status: NodeStatus): PickerList {
+  const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
+    a.name.localeCompare(b.name);
+  const pinned = new Set(status.servers.map((server) => server.instance_id));
+  const replaced = new Map<string, string>();
+  const paired = [...status.servers].sort(byName).map((server): PairedEntry => {
+    const successor = successorOf(status.peers, server);
+    if (successor !== null) replaced.set(successor.instance_id, server.name);
+    const peer = status.peers.find((candidate) => candidate.instance_id === server.instance_id);
+    return { instanceId: server.instance_id, name: server.name, online: peer?.online ?? null };
+  });
+  const discovered = status.peers
+    .filter(
+      (peer) =>
+        peer.online && !peer.paired && peer.instance_id !== "" && !pinned.has(peer.instance_id),
+    )
+    .sort(byName)
+    .map((peer): DiscoveredEntry => ({
+      instanceId: peer.instance_id,
+      peerId: peer.peer_id,
+      name: peer.name,
+      replaces: replaced.get(peer.instance_id) ?? null,
+    }));
+  return { paired, discovered };
+}
+
+/**
+ * Where the pairing flow is. Until the node is online it shows the node's stage; then the machine
+ * list, or one pairing from comparison to its end. Only pairings this flow started (`started`) show
+ * how they ended, and once the one it confirmed completes, the flow is done.
+ */
+export type PairingStep =
+  | { readonly step: "node" }
+  | { readonly step: "pick" }
+  | { readonly step: "compare"; readonly pairing: Pairing }
+  | { readonly step: "ended"; readonly outcome: PairingOutcome }
+  | { readonly step: "done"; readonly pairing: Pairing };
+
+export function pairingStep(input: {
+  readonly stage: NodeStage;
+  readonly outcomes: readonly PairingOutcome[];
+  readonly started: ReadonlySet<string>;
+  readonly confirmed: string | null;
+}): PairingStep {
+  const confirmed = input.outcomes.find(
+    (outcome) => outcome.pairing.request_id === input.confirmed,
+  );
+  if (confirmed?.kind === "paired") return { step: "done", pairing: confirmed.pairing };
+  // A pairing under way stays on screen whatever the node does meanwhile.
+  const active = input.outcomes.find((outcome) => outcome.kind === "active");
+  if (active !== undefined) return { step: "compare", pairing: active.pairing };
+  if (input.stage.kind !== "online") return { step: "node" };
+  const ended = input.outcomes.find((outcome) => input.started.has(outcome.pairing.request_id));
+  if (ended !== undefined) return { step: "ended", outcome: ended };
+  return { step: "pick" };
+}
