@@ -31,8 +31,9 @@ export function StorageStuckScreen() {
   );
 }
 
-const LIGHT = { background: "#f4f4f0", title: "#1c1c1e", body: "#5c5c60" };
-const DARK = { background: "#111113", title: "#f2f2f4", body: "#a4a4aa" };
+// The splash screen's canvas (app.config.ts), so nothing jumps when it fades.
+const LIGHT = { background: "#f5f5f2", title: "#1c1c1e", body: "#5c5c60" };
+const DARK = { background: "#1d2021", title: "#f2f2f4", body: "#a4a4aa" };
 
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
