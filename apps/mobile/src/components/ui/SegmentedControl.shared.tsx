@@ -134,7 +134,7 @@ export function SegmentedControl<Value extends string | number>(
       </View>
       <View
         onLayout={(event) => setLayout(event.nativeEvent.layout)}
-        className="flex-row rounded-full p-[3px]"
+        className="flex-row rounded-sm p-[3px]"
         style={{
           minHeight,
           backgroundColor: trackColor,
@@ -143,7 +143,7 @@ export function SegmentedControl<Value extends string | number>(
         {selectedIndex >= 0 && width > 0 ? (
           <Animated.View
             pointerEvents="none"
-            className="absolute bottom-[3px] start-[3px] top-[3px] rounded-full"
+            className="absolute bottom-[3px] start-[3px] top-[3px] rounded-xs"
             style={[
               {
                 backgroundColor: selectedColor,
@@ -164,7 +164,7 @@ export function SegmentedControl<Value extends string | number>(
               onPress={() => props.onSelect(option.value)}
               className={cn(
                 segmentWidth === undefined && "flex-1",
-                "items-center justify-center rounded-full px-2 py-1 active:opacity-70",
+                "items-center justify-center rounded-xs px-2 py-1 active:opacity-70",
               )}
               style={{
                 minHeight: minHeight - 6,

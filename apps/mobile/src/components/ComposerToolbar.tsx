@@ -383,7 +383,6 @@ export function ComposerToolbarButton(props: {
       onPress={props.onPress}
       className={cn(
         "h-[44px] max-w-[172px] flex-row items-center justify-center rounded-full border active:opacity-70 android:h-[48px]",
-        variant === "primary" && "shadow-lg shadow-adaptive-black-a10-a25 disabled:shadow-none",
         isCircle ? "w-[44px] android:w-[48px]" : "gap-2 px-3.5 android:min-w-[48px]",
         variant === "primary"
           ? props.disabled

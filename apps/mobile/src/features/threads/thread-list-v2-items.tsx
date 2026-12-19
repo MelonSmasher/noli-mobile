@@ -123,6 +123,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@noli/client-runtime/thread-row-layout";
+import { CrossCheckbox } from "../../components/ui/CrossCheckbox";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -2004,28 +2005,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       className="justify-center"
       style={variant === "card" ? { height: metrics.titleLineHeight } : undefined}
     >
-      <View
-        className={cn(
-          "items-center justify-center",
-          multiSelected ? "border-primary bg-primary" : "border-secondary-border bg-transparent",
-        )}
-        style={{
-          width: 22,
-          height: 22,
-          borderRadius: 11,
-          borderWidth: 1.75,
-        }}
-      >
-        {multiSelected ? (
-          <SymbolView
-            name="checkmark"
-            size={12}
-            tintColorClassName="accent-primary-foreground"
-            type="monochrome"
-            weight="bold"
-          />
-        ) : null}
-      </View>
+      <CrossCheckbox checked={multiSelected} />
     </View>
   ) : null;
 

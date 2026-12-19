@@ -30,6 +30,21 @@ export function getThreadListV2NewBranchMenuTitle(_branch: string, resolve: Mess
   return resolve(msg("New thread on branch"));
 }
 
+/** The open thread carries a lit rule on its leading edge (Noli's design language). */
+export function openRowRule(theme: MobileThemeVariables): ViewStyle {
+  return {
+    boxShadow: [
+      {
+        offsetX: 2,
+        offsetY: 0,
+        blurRadius: 0,
+        color: theme["--color-instrument-lit"],
+        inset: true,
+      },
+    ],
+  };
+}
+
 export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
@@ -40,6 +55,7 @@ export function getThreadListV2RowAppearance(
     ? {
         backgroundColor: selected ? selectedBackgroundColor : theme["--color-drawer"],
         borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
+        ...(selected ? openRowRule(theme) : undefined),
       }
     : undefined;
   const swipeContainerStyle: ViewStyle | undefined = sidebarPane

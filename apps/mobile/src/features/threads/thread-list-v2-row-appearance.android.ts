@@ -42,6 +42,20 @@ export function getThreadListV2RowAppearance(
   const style: ViewStyle = {
     backgroundColor: selected ? selectedBackgroundColor : backgroundColor,
     borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
+    // The open thread carries a lit rule on its leading edge (Noli's design language).
+    ...(selected
+      ? {
+          boxShadow: [
+            {
+              offsetX: 2,
+              offsetY: 0,
+              blurRadius: 0,
+              color: theme["--color-instrument-lit"],
+              inset: true,
+            },
+          ],
+        }
+      : undefined),
   };
   const swipeContainerStyle = THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
 

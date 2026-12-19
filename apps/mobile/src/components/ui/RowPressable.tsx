@@ -4,6 +4,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 
 import { cn } from "../../lib/cn";
 import { useHoverGesture } from "../../lib/useHoverGesture";
+import { FocusMark, useFocusMark } from "./FocusMark";
 
 export function RowPressable({
   children,
@@ -17,9 +18,15 @@ export function RowPressable({
   readonly interactionOpacity?: number;
 }) {
   const { hovered, hoverGesture } = useHoverGesture(props.disabled ?? false);
+  const focus = useFocusMark(props);
   return (
     <GestureDetector gesture={hoverGesture}>
-      <Pressable {...props} className={cn("relative overflow-hidden", className)}>
+      <Pressable
+        {...props}
+        onFocus={focus.onFocus}
+        onBlur={focus.onBlur}
+        className={cn("relative overflow-hidden", className)}
+      >
         {() => (
           <>
             <View
@@ -28,6 +35,7 @@ export function RowPressable({
               style={{ opacity: props.disabled || !hovered ? 0 : interactionOpacity }}
             />
             {children}
+            <FocusMark visible={focus.focused} radius={0} />
           </>
         )}
       </Pressable>

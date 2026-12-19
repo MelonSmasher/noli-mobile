@@ -403,6 +403,7 @@ const config: ExpoConfig = {
     "./plugins/withoutCameraDocumentScanner.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidInputBackground.cjs",
+    "./plugins/withAndroidNoDefaultFocusHighlight.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",
     "./plugins/withAndroidModernAlertDialog.cjs",
     "./plugins/withAndroidPredictiveBackCompat.cjs",

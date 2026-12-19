@@ -14,6 +14,7 @@ import { browserTabTitle } from "./browserTabs";
 import { PreviewStreamWebView } from "./PreviewStreamWebView";
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import { usePreparedConnection } from "../../state/session";
+import { useFloatingShadow } from "../../lib/useFloatingShadow";
 
 const PLAYER_LONG_SIDE = 184;
 const PLAYER_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
@@ -87,6 +88,7 @@ function FloatingBrowserPlayer(props: {
   readonly onOpen: () => void;
   readonly onClose: () => void;
 }) {
+  const floatingShadow = useFloatingShadow();
   const { themeVariables } = useAppearancePreferences();
   const gt = useGT();
   const resolveMessage = useMessages();
@@ -101,8 +103,8 @@ function FloatingBrowserPlayer(props: {
     <Animated.View
       entering={PLAYER_ENTERING}
       exiting={PLAYER_EXITING}
-      className="absolute right-3 z-30 overflow-hidden rounded-2xl border border-border shadow-md shadow-black/20"
-      style={{ top: props.top, width, height, backgroundColor: background }}
+      className="absolute right-3 z-30 overflow-hidden rounded-2xl border border-border"
+      style={{ ...floatingShadow, top: props.top, width, height, backgroundColor: background }}
     >
       <Pressable
         accessibilityRole="button"

@@ -122,11 +122,10 @@ function PaletteRow(props: {
   readonly searchQuery: string;
   readonly onSelect: () => void;
 }) {
-  const foregroundClassName = props.selected
-    ? "text-thread-selected-foreground"
-    : "text-foreground";
+  // The highlighted row is inverse video: the lit fill with its own ink (Noli's design language).
+  const foregroundClassName = props.selected ? "text-instrument-lit-foreground" : "text-foreground";
   const mutedForegroundClassName = props.selected
-    ? "text-thread-selected-foreground-muted"
+    ? "text-instrument-lit-foreground"
     : "text-foreground-muted";
   const m = useMessages();
   const detail = props.searchMatch ? (
@@ -158,8 +157,8 @@ function PaletteRow(props: {
       accessibilityState={{ selected: props.selected }}
       onPress={props.onSelect}
       className={cn(
-        "mx-2 flex-row items-center gap-3 rounded-xl px-3 py-1",
-        props.selected && "bg-thread-selected",
+        "mx-2 flex-row items-center gap-3 rounded-sm px-3 py-1",
+        props.selected && "bg-instrument-lit",
       )}
       style={{ minHeight: ROW_MIN_HEIGHT }}
     >
@@ -180,7 +179,7 @@ function PaletteRow(props: {
                 name={itemIcon(props.item)}
                 size={20}
                 tintColorClassName={
-                  props.selected ? "accent-thread-selected-foreground" : "accent-icon"
+                  props.selected ? "accent-instrument-lit-foreground" : "accent-icon"
                 }
               />
             )}

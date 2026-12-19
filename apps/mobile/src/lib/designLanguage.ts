@@ -15,3 +15,15 @@ export const FOCUS_MARK = { width: 2, style: "dotted" } as const;
 
 /** Where the platform requires glass over the conversation, it is at least this opaque. */
 export const GLASS_OPACITY_FLOOR = 0.85;
+
+/** The keycap lip as a React Native inset shadow: a button carries it at rest and drops it pressed. */
+export const KEYCAP_LIP_SHADOW = [
+  {
+    offsetX: 0,
+    offsetY: -KEYCAP_LIP.height,
+    blurRadius: 0,
+    spreadDistance: 0,
+    color: `rgba(0, 0, 0, ${KEYCAP_LIP.shadeAlpha})`,
+    inset: true,
+  },
+] as const;

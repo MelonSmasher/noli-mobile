@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { useNavigation } from "@react-navigation/native";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -23,6 +22,7 @@ import { WorkspaceColumnMetricsContext } from "../../native/v5-workspace-context
 import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 
 type BrowserBarProps = {
   readonly url: string;
@@ -144,20 +144,10 @@ function BrowserBar(
 
   return (
     <Animated.View style={[{ overflow: "hidden" }, barStyle]}>
-      {Platform.OS === "ios" ? (
-        <BlurView
-          pointerEvents="none"
-          intensity={60}
-          tint={ink === "light" ? "dark" : "light"}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {/* Opaque, never blurred: Noli's surfaces keep the page from showing through. */}
       <View
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: themeColorWithAlpha(surface, Platform.OS === "ios" ? 0.82 : 1) },
-        ]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: themeColorWithAlpha(surface, 1) }]}
       />
       <Animated.View
         pointerEvents={compact ? "none" : "auto"}
@@ -364,7 +354,7 @@ function Glass(props: {
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  if (Platform.OS === "ios" && isGlassEffectAPIAvailable()) {
+  if (APP_DRAWN_LIQUID_GLASS && isGlassEffectAPIAvailable()) {
     return (
       <StyledGlassView
         glassEffectStyle="regular"

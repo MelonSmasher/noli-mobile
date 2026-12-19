@@ -1,11 +1,12 @@
 import { type ComponentProps, type ReactNode } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { cn } from "../../lib/cn";
 import { SymbolView } from "./AppSymbol";
 import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+import { KEYCAP_LIP_SHADOW } from "../../lib/designLanguage";
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -16,6 +17,7 @@ export function ControlPill(props: {
   readonly variant?: "circle" | "pill" | "primary" | "danger";
   readonly disabled?: boolean;
   readonly className?: string;
+  readonly style?: StyleProp<ViewStyle>;
 }) {
   const variant = props.variant ?? "circle";
   const { smallIconSize } = useAndroidControlSizing();
@@ -33,10 +35,10 @@ export function ControlPill(props: {
     variant === "circle" || variant === "danger" || (variant === "primary" && !props.label);
   const containerClassName = cn(
     isCircle
-      ? "h-[44px] w-[44px] items-center justify-center rounded-full android:h-[48px] android:w-[48px]"
+      ? "h-[44px] w-[44px] items-center justify-center rounded-sm android:h-[48px] android:w-[48px]"
       : variant === "primary"
-        ? "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-5 android:h-[48px]"
-        : "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-3.5 android:h-[48px]",
+        ? "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-5 android:h-[48px]"
+        : "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-3.5 android:h-[48px]",
     variant === "primary"
       ? props.disabled
         ? "bg-subtle-strong"
@@ -103,6 +105,11 @@ export function ControlPill(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       className={containerClassName}
+      // A keycap: its lip shows at rest and drops while pressed.
+      style={({ pressed }) => [
+        props.disabled || pressed ? undefined : { boxShadow: KEYCAP_LIP_SHADOW },
+        props.style,
+      ]}
     >
       {props.iconNode ? (
         <View className="h-4 w-4 items-center justify-center">{props.iconNode}</View>

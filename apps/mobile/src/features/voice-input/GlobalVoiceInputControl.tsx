@@ -12,6 +12,7 @@ import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSi
 import { CompactVoiceWaveform, ComposerDictationError } from "./ComposerDictationControl";
 import { useGlobalVoiceInput } from "./VoiceInputProvider";
 import { resolveVoiceComposerPresentation } from "./voiceInputPresentation";
+import { useFloatingShadow } from "../../lib/useFloatingShadow";
 
 const PILL_HEIGHT = 36;
 const ERROR_MAX_WIDTH = 280;
@@ -39,6 +40,7 @@ export function GlobalVoiceInputControl(props: { readonly children: ReactNode })
  * offers retry and dismiss.
  */
 function EdgeDictationPill() {
+  const floatingShadow = useFloatingShadow();
   const voice = useGlobalVoiceInput();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -73,8 +75,9 @@ function EdgeDictationPill() {
     <View pointerEvents="box-none" className="absolute inset-0">
       <Animated.View
         entering={ENTERING}
-        className="absolute flex-row items-center gap-1 overflow-hidden rounded-l-full border border-r-0 border-border bg-card pl-1 pr-1.5 shadow-md shadow-black/10"
+        className="absolute flex-row items-center gap-1 overflow-hidden rounded-l-2xl border border-r-0 border-border bg-card pl-1 pr-1.5"
         style={{
+          ...floatingShadow,
           bottom,
           right: insets.right,
           height: PILL_HEIGHT,
