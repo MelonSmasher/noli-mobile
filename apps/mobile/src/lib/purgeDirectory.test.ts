@@ -57,4 +57,29 @@ describe("purging the cache directory", () => {
       "file:///cache/noli-cache/locked.bin",
     ]);
   });
+
+  it("leaves a folder native code holds on background, and purges it at launch", () => {
+    const paths = [
+      "file:///cache/noli-cache/",
+      "file:///cache/noli-cache/noli-preview-1/",
+      "file:///cache/noli-cache/noli-preview-1/.noli-hold",
+      "file:///cache/noli-cache/noli-preview-1/report.pdf",
+      "file:///cache/noli-cache/noli-preview-2/",
+      "file:///cache/noli-cache/noli-preview-2/old.pdf",
+    ];
+    const background = tree(paths);
+    expect(purgeDirectory(background.root, () => false, { honourHoldMarkers: true })).toBe(false);
+    expect([...background.present].sort()).toEqual(paths.slice(0, 4));
+
+    const launch = tree(paths);
+    expect(purgeDirectory(launch.root, () => false, { honourHoldMarkers: false })).toBe(true);
+    expect([...launch.present]).toEqual(["file:///cache/noli-cache/"]);
+  });
+
+  it("compares a name with a stray percent sign as it is", () => {
+    const files = tree(["file:///cache/noli-cache/", "file:///cache/noli-cache/100%/"]);
+    const kept = new Set(["file:///cache/noli-cache/100%"]);
+    expect(purgeDirectory(files.root, (uri) => kept.has(uri))).toBe(false);
+    expect(files.present.has("file:///cache/noli-cache/100%/")).toBe(true);
+  });
 });

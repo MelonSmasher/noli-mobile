@@ -31,6 +31,7 @@ export async function downscaleProjectFavicon(
   signal: AbortSignal,
 ) {
   const [{ Image }, { File }] = await Promise.all([
+    // oxlint-disable-next-line noli-mobile/expo-image-memory-cache -- Encoding goes through expo-image's disk cache; the thumbnail is deleted at once, and each purge clears that cache.
     import("expo-image"),
     import("expo-file-system"),
   ]);

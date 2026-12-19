@@ -25,7 +25,7 @@ import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
-import { purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import { holdWhileInUse, purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 import {
   isComposerImageAttachment,
@@ -231,6 +231,8 @@ async function uploadFileBytes(
     fileUri === undefined
       ? new File(purgedCacheDirectoryUri(), `noli-upload-${uuidv4()}`)
       : new File(resolveOwnedComposerAttachmentFileUri(fileUri, Paths.document.uri) ?? fileUri);
+  // A staged copy is kept through a purge on going to the background while the upload runs.
+  const release = fileUri === undefined ? holdWhileInUse(file.uri) : undefined;
   try {
     if (fileUri === undefined && inlineDataUrl !== undefined) {
       file.create();
@@ -279,6 +281,7 @@ async function uploadFileBytes(
     }
   } finally {
     if (fileUri === undefined && file.exists) file.delete();
+    release?.();
   }
 }
 

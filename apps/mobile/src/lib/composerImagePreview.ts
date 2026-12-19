@@ -7,6 +7,7 @@ import { Atom } from "effect/reactivity";
 import type { DraftComposerImageAttachment } from "./composerImages";
 import { purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { purgeGenerationAtom } from "./purgeGeneration";
+import { uuidv4 } from "./uuid";
 
 const PREVIEW_CACHE_DIRECTORY = "noli-composer-previews";
 
@@ -21,8 +22,8 @@ async function materializeDataUrlPreview(id: string, dataUrl: string): Promise<s
   const file = new File(directory, `${id}.${extension}`);
   if (file.exists) return file.uri;
   // Write beside the cache entry and move it in, so a failed or interrupted write is never reused.
-  const partial = new File(directory, `${id}.${extension}.partial`);
-  if (partial.exists) partial.delete();
+  // Named per write: a write begun before a purge can still be running beside the one after it.
+  const partial = new File(directory, `${id}.${extension}.${uuidv4()}.partial`);
   partial.create();
   try {
     await partial.write(dataUrl.slice(comma + 1), { encoding: "base64" });
@@ -30,19 +31,31 @@ async function materializeDataUrlPreview(id: string, dataUrl: string): Promise<s
     partial.delete();
     throw error;
   }
-  await partial.move(file);
+  try {
+    await partial.move(file);
+  } catch (error) {
+    if (partial.exists) partial.delete();
+    // The other write moved its copy in first.
+    if (file.exists) return file.uri;
+    throw error;
+  }
   return file.uri;
 }
 
 const inFlightPreviews = new Map<string, Promise<string | null>>();
 
 // A render reads the atom before its effect subscribes, so the registry can drop and rebuild it
-// mid-write; a second writer would delete the first one's partial file and fail its own move.
-function materializePreviewOnce(id: string, dataUrl: string): Promise<string | null> {
-  const pending = inFlightPreviews.get(id);
+// mid-write; that rebuild joins the write. A write begun before a purge is not joined after it.
+function materializePreviewOnce(
+  id: string,
+  dataUrl: string,
+  generation: number,
+): Promise<string | null> {
+  const key = `${generation}:${id}`;
+  const pending = inFlightPreviews.get(key);
   if (pending) return pending;
-  const next = materializeDataUrlPreview(id, dataUrl).finally(() => inFlightPreviews.delete(id));
-  inFlightPreviews.set(id, next);
+  const next = materializeDataUrlPreview(id, dataUrl).finally(() => inFlightPreviews.delete(key));
+  inFlightPreviews.set(key, next);
   return next;
 }
 
@@ -73,9 +86,9 @@ export class MaterializedPreviewKey implements Equal.Equal {
 export const materializedPreviewAtom = Atom.family(({ attachment }: MaterializedPreviewKey) =>
   Atom.make((get) => {
     // A purge deletes the file; writing it again afterwards keeps the preview showing.
-    get(purgeGenerationAtom);
+    const generation = get(purgeGenerationAtom);
     return Effect.tryPromise({
-      try: () => materializePreviewOnce(attachment.id, attachment.previewUri),
+      try: () => materializePreviewOnce(attachment.id, attachment.previewUri, generation),
       catch: (cause) => new ImagePreviewCacheError({ cause }),
     }).pipe(
       Effect.catch((error) =>

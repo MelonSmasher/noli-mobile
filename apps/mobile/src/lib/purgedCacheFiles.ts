@@ -6,14 +6,24 @@ import { normalizePurgeUri as normalize } from "./purgeDirectory";
  * protection `complete`, and purged on launch and on going to the background (purgedCache.ts).
  */
 export function purgedCacheDirectoryUri(): string {
-  directoryUri ??= (
-    require("../../modules/noli-storage") as typeof import("../../modules/noli-storage")
-  )
-    .noliStorage()
-    .preparePurgedCacheDirectory();
-  return directoryUri;
+  // Prepared each time: the system (or Android's "Clear cache") can delete it while the app runs.
+  return directoryUri ?? noliStorage().preparePurgedCacheDirectory();
 }
 let directoryUri: string | undefined;
+
+const noliStorage = () =>
+  (
+    require("../../modules/noli-storage") as typeof import("../../modules/noli-storage")
+  ).noliStorage();
+
+/**
+ * iOS: gives a file moved or copied into the directory its file protection `complete`, which a move
+ * does not take from the folder. Android has no per-file class.
+ */
+export function protectPurgedFile(uri: string): void {
+  if (directoryUri !== undefined) return;
+  noliStorage().protectPurgedFile(uri);
+}
 
 /** Tests only: where the purged cache directory is. */
 export function setPurgedCacheDirectoryForTests(uri: string | undefined): void {

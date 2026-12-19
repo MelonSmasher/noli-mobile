@@ -89,6 +89,9 @@ class NoliStorageModule : Module() {
                 Uri.fromFile(directory).toString()
             }
 
+            // iOS gives a moved file the folder's protection class here; Android has no such class.
+            Function("protectPurgedFile") { _: String -> }
+
             AsyncFunction("copyContentBounded") { from: String, to: String, maxBytes: Double ->
                 require(maxBytes.isFinite() && maxBytes >= 0 && maxBytes <= Long.MAX_VALUE.toDouble()) {
                     "maxBytes must be a non-negative byte count: $maxBytes"

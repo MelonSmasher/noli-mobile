@@ -83,6 +83,14 @@ public final class NoliStorageModule: Module {
       try NoliPurgedCache.directory().absoluteString
     }
 
+    /// Gives a file moved or copied into the purged cache directory its protection `complete`.
+    Function("protectPurgedFile") { (uri: String) throws in
+      guard let url = URL(string: uri), url.isFileURL else {
+        throw InvalidStorageNameException(uri)
+      }
+      try NoliPurgedCache.protect(url)
+    }
+
     /// The backstop for files a writer puts where iCloud and computer backups would copy them
     /// (section 9.3 of .noli-port/PORT-PLAN.md): Documents and Application Support are excluded
     /// from backup and take `completeUntilFirstUserAuthentication`, the class the vault and the

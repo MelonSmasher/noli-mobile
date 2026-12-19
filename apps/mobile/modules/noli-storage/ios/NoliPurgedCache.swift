@@ -25,4 +25,17 @@ enum NoliPurgedCache {
         try directory.setResourceValues(values)
         return directory
     }
+
+    /// Marks `directory` as in use: JavaScript's purge on going to the background leaves a folder
+    /// holding this file, and the next launch's purge removes it. Delete the folder when done.
+    static func hold(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data().write(to: directory.appendingPathComponent(".noli-hold"))
+    }
+
+    /// Gives a file moved or copied in file protection `complete`, which a move does not take from
+    /// its folder.
+    static func protect(_ file: URL) throws {
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
+    }
 }

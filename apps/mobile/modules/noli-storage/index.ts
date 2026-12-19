@@ -16,6 +16,8 @@ interface NoliStorageModule {
    * excluded from backup, with iOS file protection `complete`. Returns its file URL.
    */
   preparePurgedCacheDirectory(): string;
+  /** iOS: gives a file moved or copied into that directory file protection `complete`. */
+  protectPurgedFile(uri: string): void;
   /**
    * Whether protected data can be read now. iOS: false before the first unlock and while the
    * device is locked. Android: whether credential-encrypted storage is unlocked.

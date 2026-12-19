@@ -3,7 +3,7 @@ import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { T, useGT, Var } from "gt-react-native";
 import type { DiagramType } from "pele/lazy";
-import { Suspense, use, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { parse, Svg, SvgXml } from "react-native-svg";
 
@@ -11,7 +11,7 @@ import { FilePreviewModal } from "../components/ui/FilePreviewModal";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { mermaidSvgForNative, withDiagramBackground } from "../lib/mermaidSvg";
 import { themeColorWithAlpha } from "../lib/mobileTheme";
-import { purgedCacheDirectoryUri } from "../lib/purgedCacheFiles";
+import { holdWhileInUse, purgedCacheDirectoryUri } from "../lib/purgedCacheFiles";
 import { CodeBlockFrame, CodeBlockHeaderButton } from "./CodeBlockFrame";
 import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
 
@@ -141,6 +141,9 @@ function MermaidBlock(props: MermaidCodeBlockProps & { readonly diagram: Diagram
   const [showCode, setShowCode] = useState(false);
   const [expansion, setExpansion] = useState<Expansion | null>(null);
   const exportSvg = useRef<Svg>(null);
+  const openUri = expansion?.status === "open" ? expansion.uri : null;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- Holds the open image in the purge registry: the viewer reads it, and a background purge must keep it.
+  useEffect(() => (openUri === null ? undefined : holdWhileInUse(openUri)), [openUri]);
   const secondaryColor = themeColorWithAlpha(textStyle.codeColor, 0.6);
   const codeFontSize = textStyle.fontSize * 0.9;
   const diagramError =

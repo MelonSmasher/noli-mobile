@@ -5,7 +5,14 @@ import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { beginForegroundHandoff } from "./foreground-handoff";
-import { holdWhileInUse, keepUntilNextLaunch, purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import {
+  holdWhileInUse,
+  isKeptThroughPurge,
+  keepUntilNextLaunch,
+  protectPurgedFile,
+  purgedCacheDirectoryUri,
+} from "./purgedCacheFiles";
+import { normalizePurgeUri } from "./purgeDirectory";
 import { uuidv4 } from "./uuid";
 
 const ATTACHMENT_DOWNLOAD_DIRECTORY = "noli-attachment-downloads";
@@ -106,7 +113,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
         entry instanceof Directory &&
         match &&
         Number(match[1]) < now - DOWNLOAD_RETENTION_MS &&
-        !activeDirectories.has(entry.uri)
+        !activeDirectories.has(entry.uri) &&
+        !isKeptThroughPurge(normalizePurgeUri(entry.uri))
       ) {
         removeDownloadDirectory(entry);
       }
@@ -183,6 +191,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
     preview,
     retainAfterHandoff: () => {
       shared = true;
+      // The other app may still be reading it: kept until the next launch's purge.
+      keepUntilNextLaunch(directory.uri);
     },
   };
 }
@@ -209,6 +219,8 @@ export async function openAttachmentInViewer(input: {
     } else {
       await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
     }
+    // A move or copy keeps the source's protection class, not the folder's.
+    protectPurgedFile(cached.file.uri);
     if (input.signal.aborted) return;
     const endHandoff = beginForegroundHandoff();
     try {
@@ -262,6 +274,8 @@ export async function downloadAttachmentForPreview(input: {
     } else {
       await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
     }
+    // A move or copy keeps the source's protection class, not the folder's.
+    protectPurgedFile(cached.file.uri);
     if (input.signal.aborted) {
       cached.preview.dispose();
       return null;

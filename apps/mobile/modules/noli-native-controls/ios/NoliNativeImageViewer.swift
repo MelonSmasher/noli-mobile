@@ -859,8 +859,10 @@ final class NoliImageViewerController: UIViewController, UIScrollViewDelegate, U
         // The purged cache, not tmp: protected while the device is locked and cleared on background.
         let copy = try NoliPurgedCache.directory().appendingPathComponent("noli-save-\(UUID().uuidString)")
           .appendingPathComponent(file.lastPathComponent)
-        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Held until Photos has read it; the save's clean-up deletes the folder.
+        try NoliPurgedCache.hold(copy.deletingLastPathComponent())
         try FileManager.default.copyItem(at: file, to: copy)
+        try NoliPurgedCache.protect(copy)
         return copy
       } catch {
         return nil
