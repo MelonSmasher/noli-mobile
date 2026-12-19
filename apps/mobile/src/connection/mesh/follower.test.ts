@@ -8,6 +8,7 @@ import { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Follower from "./follower";
 import type { ExchangeAnswer } from "./session";
@@ -47,7 +48,7 @@ interface Fake {
 }
 
 /** A native module the test drives, and every call the follower made, in order. */
-function makeNative(fake: Fake) {
+function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   const calls: string[] = [];
   let lifecycle: ((event: Follower.MeshLifecycle) => void) | undefined;
   let machine: ((event: { instanceId: string; port: number; reason: string }) => void) | undefined;
@@ -73,6 +74,7 @@ function makeNative(fake: Fake) {
     },
     lifecycle: async () => ({
       phase: "foreground",
+      epoch: "2",
       listeners: [...fake.ports].map(([instanceId, port]) => ({ instanceId, port })),
     }),
     onLifecycle: (listener) => {
@@ -86,6 +88,7 @@ function makeNative(fake: Fake) {
     waitReady: async () => undefined,
     session: (instanceId) => {
       calls.push(`session ${instanceId.slice(0, 1)}`);
+      Queue.offerUnsafe(sessions, instanceId);
       return fake.session(instanceId);
     },
     descriptor: (instanceId) => fake.descriptor(instanceId),
@@ -143,15 +146,18 @@ const run = <E>(
     driver: ReturnType<typeof makeNative>;
     snapshots: Queue.Queue<ReadonlyArray<PlatformConnectionRegistration>>;
     changes: Queue.Queue<string>;
+    sessions: Queue.Queue<string>;
     stored: () => MeshMachinesDocument;
   }) => Effect.Effect<void, E>,
+  options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const driver = makeNative(fake);
+      const sessions = yield* Queue.unbounded<string>();
+      const driver = makeNative(fake, sessions);
       const { registry, snapshots, changes } = yield* makeRegistry;
       const memory = memoryStore(initial);
-      const follower = yield* Follower.make({ clientVersion: "0.2.0" }).pipe(
+      const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
           Layer.mergeAll(
             Layer.succeed(Follower.MeshNativeClient, driver.native),
@@ -160,9 +166,12 @@ const run = <E>(
           ),
         ),
       );
-      yield* test({ follower, driver, snapshots, changes, stored: memory.current });
+      yield* test({ follower, driver, snapshots, changes, sessions, stored: memory.current });
     }),
   );
+
+/** Retries a millisecond apart, on the real clock: the test waits on events, never on time. */
+const quickBackoff = { initialBackoff: "1 millis", maxBackoff: "4 millis" } as const;
 
 const fake = (overrides: Partial<Fake> = {}): Fake => ({
   forwardedDial: true,
@@ -280,28 +289,41 @@ describe("the Mesh route follower", () => {
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
             /no longer accepts this phone/,
           );
+          // Neither time nor a status change asks it again.
+          yield* TestClock.adjust("5 minutes");
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
           expect(driver.calls.filter((call) => call === "session a")).toHaveLength(1);
         }),
     ),
   );
 
-  it.effect("keeps a forwarding machine connected through a transient failure", () => {
+  it.live("keeps a forwarding machine connected through a transient failure", () => {
     let answers = 0;
     return run(
       fake({
-        session: () =>
-          answers++ === 0
-            ? Promise.resolve(guardedGrant)
-            : Promise.reject(nativeFailure("unavailable")),
+        session: () => {
+          answers += 1;
+          if (answers === 1) return Promise.resolve(guardedGrant);
+          if (answers === 2) return Promise.reject(nativeFailure("unavailable"));
+          return new Promise(() => undefined);
+        },
       }),
       stored(),
-      ({ follower, changes }) =>
+      ({ follower, changes, sessions }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
-          // A retry asks again at once: the machine is unreachable, but it stays as it was.
+          yield* Queue.take(sessions);
+          // Asked again at once; the machine is unreachable.
           yield* follower.retry(envA);
-          expect(yield* until(changes, `retry ${envA}`)).not.toContain(`suspend ${envA}`);
+          yield* Queue.take(sessions);
+          // The third session comes only after the failure was handled.
+          yield* Queue.take(sessions);
+          const seen = yield* Queue.takeAll(changes);
+          expect(seen).not.toContain(`suspend ${envA}`);
         }),
+      quickBackoff,
     );
   });
 
@@ -394,7 +416,7 @@ describe("the Mesh route follower", () => {
     run(fake(), stored(), ({ driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        driver.emitLifecycle({ phase: "background", listeners: [] });
+        driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
         yield* until(changes, `suspend ${envA}`);
       }),
     ),
@@ -427,6 +449,134 @@ describe("the Mesh route follower", () => {
         expect(driver.calls).toEqual(["session a", "forward a true"]);
       }),
     ),
+  );
+
+  it.effect("suspends a live binding before it is retired, and never resumes it", () => {
+    let sessionsAsked = 0;
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        // The second session's new token says the server restarted, and its descriptor moved.
+        session: async () => {
+          sessionsAsked += 1;
+          return sessionsAsked === 1
+            ? guardedGrant
+            : { ...guardedGrant, body: guardedGrant.body.replace("fresh", "rotated") };
+        },
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead === 1 ? envA : envB, "Studio");
+        },
+      }),
+      stored(),
+      ({ follower, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          const seen = yield* until(changes, `resume ${envB}`);
+          expect(seen).toContain(`suspend ${envA}`);
+          expect(seen).not.toContain(`resume ${envA}`);
+          expect(current().retired).toEqual([
+            { instanceId: A, environmentId: envA, label: "Studio" },
+          ]);
+        }),
+    );
+  });
+
+  it.live("checks the descriptor again after a failed read, before any session", () => {
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptorsRead === 1 ? { status: 503, body: "" } : descriptor(envB, "Studio");
+        },
+      }),
+      stored(),
+      ({ driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envB}`);
+          expect(current().retired.map((binding) => binding.environmentId)).toEqual([envA]);
+          expect(driver.calls.filter((call) => call === "session a")).toHaveLength(1);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.effect("takes an environment that came back over again, never holding it twice", () => {
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead === 1 ? envB : envA, "Studio");
+        },
+      }),
+      stored(),
+      ({ driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envB}`);
+          // The next foreground reads the descriptor again: the earlier environment is back.
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [{ instanceId: A, port: 50_001 }],
+          });
+          yield* until(changes, `resume ${envA}`);
+          expect(current().machines.map((machine) => machine.environmentId)).toEqual([envA]);
+          expect(current().retired.map((binding) => binding.environmentId)).toEqual([envB]);
+        }),
+    );
+  });
+
+  it.effect("suspends a machine Mesh Core no longer pairs, and keeps its binding", () =>
+    run(fake(), stored(), ({ driver, changes, stored: current }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        yield* Effect.promise(() => driver.pairedReady);
+        driver.emitPaired([]);
+        yield* until(changes, `suspend ${envA}`);
+        expect(driver.calls).toContain("forward a false");
+        expect(current().machines).toHaveLength(1);
+      }),
+    ),
+  );
+
+  it.live("asks no session for a machine whose listener could not be bound", () => {
+    const ports = new Map<string, number>();
+    return run(
+      fake({ ports }),
+      stored(),
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `suspend ${envA}`);
+          expect(driver.calls).not.toContain("session a");
+          ports.set(A, 50_003);
+          yield* until(changes, `resume ${envA}`);
+          expect(driver.calls.filter((call) => call !== "forward a false")).toEqual([
+            "session a",
+            "forward a true",
+          ]);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.effect(
+    "suspends a live machine when it is switched off, and resumes it only once it forwards",
+    () =>
+      run(fake(), stored(), ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.setEnabled(envA, false);
+          expect(yield* until(changes, `disable ${envA}`)).toContain(`suspend ${envA}`);
+          const callsBefore = driver.calls.length;
+          yield* follower.setEnabled(envA, true);
+          yield* until(changes, `resume ${envA}`);
+          expect(driver.calls.slice(callsBefore)).toEqual(["session a", "forward a true"]);
+        }),
+      ),
   );
 
   it.effect("saves the user's switch with the machine", () =>

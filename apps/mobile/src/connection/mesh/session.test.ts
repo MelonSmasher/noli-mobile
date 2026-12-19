@@ -24,13 +24,17 @@ const machine = {
 };
 
 describe("readSessionAnswer", () => {
-  it("grants only with a shared protocol version and the forwarded guard", () => {
+  it("grants only with a stated, shared protocol version and the forwarded guard", () => {
     expect(readSessionAnswer(grant({ protocolVersions: [2], forwardedGuard: true }))).toEqual({
       _tag: "granted",
       token: "token",
     });
-    // An older server that lists no versions still grants, if it carries the guard.
-    expect(readSessionAnswer(grant({ forwardedGuard: true }))._tag).toBe("granted");
+    // A grant that states no versions shares none that is known: the server must update.
+    expect(readSessionAnswer(grant({ forwardedGuard: true }))).toEqual({
+      _tag: "skew",
+      code: "server_update_required",
+      serverVersion: "",
+    });
   });
 
   it("reads a grant without the guard as a server that must update", () => {

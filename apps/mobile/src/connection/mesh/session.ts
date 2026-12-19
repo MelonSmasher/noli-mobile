@@ -70,10 +70,12 @@ export function readSessionAnswer(answer: ExchangeAnswer): SessionAnswer {
   const grant = decodeGrant(answer.body);
   if (Option.isNone(grant)) return { _tag: "malformed" };
   const serverVersion = grant.value.serverVersion ?? "";
-  if (grant.value.protocolVersions !== undefined) {
-    const selected = selectMeshProtocolVersion(grant.value.protocolVersions, MESH_PROTOCOL_RANGE);
-    if (typeof selected === "string") return { _tag: "skew", code: selected, serverVersion };
-  }
+  // A shared version must be stated: a grant that lists none comes from a server too old to trust.
+  const selected =
+    grant.value.protocolVersions === undefined
+      ? "server_update_required"
+      : selectMeshProtocolVersion(grant.value.protocolVersions, MESH_PROTOCOL_RANGE);
+  if (typeof selected === "string") return { _tag: "skew", code: selected, serverVersion };
   if (grant.value.forwardedGuard !== true) {
     return { _tag: "skew", code: "server_update_required", serverVersion };
   }
