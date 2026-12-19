@@ -1,0 +1,45 @@
+name: LoopbackProbe
+options:
+  bundleIdPrefix: codes.noli.probe
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ${PROBE_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+targets:
+  ProbeListener:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.probe.listener
+        INFOPLIST_KEY_CFBundleDisplayName: "Probe Listener"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: Generated/Listener-Info.plist
+      properties:
+        ProbeRole: listener
+        UILaunchScreen: {}
+  ProbeSquatter:
+    type: application
+    platform: iOS
+    sources: [Probe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.probe.squatter
+        INFOPLIST_KEY_CFBundleDisplayName: "Probe Squatter"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    info:
+      path: Generated/Squatter-Info.plist
+      properties:
+        ProbeRole: squatter
+        UILaunchScreen: {}

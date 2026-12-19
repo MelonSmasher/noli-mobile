@@ -294,7 +294,7 @@ The phone copies this design.
 | Session           | `Mesh.openRoute` exchange over an unforwarded dial | Native `exchange(instanceId, method, path, body)` over `noli_mesh_dial`: a minimal HTTP/1.1 request and response with a size cap and timeout, ported from `meshRequest` in `Mesh.ts`. It is limited in native code to `POST /api/mesh/session`, `GET`/`POST /api/mesh/update` and `GET /.well-known/noli/environment`. It refuses any other path, because an unforwarded dial carries the phone's identity (`noli:apps/server/src/mesh/http.ts:71-77`)                        |
 | Negotiation       | `Mesh.openRoute`                                   | The same rules, with the contracts' own `MeshSessionRequest`, `MeshSessionGrant`, `MeshSessionRefusal` and `selectMeshProtocolVersion`. A 200 grant whose versions share none with the phone is treated as a version skew, as on the desktop (`Mesh.ts:436-445`) |
 | Registration      | `apps/web/src/mesh/routes.ts`                      | One route follower for the life of the process, built like the web's. A registration needs the machine's environment id, which only its descriptor gives (`noli:apps/web/src/mesh/routes.ts:46-65`). The follower fetches `/.well-known/noli/environment` through `exchange()`, so it works for a machine whose listener still refuses. That machine then becomes a platform registration (`reconcilePlatform`) with `connectionId` `mesh:<instanceId>`, on its listener's port. The machine's instance id, environment id and label are stored, so registrations are seeded at launch and cached threads show while offline |
-| Bearer            | Kept by the local server                           | **Session-only and rotated on every fresh session.** The registry stores bearers with `credentials.put` (`registry.ts:822-836`). The app's credential-store implementation keeps `mesh:*` bearers in memory: for them, `put` behaves like `putSession`. They never reach the Keychain or Keystore. Each fresh session asks for a new token (section 5.2, rotation), and that revokes the previous one |
+| Bearer            | Kept by the local server                           | **Session-only.** The registry stores bearers with `credentials.put` (`registry.ts:822-836`). The app's credential-store implementation keeps `mesh:*` bearers in memory: for them, `put` behaves like `putSession`. They never reach the Keychain or Keystore. The server answers each session request with the same token and rotates it on restart (`MeshSessions.ts:130-150`) |
 
 **Listeners have two modes.** Each paired machine's listener is bound once per process and stays bound until the process ends. This avoids the stale-port problem at its source: another app cannot take a port the app still holds, and a registration's port never changes while the app runs.
 
@@ -314,15 +314,8 @@ The phone copies this design.
     - `MeshHelper` is only a layer today (`MeshHelper.ts:134`). It gains a small service that the session route reads.
     - The server already refuses a helper whose dial reply does not echo `forwarded` (`noli:apps/server/src/mesh/MeshControl.ts:329-339`).
   - No Mesh Core capability, `desktop_ipc` bump or helper re-pin is needed. Noli 0.2.0 already pins rc.9.
-  - **Desktop 0.2.0 must ship this field, and rotation (below).** Without them, phone 0.2.0 refuses every released machine.
-- **Rotation, Noli-side (S).**
-  - **The request:** `MeshSessionRequest` gains an optional `rotate: true`. A server that sees it skips its token reuse (`noli:apps/server/src/mesh/MeshSessions.ts`, `tokenFor`) and issues a new one. Issuing already revokes the previous token (`replaceActiveForSubjectAndMethod`). The grant echoes `rotated: true`. The desktop never sends `rotate`.
-  - **Why this closes the leak:** a Mesh session token is accepted only on a connection that arrives over its own controller's Mesh identity (`noli:apps/server/src/mesh/MeshIngress.ts:59-63`). So a token that leaked to another app is usable only through this phone's own forwarding listener. That listener forwards again only after a rotated grant, by which time the leaked token is revoked.
-  - **When the phone asks for rotation:** only when a refusing listener is about to forward. That is at cold start, on foreground, and on reconnecting after a stream EOF or a server restart.
-    - Revoking a session tears down every live WebSocket and fails in-flight requests that use it (`noli:apps/server/src/auth/SessionStore.ts:775-797,1288-1302`). So the follower's periodic refresh, while a listener already forwards, never sends `rotate`.
-    - One session request per machine runs at a time, and each grant is applied only if it belongs to the current epoch. An older grant never installs a token that is already revoked.
-  - **Retention, Noli-side (S).** Each rotation leaves a replaced row in `auth_sessions`, and nothing deletes those rows today (`noli:apps/server/src/persistence/AuthSessions.ts`). Replaced Mesh sessions get the retention that Noli rule 5 asks of every growing table.
-- **When a listener starts forwarding:** only after a **fresh** 200 grant from this process that carries `forwardedGuard: true`, `rotated: true` and a shared protocol version. Nothing earlier counts. While it forwards, a periodic refresh that comes back without the guard sends it back to refusing.
+  - **Desktop 0.2.0 must ship this field.** Without it, phone 0.2.0 refuses every released machine.
+- **When a listener starts forwarding:** only after a **fresh** 200 grant from this process that carries `forwardedGuard: true` and a shared protocol version. Nothing earlier counts. While it forwards, a periodic refresh that comes back without the guard sends it back to refusing.
   - **A 409, no shared version, or no guard:** the listener keeps refusing. The machine stays registered with a version-skew block, as the desktop registers a refused session, so its cache and drafts stay. The direction is kept (`noli:packages/contracts/src/mesh.ts:149`):
     - `server_update_required`, or no guard: the machine shows "Update Noli on {machine}", and `GET`/`POST /api/mesh/update` answers through `exchange()`;
     - `client_update_required`: the phone shows "Update this app".
@@ -371,51 +364,36 @@ The phone does not learn its role or grant generation from Mesh status, and the 
   - Each first says how many unsent drafts and outbox items it would delete.
   - Until a `state_reset` is acknowledged, its machines stay registered and suspended.
 
-**Lifecycle,** the same on both platforms. Native code drives it, because JavaScript may already be frozen when the app goes to the background. Today `old:`'s observers call suspend straight from the OS background event (`old:modules/noli-runtime/ios/MeshRuntime+Lifecycle.swift:72-79`, `NoliMeshRuntime.kt:92-103`).
+**What iOS does to a suspended app's listener.** This was measured with a loopback probe on iPadOS 18.1.1 and 26.2 (section 12):
 
-1. **On background,** a handshake inside the background-task allowance. JavaScript still runs until the app is suspended, but only within that allowance, so the native handler cannot simply leave the cancelling to it.
-   1. The native handler takes its background task and emits "will suspend" to JavaScript.
-   2. JavaScript suspends each Mesh registration (`setPlatformSuspended`) and cancels the authenticated transfers it started that hold a route URL: uploads (`t3:apps/mobile/src/lib/attachmentUpload.ts:252`) and downloads. Then it acknowledges.
-   3. Native transfers in modules this repository owns are registered with the Mesh module, and it cancels them itself. Native file presentation (`t3-native-controls/ios/T3NativeFilePresentation.swift:221`) is one.
-   4. The native handler waits for the acknowledgement, for at most 2 s, on its background task's worker thread, never on the main thread, where the acknowledgement itself may need to run. Then, acknowledged or not:
-      1. every listener switches to refusing;
-      2. its accepted sockets close;
-      3. in-flight waits, exchanges and dials are abandoned. The C ABI has no cancel for `wait_ready` or a dial in progress (`mc:bindings/c/noli_mesh.h:357-366,385`). A result from an older epoch is discarded, and a dial that completes late has its fd closed;
-      4. it calls `noli_mesh_suspend` within the allowance. The allowance is `old:`'s: iOS min(20 s, remaining − 2 s); Android `ProcessLifecycleOwner` with 5 s.
-   5. **Without an acknowledgement:** the module remembers it. On resume, a reclaimed listener is not rebound on a new port, and that machine stays suspended until JavaScript has acknowledged the resume and re-derived every route URL.
-   6. **What is left:** a request can still reach another app if:
-      - iOS reclaimed the port;
-      - JavaScript stalled for more than 2 s at background, or never ran;
-      - another app bound that exact port;
-      - a stale request was in flight.
-      Such a request could carry the bearer, content such as an outbox item or an upload, and a forged reply back into the cache.
-      - The bearer is revoked by the rotated grant that comes before forwarding resumes.
-      - Content and replies are stopped by the native send check in the next step: no request is sent unless its port is this process's forwarding listener.
-      - S3 tests a JavaScript background handler that never runs.
-   7. **Payloads get a native check too.** Rotation protects the bearer, not a request's body: an attachment upload or a queued message could still reach another app.
-      - Every path that sends to a Mesh route first asks the Mesh module, synchronously, whether that port is this process's listener and is forwarding (`isForwarding(port)`). The native background handler changes that answer straight away, so the check holds even when JavaScript missed the background event.
-      - **Admission is tied to the listener's lifetime,** not a check followed later by a connect. Each native transport this repository owns holds a shared admission lock across its check and its `connect`. The background handler takes that lock exclusively before it lets the app suspend, and holds it until the resume sequence has checked or rebound every listener. Connecting to loopback is quick, so the wait is short. No transport can be frozen between its check and its connect while a port changes hands.
-        - Those transports are the renamed `t3-web-socket` (the iOS RPC socket), native file presentation, and the Mesh module's own uploader. Uploads to a Mesh route use that uploader, not expo-file-system's (`attachmentUpload.ts:252`).
-      - **Other HTTP calls** go through React Native's networking, which this repository does not own. They are mostly GETs, and they check right before each send and each retry. Those requests carry no content. A stale one can carry only a bearer, which is already revoked, or bring back a forged reply.
-      - A request in flight when the accepted sockets close fails; URLSession does not retry a POST on its own.
-      - S3 checks, on the iOS Simulator, that no payload byte reaches a process holding a released port, including with the app suspended between a transport's check and its connect.
-      - **Accepted residual:** a stale React Native GET could bring back a forged reply. That needs iOS to reclaim a loopback listener, which S3 checks first `[INFERENCE: TN2277]`, and another app to bind that exact port. If S3 shows iOS does not reclaim loopback listeners, this case does not exist.
-2. **On foreground,** driven from the native resume callback, which emits one event per step to JavaScript. client-runtime's wakeups come from these events, not from AppState. Upstream's AppState wakeups (`t3:apps/mobile/src/connection/platform.ts:39-69`) are app code and are replaced, so no reconnect can start before the rebind and the rotated grant.
+- **The port stays reserved.** While the app is suspended, another app's `bind` to the port fails with `EADDRINUSE`, with or without `SO_REUSEPORT`. This held for 90 s, 5 min and 30 min. The socket stays open in the app's process, so the port cannot change hands while the process lives, and a killed process leaves no stale request behind.
+- **The listener goes dead.** After resume, `NWListener` still reports `ready`, but connections are refused. Cancelling it and binding the same port again works at once.
+
+So no request can reach another app. The lifecycle only has to keep the app working.
+
+**Lifecycle,** the same on both platforms:
+
+1. **On background,** in the native handler, synchronously:
+   1. Every listener switches to refusing, and its accepted sockets close.
+   2. In-flight waits, exchanges and dials are abandoned. The C ABI has no cancel for `wait_ready` or a dial in progress (`mc:bindings/c/noli_mesh.h:357-366,385`). A result from an older epoch is discarded, and a dial that completes late has its fd closed.
+   3. Call `noli_mesh_suspend` within the allowance. The allowance is `old:`'s: iOS min(20 s, remaining − 2 s); Android `ProcessLifecycleOwner` with 5 s.
+
+   JavaScript's AppState handler suspends each Mesh registration (`setPlatformSuspended`), so client-runtime stops retrying against a refusing listener. On Android, Radio can keep the app running in the background.
+2. **On foreground,** driven from the native resume callback, which emits one event per step to JavaScript. client-runtime's wakeups come from these events, not from AppState: upstream's AppState wakeups (`t3:apps/mobile/src/connection/platform.ts:39-69`) are app code and are replaced. So nothing reconnects against a dead listener.
    1. Call `resume`.
-   2. Rebind any listener the system reclaimed (iOS). JavaScript updates that registration's port; the suspension survives the re-registration.
-   3. **Per machine, in parallel:** `noli_mesh_wait_ready(instanceId)` (the C call takes one instance), then a fresh, rotated session, then forwarding, then the end of that machine's suspension. Ending it earlier would only fail against a refusing listener.
+   2. **iOS:** cancel every listener and bind it again on the same port, whatever `NWListener` reports. If that port cannot be bound, bind a new one and update the registration while it is still suspended; the suspension survives re-registration.
+   3. **Per machine, in parallel:** `noli_mesh_wait_ready(instanceId)` (the C call takes one instance), then a fresh session, then forwarding, then the end of that machine's suspension. Ending it earlier would only fail against a refusing listener.
       - **Version skew:** the machine gets the version-skew block, and its suspension ends. The block alone keeps it disconnected, so it shows the update message and not offline.
       - **Offline:** the machine stays suspended and shows as offline until the follower's next fresh session succeeds.
       - **The user's enable switch:** the suspension is separate from it, so `setEnabled(true)` does not end it.
-   4. Cancelled transfers restart, taking their URL from the current route, never from a stored one.
 3. **Cold start:**
    1. Bind each listener, refusing, on port 0. The PR-routing key no longer includes the port.
    2. Seed the stored registrations with an empty token, as the web does for a refused session (`noli:apps/web/src/mesh/routes.ts:78-82`). They start suspended through the registration's own `suspended` flag, so no supervisor starts before the fresh grant.
-   3. Per machine, in parallel: `wait_ready`, a fresh, rotated session (the grant replaces the empty token), forwarding, then the end of the suspension.
+   3. Per machine, in parallel: `wait_ready`, then a fresh session (the grant replaces the empty token), then forwarding, then the end of the suspension.
 
 **Threads.** `old:`'s runtimes run every Mesh Core call on one serial worker (`old:modules/noli-runtime/ios/MeshRuntime.swift:14-16`, `NoliMeshRuntime.kt:51-53`). That worker keeps only the lifecycle and control calls: `open`, `enable`, `suspend`, `resume`, `disconnect`, `reset`, `forget`, discovery and pairing. `wait_ready`, `exchange()` and dials run concurrently, per machine, on their own threads, so one slow machine never holds up another or the background suspend.
 
-Only the iOS Simulator can test a released port held by another process: a Mac process binds the port after a forced listener cancel. A real iPhone cannot run that test. S3 also delays a native upload's retry across a rebind, and searches persisted data for `127.0.0.1:` URLs. Any found must be rebuilt from the current route. The device spike also checks that a suspended registration exposes no prepared connection to any consumer `[INFERENCE]`.
+**Regression check.** The loopback probe is kept in this repository (`scripts/probes/loopback/`) and re-run on each new major iOS version. The guarantee above is the OS's, not the app's.
 
 ### 5.3 Mesh Core change (workstream MC, S)
 
@@ -445,21 +423,21 @@ The local preview tunnel is off in v1 (section 5.6).
 
 **What another app on the phone can do.** While Noli is in the foreground, another app could open a listener port. On Android this is real. On iOS it is treated the same way: apps with audio, VoIP or location background modes keep running.
 
+It cannot take one over: on iOS the port stays reserved while Noli is suspended (section 5.2), and on Android the process keeps its listeners bound.
+
 **What it would get:**
 
 - Forwarded streams mint nothing.
-- Everything else needs a bearer. The bearer is kept in the app's memory only (section 5.2), works only over this phone's Mesh identity, and is rotated before every return to forwarding.
+- Everything else needs a bearer. The bearer is kept in the app's memory only (section 5.2), and it works only over this phone's Mesh identity (`noli:apps/server/src/mesh/MeshIngress.ts:59-63`).
 - It could read `/.well-known/noli/environment`, and reach whatever else the server answers without a bearer.
 
 **Comparison with the desktop.** The desktop accepts the same exposure from other local programs (the `MeshForward.ts` doc comment).
 
 **Hardening done here:**
 
-- Listeners forward only in the foreground. In the background, JavaScript suspends the registrations and cancels transfers within the native handshake, then native switches the listeners to refusing. Each return to forwarding needs a rotated grant, so a bearer that leaked while a port was released is already revoked.
+- Listeners forward only in the foreground. In the background they refuse.
 - Android's network-security config allows cleartext only to `127.0.0.1`, and stops trusting user CAs.
-- On iOS, `NSAllowsArbitraryLoads` is removed, but ATS exception domains match host names, not IP literals.
-  - S3 first tests `http://` and `ws://127.0.0.1:<port>` with no ATS keys `[INFERENCE: loopback may already be allowed]`.
-  - If that is blocked, the fallback is either `NSAllowsLocalNetworking`, which allows cleartext to every local address (and this section then says so), or loopback URLs on `localhost` with an exception for that name.
+- On iOS, `NSAllowsArbitraryLoads` is removed and no ATS key is added. The loopback probe showed that `http://127.0.0.1`, `http://localhost` and `ws://127.0.0.1` are allowed with no ATS keys on iPadOS 18.1.1 and 26.2.
 - The device and server-browser WebViews are tried against this policy on both phones in M1a.
 
 **The preview tunnel (decision 11).**
@@ -820,11 +798,9 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - a recovered version skew is cleared, on the same port and on a new one;
     - `exchange()` refuses any path outside its allowlist;
     - Forget, Reset, `state_reset` and a changed environment id warn before deleting unsent work;
-    - on the iOS Simulator, a cancelled listener is rebound while a Mac process holds the old port, and no request reaches that process;
     - in the background, connections reach only the app's own refusing listener;
-    - a native upload in flight at background restarts from the current route;
-    - with JavaScript stalled, or its background handler never run, no reclaimed port is rebound before it acknowledges, and a bearer sent to the old port is revoked before forwarding resumes;
-    - each fresh session returns a rotated token, and the previous token stops working.
+    - on resume, every listener is rebound, on the same port, and answers, even though `NWListener` reported `ready`;
+    - work interrupted by the background resumes after the foreground.
   - **the storage tests, added for M1b:**
     - a launch while the phone is locked waits, then recovers on unlock;
     - an interrupted wipe finishes on the next launch, and a share received before the first launch survives it;
@@ -885,7 +861,6 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
   - the table-module, root and tools-root parameters for `rebrand.ts` and `check-identity.ts` (section 4.2), needed by S1;
   - S3 needs all of these (section 5.2):
     - the `forwardedGuard` grant field, behind the helper version check;
-    - session rotation;
     - client-runtime's suspended state;
     - `connectionId`-keyed PR routing.
   - Enabler 1 and the QR hint follow later, for M2 and M3.
@@ -896,7 +871,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
 | ----- | -------- | ---- |
 | S1 | Does the workspace resolve? Covers the submodule, the generated workspace file, Noli's and upstream's patches, the root helpers of section 4.1, and Noli's rename run with the mobile table on a whole upstream tree. | A first `pnpm install` writes the lockfile, and a second, frozen install passes. `git status` inside `noli/` stays clean. Then `tsc` lists every error to burn down. A bundle and native builds are not expected yet: they need the section 3.3 cuts. |
 | S2 | Mesh Core `noli_mesh_dial_forwarded` and the native module's threads and fd handling: ownership and close, partial writes, cancellation, bounded backpressure, EOF in each direction, and per-machine concurrency beside the serial lifecycle worker. | Locally built mobile artifacts pass the refreshed verifier. Native tests cover the fd and threading cases. Against a dev Noli server from the branch:<br>• the session path returns 404 over a forwarded stream and 200 over an unforwarded one;<br>• the grant carries `forwardedGuard` with a stamped helper of rc.8 or later, and omits it with a source-built helper. |
-| S3 | Does the forwarded loopback route work end to end on real phones? | On the Pixel and the iPhone, a dev build with only the Mesh module and a bare client-runtime connection runs against a dev Noli server (its own `--base-dir`, never `~/.noli`). It must:<br>• pair and get a session over `exchange()`;<br>• move its listener from refusing to forwarding;<br>• load `/.well-known/noli/environment`, open `/ws`, stream a thread and send a large attachment;<br>• go to the background with a native upload in flight and come back, with the upload restarting from the current route.<br>Also:<br>• on the iOS Simulator, a Mac process holds a port the app released, and no request reaches it;<br>• iOS ATS is tested with no keys (section 5.6).<br>**There is no unforwarded listener, even here.** |
+| S3 | Does the forwarded loopback route work end to end on real phones? | On the Pixel and the iPhone, a dev build with only the Mesh module and a bare client-runtime connection runs against a dev Noli server (its own `--base-dir`, never `~/.noli`). It must:<br>• pair and get a session over `exchange()`;<br>• move its listener from refusing to forwarding;<br>• load `/.well-known/noli/environment`, open `/ws`, stream a thread and send a large attachment;<br>• go to the background with an upload in flight and come back: the listener is rebound on the same port, and the upload resumes.<br>**There is no unforwarded listener, even here.** |
 
 ### M1a: the renamed app connects over Mesh
 
@@ -907,7 +882,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
   - MC and NM;
   - MX;
   - Settings → Connections → Noli Mesh with its pairing flow (section 7, without the first-run frame), so M1a can pair;
-  - the native, fail-closed background and foreground lifecycle with its handshake (section 5.2);
+  - the native background and foreground lifecycle, with listeners rebound on resume (section 5.2);
   - the iOS backup and file-protection backstop (section 9.3), so M1a phones keep no thread data in iCloud-backed storage;
   - the per-PR checks of section 10.5.
 - **First, a bootable app.** The section 3.3 cuts land, then the app launches on a simulator and an emulator. The first native Android build checks the `t3-terminal` JNI rename.
@@ -951,7 +926,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
 - **Exit:**
   - A promotion passes every gate in section 10.5.
   - 0.2.0 reaches TestFlight and Play internal from `master`.
-- **Dependency.** Desktop 0.2.0 must ship `forwardedGuard` and session rotation (section 5.2).
+- **Dependency.** Desktop 0.2.0 must ship `forwardedGuard` (section 5.2).
 
 **Upstream sync, after 0.2.0.**
 
@@ -972,15 +947,18 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
 
 1. pnpm resolves the generated workspace from a submodule: overrides, patches and `.pnpmfile.cjs`. pnpm, Metro and `tsc` follow the root symlinks (S1).
 2. Metro bundles only the `/client` and `/shared` subpaths of the provider packages, not their SDKs (M1a, first bundle).
-3. Whether iOS reclaims a suspended app's loopback listening sockets, and whether the module sees that on resume (section 5.2, S3).
-4. While a Mesh registration is suspended, no consumer gets a prepared connection (section 5.2, S3).
-5. The phone's role and scopes hide the right entry points through client-runtime's permission atoms, which about 40 upstream mobile files already use (M1a).
-6. The device and server-browser WebViews work under the loopback-only cleartext policy (section 5.6, M1a).
-7. Whether iOS allows `http://127.0.0.1` with no ATS keys (section 5.6, S3).
-8. On iOS, new files inherit the file-protection class set on Documents and Application Support (section 9.3, M1a).
-9. `noli:packages/shared/src/daylight.ts` imports JSON with `with { type: "json" }`. Babel with `babel-preset-expo` accepts it (S1). Only a Metro bundle settles it (M1a). If Metro does not, Noli switches it to a plain JSON import.
+3. While a Mesh registration is suspended, no consumer gets a prepared connection (section 5.2, S3).
+4. The phone's role and scopes hide the right entry points through client-runtime's permission atoms, which about 40 upstream mobile files already use (M1a).
+5. The device and server-browser WebViews work under the loopback-only cleartext policy (section 5.6, M1a).
+6. On iOS, new files inherit the file-protection class set on Documents and Application Support (section 9.3, M1a).
+7. `noli:packages/shared/src/daylight.ts` imports JSON with `with { type: "json" }`. Babel with `babel-preset-expo` accepts it (S1). Only a Metro bundle settles it (M1a). If Metro does not, Noli switches it to a plain JSON import.
 
-These were settled while this plan was reviewed, or by S1:
+These were settled while this plan was reviewed, by S1, or by the loopback probe:
+
+- **Loopback probe** (2026-12-18). Two apps, a listener and a squatter, ran on iPadOS 18.1.1 and 26.2. The iPhone was unreachable from the Mac.
+  - The squatter could never bind the suspended listener's port: `EADDRINUSE`, with and without `SO_REUSEPORT`, over 90 s, 5 min and 30 min.
+  - On resume, the listener refused connections while `NWListener` still reported `ready`. Cancelling it and binding the same port again worked at once.
+  - `http://127.0.0.1`, `http://localhost` and `ws://127.0.0.1` are allowed with no ATS keys.
 
 - **S1 (`spike/s1-workspace`, `d13ab73`):**
   - The workspace resolves, both installs pass, and `noli/` stays clean.
