@@ -37,7 +37,13 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   // Before anything else can write, so no two connections race to create tables.
   const { migrateClientDatabase } =
     require("../persistence/mobile-database") as typeof import("../persistence/mobile-database");
-  await migrateClientDatabase(database);
+  try {
+    await migrateClientDatabase(database);
+  } catch (cause) {
+    // The gate tries again with a new connection; this one must not stay open.
+    await database.closeAsync().catch(() => undefined);
+    throw cause;
+  }
   return { state: "ready", storage: { database, discarded } };
 }
 
