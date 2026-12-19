@@ -179,8 +179,8 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
         ? draft.trim()
         : undefined;
   const [saving, setSaving] = useState(false);
-  // Taken when an OpenRouter sign-in starts, so a destination chosen meanwhile, or closing the
-  // sheet, keeps a late sign-in from switching dictation back to OpenRouter.
+  // Taken when an OpenRouter sign-in starts, so a destination chosen meanwhile, going back to the
+  // providers or closing the sheet keeps a late sign-in from switching dictation to OpenRouter.
   const pendingSignInChoice = useRef<(() => void) | null>(null);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a sign-in that finishes after the sheet closes must not change the destination
   useEffect(
@@ -213,6 +213,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
     setEditing({ provider, enable });
   };
   const reset = () => {
+    pendingSignInChoice.current = null;
     setDraft("");
     setEditing(null);
   };

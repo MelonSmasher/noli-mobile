@@ -89,7 +89,9 @@ for (const [label, denied] of DENIED_PACKAGES) {
 // App source. "relay" alone also names the MCP app's message relay, so the pattern is the hosted
 // relay's own names; "axiom" alone also names an MCP server in an example, so it is the host.
 const SOURCE = tracked(APP).filter((file) =>
-  /\.(?:[cm]?[jt]sx?|json|kt|swift|mm?|h|java)$/.test(file),
+  /\.(?:[cm]?[jt]sx?|json|kt|swift|mm?|java|c|cc|cpp|hpp|h|inc|xml|plist|entitlements|html|css|sh|rb|cmake)$|\/CMakeLists\.txt$/.test(
+    file,
+  ),
 );
 const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /t3\.codes/i,

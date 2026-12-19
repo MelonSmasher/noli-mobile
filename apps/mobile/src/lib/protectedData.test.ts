@@ -108,4 +108,18 @@ describe("protected storage startup", () => {
       );
     },
   );
+
+  it("keeps the database closed until the backup backstop holds", async () => {
+    mocks.appState = "active";
+    const backstop = Promise.withResolvers<void>();
+    (await import("./storageProtection")).holdStorageUntil(backstop.promise);
+    ({ runtime } = await import("./runtime"));
+    const startup = runtime.runPromiseExit(Effect.succeed("ready"));
+
+    for (let index = 0; index < 5; index += 1) await Promise.resolve();
+    expect(mocks.readStorage).not.toHaveBeenCalled();
+    backstop.resolve();
+    expect(await startup).toMatchObject({ _tag: "Success", value: "ready" });
+    expect(mocks.readStorage).toHaveBeenCalledOnce();
+  });
 });

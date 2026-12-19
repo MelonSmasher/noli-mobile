@@ -5,7 +5,7 @@ import {
   startOpenRouterSignIn,
 } from "@noli/client-runtime/voice-input";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -37,6 +37,15 @@ export function OpenRouterSignIn({
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  // A code accepted after the user left this editor must not act for it.
+  const mounted = useRef(false);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tracks unmount so a late answer is dropped
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const start = async () => {
     onStart?.();
@@ -85,7 +94,7 @@ export function OpenRouterSignIn({
     setError("");
     try {
       await runSpeech(finishOpenRouterSignIn(prepared, state, code.trim()));
-      onSignedIn();
+      if (mounted.current) onSignedIn();
     } catch (cause) {
       setError(
         cause instanceof Error && cause.message
