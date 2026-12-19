@@ -40,7 +40,7 @@ function TimelineEvent(props: {
       leading={
         <>
           <View className="absolute top-0 bottom-0 w-px bg-border-subtle" />
-          <View className="size-8 items-center justify-center rounded-full border border-border-subtle bg-grouped-card">
+          <View className="size-8 items-center justify-center rounded-sm border border-border-subtle bg-grouped-card">
             {props.icon === "commit" ? (
               <View style={{ transform: [{ rotate: "90deg" }] }}>
                 <IconGitCommit

@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import { NOLI_RADIUS } from "../../lib/designLanguage";
 import { FocusMark, useFocusMark } from "./FocusMark";
 import { KeycapLip } from "./KeycapLip";
+import { createRockerTouch, rockerValueAfterDrag } from "./rockerTouch";
 import type { ThemedSwitchProps } from "./NativeSwitch.types";
 
 const THUMB = 24;
@@ -13,8 +14,6 @@ const TRACK_WIDTH = THUMB * 2 - 2;
 const TRACK_HEIGHT = THUMB + 4;
 // At least 48 tall to touch, as the platform switches were.
 const HIT_SLOP = { top: 10, bottom: 10, left: 6, right: 6 };
-// A press within this long of the touch ending is that touch's own press.
-const TOUCH_PRESS_WINDOW_MS = 250;
 
 /**
  * Noli's switch is a rocker (noli/docs/internals/11_design-language.md): a square track and a
@@ -25,52 +24,32 @@ export function RockerSwitch(props: ThemedSwitchProps) {
   const on = Boolean(props.value);
   const [pressed, setPressed] = useState(false);
   const focus = useFocusMark({});
-  // A drag sets the switch by its direction from the touch-down point, since the pan's own
-  // translation restarts when it activates; RTL mirrors it as it does the key. The gesture's
-  // callbacks share one object so a quick flick reads it before any render, and a drag never also
-  // counts as a tap where the platform does not cancel the press.
+  // A drag sets the switch by its direction from where the finger first touched, mirrored in RTL;
+  // a press that ends a drag does not flip it back (rockerTouch.ts). The gesture is built once and
+  // reaches the switch's latest state through an effect event.
   const onDragEnd = useEffectEvent((displacementX: number) => {
-    if (props.disabled || displacementX === 0) return;
-    const next = I18nManager.isRTL ? displacementX < 0 : displacementX > 0;
-    if (next !== on) props.onValueChange?.(next);
+    const next = rockerValueAfterDrag(on, displacementX, I18nManager.isRTL);
+    if (!props.disabled && next !== null) props.onValueChange?.(next);
   });
-  const [{ drag, endTouch, consumeDrag }] = useState(() => {
-    const shared = { startX: 0, dragged: false, releasedAt: -Infinity };
-    return {
-      // Marks the end of a touch; a press straight after it comes from that touch.
-      endTouch: () => {
-        shared.releasedAt = Date.now();
-      },
-      // True for a press that ends a drag. A screen reader's or keyboard's activation follows no
-      // touch, so it always counts.
-      consumeDrag: () => {
-        const dragged = shared.dragged;
-        shared.dragged = false;
-        return dragged && Date.now() - shared.releasedAt < TOUCH_PRESS_WINDOW_MS;
-      },
-      drag: Gesture.Pan()
-        .activeOffsetX([-8, 8])
-        .failOffsetY([-12, 12])
-        .hitSlop(HIT_SLOP)
-        .runOnJS(true)
-        .onBegin((event) => {
-          shared.startX = event.x;
-          shared.dragged = false;
-        })
-        .onStart(() => {
-          shared.dragged = true;
-        })
-        .onEnd((event, success) => {
-          if (success) onDragEnd(event.x - shared.startX);
-        }),
-    };
-  });
+  const [touch] = useState(() => createRockerTouch());
+  const [drag] = useState(() =>
+    Gesture.Pan()
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .hitSlop(HIT_SLOP)
+      .runOnJS(true)
+      .onBegin((event) => touch.begin(event.x))
+      .onStart(() => touch.start())
+      .onEnd((event, success) => {
+        if (success) onDragEnd(touch.displacement(event.x));
+      }),
+  );
   return (
     <GestureDetector gesture={drag}>
       <Pressable
         disabled={props.disabled}
         onPress={() => {
-          if (!consumeDrag()) props.onValueChange?.(!on);
+          if (!touch.consumeDrag()) props.onValueChange?.(!on);
         }}
         onFocus={focus.onFocus}
         onBlur={focus.onBlur}
@@ -82,7 +61,7 @@ export function RockerSwitch(props: ThemedSwitchProps) {
         onPressIn={() => setPressed(true)}
         onPressOut={() => {
           setPressed(false);
-          endTouch();
+          touch.endTouch();
         }}
         testID={props.testID}
         style={props.style}
@@ -105,12 +84,12 @@ export function RockerSwitch(props: ThemedSwitchProps) {
             }}
           >
             <KeycapLip />
+            {/* The lit key is the focus colour's hue, so the key carries its own mark in its ink. */}
+            {on ? (
+              <FocusMark visible={focus.focused} radius={1} className="border-primary-foreground" />
+            ) : null}
           </View>
-          {/* The lit key is the focus colour's hue, so the mark takes the key's ink while on. */}
-          <FocusMark
-            visible={focus.focused}
-            className={on ? "border-primary-foreground" : undefined}
-          />
+          <FocusMark visible={focus.focused} />
         </View>
       </Pressable>
     </GestureDetector>

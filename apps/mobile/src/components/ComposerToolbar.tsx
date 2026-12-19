@@ -355,7 +355,11 @@ export function ComposerActionButton(props: {
         <FocusMark
           visible={focus.focused}
           className={
-            props.variant === "danger" ? "border-danger-foreground" : "border-primary-foreground"
+            props.disabled
+              ? undefined
+              : props.variant === "danger"
+                ? "border-danger-foreground"
+                : "border-primary-foreground"
           }
         />
       </View>
@@ -480,11 +484,13 @@ export function ComposerToolbarButton(props: {
         visible={focus.focused}
         // On a filled key the focus colour can match the fill, so the mark takes the label's ink.
         className={
-          variant === "primary" || (variant === "default" && props.active)
-            ? "border-primary-foreground"
-            : variant === "danger"
-              ? "border-danger-foreground"
-              : undefined
+          props.disabled
+            ? undefined
+            : variant === "primary" || (variant === "default" && props.active)
+              ? "border-primary-foreground"
+              : variant === "danger"
+                ? "border-danger-foreground"
+                : undefined
         }
       />
     </Pressable>
