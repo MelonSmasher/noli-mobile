@@ -95,6 +95,8 @@ const DESKTOP_KEYS = [
   "input.border",
   "input.placeholderForeground",
   "list.activeSelectionBackground",
+  "list.activeSelectionForeground",
+  "list.hoverForeground",
   "list.hoverBackground",
   "list.inactiveSelectionBackground",
   "textCodeBlock.background",

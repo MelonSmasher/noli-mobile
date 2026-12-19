@@ -409,6 +409,7 @@ function unpack(bytes: Uint8Array): Record<string, Uint8Array> {
       },
     });
   } catch (cause) {
+    if (isOpenVsxError(cause)) throw cause;
     throw new OpenVsxError({ code: "archive-unreadable", detail: String(cause) });
   }
   for (const [name, data] of Object.entries(files)) {

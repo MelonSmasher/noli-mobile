@@ -71,15 +71,37 @@ describe("redirects", () => {
     const { network } = web(await nightPages());
     const followed = {
       ...network.platform,
-      fetch: async (url: string, init: Parameters<typeof network.platform.fetch>[1]) => ({
-        ...(await network.platform.fetch(url, init)),
-        url: `${EVIL}/package.vsix`,
-        redirected: true,
-      }),
+      // The client answers a request with a 200 it fetched from elsewhere.
+      fetch: async (url: string, init: Parameters<typeof network.platform.fetch>[1]) => {
+        const { headers, body } = await network.platform.fetch(url, init);
+        return {
+          ok: true,
+          status: 200,
+          headers,
+          body,
+          url: `${EVIL}/package.vsix`,
+          redirected: true,
+        };
+      },
     };
     await expect(installTheme(createOpenVsxIo(followed).host, listing)).rejects.toMatchObject({
       code: "destination",
+      detail: `${EVIL}/package.vsix`,
     });
+  });
+
+  it("follows Open VSX's redirect when the client marks the unfollowed 302 redirected (Android)", async () => {
+    const { network } = web(await nightPages());
+    const android = {
+      ...network.platform,
+      fetch: async (url: string, init: Parameters<typeof network.platform.fetch>[1]) => {
+        const response = await network.platform.fetch(url, init);
+        const { ok, status, headers, body } = response;
+        return { ok, status, headers, body, url, redirected: status >= 300 && status <= 399 };
+      },
+    };
+    const theme = await installTheme(createOpenVsxIo(android).host, listing);
+    expect(theme.variants.map((v) => v.label)).toEqual(["Night"]);
   });
 
   it("does not follow a search request redirected off Open VSX", async () => {

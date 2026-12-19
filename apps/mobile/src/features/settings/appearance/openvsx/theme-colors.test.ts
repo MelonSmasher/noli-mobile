@@ -32,6 +32,7 @@ describe("an installed variant's colour roles", () => {
       [colors.warningForeground, colors.warningSurface],
       [colors.error, colors.canvas],
       [colors.placeholder, colors.surfaceRaised],
+      [colors.accentSurfaceForeground, colors.accentSurface],
     ];
     for (const [ink, surface] of readable) {
       expect(themeColorContrastRatio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(

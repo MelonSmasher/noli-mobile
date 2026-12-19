@@ -94,12 +94,14 @@ export async function openVsxFetch(
       redirect: "manual",
       credentials: "omit",
     });
-    // A backstop should a native client ever follow a redirect despite `manual`.
-    if (response.redirected === true || !answeredFrom(response.url, target)) {
+    // A backstop should a native client ever follow a redirect despite `manual`: a final answer
+    // marked redirected. Android marks an unfollowed 3xx redirected too, so a 3xx is handled below.
+    const isRedirect = response.status >= 300 && response.status <= 399;
+    if ((response.redirected === true && !isRedirect) || !answeredFrom(response.url, target)) {
       await discard(response.body);
       throw new OpenVsxError({ code: "destination", detail: response.url ?? "redirected" });
     }
-    if (response.status < 300 || response.status > 399) return response;
+    if (!isRedirect) return response;
     const location = response.headers.get("location");
     let next: URL | null = null;
     try {
