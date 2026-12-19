@@ -83,6 +83,7 @@ export function UsageLimitRecoveryCard({
     rollover?.status === "offered" &&
     rolloverTarget !== null &&
     canOperate &&
+    thread.archivedAt === null &&
     thread.settledOverride !== "settled" &&
     !thread.hasPendingApprovals &&
     !thread.hasPendingUserInput;

@@ -4918,6 +4918,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           info.item.message.projectedItem?.item.type === "user_message" ? (
             <ThreadTurnRows
               environmentId={props.environmentId}
+              threadId={props.threadId}
               projectedItem={info.item.message.projectedItem}
               compaction={isCompactionCommandFeedEntry(info.item)}
               iconColor={iconSubtleColor}
