@@ -12437,5 +12437,66 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "03fcf0b6e6f0edd9": ["Movido a ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Error al iniciar sesión",
+        "forbidden": "Acceso denegado",
+        "not_found": "Modelo no disponible",
+        "other": "Error del proveedor",
+        "overloaded": "Proveedor sobrecargado",
+        "rate_limited": "Límite de frecuencia alcanzado",
+        "usage_limit": "Límite de uso alcanzado"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Ahora en ", ["account"]],
+  "b513df0c31a757ea": ["Auto eligió ", ["model"]],
+  "49beac1def01bd8d": ["Auto usó el predeterminado, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "El hilo ya había empezado",
+        "choice_unavailable": "El modelo elegido dejó de estar disponible",
+        "judge_invalid": "El juez dio una respuesta inservible",
+        "judge_no_opinion": "La respuesta del juez no llegó o no se pudo leer",
+        "no_benchmark_data": "Esta compilación no incluye datos de benchmarks",
+        "no_candidates": "No hay ningún modelo medido disponible",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Planificado con ", ["planner"], ", implementando con ", ["implementer"]],
+  "f2f4790f93539284": ["Planificar primero con ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Después se implementa con ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "No implementado: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "se canceló el traspaso",
+        "failed": "la planificación falló",
+        "no_plan": "no se propuso ningún plan",
+        "other": "",
+        "selection_changed": "se cambió el modelo"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " aún tiene uso disponible"],
+  "e712791490f4c0dc": ["Continuando en ", ["target"], "…"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " vuelve a tener uso ", ["time"]],
+  "2e0e930570c72528": "No se pudo continuar en otra cuenta",
+  "d4a6dda40fa4038d": "Continuando…",
+  "1fc7b7477af09351": ["Continuar en ", ["target"]],
+  "48ccf4190b671dc7": ["Se restablece ", ["time"]],
+  "d476966d0432c477": ["Se restableció ", ["time"]],
+  "46119b67f9a0235a": ["Se reanuda ", ["time"]],
+  "80dfbd830cae1af9": "Hora de restablecimiento no disponible; vuelve a intentarlo manualmente"
 }

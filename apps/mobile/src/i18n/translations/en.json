@@ -12282,5 +12282,66 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "03fcf0b6e6f0edd9": ["Moved to ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Sign-in failed",
+        "forbidden": "Access denied",
+        "not_found": "Model unavailable",
+        "other": "Provider error",
+        "overloaded": "Provider overloaded",
+        "rate_limited": "Rate limited",
+        "usage_limit": "Usage limit reached"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Now on ", ["account"]],
+  "b513df0c31a757ea": ["Auto chose ", ["model"]],
+  "49beac1def01bd8d": ["Auto used the default, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "The thread had already started",
+        "choice_unavailable": "The chosen model became unavailable",
+        "judge_invalid": "The judge gave an unusable answer",
+        "judge_no_opinion": "The judge's answer did not arrive or could not be read",
+        "no_benchmark_data": "No benchmark data in this build",
+        "no_candidates": "No measured model is available",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Planned on ", ["planner"], ", implementing on ", ["implementer"]],
+  "f2f4790f93539284": ["Plan first on ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Then implementing on ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Not implemented: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "the handoff was cancelled",
+        "failed": "planning failed",
+        "no_plan": "no plan was proposed",
+        "other": "",
+        "selection_changed": "the model was changed"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " has usage left"],
+  "e712791490f4c0dc": ["Continuing on ", ["target"], "…"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " has usage again ", ["time"]],
+  "2e0e930570c72528": "Could not continue on another account",
+  "d4a6dda40fa4038d": "Continuing…",
+  "1fc7b7477af09351": ["Continue on ", ["target"]],
+  "48ccf4190b671dc7": ["Resets ", ["time"]],
+  "d476966d0432c477": ["Reset ", ["time"]],
+  "46119b67f9a0235a": ["Resumes ", ["time"]],
+  "80dfbd830cae1af9": "Reset time unavailable; retry manually"
 }

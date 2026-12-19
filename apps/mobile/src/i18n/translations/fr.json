@@ -12465,5 +12465,66 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "03fcf0b6e6f0edd9": ["Déplacé vers ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Échec de la connexion",
+        "forbidden": "Accès refusé",
+        "not_found": "Modèle indisponible",
+        "other": "Erreur du fournisseur",
+        "overloaded": "Fournisseur surchargé",
+        "rate_limited": "Limite de débit atteinte",
+        "usage_limit": "Limite d’utilisation atteinte"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Désormais sur ", ["account"]],
+  "b513df0c31a757ea": ["Auto a choisi ", ["model"]],
+  "49beac1def01bd8d": ["Auto a utilisé le modèle par défaut, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "Le fil avait déjà commencé",
+        "choice_unavailable": "Le modèle choisi n'est plus disponible",
+        "judge_invalid": "Le juge a donné une réponse inutilisable",
+        "judge_no_opinion": "La réponse du juge n'est pas arrivée ou était illisible",
+        "no_benchmark_data": "Cette version ne contient aucune donnée de benchmark",
+        "no_candidates": "Aucun modèle mesuré n'est disponible",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Planifié avec ", ["planner"], ", implémentation avec ", ["implementer"]],
+  "f2f4790f93539284": ["Planifier d'abord avec ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Puis implémentation avec ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Non implémenté : ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "le transfert a été annulé",
+        "failed": "la planification a échoué",
+        "no_plan": "aucun plan n'a été proposé",
+        "other": "",
+        "selection_changed": "le modèle a été changé"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " a encore de l’utilisation disponible"],
+  "e712791490f4c0dc": ["Poursuite sur ", ["target"], "…"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " retrouve de l’utilisation ", ["time"]],
+  "2e0e930570c72528": "Impossible de continuer sur un autre compte",
+  "d4a6dda40fa4038d": "Poursuite…",
+  "1fc7b7477af09351": ["Continuer sur ", ["target"]],
+  "48ccf4190b671dc7": ["Réinitialisation ", ["time"]],
+  "d476966d0432c477": ["Réinitialisé ", ["time"]],
+  "46119b67f9a0235a": ["Reprise ", ["time"]],
+  "80dfbd830cae1af9": "Heure de réinitialisation indisponible ; réessayez manuellement"
 }

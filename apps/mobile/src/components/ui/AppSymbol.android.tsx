@@ -20,6 +20,8 @@ import IconArrowUpCircle from "@tabler/icons-react-native/IconArrowUpCircle";
 import IconArrowUpRight from "@tabler/icons-react-native/IconArrowUpRight";
 import IconArrowUpRightCircle from "@tabler/icons-react-native/IconArrowUpRightCircle";
 import IconArrowsLeftRight from "@tabler/icons-react-native/IconArrowsLeftRight";
+import IconListCheck from "@tabler/icons-react-native/IconListCheck";
+import IconWand from "@tabler/icons-react-native/IconWand";
 import IconArrowsDiagonal2 from "@tabler/icons-react-native/IconArrowsDiagonal2";
 import IconArrowsMinimize from "@tabler/icons-react-native/IconArrowsMinimize";
 import IconBan from "@tabler/icons-react-native/IconBan";
@@ -162,6 +164,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "arrow.left": IconArrowLeft,
   "arrow.right": IconArrowRight,
   "arrow.left.arrow.right": IconArrowsLeftRight,
+  checklist: IconListCheck,
+  "wand.and.stars": IconWand,
   "arrow.clockwise": IconRefresh,
   "arrow.triangle.2.circlepath": IconRefresh,
   "arrow.down": IconArrowDown,

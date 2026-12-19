@@ -12337,5 +12337,66 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "03fcf0b6e6f0edd9": ["Flyttad till ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Inloggningen misslyckades",
+        "forbidden": "Åtkomst nekad",
+        "not_found": "Modellen är inte tillgänglig",
+        "other": "Leverantörsfel",
+        "overloaded": "Leverantören är överbelastad",
+        "rate_limited": "Hastighetsbegränsad",
+        "usage_limit": "Användningsgränsen nådd"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Nu på ", ["account"]],
+  "b513df0c31a757ea": ["Auto valde ", ["model"]],
+  "49beac1def01bd8d": ["Auto använde standard, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "Tråden hade redan startat",
+        "choice_unavailable": "Den valda modellen blev otillgänglig",
+        "judge_invalid": "Domaren gav ett oanvändbart svar",
+        "judge_no_opinion": "Domarens svar kom inte fram eller kunde inte läsas",
+        "no_benchmark_data": "Den här versionen saknar benchmarkdata",
+        "no_candidates": "Ingen uppmätt modell är tillgänglig",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Planerad med ", ["planner"], ", genomförs med ", ["implementer"]],
+  "f2f4790f93539284": ["Planera först med ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Sedan genomförs med ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Inte genomförd: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "överlämningen avbröts",
+        "failed": "planeringen misslyckades",
+        "no_plan": "ingen plan föreslogs",
+        "other": "",
+        "selection_changed": "modellen byttes"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " har användning kvar"],
+  "e712791490f4c0dc": ["Fortsätter på ", ["target"], " …"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " har användning igen ", ["time"]],
+  "2e0e930570c72528": "Kunde inte fortsätta på ett annat konto",
+  "d4a6dda40fa4038d": "Fortsätter …",
+  "1fc7b7477af09351": ["Fortsätt på ", ["target"]],
+  "48ccf4190b671dc7": ["Återställs ", ["time"]],
+  "d476966d0432c477": ["Återställdes ", ["time"]],
+  "46119b67f9a0235a": ["Återupptas ", ["time"]],
+  "80dfbd830cae1af9": "Återställningstiden är inte tillgänglig; försök igen manuellt"
 }

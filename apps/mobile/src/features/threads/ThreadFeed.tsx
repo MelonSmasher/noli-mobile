@@ -46,12 +46,9 @@ import {
   ThreadStatusLine,
   type ThreadStatusLineModel,
 } from "./thread-context-divider";
-import {
-  ThreadHandoffDivider,
-  ThreadMovedDivider,
-  ThreadHandoffRow,
-  ThreadModelSwitchDivider,
-} from "./thread-handoff-row";
+import { ThreadHandoffDivider, ThreadMovedDivider, ThreadHandoffRow } from "./thread-handoff-row";
+import { ThreadTurnRows } from "./thread-turn-rows";
+import { isFallbackMessage } from "./turn-rows";
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
@@ -2418,6 +2415,8 @@ function renderFeedEntry(
       !assistantTurnStillInProgress &&
       !message.streaming;
 
+    // Its row above (ThreadTurnRows) says where the turn moved; the prompt it repeats is not shown.
+    if (isUser && isFallbackMessage(message.projectedItem)) return null;
     if (isUser && props.workflowOpening?.messageId === message.id) {
       return (
         <ThreadWorkflowOpening
@@ -4916,21 +4915,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         <ThreadMediaVisibility rowId={info.item.id} setRetainedRowId={setRetainedMediaRowId}>
           {gapControls(info.item.id)}
           {info.item.type === "message" &&
-          info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.freshContext ? (
-            <ThreadContextDivider
-              label={gt`New session`}
-              icon="arrow.clockwise"
-              iconColor={iconSubtleColor}
-            />
-          ) : null}
-          {info.item.type === "message" &&
-          !isCompactionCommandFeedEntry(info.item) &&
-          info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.modelSwitch ? (
-            <ThreadModelSwitchDivider
+          info.item.message.projectedItem?.item.type === "user_message" ? (
+            <ThreadTurnRows
               environmentId={props.environmentId}
-              modelSwitch={info.item.message.projectedItem.item.modelSwitch}
+              projectedItem={info.item.message.projectedItem}
+              compaction={isCompactionCommandFeedEntry(info.item)}
               iconColor={iconSubtleColor}
             />
           ) : null}
@@ -5059,6 +5048,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               if (entry.type === "pending-fold") return "run-fold";
               if (entry.type !== "message") return entry.type;
               if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
+              if (isFallbackMessage(entry.message.projectedItem)) return "message:fallback";
               if (
                 entry.message.role === "assistant" &&
                 !terminalAssistantMessageIds.has(entry.message.id)

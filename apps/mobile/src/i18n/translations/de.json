@@ -12452,5 +12452,66 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "03fcf0b6e6f0edd9": ["Verschoben nach ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Anmeldung fehlgeschlagen",
+        "forbidden": "Zugriff verweigert",
+        "not_found": "Modell nicht verfügbar",
+        "other": "Anbieterfehler",
+        "overloaded": "Anbieter überlastet",
+        "rate_limited": "Ratenlimit erreicht",
+        "usage_limit": "Nutzungslimit erreicht"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Jetzt auf ", ["account"]],
+  "b513df0c31a757ea": ["Auto hat ", ["model"], " gewählt"],
+  "49beac1def01bd8d": ["Auto hat den Standard verwendet, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "Der Thread hatte schon begonnen",
+        "choice_unavailable": "Das gewählte Modell war nicht mehr verfügbar",
+        "judge_invalid": "Der Richter gab eine unbrauchbare Antwort",
+        "judge_no_opinion": "Die Antwort des Richters kam nicht an oder war nicht lesbar",
+        "no_benchmark_data": "Dieser Build enthält keine Benchmark-Daten",
+        "no_candidates": "Kein gemessenes Modell ist verfügbar",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Geplant mit ", ["planner"], ", umgesetzt mit ", ["implementer"]],
+  "f2f4790f93539284": ["Zuerst planen mit ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Danach umgesetzt mit ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Nicht umgesetzt: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "die Übergabe wurde abgebrochen",
+        "failed": "die Planung ist fehlgeschlagen",
+        "no_plan": "es wurde kein Plan vorgeschlagen",
+        "other": "",
+        "selection_changed": "das Modell wurde gewechselt"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " hat noch Nutzung übrig"],
+  "e712791490f4c0dc": ["Wird auf ", ["target"], " fortgesetzt …"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " hat wieder Nutzung ", ["time"]],
+  "2e0e930570c72528": "Konnte nicht auf einem anderen Konto fortsetzen",
+  "d4a6dda40fa4038d": "Wird fortgesetzt …",
+  "1fc7b7477af09351": ["Auf ", ["target"], " fortsetzen"],
+  "48ccf4190b671dc7": ["Wird ", ["time"], " zurückgesetzt"],
+  "d476966d0432c477": ["Wurde ", ["time"], " zurückgesetzt"],
+  "46119b67f9a0235a": ["Wird ", ["time"], " fortgesetzt"],
+  "80dfbd830cae1af9": "Zeitpunkt der Zurücksetzung nicht verfügbar; manuell erneut versuchen"
 }
