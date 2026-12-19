@@ -27,7 +27,7 @@ export function FirstRunWelcome(props: {
         <View className="items-center gap-3">
           <Text
             accessibilityRole="header"
-            className="text-center text-3xl font-noli-bold text-foreground"
+            className="text-center text-3xl font-noli-semibold text-foreground"
           >
             {gt`Welcome to Noli`}
           </Text>

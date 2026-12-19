@@ -1,7 +1,7 @@
-import { CommonActions, useNavigation } from "@react-navigation/native";
+import { CommonActions, useNavigation, useRoute } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { AccessibilityInfo, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -23,6 +23,7 @@ import {
   type FirstRunStep,
 } from "./firstRunSteps";
 import { useNodeView } from "../mesh/hooks";
+import { meshMachines } from "../mesh/machine-list";
 import { PairingFlow } from "../mesh/PairingFlow";
 import type { PairingFlowStep } from "../mesh/pairing";
 import { StepRail, useStepLabels } from "./StepRail";
@@ -35,6 +36,7 @@ import { StepRail, useStepLabels } from "./StepRail";
  */
 export function FirstRunRouteScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
   const insets = useSafeAreaInsets();
   const save = useAtomCommand(saveMobilePreferences);
   const turnOn = useAtomCommand(turnOnMesh, "mesh turn on");
@@ -43,16 +45,17 @@ export function FirstRunRouteScreen() {
   const gt = useGT();
   // Watched for the whole first run, not only while pairing: a confirm sent before Back left the
   // flow can complete while Welcome shows. The first run opens with no machine paired, so any
-  // that shows up in the list Settings reads is this run's.
+  // that shows up in Settings' list of Mesh machines is this run's.
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
   const [paired, setPaired] = useState(false);
   const pairedSeen = useRef(false);
 
+  // Pops this route itself, whatever a link or notification put over it meanwhile.
   const close = () =>
     navigation.dispatch(
       navigation.canGoBack()
-        ? CommonActions.goBack()
+        ? { ...CommonActions.goBack(), source: route.key }
         : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
     );
   // "Get started" is the consent to join: the node starts (section 7, step 2), through the
@@ -65,24 +68,27 @@ export function FirstRunRouteScreen() {
     setPairing(false);
     setRail(1);
   };
-  useHardwareBack(true, () => {
-    if (pairing) back();
-    else close();
-    return true;
-  });
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
   // launch in that window must not open the first run again.
   const finish = async () => {
     await save({ firstRunCompleted: true });
     close();
   };
+  useHardwareBack(true, () => {
+    // Once paired the run is done, so Back goes on to Chats rather than back to Welcome.
+    if (paired) void finish();
+    else if (pairing) back();
+    else close();
+    return true;
+  });
   const markPaired = useEffectEvent(() => {
     if (pairedSeen.current) return;
     pairedSeen.current = true;
     setPaired(true);
     void save({ firstRunCompleted: true });
   });
-  const listed = catalog.entries.size + pending.size > 0;
+  const listed =
+    meshMachines({ status: null, entries: catalog.entries, pending }).machines.length > 0;
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run: it is marked done once and offers the way on
   useEffect(() => {
     if (listed) markPaired();
@@ -95,7 +101,7 @@ export function FirstRunRouteScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           className="flex-1"
-          contentContainerClassName="gap-6 px-5"
+          contentContainerClassName="w-full max-w-[560px] gap-6 self-center px-5"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         >
           <View className="flex-row items-center gap-2">
@@ -198,7 +204,13 @@ function StepHeading(props: {
   // The desktop moves focus to each step's heading; a phone's screen reader hears it instead.
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces each new step, and the way on once paired, to a screen reader
   useEffect(() => {
-    if (spoken !== null) AccessibilityInfo.announceForAccessibility(spoken);
+    if (spoken === null) return;
+    // Queued on iOS, so the change from Welcome to pairing doesn't drop it.
+    if (Platform.OS === "ios") {
+      AccessibilityInfo.announceForAccessibilityWithOptions(spoken, { queue: true });
+    } else {
+      AccessibilityInfo.announceForAccessibility(spoken);
+    }
   }, [spoken]);
   if (props.step === undefined) return null;
   const detail: Partial<Record<FirstRunStep, string>> = {
@@ -214,7 +226,7 @@ function StepHeading(props: {
       <Text
         accessibilityRole="header"
         accessibilityLabel={spoken ?? undefined}
-        className="text-2xl font-noli-bold text-foreground"
+        className="text-2xl font-noli-semibold text-foreground"
       >
         {labels[props.step]}
       </Text>
