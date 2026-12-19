@@ -209,6 +209,7 @@ function codeBlockElement(
         markdown={`$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`}
         markdownStyle={markdownStyle}
         md4cFlags={{ latexMath: true }}
+        enableLinkPreview={false}
         // Math holds no images; one the fence's text smuggles in must not load (section 10.1).
         resolveImageSource={loadNoImage}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
@@ -535,6 +536,8 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
             props.onLinkPress || props.onImagePress ? ({ url }) => onLinkPress(url) : undefined
           }
           onLinkLongPress={onLinkLongPress}
+          // A live link preview would fetch the page from its host (section 10.1).
+          enableLinkPreview={false}
           linkContextMenuItems={linkContextMenuItems}
           linkPillContent={linkPillContent}
           accessibilityLabels={accessibilityLabels}

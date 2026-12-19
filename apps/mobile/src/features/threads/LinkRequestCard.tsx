@@ -277,6 +277,11 @@ function LinkRequestSheet(props: {
           </T>
         </Text>
         <SettingsSection title={gt`Machine`}>
+          {machines.length === 0 ? (
+            <Text className="p-4 font-sans text-sm leading-5 text-foreground-muted">
+              <T>No other machine is paired with this phone. Pair one over Noli Mesh first.</T>
+            </Text>
+          ) : null}
           {machines.map((machine, index) => (
             <MachineRow
               key={machine.environmentId}
