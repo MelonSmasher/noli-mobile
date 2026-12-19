@@ -152,6 +152,9 @@ describe("assessApk", () => {
     expect(main([apk])).toBe(0);
     writeZip(apk, { ...libraries, "assets/helper": go(1) });
     expect(assessApk(countApk(apk))).toEqual(["assets/helper: a Go runtime outside lib/<abi>/"]);
+    const bundle = NodePath.join(scratch, "app.aab");
+    writeZip(bundle, { "base/lib/arm64-v8a/libnolimesh.so": go(1), "base/dex/classes.dex": go(0) });
+    expect(main(["--abis", "arm64-v8a", bundle])).toBe(0);
     writeZip(apk, { "lib/arm64-v8a/libnolimesh.so": go(2) });
     expect(assessApk(countApk(apk))).toEqual(["arm64-v8a: libnolimesh.so carries 2 Go runtimes"]);
   });

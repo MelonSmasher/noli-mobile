@@ -3,7 +3,7 @@
  * Mesh Core's link rule (its mobile manifest's `link.single_go_runtime`): an app holds exactly one
  * Go runtime, Mesh Core's. libtailscale, TailscaleKit, gomobile or any other Go library beside it
  * would start a second runtime in the process. A promotion gate (section 10.5 of PORT-PLAN.md):
- *   node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts <app.apk | App.app>...
+ *   node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts [--abis a,b] <app.apk | app.aab | App.app>...
  */
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -51,7 +51,8 @@ export function assessApk(
   const problems: string[] = [];
   const byAbi = new Map<string, BinaryCount[]>();
   for (const count of counts) {
-    const match = /^lib\/([^/]+)\/([^/]+)$/.exec(count.name);
+    // An Android App Bundle keeps the base module's libraries under base/lib/<abi>/.
+    const match = /^(?:base\/)?lib\/([^/]+)\/([^/]+)$/.exec(count.name);
     if (match === null) {
       if (count.goRuntimes > 0) problems.push(`${count.name}: a Go runtime outside lib/<abi>/`);
       continue;
@@ -272,7 +273,7 @@ export function iosExecutable(app: string, counts: ReadonlyArray<BinaryCount>): 
 }
 
 const USAGE =
-  "Usage: node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts [--abis a,b] <app.apk | App.app>...";
+  "Usage: node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts [--abis a,b] <app.apk | app.aab | App.app>...";
 
 export function main(argv: ReadonlyArray<string>): number {
   const args = [...argv];
@@ -293,15 +294,16 @@ export function main(argv: ReadonlyArray<string>): number {
   let failed = false;
   for (const target of args) {
     const app = target.replace(/\/$/, "");
-    if (!target.endsWith(".apk") && !app.endsWith(".app")) {
-      console.error(`${target}: not an .apk or .app\n${USAGE}`);
+    const android = target.endsWith(".apk") || target.endsWith(".aab");
+    if (!android && !app.endsWith(".app")) {
+      console.error(`${target}: not an .apk, .aab or .app\n${USAGE}`);
       return 2;
     }
     let counts: BinaryCount[];
     let problems: string[];
     try {
-      counts = target.endsWith(".apk") ? countApk(target) : countIosApp(app);
-      problems = target.endsWith(".apk")
+      counts = android ? countApk(target) : countIosApp(app);
+      problems = android
         ? assessApk(counts, abis)
         : assessIosApp(iosExecutable(app, counts), counts);
     } catch (error) {
