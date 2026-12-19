@@ -31,6 +31,7 @@ import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
@@ -81,7 +82,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import {
+  readEnvironmentScope,
+  readEnvironmentScopeDenied,
+  useEnvironmentScope,
+} from "../../state/session";
+import { useSurfaceDenials } from "../../state/surface-access";
 import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
@@ -729,6 +735,7 @@ function ThreadRouteContent(
     selectedThread?.environmentId ?? null,
     AuthTerminalOperateScope,
   );
+  const surfaceDenials = useSurfaceDenials(selectedThread?.environmentId ?? null);
   const selectedThreadDetailState = props.selectedThreadDetailState;
   const selectedThreadDetail = Option.getOrNull(selectedThreadDetailState.data);
   const { selectedThreadCwd, selectedThreadWorktreePath } = useSelectedThreadWorktree();
@@ -963,7 +970,11 @@ function ThreadRouteContent(
     showInspector();
   };
   const handleOpenFilesInspector = () => {
-    if (selectedThread === null || selectedThreadCwd === null) {
+    if (
+      selectedThread === null ||
+      selectedThreadCwd === null ||
+      readEnvironmentScopeDenied(selectedThread.environmentId, AuthFilesystemReadScope)
+    ) {
       return;
     }
     navigation.setParams({ inspector: undefined });
@@ -1237,6 +1248,8 @@ function ThreadRouteContent(
       Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
     canOperateTerminal,
     canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot),
+    // A chat-only session can't read files: the Files button goes, as the terminal menu does.
+    filesDenied: surfaceDenials.files,
     projectScripts: selectedThreadProject
       ? resolveProjectScripts(
           routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,

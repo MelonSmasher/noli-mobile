@@ -69,6 +69,7 @@ import { pickTriageEnvironment } from "../triage/triageTarget";
 import { useStartTriage } from "../triage/useStartTriage";
 import { useNewTaskFlow } from "../threads/new-task-flow-provider";
 import { useActiveNewTask } from "../../state/active-new-task";
+import { useSurfaceDenials } from "../../state/surface-access";
 import {
   filterCommandPaletteItems,
   nextPaletteIndex,
@@ -317,6 +318,7 @@ export function CommandPalette(props: {
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
+  const surfaceDenials = useSurfaceDenials(activeThreadRef?.environmentId ?? null);
   const contentMatchByKey = useMemo(
     () =>
       new Map(
@@ -451,8 +453,14 @@ export function CommandPalette(props: {
         ["review", gt`Review changes`, ["diff", "git", "pull request"]],
         ["copyThreadReference", gt`Copy PR link or thread`, ["reference", "clipboard"]],
       ] as const;
+      // A chat-only session refuses files and the terminal; their actions aren't offered.
+      const offered = threadActions.filter(
+        ([command]) =>
+          !(command === "files" && surfaceDenials.files) &&
+          !(command === "terminal" && surfaceDenials.terminal),
+      );
       actions.push(
-        ...threadActions.map(([command, title, searchTerms]) => ({
+        ...offered.map(([command, title, searchTerms]) => ({
           key: command,
           kind: "action" as const,
           title,
@@ -551,6 +559,8 @@ export function CommandPalette(props: {
     return [...actions, ...projectItems, ...threadItems];
   }, [
     selectTab,
+    surfaceDenials.files,
+    surfaceDenials.terminal,
     activeThread,
     activeThreadRef,
     environments.length,

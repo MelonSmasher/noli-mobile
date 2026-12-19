@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
+  AuthPreviewOperateScope,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
   type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
@@ -18,6 +19,7 @@ import { Menu } from "../../components/ui/Menu";
 import { m } from "../../i18n/messages";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
+import { useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
 import { useOpenLocalPreview } from "./useOpenLocalPreview";
@@ -71,6 +73,9 @@ export function BrowserTabMenu({
   const resize = useAtomCommand(previewEnvironment.resize, "browser viewport change");
   const close = useAtomCommand(previewEnvironment.close, "browser tab close");
   const canClose = useAtomValue(previewEnvironment.close.permissionAtom(environmentId));
+  // Reload, appearance, zoom, viewport and site data adjust the tab, which a chat-only session
+  // can't (`preview:operate`): they aren't offered, as the web's preview panel withholds them.
+  const operateDenied = useEnvironmentScopeDenied(environmentId, AuthPreviewOperateScope);
   const gt = useGT();
   const resolveMessage = useMessages();
   const target = { threadId: tab.threadId as PreviewAdjustInput["threadId"], tabId: tab.tabId };
@@ -99,14 +104,7 @@ export function BrowserTabMenu({
   const openOnDevice: MenuAction[] = deviceUrl
     ? [{ id: "open-on-device", title: gt`Open on this device`, image: "iphone" }]
     : [];
-  const actions: MenuAction[] = [
-    ...openOnDevice,
-    ...(onPaste
-      ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
-      : []),
-    ...(onReleaseControl
-      ? [{ id: "release-control", title: gt`Release control`, image: "hand.raised" }]
-      : []),
+  const adjustActions: MenuAction[] = [
     { id: "hard-reload", title: gt`Hard reload`, image: "arrow.clockwise.circle" },
     {
       id: "appearance",
@@ -147,6 +145,16 @@ export function BrowserTabMenu({
         { id: "clear:cache", title: gt`Clear cache`, attributes: { destructive: true } },
       ],
     },
+  ];
+  const actions: MenuAction[] = [
+    ...openOnDevice,
+    ...(onPaste
+      ? [{ id: "paste", title: gt({ context: "verb" })`Paste`, image: "doc.on.clipboard" }]
+      : []),
+    ...(onReleaseControl
+      ? [{ id: "release-control", title: gt`Release control`, image: "hand.raised" }]
+      : []),
+    ...(operateDenied ? [] : adjustActions),
     closeAction,
   ];
 
