@@ -500,7 +500,7 @@ The Rust linkage is removed explicitly, not left to fail:
 
 **Rules this module keeps** (from Mesh Core):
 
-- One Go runtime and one node per process. The share extension must never load the module, and `scripts/check-go-runtimes` stays.
+- One Go runtime and one node per process. The share extension must never load the module. The check is `apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts` (an `.apk` or `.app`), run on promotion by CI's Android release build, and Android builds only Mesh Core's ABIs, `arm64-v8a` and `x86_64`.
 - The protector uses device-only, non-synchronising keys. The state directory is excluded from backups (`withNoBackupStorage`, `allowBackup: false`).
 - Android reports its network before the first enable.
 - Suspend within 60 s of going to the background.

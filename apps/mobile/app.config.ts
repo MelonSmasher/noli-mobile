@@ -395,6 +395,9 @@ const config: ExpoConfig = {
         android: {
           // Mesh Core's floor (decision 8 of .noli-port/PORT-PLAN.md).
           minSdkVersion: 26,
+          // 64-bit only: the ABIs Mesh Core ships. A 32-bit build would install where its
+          // libnolimesh.so is missing (the one-Go-runtime check fails such an APK).
+          buildArchs: ["arm64-v8a", "x86_64"],
           // SDK 58 lacks Kotlin 2.3's runtime-inert annotation.
           extraProguardRules: "-dontwarn kotlin.MustUseReturnValues",
         },
