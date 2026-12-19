@@ -24,6 +24,12 @@ const MESSAGE =
 const ESCAPE_MESSAGE =
   "Call expo-secure-store's storage functions directly, as SecureStore.setItemAsync(…) or an imported setItemAsync(…), so their keychain class can be checked.";
 
+const LOAD_MESSAGE =
+  "Import expo-secure-store statically and call it here; a re-export, require() or import() hides its calls from the keychain-class check.";
+
+const namesModule = (node: ESTree.Node | null | undefined) =>
+  node?.type === "Literal" && node.value === MODULE;
+
 type Named = ESTree.Node & { readonly name: string };
 
 // `{ … } as const` and `{ … } satisfies T` are still the object.
@@ -148,7 +154,24 @@ export default defineRule({
         if (node.source.value !== MODULE) return;
         imports.push(...sourceCode.getDeclaredVariables(node));
       },
+      ExportNamedDeclaration(node) {
+        if (namesModule(node.source)) context.report({ node, message: LOAD_MESSAGE });
+      },
+      ExportAllDeclaration(node) {
+        if (namesModule(node.source)) context.report({ node, message: LOAD_MESSAGE });
+      },
+      ImportExpression(node) {
+        if (namesModule(node.source as ESTree.Node))
+          context.report({ node, message: LOAD_MESSAGE });
+      },
       CallExpression(node) {
+        if (
+          node.callee.type === "Identifier" &&
+          node.callee.name === "require" &&
+          namesModule(node.arguments[0] as ESTree.Node)
+        ) {
+          context.report({ node, message: LOAD_MESSAGE });
+        }
         const method = exportName(node.callee as ESTree.Node);
         if (method !== null && OPTIONS_ARGUMENT.has(method)) calls.push({ node, method });
       },

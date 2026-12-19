@@ -56,6 +56,20 @@ const write = setItemAsync;
 export const a = () => [getItemAsync("key"), save("key", "value"), store, write];`,
     reports: 4,
   },
+  "indirect.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+export const a = () => SecureStore["setItemAsync"]("key", "value");
+export const b = () => SecureStore.setItemAsync.call(null, "key", "value");
+export const adapter = { getItem: SecureStore.getItemAsync };`,
+    reports: 3,
+  },
+  "loading.ts": {
+    source: `export { setItemAsync } from "expo-secure-store";
+export * from "expo-secure-store";
+export const a = () => require("expo-secure-store");
+export const b = () => import("expo-secure-store");`,
+    reports: 4,
+  },
   "scope.ts": {
     source: `import * as SecureStore from "expo-secure-store";
 export function first() {
@@ -158,6 +172,13 @@ function lintFixtures(): Map<string, number> {
 }
 
 describe("noli-mobile/secure-store-device-only", () => {
+  it("is on for the app's own source in the root lint config", () => {
+    const config = NodeFS.readFileSync(NodePath.join(ROOT, "vite.config.ts"), "utf8");
+    expect(config).toMatch(
+      /files: \["apps\/mobile\/\*\*"\],\s*excludeFiles: \["\*\*\/\*\.test\.\{ts,tsx\}"\],\s*rules: \{ "noli-mobile\/secure-store-device-only": "error" \}/,
+    );
+  });
+
   it("reports every read, write and delete without a class that stays on this device", () => {
     const counts = lintFixtures();
     for (const [name, { reports }] of Object.entries(FIXTURES)) {
