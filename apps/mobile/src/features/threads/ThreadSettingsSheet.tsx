@@ -400,7 +400,8 @@ type ThreadSettingsSessionValue = {
   /** Null where the sheet offers no Plan first: none was given, or Auto holds the model. */
   readonly planFirst: { readonly armed: boolean; readonly disabled: boolean } | null;
   readonly setPlanFirst: (armed: boolean) => void;
-  readonly showsRuntime: boolean;
+  /** A pick for a setting: no runtime row and no catalog management. */
+  readonly modelOnly: boolean;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -797,7 +798,7 @@ function ThreadSettingsSessionProvider(
     autoModel: props.autoModel,
     planFirst,
     setPlanFirst,
-    showsRuntime: props.modelOnly !== true,
+    modelOnly: props.modelOnly === true,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -1170,7 +1171,7 @@ function ThreadSettingsOptionsItem(props: {
   const m = useMessages();
   const session = useThreadSettingsSession();
   const showsOptions =
-    session.showsRuntime || session.displayedDescriptors.length > 0 || session.planFirst !== null;
+    !session.modelOnly || session.displayedDescriptors.length > 0 || session.planFirst !== null;
 
   return (
     <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
@@ -1240,11 +1241,11 @@ function ThreadSettingsOptionsItem(props: {
                   value={session.planFirst.armed}
                   disabled={session.planFirst.disabled}
                   onValueChange={session.setPlanFirst}
-                  isLast={!session.showsRuntime}
+                  isLast={session.modelOnly}
                 />
               </Animated.View>
             ) : null}
-            {session.showsRuntime ? (
+            {!session.modelOnly ? (
               <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
                 <DisclosureRow
                   isLast
@@ -1263,8 +1264,9 @@ function ThreadSettingsOptionsItem(props: {
         </>
       ) : null}
 
-      {/* Hiding models is a settings write, which a chat-only session can't make. */}
-      {session.canWriteSettings ? (
+      {/* Hiding models is a settings write, which a chat-only session can't make. A setting's
+          pick offers only its own list, so it manages no catalog. */}
+      {session.canWriteSettings && !session.modelOnly ? (
         <>
           <Text className="px-5 pb-2 pt-7 text-sm font-noli-medium text-foreground-muted">
             {gt({ context: "section heading for the model catalog" })`Catalog`}
