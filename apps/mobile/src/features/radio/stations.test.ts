@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { validStation } from "./core";
 
 import { memoryFile } from "./network.test-support";
-import { DEFAULT_SETTINGS, parseSettings, serializeSettings, SettingsStore } from "./settings";
+import {
+  DEFAULT_SETTINGS,
+  MAX_SETTINGS_BYTES,
+  parseSettings,
+  serializeSettings,
+  SettingsStore,
+} from "./settings";
 import {
   clampVolume,
   cleanFavorites,
@@ -177,6 +183,35 @@ describe("settings file", () => {
     store.update({ enabled: true });
     expect(store.update({ enabled: false }).enabled).toBe(false);
     expect(new SettingsStore(file).get().enabled).toBe(false);
+  });
+
+  it("still turns Radio off once favourites have filled the budget", () => {
+    const file = memoryFile();
+    const store = new SettingsStore(file, () => {});
+    store.update({ enabled: true });
+    const favorite = (index: number) => ({
+      id: `station-${index}`,
+      name: "N".repeat(120),
+      url: `https://radio.example/${"s".repeat(900)}/${index}`,
+      description: "D".repeat(200),
+      homepage: `https://radio.example/${"h".repeat(900)}/${index}`,
+    });
+    // Add favourites one at a time until the store refuses the next one.
+    let count = 0;
+    while (
+      store.update({ favorites: [...store.get().favorites, favorite(count)] }).favorites.length >
+      count
+    ) {
+      count += 1;
+    }
+    expect(count).toBeGreaterThan(50);
+    // Room is left for the flags, volume and station, which always save.
+    expect(serializeSettings(store.get()).length).toBeLessThanOrEqual(
+      MAX_SETTINGS_BYTES - 8 * 1024,
+    );
+    expect(store.update({ enabled: false }).enabled).toBe(false);
+    const reread = new SettingsStore(file).get();
+    expect([reread.enabled, reread.favorites.length]).toEqual([false, count]);
   });
 
   it("bounds a station's fields and drops one whose id or stream URL is oversized", () => {

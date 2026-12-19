@@ -17,7 +17,7 @@ enum OutputEvent: Equatable {
 }
 
 /// One loaded stream as the player drives it: `RadioStream` (the radio's own
-/// fetch, decoder and engine) or `RadioFallbackPlayer` (AVPlayer).
+/// fetch, decoder and engine).
 @MainActor
 protocol RadioOutput: AnyObject {
     func play()

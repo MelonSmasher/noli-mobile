@@ -174,7 +174,7 @@ final class RadioDecoderTests: XCTestCase {
         XCTAssertEqual(RadioDecoder.typeHint(mimeType: "audio/mpeg", url: stream), kAudioFileMP3Type)
         XCTAssertEqual(RadioDecoder.typeHint(mimeType: "audio/aacp", url: stream), kAudioFileAAC_ADTSType)
         XCTAssertEqual(RadioDecoder.typeHint(mimeType: "Audio/AAC", url: stream), kAudioFileAAC_ADTSType)
-        // Ogg (Radio Paradise's FLAC mix) and playlists are AVPlayer's.
+        // Ogg and playlists are not the decoder's: such a station fails (no AVPlayer, no cookies).
         XCTAssertNil(RadioDecoder.typeHint(mimeType: "application/ogg", url: stream))
         XCTAssertNil(RadioDecoder.typeHint(mimeType: "audio/x-mpegurl", url: stream))
         XCTAssertNil(RadioDecoder.typeHint(mimeType: "text/html", url: stream))

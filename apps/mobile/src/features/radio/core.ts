@@ -97,7 +97,8 @@ export const PRESETS: readonly Station[] = [
     name: "Mellow Mix",
     description: "A gentler pace",
     provider: "Radio Paradise",
-    url: "https://stream.radioparadise.com/mellow-flac",
+    // The AAC mix, not the package's Ogg FLAC one: iOS decodes AAC itself and sends no cookies.
+    url: "https://stream.radioparadise.com/mellow-128",
     homepage: "https://radioparadise.com/",
   },
   {

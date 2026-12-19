@@ -86,15 +86,11 @@ extension RadioPlayer {
         update(.interruption) { $0.status = .paused }
     }
 
-    /// A stream the radio's decoder cannot read plays through AVPlayer, without a visualizer.
+    /// A stream the radio's decoder cannot read (Ogg, playlists) fails: AVPlayer would send the
+    /// app's shared cookies, which the radio promises never to send. Restoring them is #119.
     func fallBack(_ reason: String, generation loading: Int) {
-        guard let station = state.station else { return }
-        radioLog.info("stream plays through AVPlayer: \(reason, privacy: .public)")
-        output?.close()
-        let fallback = RadioFallbackPlayer(url: station.url, volume: gain, events: outputEvents(generation: loading))
-        output = fallback
-        if state.status == .paused { fallback.pause() }
-        tapFailed(reason, generation: loading)
+        radioLog.info("stream format unsupported: \(reason, privacy: .public)")
+        fail("This station's stream format is not supported.", reason: .failure, generation: loading)
     }
 
     func fail(_ message: String, reason: StateReason, generation loading: Int) {
