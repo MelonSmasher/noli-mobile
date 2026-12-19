@@ -23,28 +23,28 @@ export function RockerSwitch(props: ThemedSwitchProps) {
   const on = Boolean(props.value);
   const [pressed, setPressed] = useState(false);
   const focus = useFocusMark({});
-  // A drag sets the switch by its direction from where the finger first touched (the pan's own
-  // translation restarts when it activates), mirrored in RTL as the key is. The gesture is built
-  // once (as upstream's drag handles are); its callbacks run on JS and reach the switch's latest
-  // state through React state and an effect event, not a shared closure.
-  const [dragStartX, setDragStartX] = useState(0);
-  const onDragEnd = useEffectEvent((x: number) => {
-    const displacementX = x - dragStartX;
+  // A drag sets the switch by its direction from the touch-down point, since the pan's own
+  // translation restarts when it activates; RTL mirrors it as it does the key. The point lives in
+  // an object the gesture's callbacks share, so a quick flick reads it before any render.
+  const onDragEnd = useEffectEvent((displacementX: number) => {
     if (props.disabled || displacementX === 0) return;
     const next = I18nManager.isRTL ? displacementX < 0 : displacementX > 0;
     if (next !== on) props.onValueChange?.(next);
   });
-  const [drag] = useState(() =>
-    Gesture.Pan()
+  const [drag] = useState(() => {
+    const start = { x: 0 };
+    return Gesture.Pan()
       .activeOffsetX([-8, 8])
       .failOffsetY([-12, 12])
       .hitSlop(HIT_SLOP)
       .runOnJS(true)
-      .onBegin((event) => setDragStartX(event.x))
+      .onBegin((event) => {
+        start.x = event.x;
+      })
       .onEnd((event, success) => {
-        if (success) onDragEnd(event.x);
-      }),
-  );
+        if (success) onDragEnd(event.x - start.x);
+      });
+  });
   return (
     <GestureDetector gesture={drag}>
       <Pressable

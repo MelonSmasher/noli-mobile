@@ -140,7 +140,10 @@ function PaletteRow(props: {
     <Text numberOfLines={1} className={cn("text-sm", mutedForegroundClassName)}>
       {searchMatchHintLabel(props.item.matchHint.field, m)}:{" "}
       {splitSearchText(props.item.matchHint.text, props.item.matchHint.ranges).map((part) => (
-        <Text key={part.start} className={cn("text-sm", part.highlighted && "font-noli-bold")}>
+        <Text
+          key={part.start}
+          className={cn("text-sm", mutedForegroundClassName, part.highlighted && "font-noli-bold")}
+        >
           {part.text}
         </Text>
       ))}
@@ -193,7 +196,11 @@ function PaletteRow(props: {
                 ? splitSearchText(props.item.title, props.item.titleRanges).map((part) => (
                     <Text
                       key={part.start}
-                      className={cn("text-base", part.highlighted && "font-noli-bold")}
+                      className={cn(
+                        "text-base",
+                        foregroundClassName,
+                        part.highlighted && "font-noli-bold",
+                      )}
                     >
                       {part.text}
                     </Text>

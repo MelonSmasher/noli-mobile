@@ -1,5 +1,5 @@
 import { msg } from "gt-react-native";
-import type { ViewStyle } from "react-native";
+import { I18nManager, type ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
@@ -47,7 +47,8 @@ export function getThreadListV2RowAppearance(
       ? {
           boxShadow: [
             {
-              offsetX: 2,
+              // The leading edge: left, or right in RTL.
+              offsetX: I18nManager.isRTL ? -2 : 2,
               offsetY: 0,
               blurRadius: 0,
               color: theme["--color-instrument-lit"],
