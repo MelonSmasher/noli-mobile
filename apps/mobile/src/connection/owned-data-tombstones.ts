@@ -8,6 +8,9 @@ const TOMBSTONE_PREFIX = "owned-data-tombstones/";
 const tombstoneName = (environmentId: EnvironmentId) =>
   `${TOMBSTONE_PREFIX}${encodeURIComponent(environmentId)}`;
 
+/** Where an environment with a leftover tombstone stands now. */
+export type EnvironmentStanding = "registered" | "forgetting" | "removed";
+
 /** One kind of data a removed environment leaves on this phone, and how to delete it. */
 export type OwnedDataClear = (environmentId: EnvironmentId) => Promise<void>;
 
@@ -75,19 +78,24 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
   }
 
   /**
-   * Finishes cleanups a failure or a kill left. An environment registered again since, or one a
-   * Forget still being finished owns, keeps what it has now: its tombstone is dropped without
-   * deleting anything.
+   * Finishes cleanups a failure or a kill left. An environment registered again since keeps what it
+   * has now: its tombstone is dropped without deleting anything, unless a cleanup of it is running.
+   * One a Forget still being finished owns is left to that Forget, whose removal cleans up again.
    */
-  async function retryLeftovers(isRegistered: (environmentId: EnvironmentId) => boolean) {
+  async function retryLeftovers(standing: (environmentId: EnvironmentId) => EnvironmentStanding) {
     for (const entry of await documents().list(TOMBSTONE_PREFIX)) {
       const environmentId = decodeURIComponent(
         entry.name.slice(TOMBSTONE_PREFIX.length),
       ) as EnvironmentId;
-      if (isRegistered(environmentId)) {
-        await documents().remove(entry.name);
-      } else {
-        await clear(environmentId);
+      switch (standing(environmentId)) {
+        case "registered":
+          if (!running.has(environmentId)) await documents().remove(entry.name);
+          break;
+        case "forgetting":
+          break;
+        case "removed":
+          await clear(environmentId);
+          break;
       }
     }
   }
@@ -96,26 +104,35 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
 }
 
 /**
- * The environments this phone still has, or is still forgetting: the saved catalog's, and a stored
- * Mesh record's machines, retired bindings and Forgets still to finish. The follower registers Mesh
- * machines only after the catalog loads, so the catalog alone would miss a machine paired again.
+ * Where an environment stands, from the saved catalog and the stored Mesh record. The follower
+ * registers Mesh machines only after the catalog loads, so the catalog alone would miss a machine
+ * paired again. A Forget still to finish is the follower's. Undefined when the record cannot be
+ * read whole: nothing is deleted then.
  */
-export function registeredEnvironmentIds(
+export function environmentStandings(
   catalog: Iterable<string>,
-  meshRecord:
-    | {
-        readonly machines: ReadonlyArray<{ readonly environmentId: string }>;
-        readonly retired: ReadonlyArray<{ readonly environmentId: string }>;
-        readonly forgetting?: ReadonlyArray<{ readonly environmentId: string }>;
-      }
-    | undefined,
-): ReadonlySet<string> {
-  return new Set<string>([
+  meshRecord: {
+    readonly document: {
+      readonly machines: ReadonlyArray<{ readonly environmentId: string }>;
+      readonly retired: ReadonlyArray<{ readonly environmentId: string }>;
+      readonly forgetting?: ReadonlyArray<{ readonly environmentId: string }>;
+    };
+    readonly whole: boolean;
+  } | null,
+): ((environmentId: string) => EnvironmentStanding) | undefined {
+  if (meshRecord !== null && !meshRecord.whole) return undefined;
+  const document = meshRecord?.document;
+  const forgetting = new Set((document?.forgetting ?? []).map((entry) => entry.environmentId));
+  const registered = new Set<string>([
     ...catalog,
-    ...[
-      ...(meshRecord?.machines ?? []),
-      ...(meshRecord?.retired ?? []),
-      ...(meshRecord?.forgetting ?? []),
-    ].map((entry) => entry.environmentId),
+    ...[...(document?.machines ?? []), ...(document?.retired ?? [])].map(
+      (entry) => entry.environmentId,
+    ),
   ]);
+  return (environmentId) =>
+    forgetting.has(environmentId)
+      ? "forgetting"
+      : registered.has(environmentId)
+        ? "registered"
+        : "removed";
 }

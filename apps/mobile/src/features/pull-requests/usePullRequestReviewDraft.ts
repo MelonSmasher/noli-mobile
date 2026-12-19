@@ -92,8 +92,10 @@ export async function clearPullRequestReviewDraftsEnvironment(
       }
     }),
   );
-  if (Object.keys(drafts).length === Object.keys(current.drafts).length) return;
-  appAtomRegistry.set(state, { ...current, drafts });
+  if (Object.keys(drafts).length !== Object.keys(current.drafts).length) {
+    appAtomRegistry.set(state, { ...current, drafts });
+  }
+  // Also when nothing changed now: an earlier clear may have failed to save.
   if (!(await persist())) throw new Error("Review drafts could not be saved.");
 }
 

@@ -5,9 +5,12 @@ import { expoThreadOutboxStorage, flushThreadOutboxWrites } from "./thread-outbo
 
 export * from "./thread-outbox-model";
 
+/** Where the manager keeps queued messages; a cleanup checks it after the manager is done. */
+export const threadOutboxStorage = expoThreadOutboxStorage;
+
 export const threadOutboxManager = createThreadOutboxManager({
   registry: appAtomRegistry,
-  storage: expoThreadOutboxStorage,
+  storage: threadOutboxStorage,
 });
 
 /** Drain queued mutations too; optimistic publication precedes the durable file write. */

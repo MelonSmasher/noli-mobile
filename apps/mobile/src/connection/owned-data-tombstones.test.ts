@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { memoryDocuments } from "../persistence/protected-documents";
-import { makeOwnedDataCleanup, registeredEnvironmentIds } from "./owned-data-tombstones";
+import { environmentStandings, makeOwnedDataCleanup } from "./owned-data-tombstones";
 
 const forgotten = "environment-forgotten" as EnvironmentId;
 
@@ -47,7 +47,7 @@ describe("owned-data tombstones", () => {
       "owned-data-tombstones/environment-forgotten",
     ]);
 
-    await test.cleanup.retryLeftovers(() => false);
+    await test.cleanup.retryLeftovers(() => "removed");
     // Each delete tolerates what is already gone, so running the drafts' again is harmless.
     expect(test.deleted.sort()).toEqual([
       `drafts:${forgotten}`,
@@ -62,7 +62,9 @@ describe("owned-data tombstones", () => {
     await test.cleanup.clear(forgotten);
     test.deleted.length = 0;
 
-    await test.cleanup.retryLeftovers((environmentId) => environmentId === forgotten);
+    await test.cleanup.retryLeftovers((environmentId) =>
+      environmentId === forgotten ? "registered" : "removed",
+    );
     expect(test.deleted).toEqual([]);
     expect([...test.documents.entries.keys()]).toEqual([]);
   });
@@ -106,18 +108,39 @@ describe("owned-data tombstones", () => {
     expect(runs).toBe(1);
   });
 
-  it("counts a machine the stored Mesh record has as registered before the follower adds it", () => {
-    const registered = registeredEnvironmentIds(["environment-saved"], {
-      machines: [{ environmentId: "environment-paired-again" }],
-      retired: [{ environmentId: "environment-retired" }],
-      forgetting: [{ environmentId: "environment-being-forgotten" }],
-    });
-    expect([...registered].sort()).toEqual([
-      "environment-being-forgotten",
-      "environment-paired-again",
-      "environment-retired",
-      "environment-saved",
+  it("leaves a Forget still being finished to the follower, tombstone and all", async () => {
+    const test = harness(1);
+    await test.cleanup.clear(forgotten);
+    test.deleted.length = 0;
+
+    await test.cleanup.retryLeftovers(() => "forgetting");
+    expect(test.deleted).toEqual([]);
+    expect([...test.documents.entries.keys()]).toEqual([
+      "owned-data-tombstones/environment-forgotten",
     ]);
-    expect(registeredEnvironmentIds([], undefined).size).toBe(0);
+  });
+
+  it("reads where each environment stands from the catalog and the stored Mesh record", () => {
+    const standing = environmentStandings(["environment-saved"], {
+      document: {
+        machines: [{ environmentId: "environment-paired-again" }],
+        retired: [{ environmentId: "environment-retired" }],
+        forgetting: [{ environmentId: "environment-being-forgotten" }],
+      },
+      whole: true,
+    })!;
+    // The follower adds Mesh machines after the catalog loads; the stored record already has them.
+    expect(standing("environment-paired-again")).toBe("registered");
+    expect(standing("environment-retired")).toBe("registered");
+    expect(standing("environment-saved")).toBe("registered");
+    expect(standing("environment-being-forgotten")).toBe("forgetting");
+    expect(standing("environment-gone")).toBe("removed");
+    expect(environmentStandings([], null)!("environment-gone")).toBe("removed");
+  });
+
+  it("deletes nothing while the stored Mesh record cannot be read whole", () => {
+    expect(
+      environmentStandings([], { document: { machines: [], retired: [] }, whole: false }),
+    ).toBeUndefined();
   });
 });
