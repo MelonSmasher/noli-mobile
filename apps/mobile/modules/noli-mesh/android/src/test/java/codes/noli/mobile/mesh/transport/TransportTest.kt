@@ -45,21 +45,38 @@ class TransportTest {
     // Loopback only: no other host on the network can open a listener's port.
     val transport = track(forwardingTransport(FakeDialer()))
     val port = transport.listeners().first().port
+    fun reaches(
+      address: java.net.InetAddress,
+      to: Int
+    ) = try {
+      Socket().use { it.connect(InetSocketAddress(address, to), 1_000) }
+      true
+    } catch (refused: java.io.IOException) {
+      false
+    }
+    assertTrue(
+      "not reachable on loopback",
+      reaches(java.net.InetAddress.getByName("127.0.0.1"), port)
+    )
     val addresses =
       java.net.NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback }
         .flatMap { it.inetAddresses.toList() }
         .filterIsInstance<java.net.Inet4Address>()
     org.junit.Assume.assumeTrue("no interface other than loopback to try", addresses.isNotEmpty())
-    for (address in addresses) {
-      val reached =
-        try {
-          Socket().use { it.connect(InetSocketAddress(address, port), 1_000) }
-          true
-        } catch (refused: java.io.IOException) {
-          false
-        }
-      assertFalse("reachable on $address", reached)
+    // The positive control: a listener on every interface must be reachable through an address
+    // before that address's refusal proves anything. Its backlog holds a connection per address.
+    java.net.ServerSocket(
+      0,
+      128,
+      java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
+    ).use { control ->
+      val reachable = addresses.filter { reaches(it, control.localPort) }
+      org.junit.Assume.assumeTrue(
+        "a listener on every interface wasn't reachable through $addresses either (no route)",
+        reachable.isNotEmpty(),
+      )
+      for (address in reachable) assertFalse("reachable on $address", reaches(address, port))
     }
   }
 

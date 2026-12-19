@@ -8,6 +8,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useMeshCommands, useNodeView } from "./hooks";
 import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
+import { matchPairingCode, readPairingCode, scanPairTarget } from "./pairing-code";
+import { ScanPanel, type ScanState } from "./PairingCodeScanner";
 import {
   flowStepOf,
   leftoverOf,
@@ -35,10 +37,10 @@ export interface PairingFlowProps {
    */
   readonly onStep?: (step: PairingFlowStep, outcome?: PairingOutcome) => void;
   /**
-   * Scanning a machine's pairing code. The machine list offers "Scan a pairing code" only when
-   * this is set.
+   * Offers "Scan a pairing code" on the machine list: the code a machine shows under Settings ›
+   * Connections › Noli Mesh › Pair a phone picks it among those discovered, by instance id.
    */
-  readonly onScanCode?: () => void;
+  readonly scanCodes?: boolean;
   /**
    * Replaces what the ended panel's "Done" does, which is going back to the machine list: called
    * with how the pairing ended, and `back` to go back to the list after all.
@@ -52,7 +54,7 @@ export interface PairingFlowProps {
  * of its own: the pairing sheet and the first-run frame each put it in theirs, as a run of
  * sections for a scroll view. Removing it cancels the pairings it left unfinished.
  */
-export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: PairingFlowProps) {
+export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingFlowProps) {
   const gt = useGT();
   const view = useNodeView();
   const commands = useMeshCommands();
@@ -106,20 +108,79 @@ export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: Pairing
 
   const dismiss = (requestId: string) =>
     setDismissed((current) => new Set([...current, requestId]));
-  const pair = (peerId: string) =>
-    void commands.run("pair", async () => {
+  /** `starting` runs once the command is under way, before the machine answers. */
+  const pair = (peerId: string, starting?: () => void) =>
+    commands.run("pair", async () => {
+      starting?.();
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
       if (requestId === null || !ownership.started(requestId)) return;
       setStarted((current) => new Set([...current, requestId]));
     });
   const confirm = (requestId: string) => setConfirmed(requestId);
 
+  // A scan replaces the machine list until its code picked a machine, which is then paired.
+  const [scan, setScan] = useState<ScanState>({ kind: "off" });
+  const discover = () => void commands.run("discover", () => NoliMesh.discover());
+  const scanned = (text: string) => {
+    const code = readPairingCode(text, Date.now());
+    if (code.kind === "refused") {
+      setScan({ kind: "refused", problem: code.problem });
+      return;
+    }
+    setScan({ kind: "looking", instanceId: code.instanceId, expiresMs: code.expiresMs });
+    discover();
+  };
+  const match =
+    scan.kind === "looking" && status !== null
+      ? matchPairingCode(scan.instanceId, status, commands.busy === "discover")
+      : null;
+  // Only on the machine list: a scan hidden by the node's step or another pairing waits.
+  const foundPeer = step.step === "pick" ? scanPairTarget(match, commands.busy !== null) : null;
+  // A code stops naming its machine at its expiry, even while it is looked for: "Look again"
+  // after that must not pair from it.
+  const lookingUntil = scan.kind === "looking" ? scan.expiresMs : null;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- ends a scan at its code's expiry, one timer while a code is looked for
+  useEffect(() => {
+    if (lookingUntil === null) return;
+    const expired = () => setScan({ kind: "refused", problem: "expired" });
+    const timer = setTimeout(
+      expired,
+      Math.max(0, Math.min(lookingUntil - Date.now(), 2 ** 31 - 1)),
+    );
+    return () => clearTimeout(timer);
+  }, [lookingUntil]);
+  // The scan ends as its pairing starts: once the command settles, its machine must not read as
+  // found again and start a second one.
+  const pairScanned = useEffectEvent((peerId: string) => {
+    void pair(peerId, () => setScan({ kind: "off" }));
+  });
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a scanned code named once discovery reports it
+  useEffect(() => {
+    if (foundPeer !== null) pairScanned(foundPeer);
+  }, [foundPeer]);
+
   return (
     <>
       <ProblemNotice problem={commands.problem} onDismiss={commands.dismiss} />
       {step.step === "node" ? <NodeSection view={view} commands={commands} /> : null}
-      {step.step === "pick" && status !== null ? (
-        <MachinePicker status={status} commands={commands} onPair={pair} onScanCode={onScanCode} />
+      {step.step === "pick" && status !== null && scan.kind === "off" ? (
+        <MachinePicker
+          status={status}
+          commands={commands}
+          onPair={(peerId) => void pair(peerId)}
+          onScanCode={scanCodes === true ? () => setScan({ kind: "camera" }) : undefined}
+        />
+      ) : null}
+      {step.step === "pick" && scan.kind !== "off" ? (
+        <ScanPanel
+          state={scan}
+          match={match}
+          busy={commands.busy !== null}
+          onCode={scanned}
+          onLookAgain={discover}
+          onScanAgain={() => setScan({ kind: "camera" })}
+          onClose={() => setScan({ kind: "off" })}
+        />
       ) : null}
       {step.step === "compare" ? (
         <ComparePanel
@@ -137,7 +198,7 @@ export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: Pairing
           commands={commands}
           onAgain={(peerId) => {
             dismiss(step.outcome.pairing.request_id);
-            pair(peerId);
+            void pair(peerId);
           }}
           onDismiss={(requestId) => {
             if (onEndedDone === undefined) return dismiss(requestId);
