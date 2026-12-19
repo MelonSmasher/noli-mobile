@@ -37,23 +37,26 @@ export function OpenRouterSignIn({
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  // A code accepted after the user left this editor must not act for it.
-  const mounted = useRef(false);
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tracks unmount so a late answer is dropped
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  // Each sign-in, and leaving this editor, starts a new attempt; an answer for an older one is
+  // dropped, so it cannot act for a sign-in the user started since or for an editor they left.
+  const attempt = useRef(0);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- leaving the editor ends its sign-in
+  useEffect(
+    () => () => {
+      attempt.current += 1;
+    },
+    [],
+  );
 
   const start = async () => {
+    const id = ++attempt.current;
     onStart?.();
     setError("");
     setPhase({ kind: "starting" });
     const signIn = await runSpeech(startOpenRouterSignIn(prepared)).catch(() => null);
     const opened =
       signIn !== null && (await tryOpenExternalUrl(signIn.authorizationUrl, "provider-auth"));
+    if (id !== attempt.current) return;
     if (!signIn || !opened) {
       setError(gt`Couldn’t start signing in with OpenRouter. Try again.`);
       setPhase({ kind: "idle" });
@@ -66,11 +69,13 @@ export function OpenRouterSignIn({
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- OpenRouter finishes in the browser; returning to the app is when the sign-in may have finished.
   useEffect(() => {
     if (waitingFor === null) return;
+    const id = attempt.current;
     // Asks about this sign-in, not whether a key exists, so replacing a saved key works too.
     const subscription = AppState.addEventListener("change", (appState) => {
       if (appState !== "active") return;
       void runSpeech(getOpenRouterSignInStatus(prepared, waitingFor)).then(
         ({ status }) => {
+          if (id !== attempt.current) return;
           if (status === "signed-in") return onSignedIn();
           if (status === "pending") return;
           setError(
@@ -91,11 +96,13 @@ export function OpenRouterSignIn({
   }, [waitingFor, prepared, onSignedIn, gt]);
 
   const finish = async (state: string) => {
+    const id = attempt.current;
     setError("");
     try {
       await runSpeech(finishOpenRouterSignIn(prepared, state, code.trim()));
-      if (mounted.current) onSignedIn();
+      if (id === attempt.current) onSignedIn();
     } catch (cause) {
+      if (id !== attempt.current) return;
       setError(
         cause instanceof Error && cause.message
           ? cause.message

@@ -98,12 +98,48 @@ const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /t3\.codes/i,
   /axiom\.co\b/i,
   /u\.expo\.dev/i,
-  // The rename turns T3's hosts into noli.codes ones; only thread links may name that domain.
-  /\b(?:relay|clerk|ingest|api)\.noli\.codes\b/i,
+  // The rename turns every T3 host into a noli.codes one, so the whole domain is denied.
+  /noli\.codes/i,
   /managedRelay|relay[_-]?(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer|Host)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.(?:t3|noli)/i,
   /clerk/i,
 ];
-const sourceText = new Map(SOURCE.map((file) => [file, read(file)]));
+// The composer recognises a copied thread link by this prefix; nothing loads it.
+const THREAD_LINK_PREFIX = "https://app.noli.codes/threads/";
+const withoutThreadLinks = (text: string) => text.replaceAll(THREAD_LINK_PREFIX, "");
+const deniedBy = (patterns: ReadonlyArray<RegExp>, text: string) =>
+  patterns.some((pattern) => pattern.test(text));
+
+// Each pattern set must catch every planted form and pass every allowed one before its search counts.
+const SOURCE_FIXTURES = {
+  denied: [
+    "https://t3.codes",
+    "https://api.axiom.co/v1/traces",
+    "https://u.expo.dev/project",
+    "https://noli.codes",
+    "https://app.noli.codes/pair?host=x",
+    "wss://relay.noli.codes/v1",
+    "managedRelay",
+    "NOLI_RELAY_URL",
+    "relayUrl",
+    "RelayTracing",
+    "clerk.noli.codes",
+  ],
+  allowed: [`${THREAD_LINK_PREFIX}destination/local-thread`, "mcpAppRelayDocument", "relaySecret"],
+};
+for (const text of SOURCE_FIXTURES.denied) {
+  check(
+    deniedBy(SOURCE_PATTERNS, withoutThreadLinks(text)),
+    `control: the source patterns catch ${text}`,
+  );
+}
+for (const text of SOURCE_FIXTURES.allowed) {
+  check(
+    !deniedBy(SOURCE_PATTERNS, withoutThreadLinks(text)),
+    `control: the source patterns pass ${text}`,
+  );
+}
+
+const sourceText = new Map(SOURCE.map((file) => [file, withoutThreadLinks(read(file))]));
 const sourceHits = (pattern: RegExp) =>
   [...sourceText].filter(([, text]) => pattern.test(text)).map(([file]) => file);
 check(
@@ -139,14 +175,37 @@ check(
   [...nativeText.values()].some((text) => text.includes("expo-modules-core")),
   `control: ${NATIVE.length} native build files read, and they name a real dependency (expo-modules-core)`,
 );
-for (const pattern of [
-  /com\.google\.mlkit/i,
+// Gradle coordinates and CocoaPods names alike: com.google.mlkit, GoogleMLKit, MLKitBarcodeScanning.
+const NATIVE_PATTERNS: ReadonlyArray<RegExp> = [
+  /mlkit/i,
   /firebase/i,
   /com\.google\.android\.gms|play-services/i,
   /datatransport/i,
   /GoogleUtilities|RecaptchaInterop|AppCheck/,
   /googleServicesFile|google-services/i,
-]) {
+];
+const NATIVE_FIXTURES = {
+  denied: [
+    'implementation "com.google.mlkit:barcode-scanning:17.3.0"',
+    's.dependency "GoogleMLKit/BarcodeScanning"',
+    "pod 'MLKitBarcodeScanning'",
+    's.dependency "FirebaseMessaging"',
+    'implementation "com.google.firebase:firebase-messaging"',
+    'implementation "com.google.android.gms:play-services-base:18.5.0"',
+    'implementation "com.google.android.datatransport:transport-runtime"',
+    's.dependency "GoogleUtilities/Environment"',
+    's.dependency "FirebaseAppCheckInterop"',
+    "googleServicesFile: './google-services.json'",
+  ],
+  allowed: ['s.dependency "ExpoModulesCore"', 'implementation project(":expo-modules-core")'],
+};
+for (const text of NATIVE_FIXTURES.denied) {
+  check(deniedBy(NATIVE_PATTERNS, text), `control: the native patterns catch ${text}`);
+}
+for (const text of NATIVE_FIXTURES.allowed) {
+  check(!deniedBy(NATIVE_PATTERNS, text), `control: the native patterns pass ${text}`);
+}
+for (const pattern of NATIVE_PATTERNS) {
   const found = [...nativeText].filter(([, text]) => pattern.test(text)).map(([file]) => file);
   check(
     found.length === 0,
