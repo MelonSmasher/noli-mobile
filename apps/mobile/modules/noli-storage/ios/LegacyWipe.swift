@@ -2,8 +2,9 @@ import Foundation
 import Security
 
 /// The one-time wipe of what Noli Mobile 0.1.x left (section 6.1 of .noli-port/PORT-PLAN.md):
-/// 0.2.0 migrates nothing. It deletes the contents of the app's directories and its App Group
-/// container, then every Keychain item the app owns, then writes a marker so it never runs again.
+/// 0.2.0 migrates nothing. It deletes the contents of the app's directories, its preferences and
+/// its App Group container, then every Keychain item the app owns, then writes a marker so it
+/// never runs again.
 ///
 /// - It runs inside the storage gate, before anything of 0.2 has written and before the first
 ///   `noli_mesh_open`, and only once protected data is available.
@@ -34,6 +35,9 @@ final class LegacyWipe {
         /// This build's own App Group container (a build reaches only its own variant's), with
         /// its identifier; nil where the build has none (a Personal Team build).
         let appGroup: (identifier: String, container: URL)?
+        /// The app's own preferences domain (`Library/Preferences/<bundle id>.plist`); nil leaves
+        /// preferences alone.
+        var preferencesDomain: String? = nil
 
         /// The backup-excluded directory the marker lives in (and, from M1b, the database).
         var storageDirectory: URL {
@@ -79,7 +83,8 @@ final class LegacyWipe {
                 applicationSupport: try directory(.applicationSupportDirectory),
                 caches: try directory(.cachesDirectory),
                 temporary: fileManager.temporaryDirectory,
-                appGroup: group
+                appGroup: group,
+                preferencesDomain: Bundle.main.bundleIdentifier
             )
         }
     }
@@ -136,6 +141,11 @@ final class LegacyWipe {
         try clear(layout.storageDirectory) { $0.lastPathComponent == Layout.markerName }
         try clear(layout.caches)
         try clear(layout.temporary)
+        if let domain = layout.preferencesDomain {
+            // Through cfprefsd, as for the group below, so its cache forgets them too. 0.2's own
+            // modules write their keys again after the wipe.
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
         if let group = layout.appGroup {
             // The group's defaults go through cfprefsd first, so its cache forgets them too.
             UserDefaults(suiteName: group.identifier)?.removePersistentDomain(forName: group.identifier)

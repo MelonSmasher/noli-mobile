@@ -526,7 +526,7 @@ O10: nothing is migrated, and nothing is kept, the Mesh identity included.
    - **The marker** has file protection `none` and holds nothing secret, so it is always readable.
    - **A failure to read it** is never taken as "absent". The gate stays closed, so no storage consumer starts and nothing opens old state. It retries when protected data becomes available, and asks for a relaunch if it still cannot read it.
    - **What it deletes:
-     - on iOS: everything in Documents, `Library/Application Support`, `Library/Caches` and tmp, and this build's own App Group container. A build can reach only its own variant's group.
+     - on iOS: everything in Documents, `Library/Application Support`, `Library/Caches` and tmp, the app's own preferences (`Library/Preferences`, removed through `UserDefaults.removePersistentDomain`), and this build's own App Group container with its preferences. A build can reach only its own variant's group.
      - on Android: everything in `files`, `no_backup`, `cache` and `databases`, plus each preferences file, removed with `Context.deleteSharedPreferences` (API 24+), not by deleting files under `shared_prefs`.
      - Two things are spared: 0.2's share queue, `Shares-v2/`, and the wipe's own marker.
 2. **Keys, in the same gate step** (section 9.3), before the vault prepares its database and before the first `noli_mesh_open`:

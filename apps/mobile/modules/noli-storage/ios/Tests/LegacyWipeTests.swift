@@ -22,12 +22,24 @@ final class LegacyWipeTests: XCTestCase {
             applicationSupport: try make("Library/Application Support"),
             caches: try make("Library/Caches"),
             temporary: try make("tmp"),
-            appGroup: (identifier: "group.codes.noli.mobile.storage-tests", container: try make("Group"))
+            appGroup: (identifier: "group.codes.noli.mobile.storage-tests", container: try make("Group")),
+            preferencesDomain: "codes.noli.mobile.storage-tests.legacy-preferences"
         )
     }
 
     override func tearDownWithError() throws {
         try? manager.removeItem(at: root)
+        UserDefaults.standard.removePersistentDomain(forName: layout.preferencesDomain!)
+    }
+
+    func testRemovesTheAppsOwnPreferences() throws {
+        let domain = layout.preferencesDomain!
+        UserDefaults.standard.setPersistentDomain(["ExpoSystemUI.backgroundColor": "#000"], forName: domain)
+        XCTAssertNotNil(UserDefaults.standard.persistentDomain(forName: domain))
+
+        _ = try LegacyWipe(layout: layout, keychain: FakeKeychain()).run()
+
+        XCTAssertTrue((UserDefaults.standard.persistentDomain(forName: domain) ?? [:]).isEmpty)
     }
 
     // MARK: - Helpers
