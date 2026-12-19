@@ -2,7 +2,7 @@ import { encodeMeshPairingHint } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MeshPeer, NodeStatus } from "../../../modules/noli-mesh";
-import { matchPairingCode, readPairingCode, refusalCopy } from "./pairing-code";
+import { matchPairingCode, readPairingCode, refusalCopy, scanPairTarget } from "./pairing-code";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -71,5 +71,15 @@ describe("a scanned pairing code", () => {
       servers: [{ instance_id: A, peer_id: "p-a", name: "studio" }],
     });
     expect(matchPairingCode(A, paired, true)).toEqual({ kind: "paired", name: "studio" });
+  });
+});
+
+describe("when a scan pairs", () => {
+  it("waits for a discovery under way, which would refuse the pairing as busy", () => {
+    const found = { kind: "found", peerId: "p-a", name: "studio" } as const;
+    expect(scanPairTarget(found, true)).toBeNull();
+    expect(scanPairTarget(found, false)).toBe("p-a");
+    expect(scanPairTarget({ kind: "looking" }, false)).toBeNull();
+    expect(scanPairTarget(null, false)).toBeNull();
   });
 });

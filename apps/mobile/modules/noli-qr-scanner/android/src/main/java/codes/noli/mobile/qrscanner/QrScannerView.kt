@@ -9,6 +9,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -46,6 +47,9 @@ class QrScannerView(
 
     private var active = false
     private var provider: ProcessCameraProvider? = null
+
+    /** The use cases this view bound, which only it unbinds. */
+    private var bound: Array<UseCase>? = null
 
     /** Cleared after a code is read, so later frames aren't decoded until the next activation. */
     @Volatile private var reading = false
@@ -119,10 +123,11 @@ class QrScannerView(
                         ).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
                 analysis.setAnalyzer(analysisExecutor, ::analyze)
-                // This view is the app's only CameraX user (the composer's camera is the system's).
-                cameraProvider.unbindAll()
+                // Only this view's own use cases: another CameraX user (expo-camera) keeps its own.
+                bound?.let { cameraProvider.unbind(*it) }
                 cameraProvider.bindToLifecycle(owner, selector, preview, analysis)
                 provider = cameraProvider
+                bound = arrayOf(preview, analysis)
             } catch (error: Exception) {
                 fail("The camera couldn't start: ${error.message ?: error.javaClass.simpleName}")
             }
@@ -131,7 +136,8 @@ class QrScannerView(
 
     private fun stop() {
         reading = false
-        provider?.unbindAll()
+        bound?.let { provider?.unbind(*it) }
+        bound = null
     }
 
     private fun analyze(image: ImageProxy) {

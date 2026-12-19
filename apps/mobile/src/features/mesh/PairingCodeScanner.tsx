@@ -17,7 +17,7 @@ import type { CodeMatch } from "./pairing-code";
 export type ScanState =
   | { readonly kind: "off" }
   | { readonly kind: "camera" }
-  | { readonly kind: "looking"; readonly instanceId: string }
+  | { readonly kind: "looking"; readonly instanceId: string; readonly expiresMs: number }
   | { readonly kind: "refused"; readonly message: string };
 
 /**

@@ -8,7 +8,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useMeshCommands, useNodeView } from "./hooks";
 import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
-import { matchPairingCode, readPairingCode, refusalCopy } from "./pairing-code";
+import { matchPairingCode, readPairingCode, refusalCopy, scanPairTarget } from "./pairing-code";
 import { ScanPanel, type ScanState } from "./PairingCodeScanner";
 import {
   flowStepOf,
@@ -125,14 +125,27 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingF
       setScan({ kind: "refused", message: refusalCopy(code.problem) });
       return;
     }
-    setScan({ kind: "looking", instanceId: code.instanceId });
+    setScan({ kind: "looking", instanceId: code.instanceId, expiresMs: code.expiresMs });
     discover();
   };
   const match =
     scan.kind === "looking" && status !== null
       ? matchPairingCode(scan.instanceId, status, commands.busy === "discover")
       : null;
-  const foundPeer = match?.kind === "found" ? match.peerId : null;
+  const foundPeer = scanPairTarget(match, commands.busy !== null);
+  // A code stops naming its machine at its expiry, even while it is looked for: "Look again"
+  // after that must not pair from it.
+  const lookingUntil = scan.kind === "looking" ? scan.expiresMs : null;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- ends a scan at its code's expiry, one timer while a code is looked for
+  useEffect(() => {
+    if (lookingUntil === null) return;
+    const expired = () => setScan({ kind: "refused", message: refusalCopy("expired") });
+    const timer = setTimeout(
+      expired,
+      Math.max(0, Math.min(lookingUntil - Date.now(), 2 ** 31 - 1)),
+    );
+    return () => clearTimeout(timer);
+  }, [lookingUntil]);
   // The scan ends once its pairing was asked for, whether it started or failed.
   const pairScanned = useEffectEvent((peerId: string) => {
     void pair(peerId).then(() => setScan({ kind: "off" }));

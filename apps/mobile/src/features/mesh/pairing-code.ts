@@ -44,6 +44,14 @@ export function matchPairingCode(
   return discovering ? { kind: "looking" } : { kind: "notFound" };
 }
 
+/**
+ * The peer a scan pairs now: the one its code named, once no other command runs. A discovery
+ * still under way would refuse the pairing as busy, so it waits for that to settle.
+ */
+export function scanPairTarget(match: CodeMatch | null, busy: boolean): string | null {
+  return match?.kind === "found" && !busy ? match.peerId : null;
+}
+
 /** Why a scanned code was refused, as the user reads it. */
 export function refusalCopy(problem: MeshPairingHintProblem, resolve: MessageResolver = m): string {
   switch (problem) {
