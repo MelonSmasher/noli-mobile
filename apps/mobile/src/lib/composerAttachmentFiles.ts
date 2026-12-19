@@ -9,6 +9,11 @@ const IOS_DOCUMENTS_PATH = new RegExp(
   `^(.*/Containers/Data/Application/)${UUID_PATTERN}/Documents$`,
   "i",
 );
+// Working copies of sealed attachments live in the purged cache directory (composerAttachmentVault).
+const IOS_CONTAINER_PATH = new RegExp(
+  `^(.*/Containers/Data/Application/)${UUID_PATTERN}/(Documents|Library/Caches/noli-cache)$`,
+  "i",
+);
 const retainedFiles = new Map<string, number>();
 
 function fileUriPath(uri: string): string | null {
@@ -41,17 +46,21 @@ function ownedFileLocation(uri: string) {
   return { documentPath: path.slice(0, index), name };
 }
 
+/** The generated name of an app-owned attachment file (`<uuid>-<name>`), or null for any other URI. */
+export function ownedComposerAttachmentName(uri: string): string | null {
+  const location = ownedFileLocation(uri);
+  return location && GENERATED_FILE_NAME.test(location.name) ? location.name : null;
+}
+
 export function composerAttachmentFileReferenceKey(uri: string): string {
   const location = ownedFileLocation(uri);
   if (!location) {
     return uri;
   }
-  const containerPrefix = GENERATED_FILE_NAME.test(location.name)
-    ? IOS_DOCUMENTS_PATH.exec(location.documentPath)?.[1]
-    : undefined;
-  const documentPath = containerPrefix
-    ? `${containerPrefix}<app>/Documents`
-    : location.documentPath;
+  const container = GENERATED_FILE_NAME.test(location.name)
+    ? IOS_CONTAINER_PATH.exec(location.documentPath)
+    : null;
+  const documentPath = container ? `${container[1]}<app>/${container[2]}` : location.documentPath;
   return `file://${documentPath}/${COMPOSER_ATTACHMENT_DIRECTORY}/${encodeURIComponent(location.name)}`;
 }
 

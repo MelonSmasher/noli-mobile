@@ -122,6 +122,9 @@ vi.mock("./uuid", () => ({
 }));
 
 import { convertPastedImagesToAttachments } from "./composerImages";
+import { installFolderComposerAttachmentStoreForTests } from "./composerAttachmentStore.test-support";
+
+installFolderComposerAttachmentStoreForTests(() => "file:///documents");
 
 const STORED = "file:///documents/noli-composer-attachments/attachment-id";
 

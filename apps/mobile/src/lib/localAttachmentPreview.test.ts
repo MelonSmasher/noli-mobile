@@ -25,6 +25,13 @@ vi.mock("expo-file-system", () => ({
 }));
 
 import { loadLocalAttachmentPreview } from "./localAttachmentPreview";
+import { installFolderComposerAttachmentStoreForTests } from "./composerAttachmentStore.test-support";
+import { setComposerAttachmentStoreForTests } from "./composerAttachmentStore";
+
+const folderStore = installFolderComposerAttachmentStoreForTests(
+  () =>
+    "file:///var/mobile/Containers/Data/Application/22222222-2222-4222-8222-222222222222/Documents/",
+);
 
 const attachment = {
   type: "file" as const,
@@ -55,5 +62,24 @@ describe("loadLocalAttachmentPreview", () => {
     preview?.dispose();
     preview?.dispose();
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the attachment's working copy, held through purges until the preview closes", async () => {
+    const release = vi.fn();
+    const working = "file:///cache/noli-cache/noli-composer-attachments/clip.mov";
+    setComposerAttachmentStoreForTests({
+      ...folderStore,
+      acquire: async () => ({ uri: working, release }),
+    });
+    try {
+      const preview = await loadLocalAttachmentPreview(attachment, new AbortController().signal);
+      expect(preview?.uri).toBe(working);
+      expect(release).not.toHaveBeenCalled();
+      preview?.dispose();
+      preview?.dispose();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      setComposerAttachmentStoreForTests(folderStore);
+    }
   });
 });

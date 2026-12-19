@@ -146,6 +146,10 @@ function prepare(
 }
 import type { DraftComposerAttachment } from "./composerImages";
 import { isKeptThroughPurge, setPurgedCacheDirectoryForTests } from "./purgedCacheFiles";
+import { installFolderComposerAttachmentStoreForTests } from "./composerAttachmentStore.test-support";
+import { setComposerAttachmentStoreForTests } from "./composerAttachmentStore";
+
+const folderStore = installFolderComposerAttachmentStoreForTests(() => mocks.documentUri);
 
 const environmentId = EnvironmentId.make("environment-1");
 const MINTED_ID = "pending-00000000-0000-4000-8000-000000000001-pdf";
@@ -303,6 +307,24 @@ describe("prepareTurnAttachments", () => {
           sizeBytes: 3,
         },
       ]);
+    }),
+  );
+
+  it.effect("uploads an attachment's working copy and releases it after the upload", () =>
+    Effect.gen(function* () {
+      const release = vi.fn();
+      const working = "file:///cache/noli-cache/noli-composer-attachments/report.pdf";
+      setComposerAttachmentStoreForTests({
+        ...folderStore,
+        acquire: async () => ({ uri: working, release }),
+      });
+      try {
+        yield* prepare({ environmentId, attachments: [file] });
+        expect(mocks.upload).toHaveBeenCalledWith(working, expect.any(String), expect.anything());
+        expect(release).toHaveBeenCalledTimes(1);
+      } finally {
+        setComposerAttachmentStoreForTests(folderStore);
+      }
     }),
   );
 

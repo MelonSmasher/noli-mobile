@@ -4,6 +4,7 @@ import * as Hash from "effect/Hash";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
+import { readableComposerAttachmentUri } from "./composerAttachmentStore";
 import type { DraftComposerImageAttachment } from "./composerImages";
 import { purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { purgeGenerationAtom } from "./purgeGeneration";
@@ -98,4 +99,24 @@ export const materializedPreviewAtom = Atom.family(({ attachment }: Materialized
       ),
     );
   }).pipe(Atom.withLabel(`composer-image-preview:${attachment.id}`)),
+);
+
+/**
+ * The readable working copy of an attachment file: written again from its sealed copy after each
+ * purge, or the URI itself for a file this app does not own. Null when it cannot be read.
+ */
+export const composerAttachmentWorkingCopyAtom = Atom.family((fileUri: string) =>
+  Atom.make((get) => {
+    get(purgeGenerationAtom);
+    return Effect.tryPromise({
+      try: () => readableComposerAttachmentUri(fileUri),
+      catch: (cause) => new ImagePreviewCacheError({ cause }),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("[composer-attachments] could not read an attachment file", error).pipe(
+          Effect.as(null),
+        ),
+      ),
+    );
+  }).pipe(Atom.withLabel(`composer-attachment-file:${fileUri}`)),
 );

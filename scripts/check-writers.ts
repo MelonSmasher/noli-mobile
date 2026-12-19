@@ -453,31 +453,6 @@ const ALLOWED: ReadonlyArray<
     1,
     "opt-in diagnostics turned on at bundle time; ids and hashes only, never source or payloads",
   ],
-  // Composer attachment files, which the next M1b PR seals through the vault.
-  [
-    `${APP}/src/lib/composerImages.ts`,
-    "Paths.document",
-    3,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/components/ComposerAttachmentStrip.tsx`,
-    "Paths.document",
-    1,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/lib/attachmentUpload.ts`,
-    "Paths.document",
-    2,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/lib/localAttachmentPreview.ts`,
-    "Paths.document",
-    1,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
   // The share inbox, which the share inbox PR moves to Shares-v2 and the vault.
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,

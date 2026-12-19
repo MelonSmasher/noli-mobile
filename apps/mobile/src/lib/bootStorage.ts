@@ -44,7 +44,8 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
     await database.closeAsync().catch(() => undefined);
     throw cause;
   }
-  return { state: "ready", storage: { database, discarded } };
+  const sealedDirectoryUri = `${directory.replace(/\/+$/, "")}/${SEALED_DIRECTORY}`;
+  return { state: "ready", storage: { database, discarded, sealedDirectoryUri } };
 }
 
 function nativeSteps(): StorageGateSteps<OpenedStorage> {

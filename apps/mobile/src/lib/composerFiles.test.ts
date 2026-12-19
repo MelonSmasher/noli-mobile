@@ -105,6 +105,10 @@ import {
   removePersistedComposerAttachmentFile,
 } from "./composerImages";
 import { isForegroundHandoffActive } from "./foreground-handoff";
+import { installFolderComposerAttachmentStoreForTests } from "./composerAttachmentStore.test-support";
+import { setComposerAttachmentStoreForTests } from "./composerAttachmentStore";
+
+const folderStore = installFolderComposerAttachmentStoreForTests(() => mocks.documentUri);
 
 const STORED = "file:///documents/noli-composer-attachments/attachment-id";
 const ONE_PIXEL_PNG =
@@ -568,6 +572,39 @@ describe("composer file attachments", () => {
       "file:///downloads/report.pdf",
       "file:///documents/noli-composer-attachments/attachment-id-report.pdf",
     );
+  });
+
+  it("seals each copied file, and leaves nothing behind when sealing fails", async () => {
+    const seal = vi.fn(async () => {});
+    const remove = vi.fn(folderStore.remove);
+    setComposerAttachmentStoreForTests({ ...folderStore, seal, remove });
+    try {
+      const picked = {
+        canceled: false,
+        assets: [
+          {
+            uri: "file:///downloads/report.pdf",
+            name: "report.pdf",
+            mimeType: "application/pdf",
+            size: 42,
+          },
+        ],
+      };
+      const stored = "file:///documents/noli-composer-attachments/attachment-id-report.pdf";
+      mocks.pickFile.mockResolvedValue(picked);
+      await pickComposerFiles({ existingCount: 0 });
+      expect(seal).toHaveBeenCalledExactlyOnceWith(stored);
+      expect(remove).not.toHaveBeenCalled();
+
+      seal.mockRejectedValueOnce(new Error("ERR_VAULT_LOCKED"));
+      const result = await pickComposerFiles({ existingCount: 0 });
+      expect(result.files).toEqual([]);
+      expect(result.error).not.toBeNull();
+      expect(mocks.delete).toHaveBeenCalledWith(stored);
+      expect(remove).toHaveBeenCalledWith(stored);
+    } finally {
+      setComposerAttachmentStoreForTests(folderStore);
+    }
   });
 
   it("preserves Android picker metadata instead of using the content URI document id", async () => {
