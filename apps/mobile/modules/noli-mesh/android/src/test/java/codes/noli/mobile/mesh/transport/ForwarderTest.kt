@@ -1,0 +1,313 @@
+package codes.noli.mobile.mesh.transport
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The fd ↔ TCP forwarder, through a forwarding listener: bytes, partial
+ * writes, backpressure, EOF in each direction, cancellation and stream
+ * ownership (S2, the module half).
+ */
+class ForwarderTest {
+  private val transports = ArrayList<MeshTransport>()
+
+  private fun forwarding(
+    dialer: FakeDialer,
+    events: (MeshMachineEvent) -> Unit = {}
+  ) = forwardingTransport(dialer, events = events).also { transports += it }
+
+  @After fun tearDown() = transports.forEach { it.shutdown() }
+
+  private fun port(transport: MeshTransport) = transport.listeners().first().port
+
+  @Test fun bytesCrossBothWaysWithPartialWrites() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val up = randomBytes(6 * 1024 * 1024)
+    val down = randomBytes(6 * 1024 * 1024)
+    var received = ByteArray(0)
+    val machineSaw = CountDownLatch(1)
+    dialer.serve = { peer ->
+      // Both directions at once: neither side may wait for the other to finish.
+      val writer = Thread { peer.write(down) }.apply { start() }
+      received = peer.read(up.size)
+      writer.join()
+      machineSaw.countDown()
+      peer.readToEnd()
+      peer.close()
+    }
+    connectLoopback(port(transport)).use { client ->
+      val sender = Thread { client.getOutputStream().write(up) }.apply { start() }
+      val back = client.readExactly(down.size)
+      assertTrue(machineSaw.await(20, TimeUnit.SECONDS))
+      sender.join()
+      assertArrayEquals("the bytes from the machine arrive intact and in order", down, back)
+      assertArrayEquals("the bytes to the machine arrive intact and in order", up, received)
+    }
+    assertEquals("one forwarded dial per connection", 1, dialer.dials.count { it.forwarded })
+  }
+
+  @Test fun aClientThatStopsReadingStopsTheMachine() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val ready = CountDownLatch(1)
+    var peer: Peer? = null
+    dialer.serve = {
+      peer = it
+      ready.countDown()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.getOutputStream().write("hello".toByteArray())
+      assertTrue(ready.await(5, TimeUnit.SECONDS))
+      val machine = peer!!
+      assertArrayEquals("hello".toByteArray(), machine.read(5))
+      // The machine writes without the client reading: its writes must stall well before 64 MiB.
+      val (written, stalled) = fillUntilStalled(machine)
+      assertTrue("the forwarder must not buffer without bound", stalled)
+      assertTrue("$written bytes were taken", written < 32 * 1024 * 1024)
+      // Once the client reads, everything arrives.
+      assertEquals(written, client.readExactly(written).size)
+      machine.close()
+    }
+  }
+
+  @Test fun aMachineThatStopsReadingStopsTheClient() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val ready = CountDownLatch(1)
+    var peer: Peer? = null
+    dialer.serve = {
+      peer = it
+      ready.countDown()
+    }
+    connectLoopback(port(transport)).use { client ->
+      // Written on the writer thread, read on this one.
+      val written = java.util.concurrent.atomic.AtomicInteger(0)
+      val writer =
+        Thread {
+          val block = ByteArray(64 * 1024) { 9 }
+          try {
+            while (written.get() < 64 * 1024 * 1024) {
+              client.getOutputStream().write(block)
+              written.addAndGet(block.size)
+            }
+          } catch (ignored: java.io.IOException) {
+            // Closed by the test.
+          }
+        }.apply {
+          isDaemon = true
+          start()
+        }
+      assertTrue(ready.await(5, TimeUnit.SECONDS))
+      // The client's writes stall: the forwarder holds at most a chunk.
+      var last = -1
+      assertTrue(
+        "the client's writes never stalled",
+        eventually(10_000) {
+          val now = written.get()
+          val stalled = now == last && now > 0
+          last = now
+          Thread.sleep(500)
+          stalled
+        },
+      )
+      assertTrue(writer.isAlive)
+      val taken = written.get()
+      assertTrue("$taken bytes were taken", taken < 32 * 1024 * 1024)
+      // Everything written so far reaches the machine once it reads.
+      val got = peer!!.read(taken)
+      assertEquals(taken, got.size)
+      peer!!.close()
+    }
+  }
+
+  @Test fun aClientHalfCloseKeepsTheMeshStreamUntilItEnds() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val sawNoEof = CountDownLatch(1)
+    dialer.serve = { peer ->
+      assertArrayEquals("request".toByteArray(), peer.read(7))
+      // The client half-closed; a Mesh stream carries no half-close, so nothing ends here.
+      assertNull(
+        "the forwarder must not shut the stream down",
+        peer.readToEnd(timeoutMs = 300)
+      )
+      sawNoEof.countDown()
+      peer.write("response".toByteArray())
+      peer.close()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.getOutputStream().write("request".toByteArray())
+      client.shutdownOutput()
+      assertEquals("response", String(client.readToEnd()!!))
+      assertTrue(sawNoEof.await(5, TimeUnit.SECONDS))
+    }
+    assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+  }
+
+  @Test fun theMeshStreamEndingClosesTheClient() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    dialer.serve = { peer ->
+      peer.read(2)
+      peer.write("bye".toByteArray())
+      peer.close()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.getOutputStream().write("hi".toByteArray())
+      assertEquals(
+        "what was read reaches the client before its EOF",
+        "bye",
+        String(client.readToEnd()!!)
+      )
+    }
+    assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+    assertTrue(eventually { dialer.dials.last().stream.closes.get() == 1 })
+  }
+
+  @Test fun aConnectionThatAsksNothingClosesAtOnce() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val ended = CountDownLatch(1)
+    dialer.serve = { peer ->
+      assertNotNull(peer.readToEnd())
+      peer.close()
+      ended.countDown()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.shutdownOutput()
+      assertTrue("the machine's stream ends", ended.await(5, TimeUnit.SECONDS))
+      assertNotNull(client.readToEnd())
+    }
+  }
+
+  @Test fun everyStreamClosesExactlyOnce() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    dialer.serve = { peer ->
+      peer.read(4)
+      peer.write("pong".toByteArray())
+      peer.close()
+    }
+    val before = openDescriptors()
+    repeat(40) {
+      connectLoopback(port(transport)).use { client ->
+        client.getOutputStream().write("ping".toByteArray())
+        assertEquals("pong", String(client.readToEnd()!!))
+      }
+    }
+    assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+    val forwarded = dialer.dials.filter { it.forwarded }
+    assertEquals(40, forwarded.size)
+    assertTrue(eventually { forwarded.all { it.stream.closes.get() == 1 } })
+    assertTrue("descriptors leaked", eventually { openDescriptors() <= before })
+  }
+
+  @Test fun backgroundClosesBridgedConnectionsAndTheirStreams() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val ready = CountDownLatch(1)
+    val ended = CountDownLatch(1)
+    dialer.serve = { peer ->
+      peer.read(1)
+      ready.countDown()
+      assertNotNull(peer.readToEnd())
+      peer.close()
+      ended.countDown()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.getOutputStream().write(1)
+      assertTrue(ready.await(5, TimeUnit.SECONDS))
+      assertEquals(1, transport.openConnections(MACHINE_A))
+      transport.enterBackground()
+      assertTrue("the machine's stream ends", ended.await(5, TimeUnit.SECONDS))
+      assertNotNull("the client is closed", client.readToEnd())
+    }
+    assertEquals(0, transport.openConnections(MACHINE_A))
+    assertEquals(MeshListenerMode.REFUSING, transport.listeners().first().mode)
+    assertTrue(eventually { dialer.dials.last().stream.closes.get() == 1 })
+  }
+
+  @Test fun aDialThatCompletesLateIsClosed() {
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    dialer.hold(MACHINE_A)
+    val ended = CountDownLatch(1)
+    dialer.serve = { peer ->
+      assertNotNull("a stream from an older epoch is closed", peer.readToEnd())
+      peer.close()
+      ended.countDown()
+    }
+    connectLoopback(port(transport)).use { client ->
+      client.getOutputStream().write(1)
+      // The dial has begun (it waits at the gate) before the app goes to the background.
+      assertTrue(eventually { dialer.waiting.get() == 1 })
+      transport.enterBackground()
+      dialer.release(MACHINE_A)
+      assertTrue(ended.await(5, TimeUnit.SECONDS))
+      assertNotNull(client.readToEnd())
+    }
+    assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
+    assertEquals(1, dialer.dials.last().stream.closes.get())
+  }
+
+  @Test fun aDeniedDialAnswers403AndStopsForwarding() {
+    val dialer = FakeDialer()
+    val events = java.util.Collections.synchronizedList(ArrayList<MeshMachineEvent>())
+    val transport = forwarding(dialer) { events += it }
+    dialer.fail(MACHINE_A, MeshFailure.denied())
+    connectLoopback(port(transport)).use { client ->
+      // As a real client does: the request goes out first, and the 403 still arrives.
+      client.getOutputStream().write(
+        "GET /api/orchestration HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray()
+      )
+      val reply = String(client.readToEnd()!!)
+      assertTrue(reply, reply.startsWith("HTTP/1.1 403 Forbidden\r\n"))
+      assertTrue(reply.endsWith(MeshFailure.denied().message!!))
+    }
+    assertTrue(eventually { transport.listeners().first().mode == MeshListenerMode.REFUSING })
+    assertEquals(listOf("denied"), events.map { it.reason })
+    // It stays refusing: a new grant is needed before it may forward again.
+    val refused = runCatching { transport.setForwarding(MACHINE_A, true) }
+    assertEquals("no_guard", refused.failureCode)
+    assertFalse(transport.listeners().first().mode == MeshListenerMode.FORWARDING)
+  }
+
+  private fun openDescriptors(): Int = File("/proc/self/fd").list()?.size ?: 0
+
+  /** Writes non-blocking until the machine's end stays unwritable for a second. */
+  private fun fillUntilStalled(peer: Peer): Pair<Int, Boolean> {
+    val channel = peer.channel
+    channel.configureBlocking(false)
+    val selector = java.nio.channels.Selector.open()
+    try {
+      channel.register(selector, java.nio.channels.SelectionKey.OP_WRITE)
+      val block = ByteBuffer.wrap(ByteArray(64 * 1024) { 7 })
+      var written = 0
+      while (written < 64 * 1024 * 1024) {
+        block.clear()
+        val count = channel.write(block)
+        if (count > 0) {
+          written += count
+          continue
+        }
+        selector.selectedKeys().clear()
+        if (selector.select(1_000) == 0) return written to true
+      }
+      return written to false
+    } finally {
+      selector.close()
+      channel.configureBlocking(true)
+    }
+  }
+}

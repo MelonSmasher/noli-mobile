@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The app gets INTERNET from React Native; the self-instrumenting test APK
+       has no React Native manifest, and without it neither interface
+       enumeration nor Mesh Core's control connection can open a socket. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
