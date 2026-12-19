@@ -5,6 +5,7 @@ import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { IncomingShareDraft } from "../sharing/incoming-share-model";
 import { undoComposerDraftMergeState, type ComposerDraft } from "../../state/use-composer-drafts";
 import {
+  incomingShareHoldsRoute,
   makeIncomingShareImports,
   type ShareImportDeps,
   type ShareImportPhase,
@@ -208,5 +209,48 @@ describe("incoming share imports", () => {
     expect(deps.consume).not.toHaveBeenCalled();
     expect(deps.onImportFailure).not.toHaveBeenCalled();
     watched.unmount();
+  });
+});
+
+describe("a draft's incoming share and its route", () => {
+  const pending = { transferPending: true, phase: "idle" as const };
+
+  it("holds the route while an import can start into a chosen project, or is running", () => {
+    expect(incomingShareHoldsRoute({ ...pending, hasTarget: true, importing: false })).toBe(true);
+    expect(
+      incomingShareHoldsRoute({
+        ...pending,
+        phase: "attaching",
+        hasTarget: false,
+        importing: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("lets the user leave when there is nothing to import into, keeping the share", () => {
+    // No project chosen, or no machine to choose one on: Back must work.
+    expect(incomingShareHoldsRoute({ ...pending, hasTarget: false, importing: false })).toBe(false);
+  });
+
+  it("does not hold for a failed or cancelling import, or a share already done with", () => {
+    expect(
+      incomingShareHoldsRoute({ ...pending, phase: "failed", hasTarget: true, importing: false }),
+    ).toBe(false);
+    expect(
+      incomingShareHoldsRoute({
+        ...pending,
+        phase: "cancelling",
+        hasTarget: true,
+        importing: true,
+      }),
+    ).toBe(false);
+    expect(
+      incomingShareHoldsRoute({
+        transferPending: false,
+        phase: "idle",
+        hasTarget: true,
+        importing: false,
+      }),
+    ).toBe(false);
   });
 });
