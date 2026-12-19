@@ -1,0 +1,192 @@
+package codes.noli.mobile.mesh.transport
+
+import java.io.IOException
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Bridges one accepted loopback connection to one forwarded Mesh stream.
+ *
+ * The connection is accepted first and nothing is read from it until the
+ * dial produced a stream, so nothing is buffered without somewhere to send
+ * it. Then two pump threads copy one 32 KiB chunk at a time with blocking
+ * writes, which is the backpressure: a side that stops reading stops the
+ * other side's reads.
+ *
+ * Half-close: a Mesh stream carries none (noli_mesh.h), and a shutdown of the
+ * stream would end it whole. So when the TCP side half-closes, the forwarder
+ * stops reading it and keeps reading the stream until that ends, then closes
+ * both. A connection that ends before it sent a byte asked for nothing, so it
+ * is closed at once. When the stream ends first, what was read reaches TCP,
+ * then TCP gets its FIN and both close.
+ *
+ * The stream is owned from [attach] on and closed exactly once, after both
+ * pumps stopped using it: [close] first shuts it down, which wakes them.
+ */
+class MeshForwarder(
+  val socket: Socket,
+  private val onClose: (MeshForwarder) -> Unit
+) {
+  private val lock = Any()
+  private var stream: MeshStream? = null
+  private var closing = false
+  private val closed = AtomicBoolean(false)
+  private val pumps = AtomicInteger(0)
+  private val streamReleased = AtomicBoolean(false)
+  private var bytesToMesh = 0L
+
+  val isClosed: Boolean get() = closed.get()
+
+  /** Whether the stream it was handed has been closed (tests). */
+  val streamClosed: Boolean get() = streamReleased.get()
+
+  /** Hands over the dialled stream and starts both pumps; closes it instead if the forwarder closed. */
+  fun attach(dialled: MeshStream) {
+    val adopted =
+      synchronized(lock) {
+        if (closing) {
+          false
+        } else {
+          stream = dialled
+          pumps.set(2)
+          true
+        }
+      }
+    if (!adopted) {
+      dialled.close()
+      streamReleased.set(true)
+      return
+    }
+    start("noli-mesh-forward-up") { pumpUp(dialled) }
+    start("noli-mesh-forward-down") { pumpDown(dialled) }
+  }
+
+  /**
+   * The dial failed. A refusal by the machine is answered in HTTP, as the
+   * desktop does, so whoever opened the port reads why.
+   */
+  fun reject(denied: Boolean) {
+    if (denied && synchronized(lock) { !closing }) {
+      val text = MeshFailure.denied().message.orEmpty()
+      val body = text.toByteArray(Charsets.UTF_8)
+      val reply =
+        "HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain; charset=utf-8\r\n" +
+          "content-length: ${body.size}\r\nconnection: close\r\n\r\n"
+      try {
+        socket.getOutputStream().apply {
+          write(reply.toByteArray(Charsets.US_ASCII) + body)
+          flush()
+        }
+        socket.shutdownOutput()
+      } catch (ignored: IOException) {
+        // The opener went away; nothing to tell.
+      }
+    }
+    close()
+  }
+
+  /** Ends both sides at once; safe from any thread and more than once. */
+  fun close() {
+    val current =
+      synchronized(lock) {
+        if (closing) return
+        closing = true
+        stream
+      }
+    closed.set(true)
+    // Wake both pumps: a read on either side ends, a write fails.
+    current?.shutdown()
+    closeQuietly(socket)
+    if (current == null) streamReleased.set(true)
+    onClose(this)
+  }
+
+  // --- Pumps -----------------------------------------------------------
+
+  /** TCP → Mesh. */
+  private fun pumpUp(mesh: MeshStream) {
+    val input =
+      try {
+        socket.getInputStream()
+      } catch (error: IOException) {
+        close()
+        return
+      }
+    val buffer = ByteArray(CHUNK)
+    try {
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) {
+          // Half-close is not carried: keep reading the Mesh stream until it ends,
+          // unless the connection never asked for anything.
+          if (synchronized(lock) { bytesToMesh } == 0L) close()
+          return
+        }
+        if (count == 0) continue
+        mesh.write(buffer, 0, count)
+        synchronized(lock) { bytesToMesh += count }
+      }
+    } catch (error: IOException) {
+      close()
+    }
+  }
+
+  /** Mesh → TCP. */
+  private fun pumpDown(mesh: MeshStream) {
+    val buffer = ByteArray(CHUNK)
+    try {
+      val output = socket.getOutputStream()
+      while (true) {
+        val count = mesh.read(buffer, 0, buffer.size)
+        if (count < 0) {
+          // Everything read so far was written: TCP gets its FIN, then both close.
+          output.flush()
+          socket.shutdownOutput()
+          break
+        }
+        if (count > 0) output.write(buffer, 0, count)
+      }
+    } catch (error: IOException) {
+      // Either side failed or close() woke this pump.
+    }
+    close()
+  }
+
+  private fun start(
+    name: String,
+    pump: () -> Unit
+  ) {
+    Thread({
+      try {
+        pump()
+      } finally {
+        pumpStopped()
+      }
+    }, name).apply {
+      isDaemon = true
+      start()
+    }
+  }
+
+  /** The last pump to stop releases the stream: nothing uses its descriptor any more. */
+  private fun pumpStopped() {
+    if (pumps.decrementAndGet() != 0) return
+    close()
+    val released = synchronized(lock) { stream.also { stream = null } }
+    released?.close()
+    streamReleased.set(true)
+  }
+
+  private companion object {
+    const val CHUNK = 32 * 1024
+
+    fun closeQuietly(socket: Socket) {
+      try {
+        socket.close()
+      } catch (ignored: IOException) {
+        // Closing anyway.
+      }
+    }
+  }
+}

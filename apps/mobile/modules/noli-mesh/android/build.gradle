@@ -1,0 +1,108 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.2.0'
+
+// Mesh Core as installed by `node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts
+// fetch ios android`: vendor/mesh-core/android is a symlink into a
+// content-addressed version directory. Resolve it once so every input below
+// names the real files.
+def fetchCommand = 'node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android'
+def meshCoreLink = file('../vendor/mesh-core/android')
+def meshCoreDir = meshCoreLink.exists() ? meshCoreLink.canonicalFile : meshCoreLink
+def meshCoreAar = new File(meshCoreDir, 'noli-mesh.aar')
+def meshCoreHeader = new File(meshCoreDir, 'noli_mesh.h')
+[meshCoreAar, meshCoreHeader].each { required ->
+  if (!required.isFile()) {
+    throw new GradleException("Mesh Core is not fetched (${required} is missing). Run: ${fetchCommand}")
+  }
+}
+
+def meshCoreAbis = ['arm64-v8a', 'x86_64']
+
+// The AAR's only content is jni/<abi>/libnolimesh.so (its classes.jar is
+// empty, its manifest only sets minSdk 26). It cannot be a dependency here:
+// `implementation files('noli-mesh.aar')` fails the app build in
+// bundleReleaseAar with AGP's "Direct local .aar file dependencies are not
+// supported when building an AAR". So the per-ABI libraries are extracted
+// once: CMake links the shim against them and they are packaged as this
+// module's jniLibs.
+def meshCoreJniDir = layout.buildDirectory.dir('mesh-core/jni').get().asFile
+def extractMeshCoreJni = tasks.register('extractMeshCoreJni', Sync) {
+  from(zipTree(meshCoreAar)) {
+    meshCoreAbis.each { abi -> include "jni/${abi}/libnolimesh.so" }
+    eachFile { it.path = it.path.substring('jni/'.length()) }
+  }
+  includeEmptyDirs = false
+  into meshCoreJniDir
+  doLast {
+    meshCoreAbis.each { abi ->
+      if (!new File(meshCoreJniDir, "${abi}/libnolimesh.so").isFile()) {
+        throw new GradleException("${meshCoreAar} has no jni/${abi}/libnolimesh.so")
+      }
+    }
+  }
+}
+tasks.configureEach { task ->
+  if (task.name.startsWith('configureCMake') || task.name.startsWith('buildCMake') ||
+      (task.name.startsWith('merge') && task.name.endsWith('JniLibFolders'))) {
+    task.dependsOn(extractMeshCoreJni)
+  }
+}
+
+android {
+  namespace 'codes.noli.mobile.mesh'
+  if (rootProject.ext.has('ndkVersion')) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    ndk {
+      abiFilters(*meshCoreAbis)
+    }
+    externalNativeBuild {
+      cmake {
+        abiFilters(*meshCoreAbis)
+        arguments "-DNOLI_MESH_INCLUDE_DIR=${meshCoreDir.path}",
+          "-DNOLI_MESH_JNI_DIR=${meshCoreJniDir.path}"
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
+  }
+
+  sourceSets {
+    main {
+      jniLibs.srcDirs(meshCoreJniDir)
+    }
+  }
+}
+
+dependencies {
+  implementation 'androidx.lifecycle:lifecycle-process:2.9.4'
+
+  // The transport's JVM tests (src/test): socket pairs stand in for Mesh Core's dials.
+  testImplementation 'junit:junit:4.13.2'
+  // android.jar's org.json is a stub on the JVM.
+  testImplementation 'org.json:json:20250517'
+
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+tasks.withType(Test).configureEach {
+  // Run the JVM tests on JDK 21, as the other modules do.
+  javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
+}

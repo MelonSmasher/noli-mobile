@@ -1,0 +1,346 @@
+package codes.noli.mobile.mesh.transport
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Listener modes, the forwarded guard, epochs and per-machine concurrency (`.noli-port/PORT-PLAN.md` §5.2). */
+class TransportTest {
+  private val transports = ArrayList<MeshTransport>()
+
+  private fun track(transport: MeshTransport) = transport.also { transports += it }
+
+  @After fun tearDown() = transports.forEach { it.shutdown() }
+
+  @Test fun aListenerStartsRefusingAndNeverDials() {
+    val dialer = FakeDialer()
+    val transport = track(MeshTransport(dialer) {})
+    val bound = transport.bind(MACHINE_A)
+    assertEquals(MeshListenerMode.REFUSING, bound.mode)
+    assertNotEquals(0, bound.port)
+    connectLoopback(bound.port).use { client ->
+      client.getOutputStream().write("GET / HTTP/1.1\r\n\r\n".toByteArray())
+      assertEquals(
+        "a refusing listener closes each connection at once",
+        0,
+        client.readToEnd()!!.size
+      )
+    }
+    assertTrue("nothing is dialled for a refusing listener", dialer.dials.isEmpty())
+  }
+
+  @Test fun bindingTwiceKeepsOneListener() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    assertEquals(transport.bind(MACHINE_A).port, transport.bind(MACHINE_A).port)
+    assertEquals(1, transport.listeners().size)
+    assertEquals(
+      "invalid_argument",
+      runCatching {
+        transport.bind("not-an-instance")
+      }.failureCode
+    )
+  }
+
+  @Test fun forwardingNeedsAFreshGuardedGrant() {
+    val dialer = FakeDialer()
+    val transport = track(MeshTransport(dialer) {})
+    transport.bind(MACHINE_A)
+    fun refused(code: String) {
+      assertEquals(code, runCatching { transport.setForwarding(MACHINE_A, true) }.failureCode)
+      assertEquals(MeshListenerMode.REFUSING, transport.listeners().first().mode)
+    }
+    refused("no_guard")
+    // A grant without the guard, or with anything but the literal true, does not count.
+    for (reply in listOf(
+      grantResponse(false),
+      grantResponse(true, "1"),
+      grantResponse(true, "\"true\"")
+    )) {
+      dialer.serve = { answer(it, reply) }
+      assertEquals(
+        200,
+        transport.exchangeNow(
+          MACHINE_A,
+          "POST",
+          MeshExchangeRequest.SESSION_PATH,
+          "{}"
+        ).getOrThrow().status
+      )
+      refused("no_guard")
+    }
+    // Another status does not count either.
+    dialer.serve = { answer(it, "HTTP/1.1 409 Conflict\r\ncontent-length: 2\r\n\r\n{}") }
+    assertEquals(
+      409,
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status
+    )
+    refused("no_guard")
+    // A guarded grant does, in this epoch only.
+    dialer.serve = { answer(it, grantResponse(true)) }
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status
+    )
+    assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_A, true).mode)
+
+    transport.enterBackground()
+    assertEquals(
+      "the background stops forwarding",
+      MeshListenerMode.REFUSING,
+      transport.listeners().first().mode
+    )
+    refused("background")
+    transport.enterForeground(rebind = false)
+    refused("no_guard") // the grant from before the background no longer counts
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status
+    )
+    assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_A, true).mode)
+  }
+
+  @Test fun noForwardingWithoutAForwardedDial() {
+    val dialer = FakeDialer().apply { forwardedDialAvailable = false }
+    dialer.serve = { answer(it, grantResponse(true)) }
+    val transport = track(MeshTransport(dialer) {})
+    transport.bind(MACHINE_A)
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status
+    )
+    assertEquals(
+      "unsupported",
+      runCatching {
+        transport.setForwarding(MACHINE_A, true)
+      }.failureCode
+    )
+  }
+
+  @Test fun anAnswerWithoutTheGuardSendsAForwardingListenerBackToRefusing() {
+    val dialer = FakeDialer()
+    val events = Collections.synchronizedList(ArrayList<MeshMachineEvent>())
+    val transport = track(forwardingTransport(dialer) { events += it })
+    val ready = CountDownLatch(1)
+    dialer.serve = { peer ->
+      if (peer.forwarded) {
+        ready.countDown()
+        peer.readToEnd()
+        peer.close()
+      } else {
+        answer(peer, grantResponse(false))
+      }
+    }
+    connectLoopback(transport.listeners().first().port).use { client ->
+      client.getOutputStream().write(1)
+      assertTrue(ready.await(5, TimeUnit.SECONDS))
+      assertEquals(
+        200,
+        transport.exchangeNow(
+          MACHINE_A,
+          "POST",
+          MeshExchangeRequest.SESSION_PATH,
+          "{}"
+        ).getOrThrow().status
+      )
+      assertEquals(MeshListenerMode.REFUSING, transport.listeners().first().mode)
+      assertNotNull("its open connections close too", client.readToEnd())
+    }
+    assertEquals(listOf("guard_lost"), events.map { it.reason })
+  }
+
+  @Test fun anUnreachableMachineKeepsItsMode() {
+    // Offline is not a verdict: only an answer without the guard, or a denial, changes the mode.
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer))
+    dialer.fail(MACHINE_A, MeshFailure("unavailable", "offline"))
+    assertEquals(
+      "unavailable",
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).failureCode
+    )
+    assertEquals(MeshListenerMode.FORWARDING, transport.listeners().first().mode)
+  }
+
+  @Test fun aDeniedExchangeStopsForwarding() {
+    val dialer = FakeDialer()
+    val events = Collections.synchronizedList(ArrayList<MeshMachineEvent>())
+    val transport = track(forwardingTransport(dialer) { events += it })
+    dialer.fail(MACHINE_A, MeshFailure.denied())
+    assertEquals(
+      "denied",
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).failureCode
+    )
+    assertEquals(MeshListenerMode.REFUSING, transport.listeners().first().mode)
+    assertEquals(listOf("denied"), events.map { it.reason })
+  }
+
+  @Test fun workFromAnOlderEpochIsAbandoned() {
+    val dialer = FakeDialer()
+    dialer.serve = { answer(it, grantResponse(true)) }
+    val transport = track(MeshTransport(dialer) {})
+    transport.bind(MACHINE_A)
+    dialer.hold(MACHINE_A)
+    val done = CountDownLatch(2)
+    var exchanged: Result<MeshExchangeResponse>? = null
+    var waited: Result<Unit>? = null
+    transport.exchange(
+      MACHINE_A,
+      MeshExchangeRequest("POST", MeshExchangeRequest.SESSION_PATH, "{}")
+    ) {
+      exchanged = it
+      done.countDown()
+    }
+    transport.waitReady(MACHINE_A, 1_000) {
+      waited = it
+      done.countDown()
+    }
+    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 2 })
+    transport.enterBackground()
+    dialer.release(MACHINE_A, 2)
+    assertTrue(done.await(5, TimeUnit.SECONDS))
+    assertEquals(
+      "an exchange from before the background is discarded",
+      "cancelled",
+      exchanged?.failureCode
+    )
+    assertEquals("cancelled", waited?.failureCode)
+    transport.enterForeground(rebind = false)
+    assertEquals(
+      "its grant counts for nothing",
+      "no_guard",
+      runCatching {
+        transport.setForwarding(MACHINE_A, true)
+      }.failureCode
+    )
+  }
+
+  @Test fun oneSlowMachineNeverHoldsUpAnother() {
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer, machines = listOf(MACHINE_A, MACHINE_B)))
+    dialer.hold(MACHINE_A)
+    dialer.serve = { peer ->
+      if (peer.forwarded) {
+        peer.read(4)
+        peer.write("pong".toByteArray())
+        peer.close()
+      } else {
+        answer(peer, grantResponse(true))
+      }
+    }
+    val ports = transport.listeners().associate { it.instanceId to it.port }
+    // A's connections and exchange wait on its dial.
+    val stuck = List(3) { connectLoopback(ports.getValue(MACHINE_A)) }
+    val stuckDone = CountDownLatch(1)
+    transport.exchange(
+      MACHINE_A,
+      MeshExchangeRequest("GET", MeshExchangeRequest.DESCRIPTOR_PATH, null)
+    ) {
+      stuckDone.countDown()
+    }
+    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 4 })
+
+    // B forwards and exchanges at once.
+    val started = System.nanoTime()
+    connectLoopback(ports.getValue(MACHINE_B)).use { client ->
+      client.getOutputStream().write("ping".toByteArray())
+      assertEquals("pong", String(client.readToEnd()!!))
+    }
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_B,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status
+    )
+    assertTrue((System.nanoTime() - started) / 1_000_000 < 2_000)
+    assertEquals("A is still waiting", 4, transport.lanes.inFlight(MACHINE_A))
+
+    dialer.release(MACHINE_A, 4)
+    assertTrue(stuckDone.await(5, TimeUnit.SECONDS))
+    stuck.forEach { it.close() }
+  }
+
+  @Test fun aMachineAtItsLimitRefusesMoreWork() {
+    val dialer = FakeDialer()
+    val transport = track(MeshTransport(dialer, MeshTransport.Options(laneLimit = 2)) {})
+    transport.bind(MACHINE_A)
+    transport.bind(MACHINE_B)
+    dialer.hold(MACHINE_A)
+    val results = Collections.synchronizedList(ArrayList<Result<Unit>>())
+    repeat(3) { transport.waitReady(MACHINE_A, 1_000) { results += it } }
+    assertTrue(eventually { results.size == 1 })
+    assertEquals("busy", results.first().failureCode)
+    val other = CountDownLatch(1)
+    transport.waitReady(MACHINE_B, 1_000) { if (it.isSuccess) other.countDown() }
+    assertTrue("another machine is not affected", other.await(2, TimeUnit.SECONDS))
+    dialer.release(MACHINE_A, 2)
+    assertTrue(eventually { results.size == 3 })
+  }
+
+  @Test fun theProcessKeepsItsListenersAcrossTheBackground() {
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer))
+    val port = transport.listeners().first().port
+    transport.enterBackground()
+    // In the background the port stays this app's, and refuses.
+    connectLoopback(port).use { assertEquals(0, it.readToEnd()!!.size) }
+    val (_, listeners) = transport.enterForeground(rebind = false)
+    assertEquals(port, listeners.first().port)
+    assertNull(listeners.first().previousPort)
+    assertEquals(MeshListenerMode.REFUSING, listeners.first().mode)
+    assertTrue(dialer.dials.none { it.forwarded })
+  }
+
+  @Test fun rebindKeepsThePortOrReportsTheMove() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    val (_, same) = transport.enterForeground(rebind = true)
+    assertEquals(port, same.first().port)
+    assertNull(same.first().previousPort)
+    // Something else takes the port in the moment the listener is closed.
+    transport.listenerForTests(MACHINE_A)!!.cancel()
+    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+      val (_, moved) = transport.enterForeground(rebind = true)
+      assertNotEquals(port, moved.first().port)
+      assertEquals(port, moved.first().previousPort)
+    }
+  }
+}

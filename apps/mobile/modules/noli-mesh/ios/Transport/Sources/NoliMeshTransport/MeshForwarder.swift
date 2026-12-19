@@ -1,0 +1,290 @@
+import Foundation
+import Network
+
+/// Bridges one accepted loopback connection to one forwarded Mesh stream.
+///
+/// The connection is accepted first and nothing is read from it until the
+/// dial has produced a descriptor, so nothing is buffered without somewhere
+/// to send it. Then two pumps run on one serial queue, each holding at most
+/// one 32 KiB chunk, which is the backpressure: a side that stops reading
+/// stops the other side's reads.
+///
+/// - fd → TCP: read a chunk, send it, read the next only once it was sent.
+/// - TCP → fd: receive a chunk, write all of it (partial writes continue
+///   when the descriptor is writable), receive the next only once written.
+///
+/// Half-close: a Mesh stream carries none (noli_mesh.h), and a shutdown of
+/// the descriptor would end the whole stream. So when the TCP side
+/// half-closes, the forwarder stops reading it and keeps reading the
+/// descriptor until that ends, then closes both. A connection that ends
+/// before it sent a byte asked for nothing, so it is closed at once. When the
+/// descriptor ends first, what was read reaches TCP, then TCP gets its FIN
+/// and both close.
+///
+/// The descriptor is owned from `attach` on and closed exactly once, in the
+/// cancel handler of the last dispatch source watching it.
+public final class MeshForwarder: @unchecked Sendable {
+    static let chunk = 32 * 1024
+
+    public let connection: NWConnection
+    let queue: DispatchQueue
+    private let onClose: (MeshForwarder) -> Void
+
+    // Queue only.
+    private var fd: Int32 = -1
+    private var readSource: DispatchSourceRead?
+    private var writeSource: DispatchSourceWrite?
+    private var readSuspended = false
+    /// Every source watching `fd`, kept until its cancel handler ran: only
+    /// then may the descriptor close.
+    private var sources: [ObjectIdentifier: DispatchSourceProtocol] = [:]
+    private var pending: [UInt8] = []
+    private var pendingOffset = 0
+    private var tcpEnded = false
+    private var bytesToMesh = 0
+    private var closing = false
+    private var closed = false
+
+    /// Read from other threads (tests and the transport's bookkeeping).
+    private let stateLock = NSLock()
+    private var closedFlag = false
+    private var fdClosedFlag = false
+
+    public init(connection: NWConnection, onClose: @escaping (MeshForwarder) -> Void) {
+        self.connection = connection
+        self.queue = DispatchQueue(label: "codes.noli.mobile.mesh.forwarder")
+        self.onClose = onClose
+        queue.setSpecific(key: Self.queueKey, value: ObjectIdentifier(self))
+    }
+
+    public var isClosed: Bool { stateLock.withLock { closedFlag } }
+
+    /// Whether the descriptor it was handed has been closed (tests).
+    public var descriptorClosed: Bool { stateLock.withLock { fdClosedFlag } }
+
+    /// Starts the loopback connection; nothing is read from it yet.
+    ///
+    /// The handler holds the forwarder until the connection reports
+    /// `cancelled`, so neither is released while Network.framework still
+    /// closes the socket.
+    public func start() {
+        connection.stateUpdateHandler = { [self] state in
+            switch state {
+            case .failed:
+                close()
+            case .cancelled:
+                close()
+                connection.stateUpdateHandler = nil
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+    }
+
+    /// Hands over the dialled stream and starts both pumps. If the forwarder
+    /// already closed, the descriptor is closed here instead.
+    public func attach(_ descriptor: MeshDescriptor) {
+        queue.async { self.adopt(descriptor.take()) }
+    }
+
+    /// The dial failed. A refusal by the machine is answered in HTTP, as the
+    /// desktop does, so whoever opened the port reads why.
+    public func reject(denied: Bool) {
+        queue.async {
+            guard !self.closed, !self.closing else { return }
+            guard denied else {
+                self.close()
+                return
+            }
+            self.closing = true
+            let text = MeshFailure.denied.message
+            let reply = "HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain; charset=utf-8\r\n" +
+                "content-length: \(text.utf8.count)\r\nconnection: close\r\n\r\n\(text)"
+            self.connection.send(
+                content: Data(reply.utf8),
+                contentContext: .finalMessage,
+                isComplete: true,
+                completion: .contentProcessed { _ in self.close() }
+            )
+        }
+    }
+
+    /// Ends both sides at once. Safe from any thread and more than once; on
+    /// its own queue it runs inline.
+    public func close() {
+        if DispatchQueue.getSpecific(key: Self.queueKey) == ObjectIdentifier(self) {
+            closeOnQueue()
+        } else {
+            queue.async { self.closeOnQueue() }
+        }
+    }
+
+    private static let queueKey = DispatchSpecificKey<ObjectIdentifier>()
+
+    // MARK: - Queue
+
+    /// Takes ownership of `raw` and starts both pumps, or closes it if the
+    /// forwarder already closed.
+    private func adopt(_ raw: Int32) {
+        guard raw >= 0 else {
+            close()
+            return
+        }
+        guard !closed, !closing else {
+            Darwin.close(raw)
+            markDescriptorClosed()
+            return
+        }
+        let flags = fcntl(raw, F_GETFL)
+        guard flags >= 0, fcntl(raw, F_SETFL, flags | O_NONBLOCK) == 0 else {
+            Darwin.close(raw)
+            markDescriptorClosed()
+            close()
+            return
+        }
+        fd = raw
+        let source = DispatchSource.makeReadSource(fileDescriptor: raw, queue: queue)
+        source.setEventHandler { [weak self] in self?.readMesh() }
+        watch(source)
+        readSource = source
+        source.activate()
+        receiveTCP()
+    }
+
+    private func closeOnQueue() {
+        guard !closed else { return }
+        closed = true
+        closing = true
+        stateLock.withLock { closedFlag = true }
+        if let source = readSource {
+            if readSuspended {
+                source.resume()
+                readSuspended = false
+            }
+            source.cancel()
+        }
+        writeSource?.cancel()
+        readSource = nil
+        writeSource = nil
+        if sources.isEmpty { closeDescriptor() }
+        connection.cancel()
+        onClose(self)
+    }
+
+    /// Keeps `source` until its cancel handler ran. The handler holds the
+    /// forwarder strongly: the descriptor closes there, so the forwarder must
+    /// outlive it even after the transport let go of it.
+    private func watch(_ source: DispatchSourceProtocol) {
+        let key = ObjectIdentifier(source)
+        sources[key] = source
+        source.setCancelHandler { [self] in
+            sources[key] = nil
+            if sources.isEmpty && closed { closeDescriptor() }
+        }
+    }
+
+    private func closeDescriptor() {
+        guard fd >= 0 else { return }
+        Darwin.close(fd)
+        fd = -1
+        markDescriptorClosed()
+    }
+
+    private func markDescriptorClosed() {
+        stateLock.withLock { fdClosedFlag = true }
+    }
+
+    /// fd → TCP: one chunk in flight at a time.
+    private func readMesh() {
+        guard !closing, fd >= 0 else { return }
+        var buffer = [UInt8](repeating: 0, count: Self.chunk)
+        let count = Posix.read(fd, into: &buffer)
+        if count > 0 {
+            readSource?.suspend()
+            readSuspended = true
+            connection.send(content: Data(buffer[0..<count]), completion: .contentProcessed { [weak self] error in
+                guard let self, !self.closing else { return }
+                if error != nil {
+                    self.close()
+                    return
+                }
+                self.readSuspended = false
+                self.readSource?.resume()
+            })
+        } else if count == 0 {
+            meshEnded()
+        } else if errno != EAGAIN && errno != EINTR {
+            close()
+        }
+    }
+
+    /// The Mesh stream ended: everything read so far was sent, so TCP gets its FIN, then both close.
+    private func meshEnded() {
+        closing = true
+        connection.send(
+            content: nil,
+            contentContext: .finalMessage,
+            isComplete: true,
+            completion: .contentProcessed { [weak self] _ in self?.close() }
+        )
+    }
+
+    /// TCP → fd: the next chunk is asked for only once the last one was written.
+    private func receiveTCP() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: Self.chunk) { [weak self] data, _, isComplete, error in
+            guard let self, !self.closing else { return }
+            if error != nil {
+                self.close()
+                return
+            }
+            if let data, !data.isEmpty {
+                self.pending = [UInt8](data)
+                self.pendingOffset = 0
+            }
+            if isComplete { self.tcpEnded = true }
+            self.drainToMesh()
+        }
+    }
+
+    private func drainToMesh() {
+        while pendingOffset < pending.count {
+            let count = Posix.write(fd, pending, from: pendingOffset)
+            if count > 0 {
+                pendingOffset += count
+                bytesToMesh += count
+            } else if count < 0 && errno == EINTR {
+                continue
+            } else if count < 0 && errno == EAGAIN {
+                armWrite()
+                return
+            } else {
+                close()
+                return
+            }
+        }
+        pending = []
+        pendingOffset = 0
+        if tcpEnded {
+            // Half-close is not carried: keep reading the Mesh stream until it ends,
+            // unless the connection never asked for anything.
+            if bytesToMesh == 0 { close() }
+            return
+        }
+        receiveTCP()
+    }
+
+    private func armWrite() {
+        guard writeSource == nil, fd >= 0 else { return }
+        let source = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
+        source.setEventHandler { [weak self] in
+            guard let self, !self.closing else { return }
+            self.writeSource?.cancel()
+            self.writeSource = nil
+            self.drainToMesh()
+        }
+        watch(source)
+        writeSource = source
+        source.activate()
+    }
+}

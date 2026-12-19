@@ -1,0 +1,108 @@
+# Hosted unit tests for the noli-mesh runtime against the real NoliMesh
+# library, on an iOS simulator, without Expo or the app:
+#
+#   apps/mobile/modules/noli-mesh/scripts/ios-tests.sh <simulator udid>
+#
+# The script fetches Mesh Core (mesh-core.lock.json), generates this project
+# with XcodeGen and runs `xcodebuild test`. The runtime sources compile into
+# a framework named like the pod (NoliMeshRuntime), without the Expo module.
+# The transport's own tests (ios/Transport, also `swift test` on a Mac) run
+# here too, so the listener and forwarder are proven on iOS itself.
+name: NoliMeshTests
+options:
+  bundleIdPrefix: codes.noli.mobile
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGNING_REQUIRED: "NO"
+    DEVELOPMENT_TEAM: ""
+targets:
+  NoliMeshRuntime:
+    type: framework.static
+    platform: iOS
+    sources:
+      - path: ../MeshCore.swift
+      - path: ../MeshRuntime.swift
+      - path: ../MeshRuntime+Lifecycle.swift
+      - path: ../MeshRuntime+Machines.swift
+      - path: ../MeshRuntime+Node.swift
+      - path: ../KeyProtector.swift
+      - path: ../Transport/Sources/NoliMeshTransport
+    dependencies:
+      - framework: ${NOLI_MESH_XCFRAMEWORK}
+        embed: false
+      - sdk: Network.framework
+      - sdk: Security.framework
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-runtime
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ${NOLI_MESH_CONDITIONS}"
+  NoliMeshTransport:
+    type: framework.static
+    platform: iOS
+    sources:
+      - path: ../Transport/Sources/NoliMeshTransport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-transport
+        GENERATE_INFOPLIST_FILE: YES
+  NoliMeshTestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: TestHostApp.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-tests
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  NoliMeshRuntimeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Tests
+    dependencies:
+      - target: NoliMeshTestHost
+      - target: NoliMeshRuntime
+      - framework: ${NOLI_MESH_XCFRAMEWORK}
+        embed: false
+      - sdk: libresolv.tbd
+      - sdk: libc++.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-tests.xctest
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NoliMeshTestHost.app/NoliMeshTestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  NoliMeshTransportTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Transport/Tests/NoliMeshTransportTests
+    dependencies:
+      - target: NoliMeshTestHost
+      - target: NoliMeshTransport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-transport-tests.xctest
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NoliMeshTestHost.app/NoliMeshTestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  NoliMeshRuntimeTests:
+    build:
+      targets:
+        NoliMeshTestHost: all
+        NoliMeshRuntimeTests: [test]
+        NoliMeshTransportTests: [test]
+    test:
+      targets:
+        - NoliMeshRuntimeTests
+        - NoliMeshTransportTests
+      gatherCoverageData: false

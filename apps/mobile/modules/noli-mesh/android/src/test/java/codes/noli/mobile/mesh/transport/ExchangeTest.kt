@@ -1,0 +1,261 @@
+package codes.noli.mobile.mesh.transport
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** `exchange()`: the native path allowlist and HTTP/1.1 over a dialled stream. */
+class ExchangeTest {
+  @Test fun onlyTheAllowedRequestsAreBuilt() {
+    for ((method, path) in listOf(
+      "POST" to "/api/mesh/session",
+      "GET" to "/api/mesh/update",
+      "POST" to "/api/mesh/update",
+      "GET" to "/.well-known/noli/environment",
+    )) {
+      MeshExchangeRequest(method, path, if (method == "POST") "{}" else null)
+    }
+    val refused =
+      listOf(
+        "GET" to "/api/mesh/session",
+        "POST" to "/.well-known/noli/environment",
+        "GET" to "/ws",
+        "GET" to "/api/orchestration",
+        "POST" to "/api/mesh/session/",
+        "POST" to "/api/mesh/session?x=1",
+        "POST" to "/api/mesh/../mesh/session",
+        "post" to "/api/mesh/session",
+        "PUT" to "/api/mesh/update",
+        "DELETE" to "/api/mesh/update",
+        "GET" to "http://127.0.0.1/.well-known/noli/environment",
+        "GET" to "/.well-known/noli/environment\r\nX: 1",
+        "GET" to "",
+      )
+    for ((method, path) in refused) {
+      assertEquals(
+        "$method $path",
+        "not_allowed",
+        runCatching {
+          MeshExchangeRequest(method, path, null)
+        }.failureCode
+      )
+    }
+    assertEquals(
+      "invalid_argument",
+      runCatching {
+        MeshExchangeRequest("GET", "/api/mesh/update", "{}")
+      }.failureCode
+    )
+    assertEquals(
+      "invalid_argument",
+      runCatching {
+        MeshExchangeRequest("POST", "/api/mesh/session", "x".repeat(16 * 1024 + 1))
+      }.failureCode,
+    )
+  }
+
+  @Test fun aRefusedPathIsNeverDialled() {
+    val dialer = FakeDialer()
+    val transport = MeshTransport(dialer) {}
+    assertEquals(
+      "not_allowed",
+      transport.exchangeNow(MACHINE_A, "GET", "/api/orchestration").failureCode
+    )
+    assertTrue(dialer.dials.isEmpty())
+  }
+
+  @Test fun theRequestGoesOverAnUnforwardedDial() {
+    val dialer = FakeDialer()
+    var seen = ""
+    dialer.serve = { peer ->
+      val head = java.io.ByteArrayOutputStream()
+      val one = java.nio.ByteBuffer.allocate(1)
+      while (!head.toByteArray().endsWithHeadEnd()) {
+        one.clear()
+        if (peer.channel.read(one) <= 0) break
+        head.write(one.array()[0].toInt())
+      }
+      seen = String(head.toByteArray() + peer.read(15))
+      peer.write(grantResponse(true).toByteArray())
+      peer.close()
+    }
+    val transport = MeshTransport(dialer) {}
+    val body = "{\"clientKind\":1"
+    val response = transport.exchangeNow(
+      MACHINE_A,
+      "POST",
+      "/api/mesh/session",
+      body
+    ).getOrThrow()
+    assertEquals(200, response.status)
+    assertTrue(response.body.contains("\"forwardedGuard\":true"))
+    assertEquals(
+      "exchange() never uses the forwarded dial",
+      listOf(false),
+      dialer.dials.map {
+        it.forwarded
+      }
+    )
+    assertTrue(seen, seen.startsWith("POST /api/mesh/session HTTP/1.1\r\n"))
+    assertTrue(seen.contains("\r\nContent-Length: 15\r\n"))
+    assertTrue(seen.contains("\r\nContent-Type: application/json\r\n"))
+    assertTrue(seen.contains("\r\nConnection: close\r\n"))
+    assertTrue(seen.endsWith("\r\n\r\n$body"))
+    assertEquals(1, dialer.dials.single().stream.closes.get())
+  }
+
+  @Test fun answersAreReadByLengthChunksOrClose() {
+    val cases =
+      listOf(
+        Triple("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", 200, "hello"),
+        Triple(
+          "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nX-Other: y\r\n\r\nhelloEXTRA",
+          200,
+          "hello"
+        ),
+        Triple(
+          "HTTP/1.1 409 Conflict\r\nTransfer-Encoding: chunked\r\n\r\n" +
+            "4;ext=1\r\nwiki\r\n5\r\npedia\r\n0\r\nTrailer: x\r\n\r\n",
+          409,
+          "wikipedia",
+        ),
+        Triple(
+          "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nno grant",
+          403,
+          "no grant"
+        ),
+        Triple(
+          "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 202 Accepted\r\nContent-Length: 2\r\n\r\n{}",
+          202,
+          "{}"
+        ),
+        Triple("HTTP/1.1 204 No Content\r\n\r\n", 204, ""),
+      )
+    for ((raw, status, body) in cases) {
+      val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
+      val response = MeshTransport(dialer) {
+      }.exchangeNow(MACHINE_A, "GET", "/.well-known/noli/environment").getOrThrow()
+      assertEquals(raw, status, response.status)
+      assertEquals(raw, body, response.body)
+    }
+  }
+
+  @Test fun malformedOrCutShortAnswersFail() {
+    for (raw in listOf(
+      "",
+      "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel",
+      "SSH-2.0-OpenSSH\r\n\r\n",
+      "HTTP/1.1 2000 OK\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n",
+      "HTTP/1.1 101 Switching Protocols\r\n\r\n",
+    )) {
+      val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
+      assertEquals(
+        raw,
+        "protocol",
+        MeshTransport(dialer) {
+        }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+      )
+    }
+  }
+
+  @Test fun aBodyThatIsNotUtf8Fails() {
+    val dialer = FakeDialer()
+    dialer.serve = { peer ->
+      val head = java.io.ByteArrayOutputStream()
+      val one = java.nio.ByteBuffer.allocate(1)
+      while (!head.toByteArray().endsWithHeadEnd()) {
+        one.clear()
+        if (peer.channel.read(one) <= 0) break
+        head.write(one.array()[0].toInt())
+      }
+      peer.write(
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n".toByteArray() +
+          byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+      )
+      peer.close()
+    }
+    assertEquals(
+      "protocol",
+      MeshTransport(dialer) {
+      }.exchangeNow(MACHINE_A, "GET", "/.well-known/noli/environment").failureCode
+    )
+  }
+
+  @Test fun anAnswerOverTheLimitFails() {
+    val dialer = FakeDialer()
+    val transport = MeshTransport(dialer) {}
+    dialer.serve =
+      { answer(it, "HTTP/1.1 200 OK\r\nContent-Length: 300000\r\n\r\n" + "x".repeat(300_000)) }
+    assertEquals(
+      "too_large",
+      transport.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+    )
+    // Headers that never end are bounded too.
+    dialer.serve = { answer(it, "HTTP/1.1 200 OK\r\n" + "X-A: b\r\n".repeat(40_000)) }
+    assertEquals(
+      "too_large",
+      transport.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+    )
+  }
+
+  @Test fun aSilentMachineTimesOut() {
+    val dialer = FakeDialer()
+    dialer.serve = { peer ->
+      Thread.sleep(2_000)
+      peer.close()
+    }
+    val transport =
+      MeshTransport(
+        dialer,
+        MeshTransport.Options(exchange = MeshExchangeLimits(timeoutMs = 300))
+      ) {
+      }
+    val started = System.nanoTime()
+    assertEquals(
+      "unavailable",
+      transport.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+    )
+    assertTrue((System.nanoTime() - started) / 1_000_000 < 1_500)
+    assertEquals(1, dialer.dials.single().stream.closes.get())
+  }
+
+  @Test fun theBackgroundEndsAnExchangeInFlight() {
+    val dialer = FakeDialer()
+    val closed = CountDownLatch(1)
+    dialer.serve = { peer ->
+      peer.read(10)
+      peer.readToEnd()
+      peer.close()
+      closed.countDown()
+    }
+    val transport = MeshTransport(dialer) {}
+    val done = CountDownLatch(1)
+    var outcome: Result<MeshExchangeResponse>? = null
+    transport.exchange(MACHINE_A, MeshExchangeRequest("GET", "/api/mesh/update", null)) {
+      outcome = it
+      done.countDown()
+    }
+    assertTrue(eventually { dialer.dials.size == 1 })
+    Thread.sleep(100)
+    transport.enterBackground()
+    assertTrue("it ends within a watchdog slice", done.await(2, TimeUnit.SECONDS))
+    assertEquals("cancelled", outcome?.failureCode)
+    assertTrue("the exchange's stream is closed", closed.await(5, TimeUnit.SECONDS))
+  }
+
+  @Test fun guardDetection() {
+    assertTrue(MeshTransport.carriesGuard("{\"bearerToken\":\"t\",\"forwardedGuard\":true}"))
+    assertFalse(MeshTransport.carriesGuard("{\"bearerToken\":\"t\"}"))
+    assertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":1}"))
+    assertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":\"true\"}"))
+    assertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":false}"))
+    assertFalse(MeshTransport.carriesGuard("[true]"))
+    assertFalse(MeshTransport.carriesGuard("not json"))
+  }
+}

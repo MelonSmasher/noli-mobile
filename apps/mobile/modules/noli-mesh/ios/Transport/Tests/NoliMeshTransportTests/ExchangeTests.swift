@@ -1,0 +1,206 @@
+import Foundation
+@testable import NoliMeshTransport
+import XCTest
+
+/// `exchange()`: the native path allowlist and HTTP/1.1 over a dialled stream.
+final class ExchangeTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        signal(SIGPIPE, SIG_IGN)
+    }
+
+    func testOnlyTheAllowedRequestsAreBuilt() throws {
+        for (method, path) in [("POST", "/api/mesh/session"), ("GET", "/api/mesh/update"),
+                               ("POST", "/api/mesh/update"), ("GET", "/.well-known/noli/environment")] {
+            XCTAssertNoThrow(try MeshExchangeRequest(method: method, path: path, body: method == "POST" ? "{}" : nil))
+        }
+        let refused: [(String, String)] = [
+            ("GET", "/api/mesh/session"),
+            ("POST", "/.well-known/noli/environment"),
+            ("GET", "/ws"),
+            ("GET", "/api/orchestration"),
+            ("POST", "/api/mesh/session/"),
+            ("POST", "/api/mesh/session?x=1"),
+            ("POST", "/api/mesh/../mesh/session"),
+            ("post", "/api/mesh/session"),
+            ("PUT", "/api/mesh/update"),
+            ("DELETE", "/api/mesh/update"),
+            ("GET", "http://127.0.0.1/.well-known/noli/environment"),
+            ("GET", "/.well-known/noli/environment\r\nX: 1"),
+            ("GET", "")
+        ]
+        for (method, path) in refused {
+            XCTAssertThrowsError(try MeshExchangeRequest(method: method, path: path, body: nil), "\(method) \(path)") { error in
+                XCTAssertEqual((error as? MeshFailure)?.code, "not_allowed")
+            }
+        }
+        XCTAssertThrowsError(try MeshExchangeRequest(method: "GET", path: "/api/mesh/update", body: "{}"))
+        XCTAssertThrowsError(try MeshExchangeRequest(
+            method: "POST", path: "/api/mesh/session", body: String(repeating: "x", count: 16 * 1024 + 1)
+        ))
+    }
+
+    func testARefusedPathIsNeverDialled() throws {
+        let dialer = FakeDialer()
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/orchestration").failureCode, "not_allowed")
+        XCTAssertTrue(dialer.dials.isEmpty)
+    }
+
+    func testTheRequestGoesOverAnUnforwardedDial() throws {
+        let dialer = FakeDialer()
+        var seen = ""
+        let seenLock = NSLock()
+        dialer.serve = { dial in
+            var head: [UInt8] = []
+            var byte: [UInt8] = [0]
+            while !head.containsHeadEnd, Posix.read(dial.peer, into: &byte) == 1 { head += byte }
+            let body = readBytes(dial.peer, count: 15).0
+            seenLock.withLock { seen = utf8(head + body) }
+            writeAll(dial.peer, Array(grantResponse(guarded: true).utf8))
+            close(dial.peer)
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        let body = "{\"clientKind\":1}"
+        let response = try exchange(transport, machineA, "POST", "/api/mesh/session", String(body.prefix(15))).get()
+        XCTAssertEqual(response.status, 200)
+        XCTAssertTrue(response.body.contains("\"forwardedGuard\":true"))
+        XCTAssertEqual(dialer.dials.map(\.forwarded), [false], "exchange() never uses the forwarded dial")
+        let request = seenLock.withLock { seen }
+        XCTAssertTrue(request.hasPrefix("POST /api/mesh/session HTTP/1.1\r\n"), request)
+        XCTAssertTrue(request.contains("\r\nContent-Length: 15\r\n"))
+        XCTAssertTrue(request.contains("\r\nContent-Type: application/json\r\n"))
+        XCTAssertTrue(request.contains("\r\nConnection: close\r\n"))
+        XCTAssertTrue(request.hasSuffix("\r\n\r\n" + body.prefix(15)))
+    }
+
+    func testAnswersAreReadByLengthChunksOrClose() throws {
+        struct Case {
+            let raw: String
+            let status: Int
+            let body: String
+        }
+        let cases = [
+            Case(raw: "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", status: 200, body: "hello"),
+            Case(raw: "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nX-Other: y\r\n\r\nhelloEXTRA", status: 200, body: "hello"),
+            Case(
+                raw: "HTTP/1.1 409 Conflict\r\nTransfer-Encoding: chunked\r\n\r\n4;ext=1\r\nwiki\r\n5\r\npedia\r\n0\r\nTrailer: x\r\n\r\n",
+                status: 409,
+                body: "wikipedia"
+            ),
+            Case(raw: "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nno grant", status: 403, body: "no grant"),
+            Case(raw: "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 202 Accepted\r\nContent-Length: 2\r\n\r\n{}", status: 202, body: "{}"),
+            Case(raw: "HTTP/1.1 204 No Content\r\n\r\n", status: 204, body: "")
+        ]
+        for testCase in cases {
+            let dialer = FakeDialer()
+            dialer.serve = { answer($0, with: testCase.raw) }
+            let transport = MeshTransport(dialer: dialer) { _ in }
+            let response = try exchange(transport, machineA, "GET", "/.well-known/noli/environment").get()
+            XCTAssertEqual(response.status, testCase.status, testCase.raw)
+            XCTAssertEqual(response.body, testCase.body, testCase.raw)
+            transport.shutdown()
+        }
+    }
+
+    func testMalformedOrCutShortAnswersFail() throws {
+        for raw in [
+            "",
+            "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel",
+            "SSH-2.0-OpenSSH\r\n\r\n",
+            "HTTP/1.1 2000 OK\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n",
+            "HTTP/1.1 101 Switching Protocols\r\n\r\n"
+        ] {
+            let dialer = FakeDialer()
+            dialer.serve = { answer($0, with: raw) }
+            let transport = MeshTransport(dialer: dialer) { _ in }
+            XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "protocol", raw)
+            transport.shutdown()
+        }
+    }
+
+    func testABodyThatIsNotUTF8Fails() throws {
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            var head: [UInt8] = []
+            var byte: [UInt8] = [0]
+            while !head.containsHeadEnd, Posix.read(dial.peer, into: &byte) == 1 { head += byte }
+            writeAll(dial.peer, Array("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n".utf8) + [0xFF, 0xFE])
+            close(dial.peer)
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/.well-known/noli/environment").failureCode, "protocol")
+    }
+
+    func testAnAnswerOverTheLimitFails() throws {
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            answer(dial, with: "HTTP/1.1 200 OK\r\nContent-Length: 300000\r\n\r\n" + String(repeating: "x", count: 300_000))
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "too_large")
+        dialer.serve = { dial in
+            // Headers that never end are bounded too.
+            answer(dial, with: "HTTP/1.1 200 OK\r\n" + String(repeating: "X-A: b\r\n", count: 40_000))
+        }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "too_large")
+    }
+
+    func testASilentMachineTimesOut() throws {
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            Thread.sleep(forTimeInterval: 2)
+            close(dial.peer)
+        }
+        var options = MeshTransport.Options()
+        options.exchange.timeoutMs = 300
+        let transport = MeshTransport(dialer: dialer, options: options) { _ in }
+        defer { transport.shutdown() }
+        let started = Date()
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "unavailable")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5)
+    }
+
+    func testTheBackgroundEndsAnExchangeInFlight() throws {
+        let dialer = FakeDialer()
+        let machineClosed = expectation(description: "the exchange's descriptor is closed")
+        dialer.serve = { dial in
+            setReceiveTimeout(dial.peer, milliseconds: 5000)
+            _ = readBytes(dial.peer, count: 10)
+            XCTAssertEqual(readToEnd(dial.peer).1, .closed)
+            close(dial.peer)
+            machineClosed.fulfill()
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        let done = DispatchSemaphore(value: 0)
+        var outcome: Result<MeshExchangeResponse, MeshFailure>?
+        transport.exchange(machineA, try MeshExchangeRequest(method: "GET", path: "/api/mesh/update", body: nil)) {
+            outcome = $0
+            done.signal()
+        }
+        XCTAssertTrue(eventually { dialer.dials.count == 1 })
+        Thread.sleep(forTimeInterval: 0.1)
+        transport.enterBackground()
+        XCTAssertEqual(done.wait(timeout: .now() + 2), .success, "it ends within a poll slice")
+        XCTAssertEqual(outcome?.failureCode, "cancelled")
+        wait(for: [machineClosed], timeout: 5)
+    }
+
+    func testGuardDetection() {
+        XCTAssertTrue(MeshTransport.carriesGuard("{\"bearerToken\":\"t\",\"forwardedGuard\":true}"))
+        XCTAssertFalse(MeshTransport.carriesGuard("{\"bearerToken\":\"t\"}"))
+        XCTAssertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":1}"))
+        XCTAssertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":\"true\"}"))
+        XCTAssertFalse(MeshTransport.carriesGuard("{\"forwardedGuard\":false}"))
+        XCTAssertFalse(MeshTransport.carriesGuard("[true]"))
+        XCTAssertFalse(MeshTransport.carriesGuard("not json"))
+    }
+}

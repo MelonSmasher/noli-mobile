@@ -1,0 +1,411 @@
+import Foundation
+import Network
+
+/// How the transport reaches Mesh Core: the node's dials and readiness
+/// wait. Each call may block (a dial for up to 10 s, a wait for up to its
+/// timeout); the transport calls them on per-machine lane threads only.
+public protocol MeshDialer: AnyObject {
+    /// An owned stream descriptor to a paired machine. `forwarded` marks it
+    /// for the machine as bridged from a port other apps can open.
+    func dial(instanceId: String, forwarded: Bool) throws -> Int32
+    func waitReady(instanceId: String, timeoutMs: UInt32) throws
+    /// Whether the linked Mesh Core has `noli_mesh_dial_forwarded`.
+    var forwardedDialAvailable: Bool { get }
+}
+
+/// What a listener does with an accepted connection.
+public enum MeshListenerMode: String, Sendable {
+    /// Closed at once.
+    case refusing
+    /// Bridged to one forwarded dial.
+    case forwarding
+}
+
+public struct MeshListenerInfo: Equatable, Sendable {
+    public let instanceId: String
+    public let port: UInt16
+    public let mode: MeshListenerMode
+    /// After a rebind: the port before it, when it changed.
+    public let previousPort: UInt16?
+}
+
+/// A change the transport made on its own, without being asked.
+public struct MeshMachineEvent: Equatable, Sendable {
+    public let listener: MeshListenerInfo
+    /// `denied`: the machine refused this phone (revoked there).
+    /// `guard_lost`: a session answer came back without the forwarded guard.
+    public let reason: String
+}
+
+/// Every paired machine's loopback listener, and the rules for when one may
+/// forward (`.noli-port/PORT-PLAN.md` §5.2):
+///
+/// - A listener is bound once per process, starts refusing, and stays
+///   bound. Only `rebind()` on resume moves it, to the same port if it can.
+/// - It forwards only in the foreground, only with a forwarded dial in the
+///   linked Mesh Core, and only after a fresh `POST /api/mesh/session` grant
+///   in the current epoch that carries `forwardedGuard: true`. A later
+///   session answer without the guard, or a machine that denies this phone,
+///   sends it back to refusing and closes its connections.
+/// - The epoch moves at every background and foreground. A wait, exchange
+///   or dial that started in an older epoch is abandoned: its result is
+///   discarded and a descriptor it returns late is closed.
+public final class MeshTransport: @unchecked Sendable {
+    public struct Options: Sendable {
+        /// Dials, waits and exchanges in flight per machine.
+        public var laneLimit = 16
+        /// Forwarded connections open per machine.
+        public var connectionLimit = 64
+        public var exchange = MeshExchangeLimits()
+
+        public init() {}
+    }
+
+    private final class Machine {
+        let instanceId: String
+        let listener: MeshListener
+        var mode: MeshListenerMode = .refusing
+        /// The epoch of the last guarded session grant, or 0.
+        var guardEpoch: UInt64 = 0
+        var forwarders: [ObjectIdentifier: MeshForwarder] = [:]
+
+        init(instanceId: String, listener: MeshListener) {
+            self.instanceId = instanceId
+            self.listener = listener
+        }
+    }
+
+    private weak var dialer: MeshDialer?
+    private let options: Options
+    private let onEvent: (MeshMachineEvent) -> Void
+    public let lanes: MeshLanes
+
+    private let lock = NSLock()
+    private var machines: [String: Machine] = [:]
+    private var epoch: UInt64 = 1
+    private var foreground = true
+    /// Serialises binds and rebinds, which wait on Network.framework.
+    private let bindLock = NSLock()
+
+    public init(dialer: MeshDialer, options: Options = Options(), onEvent: @escaping (MeshMachineEvent) -> Void) {
+        self.dialer = dialer
+        self.options = options
+        self.onEvent = onEvent
+        self.lanes = MeshLanes(limit: options.laneLimit)
+    }
+
+    public var currentEpoch: UInt64 { lock.withLock { epoch } }
+
+    public var isForeground: Bool { lock.withLock { foreground } }
+
+    // MARK: - Listeners
+
+    /// Binds `instanceId`'s listener, refusing, on a port of its own; a
+    /// machine already bound keeps its listener and port.
+    public func bind(_ instanceId: String) throws -> MeshListenerInfo {
+        try MeshInstance.require(instanceId)
+        return try bindLock.withLock {
+            if let existing = lock.withLock({ machines[instanceId] }) {
+                // A listener a failed rebind left unbound gets a port again.
+                if existing.listener.port == 0 { try existing.listener.bind(port: 0) }
+                return info(existing, previousPort: nil)
+            }
+            let listener = MeshListener(instanceId: instanceId) { [weak self] connection in
+                self?.accepted(connection, by: instanceId)
+            }
+            try listener.bind(port: 0)
+            let machine = Machine(instanceId: instanceId, listener: listener)
+            lock.withLock { machines[instanceId] = machine }
+            return info(machine, previousPort: nil)
+        }
+    }
+
+    public func listeners() -> [MeshListenerInfo] {
+        lock.withLock { machines.values.map { info($0, previousPort: nil) } }
+            .sorted { $0.instanceId < $1.instanceId }
+    }
+
+    /// Switches a bound listener. Forwarding is refused unless every rule
+    /// above holds; refusing always succeeds and closes its connections.
+    public func setForwarding(_ instanceId: String, _ forwarding: Bool) throws -> MeshListenerInfo {
+        try MeshInstance.require(instanceId)
+        let available = dialer?.forwardedDialAvailable ?? false
+        let (result, closing): (MeshListenerInfo, [MeshForwarder]) = try lock.withLock {
+            guard let machine = machines[instanceId] else {
+                throw MeshFailure(code: "state", message: "That machine has no listener yet.")
+            }
+            if !forwarding {
+                machine.mode = .refusing
+                return (info(machine, previousPort: nil), takeForwarders(machine))
+            }
+            guard available else { throw MeshFailure.forwardedDialUnavailable }
+            guard foreground else { throw MeshFailure.background }
+            guard machine.guardEpoch == epoch else { throw MeshFailure.noGuard }
+            machine.mode = .forwarding
+            return (info(machine, previousPort: nil), [])
+        }
+        for forwarder in closing { forwarder.close() }
+        return result
+    }
+
+    // MARK: - Lifecycle
+
+    /// The app went to the background: synchronously, every listener
+    /// refuses, every bridged connection closes, every guard lapses and work
+    /// in flight is abandoned. Returns the new epoch.
+    @discardableResult
+    public func enterBackground() -> UInt64 {
+        let (now, closing): (UInt64, [MeshForwarder]) = lock.withLock {
+            epoch += 1
+            foreground = false
+            var closing: [MeshForwarder] = []
+            for machine in machines.values {
+                machine.mode = .refusing
+                machine.guardEpoch = 0
+                closing += takeForwarders(machine)
+            }
+            return (epoch, closing)
+        }
+        for forwarder in closing { forwarder.close() }
+        return now
+    }
+
+    /// The app is back. With `rebind`, every listener is cancelled and bound
+    /// again, on the same port when it can be (iOS: a resumed listener may be
+    /// dead while it reports ready). Listeners stay refusing until a fresh
+    /// guarded session lets each forward. Returns the new epoch and the
+    /// listeners, each with its previous port when it moved.
+    public func enterForeground(rebind: Bool) -> (epoch: UInt64, listeners: [MeshListenerInfo]) {
+        var moved: [String: UInt16] = [:]
+        if rebind {
+            bindLock.withLock {
+                let all = lock.withLock { Array(machines.values) }
+                for machine in all {
+                    let previous = machine.listener.port
+                    let now = (try? machine.listener.rebind()) ?? 0
+                    if now != previous { moved[machine.instanceId] = previous }
+                }
+            }
+        }
+        return lock.withLock {
+            epoch += 1
+            foreground = true
+            let listeners = machines.values
+                .map { info($0, previousPort: moved[$0.instanceId]) }
+                .sorted { $0.instanceId < $1.instanceId }
+            return (epoch, listeners)
+        }
+    }
+
+    // MARK: - Calls on a machine's lane
+
+    /// `noli_mesh_wait_ready` for one machine, on its lane.
+    public func waitReady(_ instanceId: String, timeoutMs: UInt32, completion: @escaping (Result<Void, MeshFailure>) -> Void) {
+        guard MeshInstance.isValid(instanceId) else { return completion(.failure(.invalidInstance)) }
+        let started = currentEpoch
+        let admitted = lanes.run(instanceId) { [weak self] in
+            guard let self, let dialer = self.dialer else { return completion(.failure(.notStarted)) }
+            let result = Result { try dialer.waitReady(instanceId: instanceId, timeoutMs: timeoutMs) }
+                .mapError(Self.failure)
+            completion(self.currentEpoch == started ? result : .failure(.cancelled))
+        }
+        if !admitted { completion(.failure(.busy)) }
+    }
+
+    /// One allowed request over an unforwarded dial, on the machine's lane.
+    /// A session answer updates the machine's guard.
+    public func exchange(
+        _ instanceId: String,
+        _ request: MeshExchangeRequest,
+        completion: @escaping (Result<MeshExchangeResponse, MeshFailure>) -> Void
+    ) {
+        guard MeshInstance.isValid(instanceId) else { return completion(.failure(.invalidInstance)) }
+        let started = currentEpoch
+        let admitted = lanes.run(instanceId) { [weak self] in
+            guard let self, let dialer = self.dialer else { return completion(.failure(.notStarted)) }
+            let result: Result<MeshExchangeResponse, MeshFailure> = Result {
+                let descriptor = MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: false))
+                defer { descriptor.close() }
+                return try MeshExchange.perform(
+                    descriptor: descriptor,
+                    request: request,
+                    limits: self.options.exchange,
+                    isCancelled: { self.currentEpoch != started }
+                )
+            }.mapError(Self.failure)
+            completion(self.settleExchange(instanceId, request, result, epoch: started))
+        }
+        if !admitted { completion(.failure(.busy)) }
+    }
+
+    // MARK: - Tests and teardown
+
+    /// Forwarded connections open for `instanceId`.
+    public func openConnections(_ instanceId: String) -> Int {
+        lock.withLock { machines[instanceId]?.forwarders.count ?? 0 }
+    }
+
+    func machineListenerForTests(_ instanceId: String) -> MeshListener? {
+        lock.withLock { machines[instanceId]?.listener }
+    }
+
+    /// Closes every listener and connection (tests: the app keeps them for the process).
+    public func shutdown() {
+        let all: [Machine] = lock.withLock {
+            let all = Array(machines.values)
+            machines.removeAll()
+            return all
+        }
+        for machine in all {
+            machine.listener.cancel()
+            for forwarder in machine.forwarders.values { forwarder.close() }
+        }
+    }
+
+    // MARK: - Private
+
+    private func info(_ machine: Machine, previousPort: UInt16?) -> MeshListenerInfo {
+        MeshListenerInfo(
+            instanceId: machine.instanceId,
+            port: machine.listener.port,
+            mode: machine.mode,
+            previousPort: previousPort
+        )
+    }
+
+    /// Lock held.
+    private func takeForwarders(_ machine: Machine) -> [MeshForwarder] {
+        let taken = Array(machine.forwarders.values)
+        machine.forwarders.removeAll()
+        return taken
+    }
+
+    private static func failure(_ error: Error) -> MeshFailure {
+        error as? MeshFailure ?? MeshFailure(code: "internal", message: "The Mesh call failed unexpectedly.")
+    }
+
+    /// Applies a finished exchange to the machine's guard, unless the epoch moved.
+    private func settleExchange(
+        _ instanceId: String,
+        _ request: MeshExchangeRequest,
+        _ result: Result<MeshExchangeResponse, MeshFailure>,
+        epoch started: UInt64
+    ) -> Result<MeshExchangeResponse, MeshFailure> {
+        var event: MeshMachineEvent?
+        var closing: [MeshForwarder] = []
+        let outcome: Result<MeshExchangeResponse, MeshFailure> = lock.withLock {
+            guard epoch == started else { return .failure(.cancelled) }
+            guard let machine = machines[instanceId] else { return result }
+            switch result {
+            case .success(let response) where request.isSession:
+                if response.status == 200 && Self.carriesGuard(response.body) {
+                    machine.guardEpoch = epoch
+                } else {
+                    // The machine answered without the guard: whatever it granted before no longer counts.
+                    machine.guardEpoch = 0
+                    if machine.mode == .forwarding {
+                        machine.mode = .refusing
+                        closing = takeForwarders(machine)
+                        event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "guard_lost")
+                    }
+                }
+            case .failure(let failure) where failure.code == "denied":
+                machine.guardEpoch = 0
+                if machine.mode == .forwarding {
+                    machine.mode = .refusing
+                    closing = takeForwarders(machine)
+                }
+                event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied")
+            default:
+                break
+            }
+            return result
+        }
+        for forwarder in closing { forwarder.close() }
+        if let event { onEvent(event) }
+        return outcome
+    }
+
+    /// Whether a session grant's JSON carries `forwardedGuard: true`, exactly.
+    static func carriesGuard(_ body: String) -> Bool {
+        guard let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let raw = object["forwardedGuard"] as? NSNumber,
+              // JSONSerialization reads 1 as an NSNumber too; only the literal true counts.
+              CFGetTypeID(raw) == CFBooleanGetTypeID()
+        else { return false }
+        return raw.boolValue
+    }
+
+    /// A connection accepted by `instanceId`'s listener.
+    private func accepted(_ connection: NWConnection, by instanceId: String) {
+        let started: UInt64? = lock.withLock {
+            guard foreground, let machine = machines[instanceId], machine.mode == .forwarding,
+                  machine.forwarders.count < options.connectionLimit
+            else { return nil }
+            return epoch
+        }
+        guard let started else {
+            connection.cancel()
+            return
+        }
+        let forwarder = MeshForwarder(connection: connection) { [weak self] closed in
+            self?.forget(closed, of: instanceId)
+        }
+        let registered: Bool = lock.withLock {
+            guard epoch == started, let machine = machines[instanceId], machine.mode == .forwarding else { return false }
+            machine.forwarders[ObjectIdentifier(forwarder)] = forwarder
+            return true
+        }
+        guard registered else {
+            connection.cancel()
+            return
+        }
+        forwarder.start()
+        let admitted = lanes.run(instanceId) { [weak self] in
+            self?.dialForwarded(forwarder, for: instanceId, epoch: started)
+        }
+        if !admitted { forwarder.close() }
+    }
+
+    private func dialForwarded(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64) {
+        guard let dialer else { return forwarder.close() }
+        let dialled: Result<MeshDescriptor, MeshFailure> = Result {
+            MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: true))
+        }.mapError(Self.failure)
+        switch dialled {
+        case .success(let descriptor):
+            let current: Bool = lock.withLock {
+                epoch == started && machines[instanceId]?.mode == .forwarding
+            }
+            if current {
+                forwarder.attach(descriptor)
+            } else {
+                // Late: the app went to the background or the listener stopped forwarding meanwhile.
+                descriptor.close()
+                forwarder.close()
+            }
+        case .failure(let failure) where failure.code == "denied":
+            forwarder.reject(denied: true)
+            var event: MeshMachineEvent?
+            var closing: [MeshForwarder] = []
+            lock.withLock {
+                guard let machine = machines[instanceId] else { return }
+                machine.guardEpoch = 0
+                if machine.mode == .forwarding {
+                    machine.mode = .refusing
+                    closing = takeForwarders(machine).filter { $0 !== forwarder }
+                    event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied")
+                }
+            }
+            for other in closing { other.close() }
+            if let event { onEvent(event) }
+        case .failure:
+            forwarder.close()
+        }
+    }
+
+    private func forget(_ forwarder: MeshForwarder, of instanceId: String) {
+        lock.withLock { _ = machines[instanceId]?.forwarders.removeValue(forKey: ObjectIdentifier(forwarder)) }
+    }
+}

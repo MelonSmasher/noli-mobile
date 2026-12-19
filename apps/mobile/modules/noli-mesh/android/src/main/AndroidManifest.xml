@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Default-network callbacks for Mesh Core's network reports. INTERNET
+       comes from React Native. No VPN service or other permission. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

@@ -1,0 +1,58 @@
+# noli-mesh
+
+The phone's Noli Mesh: Mesh Core's controller-only node, linked through its mobile C ABI, and one loopback listener per paired machine. Plan: `.noli-port/PORT-PLAN.md` §5 and §6.
+
+## Mesh Core
+
+The node comes from Mesh Core's published mobile packages, pinned by `mesh-core.lock.json` and verified by Mesh Core's own reference consumer (`scripts/vendor/noli-mesh-core/`). `pod install` and the Android build refuse to run until it is fetched:
+
+```sh
+node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android
+```
+
+This needs `python3`. The package lands in `vendor/mesh-core/<platform>`, which git ignores.
+
+The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Against a package with ABI 1, the module builds and runs, but every listener keeps refusing (`start()` reports `forwardedDial: false`, and `setForwarding(true)` fails `unsupported`).
+
+## What JavaScript gets
+
+- `NoliMesh`: the node. `start`, `enable`, `login` and `disconnect`; discovery and pairing; `forget`, `reset`, `acknowledgeStateReset` and `discardProtectedState`; the status stream (`subscribe`, `useMeshStatus`).
+- `NoliMeshMachines`: the loopback route to each paired machine.
+  - `bind(instanceId)` binds the machine's listener on `127.0.0.1`, once per process. It starts **refusing**, and closes every connection at once.
+  - `exchange(instanceId, request)` makes one request over an unforwarded dial. Native code allows only `POST /api/mesh/session`, `GET` and `POST /api/mesh/update`, and `GET /.well-known/noli/environment`, because that stream carries the phone's identity.
+  - `setForwarding(instanceId, true)` lets the listener **forward**: each accepted connection gets one forwarded dial. Native code refuses it unless all of these hold:
+    - the app is in the foreground;
+    - the linked Mesh Core has the forwarded dial;
+    - since the app last came to the foreground, the machine answered `POST /api/mesh/session` with 200 and `forwardedGuard: true`.
+  - `onMachineChanged` reports a listener that stopped forwarding on its own: the machine denied this phone (`denied`), or answered a session without the guard (`guard_lost`).
+  - `onLifecycle` reports two phases:
+    - `background`: every listener refuses, its connections close, and work in flight is abandoned;
+    - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`.
+  - `listenerUrls(port)` gives `http://127.0.0.1:<port>` and `ws://127.0.0.1:<port>`.
+- `NoliMeshNetwork`: device network changes the node was told about.
+
+## Threads
+
+The serial worker runs the lifecycle and control calls: open, enable, suspend, resume, forget, reset, discovery and pairing.
+
+Waits, exchanges and dials run on threads of their own machine (`MeshLanes`, at most 16 in flight per machine). A slow machine never holds up another one, or a background suspend.
+
+## The forwarder
+
+Each accepted connection is bridged to one forwarded Mesh stream, at most one 32 KiB chunk per direction at a time. A side that stops reading stops the other side.
+
+A Mesh stream carries no half-close, so the forwarder handles each end this way:
+
+- **The TCP client half-closes:** the forwarder keeps reading the stream until it ends, then closes both.
+- **The stream ends first:** what was read reaches TCP, then TCP gets its FIN.
+
+Each dialled descriptor is closed exactly once. A dial that completes after the app went to the background is closed at once.
+
+## Tests
+
+- **Transport** (listener, forwarder, exchange, lanes, epochs, the guard rule):
+  - Swift, on a Mac: `swift test --package-path apps/mobile/modules/noli-mesh/ios/Transport`.
+  - Kotlin, on the JVM: the module's `src/test`.
+- **iOS, hosted on a simulator against the real Mesh Core library, without Expo or the app.** Run `apps/mobile/modules/noli-mesh/scripts/ios-tests.sh <simulator UDID>`, which needs XcodeGen. It runs the runtime tests (`ios/Tests`) and the transport tests.
+- **Android, instrumented on an emulator against the real library:** `src/androidTest`. These include the transport over real AF_UNIX socketpairs.
+- **JavaScript:** `src/*.test.ts` and `scripts/mesh-core.test.ts`, in the app's Vitest `unit` project.
