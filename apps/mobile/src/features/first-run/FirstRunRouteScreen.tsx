@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { IconButton } from "../../components/ui/IconButton";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentCatalog } from "../../connection/catalog";
@@ -38,6 +39,15 @@ export function FirstRunRouteScreen() {
   const save = useAtomCommand(saveMobilePreferences);
   const turnOn = useAtomCommand(turnOnMesh, "mesh turn on");
   const [pairing, setPairing] = useState(false);
+  const [rail, setRail] = useState(1);
+  const gt = useGT();
+  // Watched for the whole first run, not only while pairing: a confirm sent before Back left the
+  // flow can complete while Welcome shows. The first run opens with no machine paired, so any
+  // that shows up in the list Settings reads is this run's.
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pending = useAtomValue(pendingMachinesAtom);
+  const [paired, setPaired] = useState(false);
+  const pairedSeen = useRef(false);
 
   const close = () =>
     navigation.dispatch(
@@ -45,25 +55,38 @@ export function FirstRunRouteScreen() {
         ? CommonActions.goBack()
         : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
     );
-  useHardwareBack(true, () => {
-    if (pairing) setPairing(false);
-    else close();
-    return true;
-  });
-
   // "Get started" is the consent to join: the node starts (section 7, step 2), through the
   // follower and so after the storage gate's wipe, and the Mesh step shows how it goes.
   const start = () => {
     setPairing(true);
     void turnOn(undefined);
   };
+  const back = () => {
+    setPairing(false);
+    setRail(1);
+  };
+  useHardwareBack(true, () => {
+    if (pairing) back();
+    else close();
+    return true;
+  });
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
   // launch in that window must not open the first run again.
   const finish = async () => {
     await save({ firstRunCompleted: true });
     close();
   };
-  const markDone = () => void save({ firstRunCompleted: true });
+  const markPaired = useEffectEvent(() => {
+    if (pairedSeen.current) return;
+    pairedSeen.current = true;
+    setPaired(true);
+    void save({ firstRunCompleted: true });
+  });
+  const listed = catalog.entries.size + pending.size > 0;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run: it is marked done once and offers the way on
+  useEffect(() => {
+    if (listed) markPaired();
+  }, [listed]);
 
   return (
     <View collapsable={false} className="flex-1 bg-screen" style={{ paddingTop: insets.top + 16 }}>
@@ -75,11 +98,32 @@ export function FirstRunRouteScreen() {
           contentContainerClassName="gap-6 px-5"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         >
-          <FirstRunPairing onFinish={() => void finish()} onPaired={markDone} />
+          <View className="flex-row items-center gap-2">
+            {/* iOS has no Back gesture here; this is its way back to Welcome. */}
+            <IconButton
+              icon="chevron.left"
+              accessibilityLabel={gt`Back to Welcome`}
+              onPress={back}
+            />
+            <View className="flex-1">
+              <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
+            </View>
+          </View>
+          <FirstRunPairing
+            rail={rail}
+            onRail={setRail}
+            paired={paired}
+            onPaired={markPaired}
+            onFinish={() => void finish()}
+          />
         </ScrollView>
       ) : (
         <View className="flex-1 px-6" style={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}>
-          <FirstRunWelcome onStart={start} onLater={close} />
+          <FirstRunWelcome
+            onStart={paired ? () => void finish() : start}
+            startLabel={paired ? gt`Continue to Chats` : undefined}
+            onLater={close}
+          />
         </View>
       )}
     </View>
@@ -88,52 +132,45 @@ export function FirstRunRouteScreen() {
 
 /**
  * Steps 2 to 6: one PairingFlow, kept mounted from "Join Noli Mesh" on (leaving it cancels a
- * pairing under way), with the rail following only what it reports.
+ * pairing under way), with the rail following only what it reports. Besides the machine list the
+ * route watches, it counts the node's completed pairings and paired servers as paired.
  */
-function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPaired: () => void }) {
+function FirstRunPairing(props: {
+  readonly rail: number;
+  readonly onRail: (update: (previous: number) => number) => void;
+  readonly paired: boolean;
+  readonly onPaired: () => void;
+  readonly onFinish: () => void;
+}) {
   const gt = useGT();
   const view = useNodeView();
-  const [rail, setRail] = useState(1);
   const [ended, setEnded] = useState(false);
-  const [paired, setPaired] = useState(false);
-  const pairedSeen = useRef(false);
-  // The machine list Settings shows and the servers the node reports paired, so a pairing that
-  // completed after Back left its flow counts too.
-  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  const pending = useAtomValue(pendingMachinesAtom);
   const pairedAnyway = pairedDuringFirstRun(
     view.status?.pairings ?? [],
-    catalog.entries.size + pending.size + (view.status?.servers.length ?? 0),
+    view.status?.servers.length ?? 0,
   );
-  const markPaired = useEffectEvent(() => {
-    if (pairedSeen.current) return;
-    pairedSeen.current = true;
-    setPaired(true);
-    props.onPaired();
-  });
-
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run too: it is marked done once and offers the way on
+  const reportPaired = useEffectEvent(() => props.onPaired());
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a pairing the node reports complete, or a server it reports paired, finishes the first run however the flow ended
   useEffect(() => {
-    if (pairedAnyway) markPaired();
+    if (pairedAnyway) reportPaired();
   }, [pairedAnyway]);
 
   return (
     <>
-      <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
       <StepHeading
-        step={paired ? undefined : FIRST_RUN_STEPS[rail]}
-        index={rail}
+        step={props.paired ? undefined : FIRST_RUN_STEPS[props.rail]}
+        index={props.rail}
         ended={ended}
-        paired={paired}
+        paired={props.paired}
       />
       <PairingFlow
         onStep={(next: PairingFlowStep) => {
           setEnded(next === "ended");
-          setRail((previous) => railIndex(next, previous));
+          props.onRail((previous) => railIndex(next, previous));
         }}
         onDone={props.onFinish}
       />
-      {paired ? (
+      {props.paired ? (
         <Button label={gt`Continue to Chats`} tone="primary" fullWidth onPress={props.onFinish} />
       ) : null}
     </>

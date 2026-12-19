@@ -11,6 +11,8 @@ import { Button } from "../../components/ui/Button";
  */
 export function FirstRunWelcome(props: {
   readonly onStart: () => void;
+  /** Set once a machine got paired from here after all: the way on instead of the way in. */
+  readonly startLabel?: string;
   readonly onLater: () => void;
 }) {
   const gt = useGT();
@@ -35,8 +37,15 @@ export function FirstRunWelcome(props: {
         </View>
       </View>
       <View className="gap-2">
-        <Button label={gt`Get started`} tone="primary" fullWidth onPress={props.onStart} />
-        <Button label={gt`Not now`} tone="text" fullWidth onPress={props.onLater} />
+        <Button
+          label={props.startLabel ?? gt`Get started`}
+          tone="primary"
+          fullWidth
+          onPress={props.onStart}
+        />
+        {props.startLabel === undefined ? (
+          <Button label={gt`Not now`} tone="text" fullWidth onPress={props.onLater} />
+        ) : null}
       </View>
     </ScrollView>
   );

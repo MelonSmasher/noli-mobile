@@ -44,6 +44,8 @@ export function StepRail(props: { readonly index: number }) {
             )}
           >
             <Text
+              // Decoration in a fixed key: the heading carries the step at any text size.
+              allowFontScaling={false}
               className={cn(
                 "font-chrome text-chrome-xs",
                 lit.includes(i)
