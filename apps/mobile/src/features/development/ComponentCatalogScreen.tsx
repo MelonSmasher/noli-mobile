@@ -29,6 +29,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { BrandCatalogSection } from "./BrandCatalogSection";
+import { DiffCatalogSection } from "./DiffCatalogSection";
 
 const CHOICES = [
   { value: "overview", label: "Overview" },
@@ -94,12 +95,14 @@ export function ComponentCatalogScreen() {
             { value: "forms", label: "Forms" },
             { value: "feedback", label: "Feedback" },
             { value: "brand", label: "Brand" },
+            { value: "diff", label: "Diff" },
           ]}
           selected={page}
           onSelect={setPage}
           size="compact"
         />
         {page === "brand" ? <BrandCatalogSection /> : null}
+        {page === "diff" ? <DiffCatalogSection /> : null}
         {page === "controls" ? (
           <>
             <View className="gap-3">

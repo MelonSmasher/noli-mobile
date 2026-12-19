@@ -34,7 +34,8 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
   }
 
   private val assets = context.assets
-  private var typefaces = ReviewDiffTypefaces(assets, "monospace", "sans-serif", "sans-serif")
+  private var typefaces =
+    ReviewDiffTypefaces(assets, "monospace", "sans-serif", "sans-serif", "sans-serif", "sans-serif")
 
   init {
     textPaint.typeface = typefaces.regular
@@ -48,6 +49,8 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
       style.codeFontFamily,
       style.uiFontFamily,
       style.uiBoldFontFamily,
+      style.chromeFontFamily,
+      style.chromeBoldFontFamily,
     )
     textPaint.typeface = typefaces.regular
   }
@@ -172,6 +175,12 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
 
   fun configureUiPaint(paint: Paint, color: Int, size: Float, weight: String) {
     paint.typeface = if (isBoldFontWeight(weight)) typefaces.uiBold else typefaces.ui
+    configureTextPaint(paint, color, size)
+  }
+
+  /** Paths, counts and status: the chrome face, as Noli's design language sets them. */
+  fun configureChromePaint(paint: Paint, color: Int, size: Float, weight: String) {
+    paint.typeface = if (isBoldFontWeight(weight)) typefaces.chromeBold else typefaces.chrome
     configureTextPaint(paint, color, size)
   }
 
@@ -614,7 +623,9 @@ private class ReviewDiffTypefaces(
   assets: AssetManager,
   private val codeFamily: String,
   private val uiFamily: String,
-  private val uiBoldFamily: String
+  private val uiBoldFamily: String,
+  private val chromeFamily: String,
+  private val chromeBoldFamily: String
 ) {
   private val fonts = ReactFontManager.getInstance()
   val regular: Typeface = fonts.getTypeface(codeFamily, Typeface.NORMAL, assets)
@@ -625,11 +636,15 @@ private class ReviewDiffTypefaces(
   val boldItalic: Typeface = fonts.getTypeface(codeFamily, Typeface.BOLD_ITALIC, assets)
   val ui: Typeface = fonts.getTypeface(uiFamily, Typeface.NORMAL, assets)
   val uiBold: Typeface = fonts.getTypeface(uiBoldFamily, Typeface.BOLD, assets)
+  val chrome: Typeface = fonts.getTypeface(chromeFamily, Typeface.NORMAL, assets)
+  val chromeBold: Typeface = fonts.getTypeface(chromeBoldFamily, Typeface.BOLD, assets)
 
   fun matches(style: DiffStyle): Boolean =
     style.codeFontFamily == codeFamily &&
       style.uiFontFamily == uiFamily &&
-      style.uiBoldFontFamily == uiBoldFamily
+      style.uiBoldFontFamily == uiBoldFamily &&
+      style.chromeFontFamily == chromeFamily &&
+      style.chromeBoldFontFamily == chromeBoldFamily
 
   fun forWeight(weight: String): Typeface = when (weight.lowercase()) {
     "medium", "semibold", "semi-bold" -> medium

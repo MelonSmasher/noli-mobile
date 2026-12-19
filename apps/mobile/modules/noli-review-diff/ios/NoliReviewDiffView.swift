@@ -185,6 +185,8 @@ private struct ReviewDiffNativeStylePayload: Decodable {
   let fileHeaderStatusFontWeight: String?
   let codeFontFamily: String?
   let uiFontFamily: String?
+  /// Chrome text (paths, counts, status) as Noli's design language sets it; notices and comments stay prose.
+  let chromeFontFamily: String?
 }
 
 private struct ReviewDiffNativeStyle: Equatable {
@@ -219,6 +221,8 @@ private struct ReviewDiffNativeStyle: Equatable {
   let fileHeaderStatusFontWeight: UIFont.Weight
   let codeFontFamily: String?
   let uiFontFamily: String?
+  /// Chrome text (paths, counts, status) as Noli's design language sets it; notices and comments stay prose.
+  let chromeFontFamily: String?
 
   static func resolve(_ payload: ReviewDiffNativeStylePayload?) -> ReviewDiffNativeStyle {
     ReviewDiffNativeStyle(
@@ -252,7 +256,8 @@ private struct ReviewDiffNativeStyle: Equatable {
       fileHeaderStatusFontSize: metric(payload?.fileHeaderStatusFontSize, fallback: 10),
       fileHeaderStatusFontWeight: fontWeight(payload?.fileHeaderStatusFontWeight, fallback: .semibold),
       codeFontFamily: payload?.codeFontFamily,
-      uiFontFamily: payload?.uiFontFamily
+      uiFontFamily: payload?.uiFontFamily,
+      chromeFontFamily: payload?.chromeFontFamily
     )
   }
 
@@ -327,7 +332,8 @@ private struct ReviewDiffNativeStyle: Equatable {
       fileHeaderStatusFontSize: fileHeaderStatusFontSize,
       fileHeaderStatusFontWeight: fileHeaderStatusFontWeight,
       codeFontFamily: codeFontFamily,
-      uiFontFamily: uiFontFamily
+      uiFontFamily: uiFontFamily,
+      chromeFontFamily: chromeFontFamily
     )
   }
 }
@@ -1507,12 +1513,14 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
 
   private var fileHeaderFont: UIFont {
     reviewDiffFont(
-      family: style.uiFontFamily, size: style.fileHeaderFontSize, weight: style.fileHeaderFontWeight, monospaced: false)
+      family: style.chromeFontFamily ?? style.uiFontFamily, size: style.fileHeaderFontSize, weight: style.fileHeaderFontWeight,
+      monospaced: style.chromeFontFamily != nil)
   }
 
   private var fileHeaderMetaFont: UIFont {
     reviewDiffFont(
-      family: style.uiFontFamily, size: style.fileHeaderMetaFontSize, weight: style.fileHeaderMetaFontWeight, monospaced: false)
+      family: style.chromeFontFamily ?? style.uiFontFamily, size: style.fileHeaderMetaFontSize, weight: style.fileHeaderMetaFontWeight,
+      monospaced: style.chromeFontFamily != nil)
   }
 
   private var fileHeaderSubtextFont: UIFont {
@@ -1522,7 +1530,8 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
 
   private var fileHeaderStatusFont: UIFont {
     reviewDiffFont(
-      family: style.uiFontFamily, size: style.fileHeaderStatusFontSize, weight: style.fileHeaderStatusFontWeight, monospaced: false)
+      family: style.chromeFontFamily ?? style.uiFontFamily, size: style.fileHeaderStatusFontSize, weight: style.fileHeaderStatusFontWeight,
+      monospaced: style.chromeFontFamily != nil)
   }
 
   private lazy var horizontalPanGesture: UIPanGestureRecognizer = {

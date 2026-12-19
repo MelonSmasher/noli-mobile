@@ -674,7 +674,10 @@ internal data class DiffStyle(
   val fileHeaderSubtextFontWeight: String,
   val codeFontFamily: String,
   val uiFontFamily: String,
-  val uiBoldFontFamily: String
+  val uiBoldFontFamily: String,
+  /** Chrome text (paths, counts, status) per Noli's design language; notices and comments stay prose. */
+  val chromeFontFamily: String,
+  val chromeBoldFontFamily: String
 ) {
   companion object {
     fun defaults(density: Float): DiffStyle = DiffStyle(
@@ -700,6 +703,9 @@ internal data class DiffStyle(
       codeFontFamily = "monospace",
       uiFontFamily = "sans-serif",
       uiBoldFontFamily = "sans-serif",
+      // Like iOS, the chrome face falls back to the UI one when JavaScript names none.
+      chromeFontFamily = "sans-serif",
+      chromeBoldFontFamily = "sans-serif",
     )
 
     fun fromJson(value: String, fallback: DiffStyle, density: Float): DiffStyle = try {
@@ -759,6 +765,14 @@ internal data class DiffStyle(
         codeFontFamily = json.optString("codeFontFamily", fallback.codeFontFamily),
         uiFontFamily = json.optString("uiFontFamily", fallback.uiFontFamily),
         uiBoldFontFamily = json.optString("uiBoldFontFamily", fallback.uiBoldFontFamily),
+        chromeFontFamily = json.optString(
+          "chromeFontFamily",
+          json.optString("uiFontFamily", fallback.chromeFontFamily),
+        ),
+        chromeBoldFontFamily = json.optString(
+          "chromeBoldFontFamily",
+          json.optString("uiBoldFontFamily", fallback.chromeBoldFontFamily),
+        ),
       )
     } catch (_: Exception) {
       fallback
@@ -1142,7 +1156,7 @@ private class DiffCanvasView(context: Context) : View(context) {
     iconRect: RectF,
     countsX: Float
   ): FileHeaderPathLayout {
-    drawing.configureUiPaint(
+    drawing.configureChromePaint(
       paint = boldTextPaint,
       color = theme.text,
       size = style.fileHeaderFontSizePx,
@@ -1177,7 +1191,7 @@ private class DiffCanvasView(context: Context) : View(context) {
 
   /** Nonzero counts, additions first; drawing and path layout share it so the path ends where counts start. */
   private fun fileHeaderCounts(row: DiffRow): FileHeaderCounts {
-    drawing.configureUiPaint(
+    drawing.configureChromePaint(
       paint = boldTextPaint,
       color = theme.addText,
       size = style.fileHeaderMetaFontSizePx,

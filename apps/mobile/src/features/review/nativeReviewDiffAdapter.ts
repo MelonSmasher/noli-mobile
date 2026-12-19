@@ -1,3 +1,4 @@
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { cutLineNoteStart } from "@noli/shared/diffCutLines";
 import { diffChangeMarker, findDiffExcerpt } from "@noli/shared/diffExcerpt";
 import { isFileReviewSectionId } from "@noli/shared/reviewCommentFormat";
@@ -124,6 +125,9 @@ export function createNativeReviewDiffStyle(
     codeFontFamily: fonts.code,
     uiFontFamily: fonts.ui,
     uiBoldFontFamily: fonts.uiBold,
+    // Paths, counts and status are chrome (noli/docs/internals/11_design-language.md, principle 2).
+    chromeFontFamily: CHROME_FONT_FAMILIES.regular,
+    chromeBoldFontFamily: CHROME_FONT_FAMILIES.bold,
     rowHeight: codeSurface.rowHeight,
     contentWidth: NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
     changeBarWidth: 4,
