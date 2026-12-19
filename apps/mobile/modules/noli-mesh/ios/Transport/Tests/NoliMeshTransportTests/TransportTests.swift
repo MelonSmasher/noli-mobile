@@ -35,7 +35,17 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(accepts("127.0.0.1", port))
         let addresses = nonLoopbackIPv4Addresses()
         try XCTSkipIf(addresses.isEmpty, "no interface other than loopback to try")
-        for address in addresses {
+        // The positive control: a listener on every interface must be reachable through an
+        // address before that address's refusal proves anything. On a device, Local Network
+        // privacy can block the connection whatever listens.
+        let control = try anyInterfaceListener()
+        defer { close(control.fd) }
+        let reachable = addresses.filter { accepts($0, control.port) }
+        try XCTSkipIf(
+            reachable.isEmpty,
+            "a listener on every interface wasn't reachable through \(addresses) either (Local Network access denied, or no route)"
+        )
+        for address in reachable {
             XCTAssertFalse(accepts(address, port), "reachable on \(address)")
         }
     }

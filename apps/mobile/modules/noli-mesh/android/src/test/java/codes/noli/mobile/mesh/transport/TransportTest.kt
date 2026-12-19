@@ -51,15 +51,24 @@ class TransportTest {
         .flatMap { it.inetAddresses.toList() }
         .filterIsInstance<java.net.Inet4Address>()
     org.junit.Assume.assumeTrue("no interface other than loopback to try", addresses.isNotEmpty())
-    for (address in addresses) {
-      val reached =
-        try {
-          Socket().use { it.connect(InetSocketAddress(address, port), 1_000) }
-          true
-        } catch (refused: java.io.IOException) {
-          false
-        }
-      assertFalse("reachable on $address", reached)
+    fun reaches(
+      address: java.net.InetAddress,
+      to: Int
+    ) = try {
+      Socket().use { it.connect(InetSocketAddress(address, to), 1_000) }
+      true
+    } catch (refused: java.io.IOException) {
+      false
+    }
+    // The positive control: a listener on every interface must be reachable through an address
+    // before that address's refusal proves anything.
+    java.net.ServerSocket(0).use { control ->
+      val reachable = addresses.filter { reaches(it, control.localPort) }
+      org.junit.Assume.assumeTrue(
+        "a listener on every interface wasn't reachable through $addresses either",
+        reachable.isNotEmpty(),
+      )
+      for (address in reachable) assertFalse("reachable on $address", reaches(address, port))
     }
   }
 

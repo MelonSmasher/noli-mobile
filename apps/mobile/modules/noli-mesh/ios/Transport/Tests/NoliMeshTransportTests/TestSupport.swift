@@ -148,6 +148,28 @@ func nonLoopbackIPv4Addresses() -> [String] {
     return found
 }
 
+/// A TCP listener on every IPv4 interface (0.0.0.0), on a port the system picks.
+func anyInterfaceListener() throws -> (fd: Int32, port: UInt16) {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw POSIXError(.EIO) }
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = 0
+    address.sin_addr.s_addr = INADDR_ANY
+    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let bound = withUnsafeMutablePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
+            bind(fd, pointer, size) == 0 && listen(fd, 4) == 0 && getsockname(fd, pointer, &size) == 0
+        }
+    }
+    guard bound else {
+        close(fd)
+        throw POSIXError(.EADDRNOTAVAIL)
+    }
+    return (fd, UInt16(bigEndian: address.sin_port))
+}
+
 /// Whether a TCP connection to `host`:`port` is accepted within a second (one that hangs is not).
 func accepts(_ host: String, _ port: UInt16) -> Bool {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
