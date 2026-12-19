@@ -18,7 +18,11 @@ const { values, getItemAsync, setItemAsync, uuidv4 } = vi.hoisted(() => {
   };
 });
 
-vi.mock("expo-secure-store", () => ({ getItemAsync, setItemAsync }));
+vi.mock("expo-secure-store", () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+  getItemAsync,
+  setItemAsync,
+}));
 vi.mock("expo-crypto", () => ({ randomUUID: uuidv4 }));
 
 import "../lib/uuid";
@@ -52,6 +56,10 @@ describe("mobile device identity", () => {
       expect(values.get(deviceIdKey)).toBe(deviceIds[0]);
       expect(uuidv4).toHaveBeenCalledTimes(1);
       expect(setItemAsync).toHaveBeenCalledTimes(1);
+      // Kept on this device, and readable by a background launch after the first unlock.
+      expect(setItemAsync).toHaveBeenCalledWith(deviceIdKey, deviceIds[0], {
+        keychainAccessible: 1,
+      });
     }),
   );
 
