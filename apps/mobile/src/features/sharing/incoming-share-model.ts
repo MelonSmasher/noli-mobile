@@ -16,7 +16,7 @@ import { msg, plural, part } from "gt-react-native";
 import { m } from "../../i18n/messages";
 
 import { DraftComposerAttachmentSchema } from "../../lib/composer-image-schema";
-import { fitComposerImage, renderPhoto } from "../../lib/composerImageFit";
+import { fitComposerImage, renderPhotoIfDecodable } from "../../lib/composerImageFit";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
 
@@ -128,6 +128,11 @@ export interface IncomingShareFileReader {
   readonly readSize?: (uri: string) => Promise<number | null>;
   /** Deletes a resized copy this app rendered, which is plaintext outside the purged cache. */
   readonly removeTemporaryFile?: (uri: string) => Promise<void>;
+  /**
+   * Renders an image as a JPEG; null when it cannot be decoded. A throw is a failed read (saving
+   * the JPEG to a full disk), not an unsupported image.
+   */
+  readonly renderJpeg?: (uri: string) => Promise<{ base64: string; uri: string } | null>;
 }
 
 export function selectIncomingShareAttachments(input: {
@@ -452,10 +457,7 @@ export async function buildIncomingShareDraft(input: {
       // Use already-read bytes because native image loaders may not read the provider's file.
       const sharedDataUri = `data:${mimeType};base64,${sharedBase64}`;
       const fitted = renderAsJpeg
-        ? await renderPhoto(sharedDataUri, "jpeg").catch((error: unknown) => {
-            console.warn("[incoming-share] could not render a shared image as JPEG", error);
-            return null;
-          })
+        ? await (input.fileReader.renderJpeg ?? renderPhotoIfDecodable)(sharedDataUri)
         : await fitComposerImage({ uri: sharedDataUri, mimeType, base64: sharedBase64 });
       if (renderAsJpeg && fitted === null) {
         warnings.push(m(msg`'${{ name }}' is not a supported image type.`));

@@ -16,6 +16,7 @@ const nativeImage = vi.hoisted(() => ({
   source: vi.fn(),
   save: vi.fn(),
   renderError: null as Error | null,
+  saveError: null as Error | null,
 }));
 
 vi.mock("expo-image-manipulator", () => ({
@@ -37,6 +38,7 @@ vi.mock("expo-image-manipulator", () => ({
             release: () => {},
             saveAsync: async (options: unknown) => {
               nativeImage.save(options);
+              if (nativeImage.saveError !== null) throw nativeImage.saveError;
               return { uri: "file:///cache/resized.png", base64: "YWJj" };
             },
           };
@@ -229,6 +231,64 @@ describe("incoming native shares", () => {
       expect(persistFile).not.toHaveBeenCalled();
     } finally {
       nativeImage.renderError = null;
+    }
+  });
+
+  it("keeps a shared HEIC photo whose JPEG cannot be saved as a failed read, not unsupported", async () => {
+    nativeImage.saveError = new Error("ENOSPC: no space left on device");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const persistFile = vi.fn(async () => "file:///documents/unused");
+    try {
+      const draft = await buildIncomingShareDraft({
+        id: "share-full-disk",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [
+          {
+            shareType: "image",
+            value: "file:///group/Shares-v2/1b2c/0.heic",
+            mimeType: "image/heic",
+            originalName: "IMG_0002.HEIC",
+          } as SharePayload,
+        ],
+        resolvedPayloads: [],
+        fileReader: { readBase64: async () => "AAAA", persistFile, removeOwnedFile: () => {} },
+      });
+      expect(draft.attachments).toEqual([]);
+      expect(draft.warnings).toEqual(["Could not read 'IMG_0002.HEIC'."]);
+      expect(persistFile).not.toHaveBeenCalled();
+    } finally {
+      nativeImage.saveError = null;
+      warn.mockRestore();
+    }
+  });
+
+  it("logs a failed render without the image's bytes", async () => {
+    nativeImage.renderError = new Error("Could not load data:image/png;base64,SECRETBYTES");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const header = Buffer.alloc(24);
+    header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    header.set([0x49, 0x48, 0x44, 0x52], 12);
+    header.writeUInt32BE(3000, 16);
+    header.writeUInt32BE(1500, 20);
+    try {
+      await buildIncomingShareDraft({
+        id: "share-log",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [{ shareType: "image", value: "file:///shared/big.png", mimeType: "image/png" }],
+        resolvedPayloads: [],
+        fileReader: {
+          readBase64: async () => header.toString("base64"),
+          persistFile: async () => "file:///documents/big.png",
+          readSize: async () => 3,
+          removeOwnedFile: () => {},
+        },
+      });
+      expect(warn).toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("SECRETBYTES");
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("base64");
+    } finally {
+      nativeImage.renderError = null;
+      warn.mockRestore();
     }
   });
 

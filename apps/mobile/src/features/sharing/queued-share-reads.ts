@@ -8,6 +8,8 @@ export interface ShareFileReads {
   readonly readBase64: (uri: string) => Promise<string>;
   readonly readSize: (uri: string) => Promise<number | null>;
   readonly persistFile: (uri: string, name: string) => Promise<string>;
+  /** Renders an image as a JPEG; null when it cannot be decoded, which is not a failure. */
+  readonly renderJpeg: (uri: string) => Promise<{ base64: string; uri: string } | null>;
 }
 
 export function trackShareFileReads(
@@ -61,6 +63,12 @@ export function trackShareFileReads(
         const persisted = await reads.persistFile(uri, name);
         if (source) nonEmptyCopies.add(persisted);
         return persisted;
+      }),
+      // A JPEG rendered from an image with bytes holds bytes too.
+      renderJpeg: tracked(async (uri: string) => {
+        const rendered = await reads.renderJpeg(uri);
+        if (rendered !== null) nonEmptyCopies.add(rendered.uri);
+        return rendered;
       }),
     },
   };

@@ -7,6 +7,7 @@ function reads(sizes: Record<string, number>, base64: Record<string, string> = {
     readBase64: async (uri) => base64[uri] ?? "",
     readSize: async (uri) => sizes[uri] ?? 0,
     persistFile: async (uri) => `${uri}.saved`,
+    renderJpeg: async (uri) => ({ base64: "YWJj", uri: `${uri}.jpg` }),
   };
 }
 
@@ -52,6 +53,34 @@ describe("watching a queued share's file reads", () => {
       "file:///cache/a.jpg.saved",
     );
     expect(tracked.failures).toHaveLength(0);
+  });
+
+  it("counts a JPEG render that fails after decoding, not one that cannot decode", async () => {
+    const undecodable = trackShareFileReads({ ...reads({}), renderJpeg: async () => null }, {});
+    await expect(
+      undecodable.reads.renderJpeg("data:image/svg+xml;base64,AAAA"),
+    ).resolves.toBeNull();
+    expect(undecodable.failures).toHaveLength(0);
+    const fullDisk = trackShareFileReads(
+      {
+        ...reads({}),
+        renderJpeg: async () => {
+          throw new Error("ENOSPC");
+        },
+      },
+      {},
+    );
+    await expect(fullDisk.reads.renderJpeg("data:image/heic;base64,AAAA")).rejects.toThrow(
+      "ENOSPC",
+    );
+    expect(fullDisk.failures).toHaveLength(1);
+  });
+
+  it("counts a saved copy of a rendered JPEG that reads as empty as a failed read", async () => {
+    const tracked = trackShareFileReads(reads({}), {});
+    const rendered = await tracked.reads.renderJpeg("data:image/heic;base64,AAAA");
+    const copy = await tracked.reads.persistFile(rendered!.uri, "IMG_0001.jpg");
+    await expect(tracked.reads.readSize(copy)).rejects.toThrow("read as empty");
   });
 
   it("counts a read or save that throws", async () => {

@@ -55,13 +55,23 @@ function shrinkToByteLimit(
   return next.width < size.width || next.height < size.height ? next : null;
 }
 
+/** Thrown by the first decode of a render: the source is not an image this device can read. */
+class UndecodableImage {
+  readonly _tag = "UndecodableImage";
+}
+
 async function renderPhotoLoop(
   uri: string,
   format: "jpeg" | "png",
   includeBase64: boolean,
 ): Promise<{ base64: string | undefined; sizeBytes: number; uri: string }> {
   const { ImageManipulator, SaveFormat } = await import("expo-image-manipulator");
-  let image = await ImageManipulator.manipulate(uri).renderAsync();
+  let image = await ImageManipulator.manipulate(uri)
+    .renderAsync()
+    .catch((): never => {
+      // The native error can carry the whole source URI, a data URI's bytes included: never log it.
+      throw new UndecodableImage();
+    });
   try {
     let size = fitImageAttachmentSize(image);
     for (let shrinks = 0; ; shrinks += 1) {
@@ -109,6 +119,21 @@ export async function renderPhoto(
   return { base64: rendered.base64!, uri: rendered.uri };
 }
 
+/**
+ * Renders an image as a JPEG within the attachment limits, or null when it cannot be decoded. A
+ * failure after decoding (saving the JPEG to a full disk) is thrown: the image itself is fine.
+ */
+export async function renderPhotoIfDecodable(
+  uri: string,
+): Promise<{ base64: string; uri: string } | null> {
+  try {
+    return await renderPhoto(uri, "jpeg");
+  } catch (error) {
+    if (error instanceof UndecodableImage) return null;
+    throw error;
+  }
+}
+
 export async function renderPhotoFile(
   uri: string,
   format: "jpeg" | "png" = "jpeg",
@@ -130,7 +155,11 @@ export async function fitComposerImage(image: {
     if (dimensions === null || fitImageAttachmentSize(dimensions) === null) return null;
     return await renderPhoto(image.uri, mimeType === "image/png" ? "png" : "jpeg");
   } catch (error) {
-    console.warn("[composer-images] could not scale an oversized image", error);
+    // Its name only: the URI is often a data URI holding the whole image.
+    console.warn(
+      "[composer-images] could not scale an oversized image",
+      error instanceof Error ? error.name : error instanceof UndecodableImage ? error._tag : "",
+    );
     return null;
   }
 }
