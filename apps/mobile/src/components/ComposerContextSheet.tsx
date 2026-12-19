@@ -19,7 +19,7 @@ import { sourceControlClients } from "@noli/client-runtime/source-control-client
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { videoMimeType } from "@noli/shared/video";
 import { useState } from "react";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ReviewCommentCard, useReviewCommentColors } from "../features/review/ReviewCommentCard";
 import { reviewCommentRangeText } from "../features/review/reviewCommentSelection";
@@ -29,10 +29,10 @@ import {
   type DraftComposerAttachment,
 } from "../lib/composerImages";
 import { contextImageGallery } from "../lib/contextImageGallery";
-import { contextChipPresentation } from "../lib/composerChipPresentation";
 import { contextSheetShowsKind, issueTrackerName, issueWebLink } from "../lib/composerContextSheet";
-import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { tryOpenWebLink } from "../lib/openExternalUrl";
+import { issueStatus } from "../features/issues/issuePresentation";
+import { SymbolView } from "./ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "./ui/FilePreviewModal";
 import { VideoPreviewModal } from "./ui/VideoPreviewModal";
 import { ComposerContextAttachment } from "./ComposerContextAttachment";
@@ -81,7 +81,7 @@ function ContextField(props: {
  */
 function IssueContextDetails({ record }: { readonly record: IssueContextRecord }) {
   const gt = useGT();
-  const presentation = contextChipPresentation("issue", record);
+  const status = issueStatus(record.state);
   const tracker = issueTrackerName(record.tracker);
   const link = issueWebLink(record.url);
   return (
@@ -100,15 +100,8 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
         >
           ·
         </Text>
-        {presentation.icon ? (
-          <Image
-            accessible={false}
-            source={CONTEXT_CHIP_ICON_SOURCES[presentation.icon]}
-            resizeMode="contain"
-            style={{ width: 12, height: 12, tintColor: presentation.accent }}
-          />
-        ) : null}
-        <Text className="text-xs text-foreground-muted">{record.state.name}</Text>
+        <SymbolView name={status.icon} size={12} tintColorClassName={status.tint} />
+        <Text className={`text-xs font-noli-medium ${status.text}`}>{status.label}</Text>
       </View>
       <Text selectable className="text-base font-noli-medium text-foreground">
         {record.title}

@@ -2,9 +2,10 @@ import { sourceControlClients } from "@noli/client-runtime/source-control-client
 import type { KnownComposerContextKind } from "@noli/contracts";
 
 /**
- * The kinds the context sheet shows a body for. Every kind the contracts know must be listed, so a
- * Noli bump that adds one fails typecheck until the sheet renders it; at runtime any kind missing
- * here gets the notice that this version of the app can't show it, never an empty sheet.
+ * The kinds the context sheet has a body for. Every kind the contracts know must be listed, so a
+ * Noli bump that adds one fails typecheck until someone decides how the sheet shows it; at runtime
+ * any kind missing here gets the notice that this version of the app can't show it, never an empty
+ * sheet.
  */
 const CONTEXT_SHEET_KINDS = {
   image: true,
@@ -26,14 +27,14 @@ export function contextSheetShowsKind(kind: string): boolean {
 }
 
 /**
- * The issue's link when it is a web address with a host, with that host; anything else gets no
- * button.
+ * The issue's link, as parsed, when it is a web address with a host, with that host; anything else
+ * gets no button.
  */
 export function issueWebLink(url: string): { readonly url: string; readonly host: string } | null {
   try {
     const parsed = new URL(url);
     return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname
-      ? { url, host: parsed.hostname }
+      ? { url: parsed.href, host: parsed.hostname }
       : null;
   } catch {
     return null;

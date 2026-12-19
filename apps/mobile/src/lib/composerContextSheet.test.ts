@@ -39,6 +39,13 @@ describe("issueWebLink", () => {
     });
   });
 
+  it("opens the address as parsed, not as written", () => {
+    expect(issueWebLink("https://GitHub.com/example/noli/issues/42 ")).toEqual({
+      url: "https://github.com/example/noli/issues/42",
+      host: "github.com",
+    });
+  });
+
   it("gives no link for anything else", () => {
     expect(issueWebLink("https://")).toBeNull();
     expect(issueWebLink("javascript:alert(1)")).toBeNull();
