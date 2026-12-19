@@ -67,6 +67,10 @@ interface Fake {
   keptRemovals?: number;
   /** Asked at each snapshot that leaves an entry out, after `keptRemovals`: true keeps it. */
   keepsRemoval?: () => boolean;
+  /** Awaited between a removed entry going and its data being cleared, as the real registry does. */
+  duringRemoval?: () => Promise<void>;
+  /** Environments whose data a removal cleared. */
+  cleaned?: Set<EnvironmentId>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -231,7 +235,17 @@ const makeRegistry = (
     keptRemovals = 0,
     keptReplacements = 0,
     keepsRemoval = () => false,
-  }: Pick<Fake, "beforeResume" | "keptRemovals" | "keptReplacements" | "keepsRemoval">,
+    duringRemoval,
+    cleaned,
+  }: Pick<
+    Fake,
+    | "beforeResume"
+    | "keptRemovals"
+    | "keptReplacements"
+    | "keepsRemoval"
+    | "duringRemoval"
+    | "cleaned"
+  >,
 ) =>
   Effect.gen(function* () {
     let keeping = keptRemovals;
@@ -342,8 +356,15 @@ const makeRegistry = (
             });
           }
           const left = [...entries.keys()].filter((id) => !seen.has(id));
+          let removed: EnvironmentId[] = [];
           if (left.length > 0 && keeping > 0) keeping -= 1;
-          else if (left.length === 0 || !keepsRemoval()) for (const id of left) entries.delete(id);
+          else if (left.length === 0 || !keepsRemoval()) removed = left;
+          for (const id of removed) entries.delete(id);
+          if (removed.length > 0 && duringRemoval !== undefined) {
+            yield* publish;
+            yield* Effect.promise(duringRemoval);
+          }
+          for (const id of removed) cleaned?.add(id);
           for (const id of entries.keys()) check(id);
           yield* publish;
           yield* Queue.offer(
@@ -3018,4 +3039,169 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.live("keeps a Forget the registry could not finish while another machine is learned", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === B ? descriptor(envB, "Laptop") : descriptor(envA, "Studio"),
+        session: () => new Promise(() => undefined),
+        keptRemovals: 100,
+      }),
+      stored(),
+      ({ follower, driver, saves, stored: current }) =>
+        Effect.gen(function* () {
+          const failed = yield* follower.forget(envA).pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "PlatformEnvironmentRemovalError" });
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          let latest = yield* Queue.take(saves);
+          while (latest.machines.length === 0) latest = yield* Queue.take(saves);
+          expect(current().forgetting).toEqual([
+            { instanceId: A, environmentId: envA, label: "Studio" },
+          ]);
+        }),
+      quickBackoff,
+    ),
+  );
+
+  it.effect("finishes a removal it began, though the loop that applied it ends meanwhile", () => {
+    let keep = true;
+    const cleaned = new Set<EnvironmentId>();
+    let removing: () => void = () => undefined;
+    let finish: () => void = () => undefined;
+    const removalBegun = new Promise<void>((resolve) => (removing = resolve));
+    const removalHeld = new Promise<void>((resolve) => (finish = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [C, 50_003],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === C ? descriptor(envC, "Laptop") : descriptor(envA, "Studio"),
+        keepsRemoval: () => keep,
+        cleaned,
+        duringRemoval: () => {
+          removing();
+          return removalHeld;
+        },
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* untilAll(changes, [`resume ${envA}`, `resume ${envC}`]);
+          const forgetting = yield* follower.forget(envA).pipe(Effect.flip, Effect.forkChild);
+          // A step at a time: each backoff is asked only once the try before it has failed.
+          for (let step = 0; step < 6; step += 1) yield* TestClock.adjust("10 seconds");
+          expect(yield* Fiber.join(forgetting)).toMatchObject({
+            _tag: "PlatformEnvironmentRemovalError",
+          });
+          // C's next refresh applies a snapshot, and the registry begins removing A's entry.
+          keep = false;
+          yield* TestClock.adjust("20 seconds");
+          yield* Effect.promise(() => removalBegun);
+          // A Retry ends C's loop while the registry is between the entry and the data.
+          const retrying = yield* follower.retry(envC).pipe(Effect.forkChild);
+          // Stopped first, then its loop is ended: released only once that has been asked.
+          yield* until(changes, `suspend ${envC}`);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          finish();
+          yield* Fiber.join(retrying);
+          expect(cleaned.has(envA)).toBe(true);
+        }),
+    );
+  });
+
+  it.effect(
+    "stops a machine whose refresh a switch-off gives up, though the switch is not saved",
+    () => {
+      let sessionsAsked = 0;
+      let answer: (value: ExchangeAnswer) => void = () => undefined;
+      return run(
+        fake({
+          session: () => {
+            sessionsAsked += 1;
+            if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
+            // The refresh is still out when the switch goes off; the session after it fails.
+            if (sessionsAsked === 2)
+              return new Promise<ExchangeAnswer>((resolve) => (answer = resolve));
+            return Promise.reject(nativeFailure("unavailable"));
+          },
+          beforeSave: () => Promise.reject(new Error("locked")),
+        }),
+        stored(),
+        ({ follower, driver, changes, sessions }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Queue.take(sessions);
+            yield* TestClock.adjust("20 seconds");
+            yield* Queue.take(sessions);
+            const failed = yield* follower.setEnabled(envA, false).pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshMachineStoreError" });
+            yield* Queue.take(sessions);
+            // The abandoned refresh is answered late: a grant with no shared version.
+            answer({
+              status: 200,
+              body: JSON.stringify({
+                bearerToken: "t",
+                protocolVersions: [9],
+                forwardedGuard: true,
+              }),
+            });
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            expect(driver.forwarding.has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "lets Retry lift the connection's own verdict once a verdict of its own has gone",
+    () => {
+      let skewed = false;
+      return run(
+        fake({
+          // Once skewed, the machine answers with no shared version; the same token otherwise.
+          session: async () =>
+            skewed
+              ? {
+                  status: 200,
+                  body: JSON.stringify({
+                    bearerToken: "fresh",
+                    protocolVersions: [9],
+                    forwardedGuard: true,
+                  }),
+                }
+              : guardedGrant,
+        }),
+        stored(),
+        ({ follower, snapshots, changes, refuse }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* refuse(envA);
+            yield* until(changes, `refuse ${envA}`);
+            skewed = true;
+            yield* TestClock.adjust("20 seconds");
+            yield* verdictFor(snapshots, envA);
+            // Updated, the machine shares a version again; Retry asks it, with the same token.
+            skewed = false;
+            yield* follower.retry(envA);
+            yield* until(changes, `clear ${envA}`);
+          }),
+      );
+    },
+  );
 });

@@ -238,6 +238,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   };
   /** Ending a machine's loop and starting the next is one step: two never run for one machine. */
   const loopLock = yield* Semaphore.make(1);
+  /**
+   * Machines the user asked again (Retry, or switching on): their next grant clears a verdict the
+   * connection reached itself, whatever verdict of the follower's stood when they asked.
+   */
+  const retried = new Set<string>();
   /** How often each machine's forwarding was stopped: a turn that forwards checks none came between. */
   const stops = new Map<string, number>();
   const loops = yield* FiberMap.make<string>();
@@ -359,13 +364,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     ];
   });
 
-  /** Applies the whole snapshot: every stored machine and retired binding, nothing else. */
+  /**
+   * Applies the whole snapshot: every stored machine and retired binding, nothing else. Never cut
+   * short once begun: a removal the registry has started deletes the entry before the data.
+   */
   const apply = applyLock.withPermits(1)(
     Effect.gen(function* () {
       yield* registry.reconcilePlatform(yield* snapshotOf());
       for (const environmentId of pendingOff) yield* switchOffInRegistry(environmentId);
       yield* settleRemovals;
-    }),
+    }).pipe(Effect.uninterruptible),
   );
 
   /**
@@ -525,6 +533,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // identity) is taken over by the live machine: its data stays, and it is never held twice.
       const retired = latest.retired.filter((binding) => binding.environmentId !== environmentId);
       return {
+        ...latest,
         machines: [
           ...latest.machines.filter((machine) => machine.instanceId !== instanceId),
           // Off if either says so: the machine's own switch, or the retired binding's it takes over.
@@ -800,9 +809,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (!(yield* ensureInstalled(machine))) {
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
-    // A new token means a restarted server, perhaps an updated one: what the connection last
-    // found wrong with it is asked again.
-    if (renewed) yield* clearConnectionVerdict(machine);
+    // A new token means a restarted server, perhaps an updated one, and a retry asks again: what
+    // the connection last found wrong with it is asked again.
+    if (retried.delete(instanceId) || renewed) yield* clearConnectionVerdict(machine);
     const stopsBefore = stops.get(instanceId) ?? 0;
     const forwarding = yield* call(() => {
       const asked = native.setForwarding(instanceId, true);
@@ -901,8 +910,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* machineFor(instanceId))?.enabled === false) return;
     // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on).
     // A foreground asks a version skew again, as the machine may have been updated meanwhile.
-    if (how === "retry") yield* toggle(settled, instanceId, false);
-    else if ((yield* Ref.get(settled)).has(instanceId)) return;
+    if (how === "retry") {
+      yield* toggle(settled, instanceId, false);
+      retried.add(instanceId);
+    } else if ((yield* Ref.get(settled)).has(instanceId)) return;
     yield* loopLock.withPermits(1)(
       Effect.gen(function* () {
         // Checked under the lock: two at once (a status and a start, say) start one loop.
@@ -922,17 +933,23 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Holds a machine for a command: under the loop lock, so no loop starts between the two. */
   const hold = (instanceId: string) =>
     loopLock.withPermits(1)(
-      toggle(held, instanceId, true).pipe(Effect.andThen(FiberMap.remove(loops, instanceId))),
+      toggle(held, instanceId, true).pipe(Effect.andThen(endLoop(instanceId))),
     );
 
-  const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
-    // A turn under way is given up stopped (suspended and refusing): the answer it was waiting
-    // for, a grant with no shared version or a new token, say, is never read.
+  /**
+   * Ends the machine's loop. A turn under way is given up stopped (suspended and refusing): the
+   * answer it was waiting for, a grant with no shared version or a new token, say, is never read.
+   * A forward it had asked may still land natively; the entry stays suspended until a turn resumes it.
+   */
+  const endLoop = Effect.fnUntraced(function* (instanceId: string) {
     const machine = yield* machineFor(instanceId);
     if (turning.has(instanceId) && machine !== undefined) yield* stopForwarding(machine);
-    // A loop already running ends first: two turns never run for one machine. A forward it had
-    // asked may still land natively; the entry stays suspended until the next turn resumes it.
     yield* FiberMap.remove(loops, instanceId);
+  });
+
+  const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
+    // A loop already running ends first: two turns never run for one machine.
+    yield* endLoop(instanceId);
     // Checked again once it has ended: a command may have held the machine, or a verdict come.
     if (!(yield* mayFollow(instanceId)) || (yield* Ref.get(settled)).has(instanceId)) return;
     yield* FiberMap.run(
@@ -964,7 +981,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     const forgetting = forgettingOf(stored);
     if (forgetting.length > 0) {
       yield* applyLock.withPermits(1)(
-        snapshotOf(forgetting).pipe(Effect.flatMap(registry.reconcilePlatform)),
+        snapshotOf(forgetting).pipe(
+          Effect.flatMap(registry.reconcilePlatform),
+          Effect.uninterruptible,
+        ),
       );
       for (const binding of forgetting) {
         if (yield* registered(binding.environmentId)) removing.add(binding.environmentId);
@@ -1356,6 +1376,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           yield* toggle(absent, machine.instanceId, false);
           waits.delete(machine.instanceId);
           readyIn.delete(machine.instanceId);
+          retried.delete(machine.instanceId);
           pendingOff.delete(environmentId);
           yield* Ref.update(pairedNames, (all) => {
             const next = new Map(all);
@@ -1524,7 +1545,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // Started apart: opening the node can take seconds, and commands run one at a time.
       if (forwardedDial === undefined) yield* Effect.forkIn(startNode, scope);
       yield* startLoop(machine.instanceId, machine.label, "retry");
-      if (machine.enabled) yield* clearConnectionVerdict(machine);
     }
     yield* registry.retryNow(environmentId);
   });
