@@ -431,12 +431,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       }),
     );
 
-  const pend = (machine: PendingMachine) =>
+  /** `seen`: when the claim was seen (its descriptor came back), if it is a claim. */
+  const pend = (machine: PendingMachine, seen?: number) =>
     Effect.sync(() => {
       // The claim's first moment is kept while it stands, however often it is made again.
       if (machine.reason === "waiting" && !claimedAt.has(machine.instanceId)) {
-        moment += 1;
-        claimedAt.set(machine.instanceId, moment);
+        if (seen === undefined) moment += 1;
+        claimedAt.set(machine.instanceId, seen ?? moment);
       }
     }).pipe(
       Effect.andThen(
@@ -646,8 +647,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    */
   const learn = Effect.fn("mobile.mesh.learnMachine")(function* (instanceId: string, name: string) {
     const answer = yield* call(() => native.descriptor(instanceId));
-    // It answered as itself, whatever the answer says or becomes: kept before anything else.
+    // It answered as itself, whatever the answer says or becomes: kept before anything else. The
+    // same moment is when a claim it makes was seen, however long saving it takes.
     yield* answered(instanceId);
+    const seen = moment;
     const descriptor = readDescriptor(answer);
     if (Option.isNone(descriptor)) return false;
     const { environmentId } = descriptor.value;
@@ -722,21 +725,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // A stored machine is not offered a hand-over: it has a registration of its own.
       if (known !== undefined) return "claimed";
       const paired = holder !== undefined && (yield* Ref.get(pairedNames)).has(holder.instanceId);
-      yield* pend({
-        instanceId,
-        name: label,
-        reason: "waiting",
-        ...(holder === undefined
-          ? {}
-          : {
-              holder: {
-                instanceId: holder.instanceId,
-                environmentId: holder.environmentId,
-                label: holder.label,
-                paired,
-              },
-            }),
-      });
+      yield* pend(
+        {
+          instanceId,
+          name: label,
+          reason: "waiting",
+          ...(holder === undefined
+            ? {}
+            : {
+                holder: {
+                  instanceId: holder.instanceId,
+                  environmentId: holder.environmentId,
+                  label: holder.label,
+                  paired,
+                },
+              }),
+        },
+        seen,
+      );
       return "claimed";
     }
     yield* unpend(instanceId);
@@ -1318,6 +1324,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (bound !== undefined) yield* exclusive(event.instanceId)(markStopped(bound));
       yield* setRoute(event.instanceId, (route) => ({ ...route, port: 0 }));
     }
+    // A denial is the machine answering as itself, held or not: kept for any hand-over first.
+    if (event.reason === "denied") yield* answered(event.instanceId);
     // A machine a Forget or a switch-off holds is left to it: no event settles or restarts it.
     if ((yield* Ref.get(held)).has(event.instanceId)) return;
     const machine = yield* machineFor(event.instanceId);

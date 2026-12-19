@@ -204,12 +204,24 @@ function RetiredSection(props: {
   const gt = useGT();
   const forget = useAtomCommand(forgetRetiredEnvironment, "mesh forget retired environment");
   if (props.retired.length === 0) return null;
+  // Two earlier environments of one machine read alike: each is told apart by its own id.
+  const names = new Map<string, number>();
+  for (const retired of props.retired) {
+    names.set(retired.machineName, (names.get(retired.machineName) ?? 0) + 1);
+  }
+  const shown = (retired: RetiredRow): RetiredRow =>
+    (names.get(retired.machineName) ?? 0) > 1
+      ? {
+          ...retired,
+          machineName: `${retired.machineName} (${retired.environmentId.slice(0, 12)})`,
+        }
+      : retired;
   return (
     <SettingsSection
       title={gt`Reset machines`}
       footer={gt`This phone keeps what it cached from a machine's earlier environment until you let it go.`}
     >
-      {props.retired.map((retired) => (
+      {props.retired.map(shown).map((retired) => (
         <ListActionRow
           key={retired.environmentId}
           icon="exclamationmark.triangle"

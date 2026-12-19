@@ -50,7 +50,7 @@ export async function confirmStateResetAcknowledged(
       unsentSummary(counts),
       m(
         msg(
-          "Pair your machines again first: each one you pair again keeps its threads, drafts and outbox here. The rest are forgotten, with what this phone keeps of them.",
+          "Pair your machines again first: each one you pair again keeps its threads, drafts and outbox here. One that comes back under a new identity keeps them only once you use the older record's data for it. The rest are forgotten, with what this phone keeps of them.",
         ),
       ),
     ].join("\n\n"),

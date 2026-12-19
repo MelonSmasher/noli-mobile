@@ -4349,4 +4349,92 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("counts a denial the transport reports as the older machine answering", () => {
+    let gone = false;
+    const unless = <T>(value: T) =>
+      gone ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(value);
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) => (instanceId === A ? unless(undefined) : Promise.resolve()),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? unless(descriptor(envA, "Studio"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        session: (instanceId) =>
+          instanceId === A ? unless(guardedGrant) : new Promise(() => undefined),
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          // A denies a forwarded connection after B's claim, then cannot be reached.
+          gone = true;
+          driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
+
+  it.effect("dates a claim from when its descriptor came back, not from when it was saved", () => {
+    let gone = false;
+    const save = heldSave();
+    const unless = <T>(value: T) =>
+      gone ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(value);
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) => (instanceId === A ? unless(undefined) : Promise.resolve()),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? unless(descriptor(envA, "Studio"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        session: (instanceId) =>
+          instanceId === A ? unless(guardedGrant) : new Promise(() => undefined),
+        // B's claim is being saved while A answers.
+        beforeSave: save.beforeSave,
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* Effect.promise(() => save.started);
+          // A's refresh answers while B's claim is held in its save.
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `resume ${envA}`);
+          gone = true;
+          save.release();
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
 });
