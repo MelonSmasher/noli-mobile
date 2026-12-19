@@ -186,6 +186,38 @@ describe("the storage gate", () => {
     expect(test.settled).toEqual(OPEN);
   });
 
+  it("does not miss an unlock that arrives while an attempt is running", async () => {
+    const gate = createStorageGate<string>();
+    const signals = new Set<() => void>();
+    const second = Promise.withResolvers<StorageOpening<string>>();
+    let attempts = 0;
+    const done = gate.start({
+      waitForProtectedData: async () => {},
+      whenBackstopHolds: async () => {},
+      runLegacyWipe: async () => "wiped",
+      openStorage: async () => {
+        attempts += 1;
+        if (attempts === 1) return { state: "locked" };
+        if (attempts === 2) return second.promise;
+        return { state: "ready", storage: "database" };
+      },
+      onRetrySignal: (listener) => {
+        signals.add(listener);
+        return { remove: () => signals.delete(listener) };
+      },
+      onStuck: () => {},
+      warn: () => {},
+    });
+    await flush();
+    expect(attempts).toBe(2);
+    // The unlock comes while the second attempt still reads the keystore as locked.
+    for (const listener of signals) listener();
+    second.resolve({ state: "locked" });
+    await done;
+    expect(attempts).toBe(3);
+    await expect(gate.whenStorageOpened()).resolves.toBe("database");
+  });
+
   it("runs once however often it is started", async () => {
     const test = harness({});
     expect(test.gate.start(test.steps)).toBe(test.gate.start(test.steps));

@@ -80,10 +80,6 @@ vi.mock("expo-secure-store", () => ({
   setItemAsync: mocks.setItemAsync,
 }));
 
-vi.mock("expo-sqlite", () => ({
-  openDatabaseAsync: vi.fn(() => Promise.resolve(mocks.database)),
-}));
-
 vi.mock("expo-crypto", () => ({
   getRandomBytes: vi.fn(() => new Uint8Array(16)),
 }));

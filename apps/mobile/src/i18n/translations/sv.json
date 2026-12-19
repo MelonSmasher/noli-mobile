@@ -5790,7 +5790,7 @@
   "a62be71183d9bef2": "Noli kan inte öppna sina data",
   "18f2d5782f83692d": "Noli kunde inte göra klart sin lagring, så dina sparade data öppnas inte än. Stäng Noli och öppna det igen.",
   "2a136f47aec961eb": "Noli började om på den här telefonen",
-  "d8c25d64c05221e5": "Noli kunde inte läsa de data som sparats på den här telefonen, så de raderades och Noli började om. Dina chattar kommer tillbaka från dina maskiner när de ansluter igen. Utkast och meddelanden som inte hade skickats har gått förlorade.",
+  "4cbf67f82848c614": "Noli kunde inte läsa de data som sparats på den här telefonen, så de raderades och Noli började om. Dina chattar kommer tillbaka från dina maskiner när de ansluter igen.",
   "35325225704f953e": "Försök igen eller ta bort den misslyckade bilagan",
   "730db67b8fa5c1ac": [["label"], " · inte tillgänglig"],
   "79da500ca91c35a5": ["Ta bort kontextobjekt tills det finns högst ", ["max"], "."],

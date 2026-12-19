@@ -61,22 +61,33 @@ async function untilDone(
 ): Promise<void> {
   if ((await attempt()) === "done") return;
   await steps.waitForProtectedData();
-  const second = await attempt();
-  if (second === "done") return;
-  if (second === "failed") steps.onStuck();
   await new Promise<void>((resolve) => {
+    // Listening starts before the next attempt, and a signal during an attempt runs one more after
+    // it, so an unlock is never missed.
     let running = false;
-    const subscription = steps.onRetrySignal(() => {
-      if (running) return;
+    let again = false;
+    const run = () => {
+      if (running) {
+        again = true;
+        return;
+      }
       running = true;
       void attempt().then((result) => {
         running = false;
+        if (result === "done") {
+          subscription.remove();
+          resolve();
+          return;
+        }
         if (result === "failed") steps.onStuck();
-        if (result !== "done") return;
-        subscription.remove();
-        resolve();
+        if (again) {
+          again = false;
+          run();
+        }
       });
-    });
+    };
+    const subscription = steps.onRetrySignal(run);
+    run();
   });
 }
 

@@ -5829,7 +5829,7 @@
   "a62be71183d9bef2": "Noli no puede abrir sus datos",
   "18f2d5782f83692d": "Noli no pudo terminar de preparar su almacenamiento, así que todavía no abrirá tus datos guardados. Cierra Noli y vuelve a abrirlo.",
   "2a136f47aec961eb": "Noli empezó de cero en este teléfono",
-  "d8c25d64c05221e5": "Noli no pudo leer los datos que había guardado en este teléfono, así que los borró y empezó de cero. Tus chats vuelven desde tus máquinas a medida que se reconectan. Los borradores y mensajes que no se habían enviado se perdieron.",
+  "4cbf67f82848c614": "Noli no pudo leer los datos que había guardado en este teléfono, así que los borró y empezó de cero. Tus chats vuelven desde tus máquinas a medida que se reconectan.",
   "35325225704f953e": "Reintenta o quita el adjunto fallido",
   "730db67b8fa5c1ac": [["label"], " · no disponible"],
   "79da500ca91c35a5": ["Quita elementos de contexto hasta que haya como máximo ", ["max"], "."],

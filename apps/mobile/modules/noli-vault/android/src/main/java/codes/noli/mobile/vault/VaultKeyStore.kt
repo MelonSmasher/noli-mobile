@@ -161,39 +161,7 @@ class KeystoreVaultKeyStore(
             }
         }
 
-    private fun classify(error: Throwable): Int =
-        generateSequence(error) { it.cause }.firstNotNullOfOrNull(::classifyCause) ?: UNAVAILABLE
-
-    private fun classifyCause(cause: Throwable): Int? =
-        when {
-            cause is KeyPermanentlyInvalidatedException || cause is UnrecoverableKeyException -> {
-                MISSING
-            }
-
-            cause is UserNotAuthenticatedException -> {
-                LOCKED
-            }
-
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cause is AndroidKeyStoreException -> {
-                classifyKeystore(cause)
-            }
-
-            else -> {
-                null
-            }
-        }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun classifyKeystore(error: AndroidKeyStoreException): Int =
-        when {
-            error.numericErrorCode == AndroidKeyStoreException.ERROR_KEY_DOES_NOT_EXIST -> MISSING
-
-            error.requiresUserAuthentication() ||
-                error.numericErrorCode == AndroidKeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED ||
-                error.numericErrorCode == AndroidKeyStoreException.ERROR_KEYSTORE_UNINITIALIZED -> LOCKED
-
-            else -> UNAVAILABLE
-        }
+    private fun classify(error: Throwable): Int = classifyKeystoreFailure(error)
 
     companion object {
         // 0.2's database has its own alias: 0.1.x's `noli-vault.cache-v1` is never reused (the
@@ -207,8 +175,45 @@ class KeystoreVaultKeyStore(
         private const val TAG_BITS = 128
         private const val TAG_BYTES = TAG_BITS / 8
         private val AAD = "noli-vault.cache-v2".toByteArray(Charsets.US_ASCII)
-        private const val MISSING = 0
-        private const val LOCKED = 1
-        private const val UNAVAILABLE = 2
+        internal const val MISSING = 0
+        internal const val LOCKED = 1
+        internal const val UNAVAILABLE = 2
     }
 }
+
+/**
+ * Why a Keystore call failed: the key is gone (MISSING, so new keys replace it and what it
+ * protected), or it cannot be used now (LOCKED, UNAVAILABLE: nothing is erased and the storage gate
+ * tries again). The most specific reason in the chain wins. `KeyStore.getKey` wraps every Keystore
+ * failure but a missing key in an UnrecoverableKeyException, so from API 33 its Keystore code
+ * decides, and a wrapper without one is not proof the key is gone.
+ */
+internal fun classifyKeystoreFailure(error: Throwable): Int {
+    val chain = generateSequence(error) { it.cause }.toList()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let { return classifyKeystoreCode(it) }
+    }
+    return when {
+        chain.any { it is UserNotAuthenticatedException } -> KeystoreVaultKeyStore.LOCKED
+        chain.any { it is KeyPermanentlyInvalidatedException } -> KeystoreVaultKeyStore.MISSING
+        // Before API 33 the cause carries no code, so this is the best evidence there is.
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && chain.any { it is UnrecoverableKeyException } ->
+            KeystoreVaultKeyStore.MISSING
+        else -> KeystoreVaultKeyStore.UNAVAILABLE
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun classifyKeystoreCode(error: AndroidKeyStoreException): Int =
+    when {
+        error.requiresUserAuthentication() ||
+            error.numericErrorCode == AndroidKeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED ||
+            error.numericErrorCode == AndroidKeyStoreException.ERROR_KEYSTORE_UNINITIALIZED -> KeystoreVaultKeyStore.LOCKED
+
+        error.isTransientFailure -> KeystoreVaultKeyStore.UNAVAILABLE
+
+        error.numericErrorCode == AndroidKeyStoreException.ERROR_KEY_DOES_NOT_EXIST ||
+            error.numericErrorCode == AndroidKeyStoreException.ERROR_KEY_CORRUPTED -> KeystoreVaultKeyStore.MISSING
+
+        else -> KeystoreVaultKeyStore.UNAVAILABLE
+    }

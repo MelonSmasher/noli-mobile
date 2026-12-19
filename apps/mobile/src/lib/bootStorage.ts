@@ -2,7 +2,7 @@ import { msg } from "gt-react-native";
 import { Alert, AppState } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
-import { noliVault } from "../../modules/noli-vault";
+import { type CacheDiscard, noliVault } from "../../modules/noli-vault";
 import { m } from "../i18n/messages";
 import { waitForProtectedData } from "./protectedData";
 import {
@@ -20,6 +20,9 @@ const DATABASE_NAME = "noli-client.db";
 /** The vault's sealed files. */
 const SEALED_DIRECTORY = "sealed";
 
+/** Why the vault replaced the database, kept across attempts: a retry's prepare reports none. */
+let discarded: CacheDiscard | null = null;
+
 /**
  * Steps 3 and 4 of the gate: the vault holds the database key in SQLite's keying extension, then
  * expo-sqlite opens the database, which the extension keys inside SQLite's own open.
@@ -28,9 +31,10 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
   const cache = await noliVault().prepareCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
   if (cache.state !== "ready") return cache;
+  discarded ??= cache.discarded;
   const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
   const database = await SQLite.openDatabaseAsync(DATABASE_NAME, {}, directory);
-  return { state: "ready", storage: { database, discarded: cache.discarded } };
+  return { state: "ready", storage: { database, discarded } };
 }
 
 function nativeSteps(): StorageGateSteps<OpenedStorage> {
@@ -94,7 +98,7 @@ function noticeDiscardedStorage(): void {
     m(msg("Noli started over on this phone")),
     m(
       msg(
-        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
+        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect.",
       ),
     ),
   );
