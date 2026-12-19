@@ -174,4 +174,20 @@ describe("the Noli Mesh machines in Settings", () => {
     });
     expect(machineDescription(list.machines[0]!, null)).toMatch(/Pair it again to keep/);
   });
+
+  it("tells machines with one name apart by their instance", () => {
+    const list = meshMachines({
+      status: status({
+        servers: [
+          { instance_id: B, peer_id: "peer-b", name: "studio" },
+          { instance_id: C, peer_id: "peer-c", name: "studio" },
+        ],
+      }),
+      entries: new Map(),
+      pending: NO_PENDING,
+    });
+    expect(list.machines.map((row) => row.name).sort()).toEqual(
+      [`studio (${B.slice(0, 8)})`, `studio (${C.slice(0, 8)})`].sort(),
+    );
+  });
 });

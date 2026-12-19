@@ -145,10 +145,24 @@ export function meshMachines(input: {
   const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
     a.name.localeCompare(b.name);
   return {
-    machines: [...rows.values()].sort(byName),
+    machines: distinct([...rows.values()]).sort(byName),
     retired: retired.sort((a, b) => a.machineName.localeCompare(b.machineName)),
     environmentIds,
   };
+}
+
+/**
+ * Machines that share a name are told apart by the start of their instance id: a hand-over or a
+ * Forget must say which one it acts on.
+ */
+function distinct(rows: readonly MeshMachineRow[]): MeshMachineRow[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
+  return rows.map((row) =>
+    (counts.get(row.name) ?? 0) > 1
+      ? { ...row, name: `${row.name} (${row.instanceId.slice(0, 8)})` }
+      : row,
+  );
 }
 
 /**

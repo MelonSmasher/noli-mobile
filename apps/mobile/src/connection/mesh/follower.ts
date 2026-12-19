@@ -357,6 +357,21 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   };
   const answered = (instanceId: string) => Effect.sync(() => noteAnswer(instanceId));
   /**
+   * A native exchange whose answer (a denial among them) is kept as the machine answering when it
+   * comes back, whether or not anyone still waits for it: a turn a command ended, say.
+   */
+  const exchange = (instanceId: string, run: () => Promise<ExchangeAnswer>) =>
+    call(() => {
+      const asked = run();
+      void asked.then(
+        () => noteAnswer(instanceId),
+        (error: unknown) => {
+          if (codeOf(error) === "denied") noteAnswer(instanceId);
+        },
+      );
+      return asked;
+    });
+  /**
    * The newest lifecycle epoch reported, as the native module reports it, before the queued
    * report is handled: a hand-over never outlasts a transition still waiting in the queue.
    */
@@ -658,11 +673,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * earlier environment came back takes it over again. Two machines never share an environment id.
    */
   const learn = Effect.fn("mobile.mesh.learnMachine")(function* (instanceId: string, name: string) {
-    const answer = yield* call(() => native.descriptor(instanceId));
-    // It answered as itself, whatever the answer says or becomes: kept before anything else. The
-    // same moment is when a claim it makes was seen, however long saving it takes.
-    yield* answered(instanceId);
-    const seen = moment;
+    // Kept as it answered, whatever the answer says or becomes; that moment is also when a claim
+    // it makes was seen, however long saving it takes.
+    const answer = yield* exchange(instanceId, () => native.descriptor(instanceId));
+    const seen = answeredAt.get(instanceId) ?? moment;
     const descriptor = readDescriptor(answer);
     if (Option.isNone(descriptor)) return false;
     const { environmentId } = descriptor.value;
@@ -912,7 +926,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // machine that refused this phone is denied, one Mesh Core does not reach waits for status.
     const stored = yield* machineFor(instanceId);
     if (learned === "denied") {
-      yield* answered(instanceId);
       if (stored !== undefined) return yield* settle(stored, { _tag: "denied" });
       // Not learned yet: the denial is kept by instance, so a foreground does not ask again.
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: { _tag: "denied" } }));
@@ -975,17 +988,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (!machine.enabled) return yield* idle(instanceId);
     if (!(yield* ensureBound(instanceId))) return yield* offline(machine, false);
 
-    const answer = yield* call(() => native.session(instanceId, body)).pipe(
-      // Any answer that comes back is the machine answering as itself.
-      Effect.tap(() => answered(instanceId)),
+    const answer = yield* exchange(instanceId, () => native.session(instanceId, body)).pipe(
       Effect.map(readSessionAnswer),
       Effect.catch((error) => Effect.succeed(error)),
     );
     if (isNativeCallError(answer)) {
-      if (answer.code === "denied") {
-        yield* answered(instanceId);
-        return yield* settle(machine, { _tag: "denied" });
-      }
+      if (answer.code === "denied") return yield* settle(machine, { _tag: "denied" });
       if (answer.code === "cancelled") {
         return { _tag: "again", after: "backoff" } satisfies Step as Step;
       }
@@ -1336,8 +1344,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (bound !== undefined) yield* exclusive(event.instanceId)(markStopped(bound));
       yield* setRoute(event.instanceId, (route) => ({ ...route, port: 0 }));
     }
-    // A denial is the machine answering as itself, held or not: kept for any hand-over first.
-    if (event.reason === "denied") yield* answered(event.instanceId);
     // A machine a command holds is left to it: no event settles or restarts it. A lost guard or
     // a denial still suspends it, as its listener refuses already and nothing else would.
     if ((yield* Ref.get(held)).has(event.instanceId)) {
@@ -1961,7 +1967,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (ready !== "ready") return ready;
     // Its node answers, so a read that cannot get through (a timeout among them) decides nothing
     // and fails the command: only a machine Mesh Core does not pair lets it go on from here.
-    return yield* call(() => native.descriptor(holderInstanceId)).pipe(
+    return yield* exchange(holderInstanceId, () => native.descriptor(holderInstanceId)).pipe(
       Effect.as("answers" as const),
       Effect.catchIf(
         (error) => error.code === "not_paired",
@@ -2010,8 +2016,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         }
         // A read of the waiting machine that gets nowhere is that machine's, not the holder's.
         const claimant = readDescriptor(
-          yield* call(() => native.descriptor(instanceId)).pipe(
-            Effect.tap(() => answered(instanceId)),
+          yield* exchange(instanceId, () => native.descriptor(instanceId)).pipe(
             Effect.catchTags({
               MeshNativeCallError: () =>
                 Effect.fail(new MeshHandOverError({ reason: "claimant_unreachable" })),

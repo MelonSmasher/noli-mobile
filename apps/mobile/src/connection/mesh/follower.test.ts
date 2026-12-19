@@ -4579,4 +4579,61 @@ describe("the Mesh route follower", () => {
           }),
       ),
   );
+
+  it.effect("keeps an answer that comes back after the turn that asked it was ended", () => {
+    let sessionsOfA = 0;
+    let readsOfB = 0;
+    let aGone = false;
+    let answerA: (value: ExchangeAnswer) => void = () => undefined;
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A && aGone
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
+        session: (instanceId) => {
+          if (instanceId !== A) return new Promise(() => undefined);
+          sessionsOfA += 1;
+          // A's refresh is still out when the hand-over ends its loop.
+          if (sessionsOfA === 2) return new Promise((resolve) => (answerA = resolve));
+          return Promise.resolve(guardedGrant);
+        },
+        descriptor: (instanceId) => {
+          if (instanceId === A) {
+            return aGone
+              ? Promise.reject(nativeFailure("unavailable"))
+              : Promise.resolve(descriptor(envA, "Studio"));
+          }
+          readsOfB += 1;
+          // While the hand-over reads B, A's refresh answers; then A cannot be reached.
+          if (readsOfB === 2) {
+            answerA(guardedGrant);
+            aGone = true;
+          }
+          return Promise.resolve(descriptor(envA, "Studio"));
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          yield* TestClock.adjust("20 seconds");
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
 });
