@@ -78,7 +78,7 @@ private func geometryStyle(wrap: Bool, fontSize: Int = 12, weight: String = "reg
   return ReviewDiffNativeStyle.resolve(payload)
 }
 // File headers take the chrome face JavaScript names, and the UI face when an older bundle names none.
-extension ReviewDiffContentView {
+private extension ReviewDiffContentView {
   func checkChromeFonts() throws {
     let size = CGFloat(11)
     func use(_ fields: String) throws {

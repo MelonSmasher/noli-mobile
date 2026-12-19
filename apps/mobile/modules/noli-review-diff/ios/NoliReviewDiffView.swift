@@ -1520,8 +1520,8 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
   }
 
   /// Paths and counts take the chrome face; with none named, the UI face, as before it existed.
-  /// JetBrains Mono ships no semibold, and CSS and Android draw a semibold request in its bold,
-  /// while CoreText would take the nearer medium; ask for bold so the platforms match.
+  /// JetBrains Mono ships no semibold, and CSS and Android draw the headers' semibold in its bold,
+  /// while CoreText would take the nearer medium; ask for bold so the headers match.
   private func chromeFont(size: CGFloat, weight: UIFont.Weight) -> UIFont {
     guard let chromeFontFamily = style.chromeFontFamily else {
       return reviewDiffFont(family: style.uiFontFamily, size: size, weight: weight, monospaced: false)
