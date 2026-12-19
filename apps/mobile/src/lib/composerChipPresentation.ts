@@ -1,9 +1,12 @@
 import { formatAttachmentSize } from "@noli/client-runtime/state/attachments";
 import { imageMimeType } from "@noli/shared/image";
 import { videoMimeType } from "@noli/shared/video";
+import type { KnownComposerContextKind } from "@noli/contracts";
+import { sanitizeComposerContextLabel } from "@noli/shared/composerContextReferences";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
+import { issueStateTone, type IssueStateTone } from "./issueState";
 
 import type { CONTEXT_CHIP_ICON_SOURCES } from "./contextChipIcons.generated";
 import { resolveMarkdownFileIcon, type MarkdownFileIcon } from "./markdownLinks";
@@ -52,7 +55,13 @@ const CONTEXT_CHIP_PRESENTATIONS = {
   environment: { accent: "#3f9a4f", icon: "server" },
   // An earlier response the message replies to. Mobile shows it as a plain labelled chip.
   response: { accent: "#7f8793", icon: null },
-} as const satisfies Record<string, ContextChipPresentation>;
+  // An issue whose state is not at hand, in a neutral ink; with one, it wears its state's below.
+  issue: { accent: "#7f8793", icon: "circle-dot" },
+  // Every kind the contracts know needs an entry here, so a Noli bump that adds one fails typecheck.
+} as const satisfies Record<
+  KnownComposerContextKind | "video" | "citation" | "pull-request",
+  ContextChipPresentation
+>;
 
 const CHIP_CONTRAST = 5;
 
@@ -108,6 +117,19 @@ export function contextChipLabel(
       );
 }
 
+/**
+ * An issue's chip shows its key, as the desktop's does; its title is in the sheet. The key goes
+ * into a message's Markdown link, so it is cleaned as any reference label is.
+ */
+export function contextReferenceLabel(
+  label: string,
+  record?: { readonly kind?: string; readonly displayKey?: string },
+): string {
+  return record?.kind === "issue" && record.displayKey
+    ? sanitizeComposerContextLabel(record.displayKey, "issue")
+    : label;
+}
+
 export function composerChipSizeSuffix(
   record?: { readonly kind?: string; readonly sizeBytes?: number },
   resolve: MessageResolver = m,
@@ -126,6 +148,13 @@ const PULL_REQUEST_CHIP_PRESENTATIONS = {
   closed: { accent: "#d55665", icon: "git-pull-request-closed" },
 } as const satisfies Record<string, ContextChipPresentation>;
 
+// The pull request's open, merged and draft inks, so green and violet mean the same on both.
+const ISSUE_CHIP_PRESENTATIONS = {
+  open: { accent: "#009f6e", icon: "circle-dot" },
+  completed: { accent: "#8a70dd", icon: "circle-check" },
+  stopped: { accent: "#7f8793", icon: "circle-slash" },
+} as const satisfies Record<IssueStateTone, ContextChipPresentation>;
+
 export function contextChipPresentation(
   kind: string,
   record?: {
@@ -136,6 +165,10 @@ export function contextChipPresentation(
     readonly pullRequest?: {
       readonly state?: string;
       readonly isDraft?: boolean;
+    };
+    readonly state?: {
+      readonly category?: string;
+      readonly closeReason?: string;
     };
   },
 ): ContextChipPresentation {
@@ -152,6 +185,9 @@ export function contextChipPresentation(
         : kind === "review-comment" && record?.sectionId?.startsWith("pull-request:")
           ? "pull-request"
           : kind;
+  if (presentationKind === "issue" && record?.state) {
+    return ISSUE_CHIP_PRESENTATIONS[issueStateTone(record.state)];
+  }
   if (presentationKind === "pull-request") {
     const pullRequest = record?.pullRequest;
     const state =

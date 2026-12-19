@@ -11,6 +11,7 @@ import { View } from "react-native";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { issueStateTone, type IssueStateTone } from "../../lib/issueState";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { issueEnvironment } from "../../state/issues";
 import { ENVIRONMENT_REQUEST_INTERRUPTED } from "../../state/query";
@@ -19,34 +20,36 @@ import { usePullRequestConnected } from "../pull-requests/usePullRequestConnecte
 import { issueTarget, type IssueParams } from "./issueParams";
 
 // Open and completed wear the pull request colors for open and merged; closed any other way
-// than completed is grey, because work that stopped must not look like work that finished.
+// than completed is grey, because work that stopped must not look like work that finished. The
+// tone is the one a composer's issue chip wears, so the chip, the sheet and this screen agree.
+const ISSUE_STATUS_STYLES = {
+  open: {
+    icon: "git.issue",
+    tint: "accent-adaptive-emerald-600-400",
+    text: "text-adaptive-emerald-600-400",
+  },
+  completed: {
+    icon: "checkmark.circle",
+    tint: "accent-adaptive-violet-600-400",
+    text: "text-adaptive-violet-600-400",
+  },
+  stopped: {
+    icon: "slash.circle",
+    tint: "accent-icon-muted",
+    text: "text-foreground-muted",
+  },
+} as const satisfies Record<
+  IssueStateTone,
+  { readonly icon: AppSymbolName; readonly tint: string; readonly text: string }
+>;
+
 export function issueStatus(state: IssueState): {
   readonly label: string;
   readonly icon: AppSymbolName;
   readonly tint: string;
   readonly text: string;
 } {
-  const label = state.name;
-  if (state.category === "open")
-    return {
-      label,
-      icon: "git.issue",
-      tint: "accent-adaptive-emerald-600-400",
-      text: "text-adaptive-emerald-600-400",
-    };
-  if (state.closeReason !== undefined && state.closeReason !== "completed")
-    return {
-      label,
-      icon: "slash.circle",
-      tint: "accent-icon-muted",
-      text: "text-foreground-muted",
-    };
-  return {
-    label,
-    icon: "checkmark.circle",
-    tint: "accent-adaptive-violet-600-400",
-    text: "text-adaptive-violet-600-400",
-  };
+  return { label: state.name, ...ISSUE_STATUS_STYLES[issueStateTone(state)] };
 }
 
 /** What this device may do to the issue, and the first thing in the way when it may not. */

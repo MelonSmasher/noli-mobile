@@ -42,6 +42,7 @@ import { mobilePreferencesAtom } from "../state/preferences";
 import { useOpenThreadLink } from "../features/threads/useOpenThreadLink";
 import { useLinkedEnvironments } from "../state/peerLinks";
 import { ComposerContextSheet } from "./ComposerContextSheet";
+import { contextReferenceLabel } from "../lib/composerChipPresentation";
 import { AppText as Text } from "./ui/AppText";
 import {
   assistantCitationDraftWithinLimit,
@@ -320,7 +321,7 @@ export function ComposerEditor({
       {selected && (selectedReference || selectedSkill) ? (
         <ComposerContextSheet
           label={
-            selectedReference?.label ??
+            (selectedReference && contextReferenceLabel(selectedReference.label, record)) ??
             selectedSkill?.displayName ??
             selectedSkill?.name ??
             gt({ context: "agent skill" })`Skill`

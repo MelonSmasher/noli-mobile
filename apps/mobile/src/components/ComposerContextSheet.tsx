@@ -9,6 +9,7 @@ import type {
   ComposerContextRecord,
   ElementContextSource,
   EnvironmentId,
+  IssueContextRecord,
   ProjectId,
   ScopedThreadRef,
 } from "@noli/contracts";
@@ -28,6 +29,10 @@ import {
   type DraftComposerAttachment,
 } from "../lib/composerImages";
 import { contextImageGallery } from "../lib/contextImageGallery";
+import { contextSheetShowsKind, issueTrackerName, issueWebLink } from "../lib/composerContextSheet";
+import { tryOpenWebLink } from "../lib/openExternalUrl";
+import { issueStatus } from "../features/issues/issuePresentation";
+import { SymbolView } from "./ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "./ui/FilePreviewModal";
 import { VideoPreviewModal } from "./ui/VideoPreviewModal";
 import { ComposerContextAttachment } from "./ComposerContextAttachment";
@@ -65,6 +70,61 @@ function ContextField(props: {
           {props.value}
         </Text>
       )}
+    </View>
+  );
+}
+
+/**
+ * What an issue reference carries, laid out as the desktop's issue preview, without labels: where
+ * it lives, its key and state, its title, and its tracker. Only its identity travels, so nothing
+ * here loads.
+ */
+function IssueContextDetails({ record }: { readonly record: IssueContextRecord }) {
+  const gt = useGT();
+  const status = issueStatus(record.state);
+  const tracker = issueTrackerName(record.tracker);
+  const link = issueWebLink(record.url, record.host);
+  return (
+    <View className="gap-3">
+      <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+        <Text selectable className="text-xs text-foreground-muted">
+          {record.scope}
+        </Text>
+        <Text selectable className="text-xs text-foreground-muted">
+          {record.displayKey}
+        </Text>
+        <Text
+          className="text-xs text-foreground-muted"
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+        >
+          ·
+        </Text>
+        <SymbolView name={status.icon} size={12} tintColorClassName={status.tint} />
+        <Text className={`text-xs font-noli-medium ${status.text}`}>{status.label}</Text>
+      </View>
+      <Text selectable className="text-base font-noli-medium text-foreground">
+        {record.title}
+      </Text>
+      <Text selectable className="text-sm text-foreground-muted">
+        {/* The link's own host too, when it is not the tracker's. */}
+        {link?.elsewhere
+          ? `${tracker} · ${record.host} → ${link.host}`
+          : `${tracker} · ${record.host}`}
+      </Text>
+      {link ? (
+        <Button
+          // A link that leads away from the tracker doesn't claim to open in it.
+          label={link.elsewhere ? gt`Open link` : gt`Open in ${{ tracker }}`}
+          tone="secondary"
+          onPress={() =>
+            void tryOpenWebLink(link.url, "external-link").then((opened) => {
+              if (!opened) Dialog.alert(gt`Could not open link`, link.url);
+            })
+          }
+          fullWidth
+        />
+      ) : null}
     </View>
   );
 }
@@ -241,7 +301,7 @@ export function ComposerContextSheet(props: {
               the original message or remove it.
             </T>
           </Text>
-        ) : "payload" in record ? (
+        ) : "payload" in record || !contextSheetShowsKind(record.kind) ? (
           <Text className="text-foreground">
             <T>
               This context type is not supported by this version of the app. Its payload will be
@@ -404,6 +464,19 @@ export function ComposerContextSheet(props: {
             ) : null}
             {record.kind === "environment" ? (
               <ContextField label={gt({ context: "computer" })`Machine`} value={record.label} />
+            ) : null}
+            {record.kind === "issue" ? <IssueContextDetails record={record} /> : null}
+            {record.kind === "response" ? (
+              <>
+                <ContextField
+                  label={gt({ context: "noun, a quoted passage" })`Quote`}
+                  value={record.citation.text}
+                />
+                <ContextField
+                  label={gt({ context: "noun" })`Comment`}
+                  value={record.citation.comment}
+                />
+              </>
             ) : null}
             {record.kind === "skill" ? (
               <View className="gap-3">
