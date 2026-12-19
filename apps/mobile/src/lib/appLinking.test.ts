@@ -24,6 +24,17 @@ describe("shouldHandleAppLink", () => {
     },
   );
 
+  it.each(["noli://share", "noli-dev://share", "noli-preview://share/"])(
+    "absorbs the share extension's %s, which the share inbox handles on resume",
+    (url) => {
+      expect(shouldHandleAppLink(url, false)).toBe(false);
+    },
+  );
+
+  it("still routes a path that only starts with share", () => {
+    expect(shouldHandleAppLink("noli://shared/thread", false)).toBe(true);
+  });
+
   it.each(["noli://expo-sharing/anything"])("ignores lifecycle URL %s", (url) => {
     expect(shouldHandleAppLink(url, true)).toBe(false);
   });

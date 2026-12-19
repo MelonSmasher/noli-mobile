@@ -328,9 +328,16 @@ const config: ExpoConfig = {
     ],
     // noli-vault's hosted unit tests (`NoliVault-Unit-Tests`); the app target is unchanged.
     "./plugins/withNoliVaultTests.cjs",
+    // Noli's share extension controller replaces expo-sharing's template (it queues each share in
+    // Shares-v2/ instead of keeping one under a single key); registered before expo-sharing, since
+    // dangerous mods run in reverse order. A Personal Team build has no extension.
     ...(isIosPersonalTeamBuild
       ? [sharingPlugin]
-      : ["./plugins/withShareExtensionDisplayName.cjs", sharingPlugin]),
+      : [
+          "./plugins/withShareExtensionDisplayName.cjs",
+          "./plugins/withNoliShareExtension.cjs",
+          sharingPlugin,
+        ]),
     "expo-web-browser",
     [
       "expo-quick-actions",

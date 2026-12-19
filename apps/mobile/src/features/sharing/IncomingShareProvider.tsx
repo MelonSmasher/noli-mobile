@@ -25,6 +25,7 @@ import {
   type IncomingShareDraft,
 } from "./incoming-share-model";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
+import { queuedShareCreatedMs, queuedSharePayloads } from "./share-queue-manifest";
 import { IncomingShareInbox } from "./incoming-share-inbox";
 import {
   persistComposerAttachmentFile,
@@ -70,6 +71,70 @@ const getIncomingSharePayloads = createIncomingSharePayloadReader({
   platform: Platform.OS,
   readPayloads: getSharedPayloads,
 });
+
+// iOS: Noli's share extension queues each share in Shares-v2/ in the App Group
+// (plugins/share-extension/ShareIntoViewController.swift), read here oldest first. Its folder goes
+// only once the share is stored in the encrypted database (the inbox clears after its write).
+let queuedShare: { readonly delete: () => void } | null = null;
+
+function sharesQueue() {
+  const { Directory, Paths } = require("expo-file-system") as typeof import("expo-file-system");
+  const container = Object.values(Paths.appleSharedContainers ?? {})[0];
+  return container ? new Directory(container, "Shares-v2") : null;
+}
+
+/**
+ * The queue's share folders, `.partial-<id>` ones (still being written) left out. Asked of the
+ * file system: iOS lists a folder as a File, by its URL's form.
+ */
+function queuedShareFolders() {
+  const { Directory, Paths } = require("expo-file-system") as typeof import("expo-file-system");
+  const queue = sharesQueue();
+  if (!queue?.exists) return [];
+  return queue
+    .list()
+    .filter((entry) => !entry.name.startsWith(".") && Paths.info(entry.uri).isDirectory === true)
+    .map((entry) => new Directory(entry.uri));
+}
+
+function readQueuedShare(): ReadonlyArray<SharePayload> {
+  queuedShare = null;
+  const { File } = require("expo-file-system") as typeof import("expo-file-system");
+  let oldest: {
+    readonly directory: ReturnType<typeof queuedShareFolders>[number];
+    readonly payloads: ReadonlyArray<SharePayload>;
+    readonly createdMs: number;
+  } | null = null;
+  for (const entry of queuedShareFolders()) {
+    const manifest = new File(entry, "manifest.json");
+    if (!manifest.exists) continue;
+    const text = manifest.textSync();
+    const payloads = queuedSharePayloads(text, entry.uri);
+    if (payloads === null) {
+      console.warn("[incoming-share] dropped a queued share whose manifest could not be read");
+      entry.delete();
+      continue;
+    }
+    const createdMs = queuedShareCreatedMs(text) ?? 0;
+    if (oldest === null || createdMs < oldest.createdMs) {
+      oldest = { directory: entry, payloads, createdMs };
+    }
+  }
+  if (oldest === null) return [];
+  const { directory } = oldest;
+  queuedShare = { delete: () => directory.delete() };
+  return oldest.payloads;
+}
+
+function clearQueuedShare(): void {
+  const share = queuedShare;
+  queuedShare = null;
+  share?.delete();
+}
+
+function hasQueuedShares(): boolean {
+  return queuedShareFolders().length > 0;
+}
 
 async function resolvedPayloadsForFiles(): Promise<ReadonlyArray<ResolvedSharePayload>> {
   try {
@@ -159,8 +224,8 @@ const incomingShareInbox = new IncomingShareInbox({
   loadDrafts: loadIncomingShareDrafts,
   writeDraft: writeIncomingShareDraft,
   removeDraft: removeIncomingShareDraft,
-  getPayloads: getIncomingSharePayloads,
-  clearPayloads: clearSharedPayloads,
+  getPayloads: Platform.OS === "ios" ? readQueuedShare : getIncomingSharePayloads,
+  clearPayloads: Platform.OS === "ios" ? clearQueuedShare : clearSharedPayloads,
   buildDraft: async ({ payloads, id, createdAt }) => {
     const cleanupUris = new Set<string>();
     const persistedUris = new Set<string>();
@@ -306,6 +371,8 @@ const refreshIncomingShares = coalescedRun(async () => {
   const enabled = receiveSharingEnabled();
   try {
     publish(await incomingShareInbox.refresh({ ingestNative: enabled }));
+    // The extension may have queued several shares; each refresh takes one.
+    if (enabled && Platform.OS === "ios" && hasQueuedShares()) void refreshIncomingShares();
   } catch (cause) {
     const persisted = await incomingShareInbox.refresh({ ingestNative: false }).catch(() => null);
     publish(persisted ?? snapshot.drafts);

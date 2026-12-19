@@ -466,24 +466,37 @@ const ALLOWED: ReadonlyArray<
     1,
     "opt-in diagnostics turned on at bundle time; ids and hashes only, never source or payloads",
   ],
-  // The share inbox, which the share inbox PR moves to Shares-v2 and the vault.
+  // The share inbox: the extension queues each share in Shares-v2/ in the App Group, protected at
+  // creation and excluded from backup; the app stores it in the encrypted database, then deletes it.
+  [
+    `${APP}/plugins/share-extension/ShareIntoViewController.swift`,
+    "App Group container",
+    1,
+    "the share extension writes its queue there, protected and out of backups",
+  ],
+  [
+    `${APP}/plugins/share-extension/ShareIntoViewController.swift`,
+    "iOS file write",
+    4,
+    "a share's folder, files and manifest in Shares-v2, each protected at creation",
+  ],
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,
     "Paths.document",
     1,
-    "the share inbox (the share inbox PR)",
+    "recognises the app's own copies, to delete them",
   ],
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,
     "Paths.cache",
     1,
-    "the share inbox (the share inbox PR)",
+    "recognises the app's own copies, to delete them",
   ],
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,
     "App Group container",
-    1,
-    "the share inbox (the share inbox PR)",
+    2,
+    "reads and deletes the share extension's queue",
   ],
 ];
 
