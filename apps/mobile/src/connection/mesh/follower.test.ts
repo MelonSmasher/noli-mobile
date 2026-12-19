@@ -4775,4 +4775,39 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("hands nothing over from a paired older machine that discovery found online", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // A is paired and on a slow path: its wait fails, but discovery found it online.
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        onlineNow: [A, B],
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+          expect(driver.calls).not.toContain("forget a");
+        }),
+    ),
+  );
 });

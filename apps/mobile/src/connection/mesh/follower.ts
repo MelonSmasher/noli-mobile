@@ -2037,9 +2037,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         const answeredSince = () =>
           (answeredAt.get(holderInstanceId) ?? 0) > (claimedAt.get(instanceId)?.at ?? -1);
         if (answeredSince()) return yield* new MeshHandOverError({ reason: "holder_online" });
-        // A holder Mesh Core no longer pairs cannot be asked, so what discovery last found is
-        // the one sign of it: found online, it is another machine.
-        if (!paired.includes(holderInstanceId) && online.includes(holderInstanceId)) {
+        // What discovery last found can only refuse: a holder found online is another machine,
+        // paired or not (one Mesh Core no longer pairs cannot be asked at all).
+        if (online.includes(holderInstanceId)) {
           return yield* new MeshHandOverError({ reason: "holder_online" });
         }
         if ((yield* probeHolder(holderInstanceId)) === "answers") {
