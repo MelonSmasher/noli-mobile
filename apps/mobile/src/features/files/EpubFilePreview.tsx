@@ -30,6 +30,8 @@ export function EpubFilePreview(props: { readonly uri: string | null; readonly n
       style={{ flex: 1, paddingTop: header, paddingBottom: bottom }}
     >
       <WebView
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
         source={{ uri: url }}
         originWhitelist={["*"]}
         accessibilityLabel={props.name}

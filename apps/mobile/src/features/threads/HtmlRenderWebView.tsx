@@ -142,6 +142,8 @@ export function HtmlRenderWebView(props: {
       }
     >
       <WebView<object>
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
         key={generation}
         ref={webView}
         source={source}

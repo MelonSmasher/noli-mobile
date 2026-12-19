@@ -69,6 +69,8 @@ function DocumentWebPreview(props: { readonly uri: string }) {
       ) : null}
       <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
         <WebView
+          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+          allowsPictureInPictureMediaPlayback={false}
           source={{ uri: props.uri }}
           // react-native-webview defaults to "never", which starts the page under the header.
           contentInsetAdjustmentBehavior="automatic"

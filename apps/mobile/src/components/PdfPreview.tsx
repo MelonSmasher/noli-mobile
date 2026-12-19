@@ -19,6 +19,8 @@ export function PdfPreview(props: PdfPreviewProps) {
     <View className="flex-1 bg-card">
       {error ? <FilePreviewNotice title={gt`Could not load PDF`}>{error}</FilePreviewNotice> : null}
       <WebView
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
         source={{ uri: props.uri }}
         originWhitelist={["*"]}
         automaticallyAdjustContentInsets={false}

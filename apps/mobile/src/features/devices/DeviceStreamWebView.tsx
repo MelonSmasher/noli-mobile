@@ -183,6 +183,8 @@ function DeviceStreamDocumentView({
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
       <WebView<object>
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
         ref={webView}
         source={source}
         originWhitelist={["*"]}
