@@ -16,7 +16,7 @@ import { msg, plural, part } from "gt-react-native";
 import { m } from "../../i18n/messages";
 
 import { DraftComposerAttachmentSchema } from "../../lib/composer-image-schema";
-import { fitComposerImage } from "../../lib/composerImageFit";
+import { fitComposerImage, renderPhoto } from "../../lib/composerImageFit";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
 
@@ -270,6 +270,11 @@ function fallbackName(uri: string, index: number, mimeType: string): string {
   return `shared-${kind}-${index + 1}.${extension}`;
 }
 
+/** A rendered JPEG's name: the shared name with a .jpg extension. */
+function jpegFileName(name: string): string {
+  return /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.[^.]+$/, "")}.jpg`;
+}
+
 export async function buildIncomingShareDraft(input: {
   readonly payloads: ReadonlyArray<SharePayload>;
   readonly resolvedPayloads: ReadonlyArray<ResolvedSharePayload>;
@@ -422,12 +427,12 @@ export async function buildIncomingShareDraft(input: {
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (!isProviderSendTurnSupportedImageMimeType(mimeType)) {
-      warnings.push(m(msg`'${{ name }}' is not a supported image type.`));
-      await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
-      continue;
-    }
+    // Agents take JPEG, PNG, GIF and WebP. Any other image (HEIC, the iPhone camera's format) is
+    // rendered as a JPEG, upright and without its metadata (location included), as the photo
+    // picker does; one that cannot be rendered is not a supported image.
+    const renderAsJpeg = !isProviderSendTurnSupportedImageMimeType(mimeType);
     if (
+      !renderAsJpeg &&
       resolved?.contentSize !== null &&
       resolved?.contentSize !== undefined &&
       resolved.contentSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
@@ -440,14 +445,22 @@ export async function buildIncomingShareDraft(input: {
     let persistedImageUri: string | undefined;
     let retainedImageUri: string | undefined;
     let renderedUri: string | undefined;
+    const imageMimeType = renderAsJpeg ? "image/jpeg" : mimeType;
+    const imageName = renderAsJpeg ? jpegFileName(name) : name;
     try {
       const sharedBase64 = await input.fileReader.readBase64(uri);
       // Use already-read bytes because native image loaders may not read the provider's file.
-      const fitted = await fitComposerImage({
-        uri: `data:${mimeType};base64,${sharedBase64}`,
-        mimeType,
-        base64: sharedBase64,
-      });
+      const sharedDataUri = `data:${mimeType};base64,${sharedBase64}`;
+      const fitted = renderAsJpeg
+        ? await renderPhoto(sharedDataUri, "jpeg").catch((error: unknown) => {
+            console.warn("[incoming-share] could not render a shared image as JPEG", error);
+            return null;
+          })
+        : await fitComposerImage({ uri: sharedDataUri, mimeType, base64: sharedBase64 });
+      if (renderAsJpeg && fitted === null) {
+        warnings.push(m(msg`'${{ name }}' is not a supported image type.`));
+        continue;
+      }
       renderedUri = fitted?.uri;
       const base64 = fitted?.base64 ?? sharedBase64;
       const decodedSize = estimateBase64ByteSize(base64);
@@ -460,7 +473,7 @@ export async function buildIncomingShareDraft(input: {
         continue;
       }
       if (input.fileReader.persistFile) {
-        persistedImageUri = await input.fileReader.persistFile(fitted?.uri ?? uri, name);
+        persistedImageUri = await input.fileReader.persistFile(fitted?.uri ?? uri, imageName);
         const sizeBytes = (await input.fileReader.readSize?.(persistedImageUri)) ?? null;
         if (sizeBytes === null || sizeBytes <= 0) {
           warnings.push(m(msg`'${{ name }}' is empty or could not be read.`));
@@ -473,8 +486,8 @@ export async function buildIncomingShareDraft(input: {
         attachments.push({
           id: `${input.id}-image-${index}`,
           type: "image",
-          name,
-          mimeType,
+          name: imageName,
+          mimeType: imageMimeType,
           sizeBytes,
           fileUri: persistedImageUri,
           previewUri: persistedImageUri,
@@ -482,12 +495,12 @@ export async function buildIncomingShareDraft(input: {
         retainedImageUri = persistedImageUri;
         continue;
       }
-      const dataUrl = `data:${mimeType};base64,${base64}`;
+      const dataUrl = `data:${imageMimeType};base64,${base64}`;
       attachments.push({
         id: `${input.id}-image-${index}`,
         type: "image",
-        name,
-        mimeType,
+        name: imageName,
+        mimeType: imageMimeType,
         sizeBytes: decodedSize,
         dataUrl,
         // Data-backed previews outlive temporary share files and App Group entries.

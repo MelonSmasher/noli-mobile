@@ -13,12 +13,16 @@ import {
 
 const nativeImage = vi.hoisted(() => ({
   resize: vi.fn(),
+  source: vi.fn(),
+  save: vi.fn(),
+  renderError: null as Error | null,
 }));
 
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { PNG: "png", JPEG: "jpeg" },
   ImageManipulator: {
     manipulate: (source: string | { width: number; height: number }) => {
+      if (typeof source === "string") nativeImage.source(source);
       let size = typeof source === "string" ? { width: 3000, height: 1500 } : source;
       const context = {
         resize: (next: { width: number; height: number }) => {
@@ -26,11 +30,17 @@ vi.mock("expo-image-manipulator", () => ({
           size = next;
           return context;
         },
-        renderAsync: async () => ({
-          ...size,
-          release: () => {},
-          saveAsync: async () => ({ uri: "file:///cache/resized.png", base64: "YWJj" }),
-        }),
+        renderAsync: async () => {
+          if (nativeImage.renderError !== null) throw nativeImage.renderError;
+          return {
+            ...size,
+            release: () => {},
+            saveAsync: async (options: unknown) => {
+              nativeImage.save(options);
+              return { uri: "file:///cache/resized.png", base64: "YWJj" };
+            },
+          };
+        },
       };
       return context;
     },
@@ -139,6 +149,87 @@ describe("incoming native shares", () => {
     ]);
     expect(draft.warnings).toEqual([]);
     expect(removeOwnedFile).not.toHaveBeenCalledWith(persistedUri);
+  });
+
+  it("renders a shared HEIC photo as a JPEG, as the photo picker does", async () => {
+    const photo: SharePayload = {
+      shareType: "image",
+      value: "file:///group/Shares-v2/1b2c/0.heic",
+      mimeType: "image/heic",
+      originalName: "IMG_0001.HEIC",
+    } as SharePayload;
+    const persistedUri = "file:///documents/noli-composer-attachments/IMG_0001.jpg";
+    const persistFile = vi.fn(async () => persistedUri);
+    const removeTemporaryFile = vi.fn(async (_uri: string) => undefined);
+    nativeImage.source.mockClear();
+    nativeImage.save.mockClear();
+
+    const draft = await buildIncomingShareDraft({
+      id: "share-heic",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [photo],
+      // Its original is over the image limit; the rendered JPEG is what has to fit.
+      resolvedPayloads: [
+        {
+          ...photo,
+          contentUri: photo.value,
+          contentType: "image",
+          contentMimeType: "image/heic",
+          contentSize: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+          originalName: "IMG_0001.HEIC",
+        },
+      ],
+      fileReader: {
+        readBase64: async () => "AAAA",
+        persistFile,
+        readSize: async () => 3,
+        removeOwnedFile: async () => undefined,
+        removeTemporaryFile,
+      },
+    });
+
+    expect(nativeImage.source).toHaveBeenCalledWith("data:image/heic;base64,AAAA");
+    expect(nativeImage.save).toHaveBeenCalledWith(expect.objectContaining({ format: "jpeg" }));
+    expect(persistFile).toHaveBeenCalledWith("file:///cache/resized.png", "IMG_0001.jpg");
+    expect(draft.attachments).toEqual([
+      {
+        id: "share-heic-image-0",
+        type: "image",
+        name: "IMG_0001.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 3,
+        fileUri: persistedUri,
+        previewUri: persistedUri,
+      },
+    ]);
+    expect(draft.warnings).toEqual([]);
+    expect(removeTemporaryFile).toHaveBeenCalledWith("file:///cache/resized.png");
+  });
+
+  it("names a shared image that cannot be rendered as a JPEG as unsupported", async () => {
+    nativeImage.renderError = new Error("Could not decode the image");
+    const persistFile = vi.fn(async () => "file:///documents/unused");
+    try {
+      const draft = await buildIncomingShareDraft({
+        id: "share-svg",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [
+          {
+            shareType: "image",
+            value: "file:///shared/drawing.svg",
+            mimeType: "image/svg+xml",
+            originalName: "drawing.svg",
+          } as SharePayload,
+        ],
+        resolvedPayloads: [],
+        fileReader: { readBase64: async () => "AAAA", persistFile, removeOwnedFile: () => {} },
+      });
+      expect(draft.attachments).toEqual([]);
+      expect(draft.warnings).toEqual(["'drawing.svg' is not a supported image type."]);
+      expect(persistFile).not.toHaveBeenCalled();
+    } finally {
+      nativeImage.renderError = null;
+    }
   });
 
   it("skips oversized images and releases the temporary native file", async () => {
