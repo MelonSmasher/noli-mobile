@@ -23,23 +23,26 @@ final class LegacyWipeTests: XCTestCase {
             caches: try make("Library/Caches"),
             temporary: try make("tmp"),
             appGroup: (identifier: "group.codes.noli.mobile.storage-tests", container: try make("Group")),
-            preferencesDomain: "codes.noli.mobile.storage-tests.legacy-preferences"
+            preferencesDomain: Self.preferencesDomain
         )
     }
 
     override func tearDownWithError() throws {
         try? manager.removeItem(at: root)
-        UserDefaults.standard.removePersistentDomain(forName: layout.preferencesDomain!)
+        UserDefaults.standard.removePersistentDomain(forName: Self.preferencesDomain)
     }
 
+    /// The test host's own domain, which `UserDefaults.standard` caches as the app's is.
+    private static let preferencesDomain = Bundle.main.bundleIdentifier!
+    private static let legacyPreferenceKey = "ExpoSystemUI.backgroundColor"
+
     func testRemovesTheAppsOwnPreferences() throws {
-        let domain = layout.preferencesDomain!
-        UserDefaults.standard.setPersistentDomain(["ExpoSystemUI.backgroundColor": "#000"], forName: domain)
-        XCTAssertNotNil(UserDefaults.standard.persistentDomain(forName: domain))
+        UserDefaults.standard.set("#000", forKey: Self.legacyPreferenceKey)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: Self.legacyPreferenceKey), "#000")
 
         _ = try LegacyWipe(layout: layout, keychain: FakeKeychain()).run()
 
-        XCTAssertTrue((UserDefaults.standard.persistentDomain(forName: domain) ?? [:]).isEmpty)
+        XCTAssertNil(UserDefaults.standard.object(forKey: Self.legacyPreferenceKey))
     }
 
     // MARK: - Helpers
@@ -62,6 +65,7 @@ final class LegacyWipeTests: XCTestCase {
     /// Application Support, files in Documents, caches, temporary files, and its share queue
     /// (`Shares/`) in the App Group, next to iOS's own container metadata.
     private func seedLegacyState() throws {
+        UserDefaults.standard.set("#000", forKey: Self.legacyPreferenceKey)
         let group = layout.appGroup!.container
         try write("noli-storage/noli-cache.db", under: layout.applicationSupport)
         try write("noli-storage/noli-cache.db-wal", under: layout.applicationSupport)
@@ -79,6 +83,7 @@ final class LegacyWipeTests: XCTestCase {
     }
 
     private func assertNothingLeft(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(UserDefaults.standard.object(forKey: Self.legacyPreferenceKey), file: file, line: line)
         XCTAssertEqual(children(layout.documents), [], file: file, line: line)
         XCTAssertEqual(children(layout.applicationSupport), ["noli-storage"], file: file, line: line)
         XCTAssertEqual(children(layout.storageDirectory), ["legacy-wipe"], file: file, line: line)

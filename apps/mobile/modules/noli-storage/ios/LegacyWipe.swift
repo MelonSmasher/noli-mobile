@@ -142,8 +142,9 @@ final class LegacyWipe {
         try clear(layout.caches)
         try clear(layout.temporary)
         if let domain = layout.preferencesDomain {
-            // Through cfprefsd, as for the group below, so its cache forgets them too. 0.2's own
-            // modules write their keys again after the wipe.
+            // Through cfprefsd, as for the group below, so its cache forgets them too. A release
+            // build writes nothing here before the wipe; a dev-client build's first launch loses
+            // its launcher's saved state once.
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         if let group = layout.appGroup {
