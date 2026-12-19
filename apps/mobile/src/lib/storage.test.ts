@@ -103,6 +103,9 @@ vi.mock("react-native", () => ({
 }));
 
 import { loadPreferences, savePreferencesPatch } from "../persistence/imperative";
+import { openStorageGateForTests } from "./storageGate.test-support";
+
+void openStorageGateForTests();
 
 describe("mobile connection storage", () => {
   beforeEach(() => {

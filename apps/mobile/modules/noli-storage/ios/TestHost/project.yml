@@ -1,0 +1,66 @@
+# Hosted unit tests for the noli-storage module's native code, on an iOS
+# simulator, without Expo or the app:
+#
+#   apps/mobile/modules/noli-storage/scripts/ios-tests.sh <simulator udid>
+#
+# The script generates this project with XcodeGen and runs `xcodebuild test`.
+# The sources that need no Expo compile into a framework named like the pod
+# (NoliStorage); the hosted bundle gets a real Keychain.
+name: NoliStorageTests
+options:
+  bundleIdPrefix: codes.noli.mobile
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGNING_REQUIRED: "NO"
+    DEVELOPMENT_TEAM: ""
+targets:
+  NoliStorage:
+    type: framework.static
+    platform: iOS
+    sources:
+      - path: ../LegacyWipe.swift
+    dependencies:
+      - sdk: Security.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.storage
+        GENERATE_INFOPLIST_FILE: YES
+  NoliStorageTestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: TestHostApp.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.storage-tests
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  NoliStorageUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Tests
+    dependencies:
+      - target: NoliStorageTestHost
+      - target: NoliStorage
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.storage-tests.xctest
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NoliStorageTestHost.app/NoliStorageTestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  NoliStorageUnitTests:
+    build:
+      targets:
+        NoliStorageTestHost: all
+        NoliStorageUnitTests: [test]
+    test:
+      targets:
+        - NoliStorageUnitTests
+      gatherCoverageData: false

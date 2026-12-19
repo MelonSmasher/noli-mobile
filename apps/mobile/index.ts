@@ -6,10 +6,16 @@ import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
 // Keeps the app's directories out of backups before anything writes to them.
 import "./src/lib/storageBackstop";
-// Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
-import { waitForEarlyStartup } from "./src/startup";
+// The storage gate: nothing that reads or writes storage loads before it passes (bootStorage.ts).
+import { bootStorage } from "./src/lib/bootStorage";
+import { whenStorageReady } from "./src/lib/storageGate";
 import { registerRootComponent } from "expo";
+import * as SplashScreen from "expo-splash-screen";
 import { createElement, useEffect, useState, type ComponentType } from "react";
+
+// The splash stays up while the gate holds: a launch while the phone is locked waits there.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+void bootStorage();
 
 let loadedApp: ComponentType | null = null;
 let loadAppPromise: Promise<ComponentType> | null = null;
@@ -25,7 +31,11 @@ function loadApp(): ComponentType {
 }
 
 function startAppLoad(): Promise<ComponentType> {
-  loadAppPromise ??= waitForEarlyStartup().then(loadApp);
+  // Startup mounts the saved catalog and preferences, and App starts the outbox, uploads, drafts
+  // and the share inbox as it loads, so both wait for the gate.
+  loadAppPromise ??= whenStorageReady()
+    .then(() => (require("./src/startup") as typeof import("./src/startup")).waitForEarlyStartup())
+    .then(loadApp);
   return loadAppPromise;
 }
 

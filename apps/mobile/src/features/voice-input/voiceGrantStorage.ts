@@ -2,7 +2,7 @@ import { VoiceTranscriptionDestination } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
-import { whenProtectedDataAvailable } from "../../lib/protectedData";
+import { whenStorageReady } from "../../lib/storageGate";
 
 const key = "noli.voice.audio-grant.v1";
 const deviceOnly = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -16,7 +16,7 @@ export type VoiceGrant = typeof Grant.Type;
 const decodeGrant = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.NullOr(Grant)));
 
 export async function readVoiceGrant() {
-  await whenProtectedDataAvailable();
+  await whenStorageReady();
   try {
     const raw = await SecureStore.getItemAsync(key, deviceOnly);
     const grant = raw ? decodeGrant(raw) : null;
