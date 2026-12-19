@@ -67,7 +67,7 @@ import {
   providerInstanceNameLabel,
 } from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
-import { CHROME_FONT_FAMILIES } from "../../lib/fontFamilies";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";

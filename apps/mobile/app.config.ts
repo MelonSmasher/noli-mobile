@@ -2,6 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { CHROME_FONT_FAMILIES, INTER_FONT_FAMILIES } from "./src/lib/fontNames.ts";
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -258,19 +259,19 @@ const config: ExpoConfig = {
         android: {
           fonts: [
             {
-              fontFamily: "Inter-Regular",
+              fontFamily: INTER_FONT_FAMILIES.regular,
               fontDefinitions: [{ path: interFonts.regular, weight: 400 }],
             },
             {
-              fontFamily: "Inter-Medium",
+              fontFamily: INTER_FONT_FAMILIES.medium,
               fontDefinitions: [{ path: interFonts.medium, weight: 500 }],
             },
             {
-              fontFamily: "Inter-SemiBold",
+              fontFamily: INTER_FONT_FAMILIES.semibold,
               fontDefinitions: [{ path: interFonts.semibold, weight: 600 }],
             },
             {
-              fontFamily: "Inter-Bold",
+              fontFamily: INTER_FONT_FAMILIES.bold,
               // Android picks fallback glyphs (such as Vietnamese) at the requested weight, so bold text
               // asks for 700; the 400 entry lets a relative bold step (Typeface.BOLD) land on 700 too.
               fontDefinitions: [
@@ -280,18 +281,18 @@ const config: ExpoConfig = {
             },
             {
               // Chrome takes one family name per weight, as on iOS, where each face is its own name.
-              fontFamily: "JetBrainsMono-Regular",
+              fontFamily: CHROME_FONT_FAMILIES.regular,
               fontDefinitions: [
                 { path: chromeFonts.regular, weight: 400 },
                 { path: chromeFonts.bold, weight: 700 },
               ],
             },
             {
-              fontFamily: "JetBrainsMono-Medium",
+              fontFamily: CHROME_FONT_FAMILIES.medium,
               fontDefinitions: [{ path: chromeFonts.medium, weight: 500 }],
             },
             {
-              fontFamily: "JetBrainsMono-Bold",
+              fontFamily: CHROME_FONT_FAMILIES.bold,
               fontDefinitions: [
                 { path: chromeFonts.bold, weight: 400 },
                 { path: chromeFonts.bold, weight: 700 },

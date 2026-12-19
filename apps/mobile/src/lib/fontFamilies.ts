@@ -1,5 +1,7 @@
 import { Platform } from "react-native";
 
+import { CHROME_FONT_FAMILIES, INTER_FONT_FAMILIES } from "./fontNames";
+
 export type MobileFontId = "system" | "inter";
 export type MobileMonoFontId = "system" | "meslo";
 
@@ -24,12 +26,7 @@ export const MOBILE_FONT_FAMILIES: Readonly<Record<MobileFontId, MobileFontFamil
     semibold: SYSTEM_SEMIBOLD_FAMILY,
     bold: SYSTEM_FAMILY,
   },
-  inter: {
-    regular: "Inter-Regular",
-    medium: "Inter-Medium",
-    semibold: "Inter-SemiBold",
-    bold: "Inter-Bold",
-  },
+  inter: INTER_FONT_FAMILIES,
 };
 
 export const MOBILE_MONO_FONT_FAMILIES: Readonly<Record<MobileMonoFontId, string>> = {
@@ -62,16 +59,6 @@ export function resolveFontFamilyVariables(
     "--font-mono": MOBILE_MONO_FONT_FAMILIES[monoFontId],
   };
 }
-
-/**
- * JetBrains Mono for chrome (labels, buttons, badges, paths, counters, status), whatever the prose
- * font. Each weight is its own family name, as the faces are on iOS. Keep aligned with app.config.ts.
- */
-export const CHROME_FONT_FAMILIES = {
-  regular: "JetBrainsMono-Regular",
-  medium: "JetBrainsMono-Medium",
-  bold: "JetBrainsMono-Bold",
-} as const;
 
 /**
  * The native bar's title on iOS: the system bar stays, with the chrome font in its title. Mono runs

@@ -20,7 +20,7 @@ import {
 import { useState } from "react";
 import { Pressable } from "react-native";
 
-import { CHROME_FONT_FAMILIES } from "../../lib/fontFamilies";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { useChromeTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import { SymbolView } from "./AppSymbol";
 import { Button } from "./Button";

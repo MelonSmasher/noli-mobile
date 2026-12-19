@@ -14,7 +14,7 @@ import { defaultMinSize, fillMaxWidth, size } from "@expo/ui/jetpack-compose/mod
 import { View } from "react-native";
 
 import { useControlTheme } from "./useControlTheme";
-import { CHROME_FONT_FAMILIES } from "../../lib/fontFamilies";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { useChromeTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import type { ButtonProps } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
