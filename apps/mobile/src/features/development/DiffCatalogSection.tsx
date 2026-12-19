@@ -4,7 +4,10 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { resolveNativeReviewDiffView } from "../diffs/nativeReviewDiffSurface";
-import { buildNativeReviewDiffData } from "../review/nativeReviewDiffAdapter";
+import {
+  buildNativeReviewDiffData,
+  NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
+} from "../review/nativeReviewDiffAdapter";
 import { buildReviewParsedDiff } from "../review/reviewModel";
 import { useNativeReviewDiffBridge } from "../review/useNativeReviewDiffBridge";
 import { useAppearanceCodeSurface } from "../settings/appearance/useAppearanceCodeSurface";
@@ -14,7 +17,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 const SAMPLE_PATCH = `diff --git a/src/example/greeting.ts b/src/example/greeting.ts
 --- a/src/example/greeting.ts
 +++ b/src/example/greeting.ts
-@@ -1,6 +1,7 @@
+@@ -1,5 +1,6 @@
  export function greet(name: string): string {
 -  return "Hello, " + name;
 +  const trimmed = name.trim();
@@ -59,6 +62,8 @@ export function DiffCatalogSection() {
     selectedRowIds: EMPTY_IDS,
     canHighlight: true,
   });
+  // The native view reports its content height; until then, and after a style change, estimate it.
+  const [measured, setMeasured] = useState<{ styleJson: string; height: number } | null>(null);
   const [NativeDiff] = useState(() => resolveNativeReviewDiffView());
   return (
     <View className="gap-3">
@@ -66,21 +71,36 @@ export function DiffCatalogSection() {
       {NativeDiff ? (
         <View
           className="overflow-hidden rounded-md border border-border-subtle"
-          style={{ height: (data.rows.length + 2) * nativeReviewDiffStyle.rowHeight + 80 }}
+          style={{
+            height:
+              measured?.styleJson === bridge.styleJson
+                ? measured.height
+                : (data.rows.length + 2) * nativeReviewDiffStyle.rowHeight + 80,
+          }}
         >
           <NativeDiff
             scrollEnabled={false}
             bounces={false}
             appearanceScheme={themeAppearance}
             rowHeight={nativeReviewDiffStyle.rowHeight}
-            contentWidth={2800}
+            contentWidth={NATIVE_REVIEW_DIFF_CONTENT_WIDTH}
             style={{ flex: 1 }}
             rowsJson={bridge.rowsJson}
             themeJson={bridge.themeJson}
             styleJson={bridge.styleJson}
             tokensPatchJson={bridge.tokensPatchJson}
             tokensResetKey={bridge.tokensResetKey}
-            onDebug={bridge.onDebug}
+            onDebug={(event) => {
+              bridge.onDebug(event);
+              const { message, contentHeight } = event.nativeEvent;
+              if (message === "metrics" && typeof contentHeight === "number") {
+                setMeasured((current) =>
+                  current?.styleJson === bridge.styleJson && current.height === contentHeight
+                    ? current
+                    : { styleJson: bridge.styleJson, height: contentHeight },
+                );
+              }
+            }}
           />
         </View>
       ) : (

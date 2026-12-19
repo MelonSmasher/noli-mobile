@@ -179,7 +179,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     configureTextPaint(paint, color, size)
   }
 
-  /** Paths, counts and status: the chrome face, as Noli's design language sets them. */
+  /** File paths and counts: the chrome face, as Noli's design language sets them. */
   fun configureChromePaint(paint: Paint, color: Int, size: Float, weight: String) {
     paint.typeface = if (isBoldFontWeight(weight)) typefaces.chromeBold else typefaces.chrome
     configureTextPaint(paint, color, size)
@@ -630,7 +630,8 @@ private class ReviewDiffTypefaces(
 ) {
   private val fonts = ReactFontManager.getInstance()
   val regular: Typeface = fonts.getTypeface(codeFamily, Typeface.NORMAL, assets)
-  // Android has no "monospace-medium" family; asking for it by name returned the sans face.
+  // Android has no "monospace-medium" family; asking for it by name returned the sans face. Weight 500
+  // keeps the monospace face (drawn regular where no medium file ships); before API 28, the regular.
   private val medium: Typeface =
     if (codeFamily == "monospace" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       Typeface.create(regular, 500, false)

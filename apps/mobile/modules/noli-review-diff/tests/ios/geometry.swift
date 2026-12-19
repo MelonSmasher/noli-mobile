@@ -77,6 +77,28 @@ private func geometryStyle(wrap: Bool, fontSize: Int = 12, weight: String = "reg
   ))
   return ReviewDiffNativeStyle.resolve(payload)
 }
+// File headers take the chrome face JavaScript names, and the UI face when an older bundle names none.
+extension ReviewDiffContentView {
+  func checkChromeFonts() throws {
+    let size = CGFloat(11)
+    func use(_ fields: String) throws {
+      style = ReviewDiffNativeStyle.resolve(try JSONDecoder().decode(ReviewDiffNativeStylePayload.self, from: Data(
+        "{\"fileHeaderFontSize\":11,\"fileHeaderMetaFontSize\":11,\"fileHeaderSubtextFontSize\":11,\"fileHeaderFontWeight\":\"semibold\",\"fileHeaderMetaFontWeight\":\"semibold\"\(fields)}".utf8
+      )))
+    }
+    try use("")
+    check(fileHeaderFont.fontName == UIFont.systemFont(ofSize: size, weight: .semibold).fontName,
+          "Without a chrome face, file headers keep the UI face")
+    check(fileHeaderMetaFont.fontName == fileHeaderFont.fontName, "Without a chrome face, counts keep the UI face")
+    try use(",\"chromeFontFamily\":\"NoSuchChromeFace\"")
+    check(fileHeaderFont.fontName == UIFont.monospacedSystemFont(ofSize: size, weight: .bold).fontName,
+          "A chrome face draws file headers in mono, semibold as bold")
+    check(fileHeaderMetaFont.fontName == fileHeaderFont.fontName, "Counts take the chrome face")
+    check(fileHeaderSubtextFont.fontName == UIFont.systemFont(ofSize: size, weight: .medium).fontName,
+          "Notices and comments stay prose")
+  }
+}
+try ReviewDiffContentView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)).checkChromeFonts()
 geometryView.style = try geometryStyle(wrap: true)
 geometryView.viewportWidth = 390
 geometryView.rows = geometryRows

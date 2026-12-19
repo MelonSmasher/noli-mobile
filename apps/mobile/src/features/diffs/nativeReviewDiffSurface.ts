@@ -107,7 +107,7 @@ export interface NativeReviewDiffStyle {
   readonly uiFontFamily?: string;
   /** Android only: bundled families register one file per name, so bold needs its own. */
   readonly uiBoldFontFamily?: string;
-  /** File headers (paths, counts, status): chrome, while notices and comments keep `uiFontFamily`. */
+  /** File header paths and counts: chrome, while notices and comments keep `uiFontFamily`. */
   readonly chromeFontFamily?: string;
   /** Android only, as `uiBoldFontFamily`. */
   readonly chromeBoldFontFamily?: string;

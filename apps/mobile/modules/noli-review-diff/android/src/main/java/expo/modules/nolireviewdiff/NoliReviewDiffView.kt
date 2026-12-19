@@ -675,7 +675,7 @@ internal data class DiffStyle(
   val codeFontFamily: String,
   val uiFontFamily: String,
   val uiBoldFontFamily: String,
-  /** Chrome text (paths, counts, status) per Noli's design language; notices and comments stay prose. */
+  /** Chrome text (file paths and counts) per Noli's design language; notices and comments stay prose. */
   val chromeFontFamily: String,
   val chromeBoldFontFamily: String
 ) {

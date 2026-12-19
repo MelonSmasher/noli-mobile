@@ -125,7 +125,7 @@ export function createNativeReviewDiffStyle(
     codeFontFamily: fonts.code,
     uiFontFamily: fonts.ui,
     uiBoldFontFamily: fonts.uiBold,
-    // Paths, counts and status are chrome (noli/docs/internals/11_design-language.md, principle 2).
+    // File paths and counts are chrome (noli/docs/internals/11_design-language.md, principle 2).
     chromeFontFamily: CHROME_FONT_FAMILIES.regular,
     chromeBoldFontFamily: CHROME_FONT_FAMILIES.bold,
     rowHeight: codeSurface.rowHeight,
