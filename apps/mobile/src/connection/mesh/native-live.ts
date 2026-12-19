@@ -6,6 +6,8 @@ import {
   NoliMeshMachines,
   SESSION_PATH,
 } from "../../../modules/noli-mesh";
+import { whenLegacyWipeDone } from "../../lib/storageGate";
+import { afterWipe } from "./after-wipe";
 import type { MeshNative } from "./follower";
 
 /**
@@ -26,7 +28,8 @@ const outOfBackground = () =>
 
 /** The follower's view of the native Mesh module. */
 export const liveMeshNative: MeshNative = {
-  start: () => NoliMesh.start(),
+  // Every open of the node, the pairing screens' included, waits for the 0.1.x wipe.
+  start: afterWipe(whenLegacyWipeDone, () => NoliMesh.start()),
   forget: (instanceId) => NoliMesh.forget(instanceId),
   onPairedMachines: (listener) =>
     NoliMesh.subscribe((snapshot) =>
