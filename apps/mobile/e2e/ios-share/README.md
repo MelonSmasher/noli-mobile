@@ -31,13 +31,16 @@ A share opens a new-task draft in Noli's remembered project ("Use last project f
 2. **Check the contents.** The test focuses the composer, so its attachment strip shows. The draft must then hold exactly the share's text and attachments: images in the strip, other files as a chip in the text.
 3. **Clear them.** Images go through their "Remove …" buttons. Text and file chips go together, through Select All and delete. Then the test checks the draft is empty and backs out to Home.
 
+Run it on an iPhone (on an iPad's split view, the draft column has no Back button). Turn Home's project filter off: New chat starts in the filtered project, while a share goes to the remembered one.
+
 The tests never pick a project, so the remembered project never changes. Before each share, the test opens New chat from Home, checks that it opens in `NOLI_SHARE_PROJECT`, and backs out. If it doesn't, nothing is shared: open a New task in that project once, by hand.
 
 ## On a phone with someone's data
 
 The tests are meant to run on a real phone, and they act only on content they can prove is this run's.
 
-- **Before each share,** Noli is relaunched in English and must hold at Home for a few seconds. A pending share, a queued one in the App Group, or a parked one that fails again shows on launch. So if a share, a draft or an alert appears, the test fails before sharing anything.
+- **Not the store build.** The scripts and the tests refuse `codes.noli.mobile`.
+- **Before each share,** Noli is relaunched in English and must hold at Home for a few seconds. New chat's draft must stay empty for two seconds before the test backs out of it. A pending share, a queued one in the App Group, or a parked one that fails again shows on launch. So if a share, a draft or an alert appears, the test fails before sharing anything.
 - **Clearing** happens only when the draft is in `NOLI_SHARE_PROJECT` and holds exactly this test's text and attachments. Anything else fails the test and is left untouched. The worst case is the test's own content left in that project's draft, never anything of the user's removed.
 - **Alerts** are answered only by their title, this test's tag and the buttons expected. Any other alert fails the test and is left open.
 - **Failure messages** give counts and categories only. They never quote a draft's text or names.

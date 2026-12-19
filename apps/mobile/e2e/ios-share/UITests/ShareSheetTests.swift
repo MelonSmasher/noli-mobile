@@ -57,8 +57,14 @@ final class ShareSheetTests: XCTestCase {
     executionTimeAllowance = 600
     shared = nil
     guard settings["NOLI_SHARE_TEST_INSTALL"] == "1" else {
-      XCTFail("Set NOLI_SHARE_TEST_INSTALL=1: run this only against a disposable test install of Noli")
-      return
+      throw refused("Set NOLI_SHARE_TEST_INSTALL=1: run this only against a disposable test install of Noli")
+    }
+    guard (settings["NOLI_APP_BUNDLE_ID"] ?? "codes.noli.mobile.preview") != "codes.noli.mobile" else {
+      throw refused("The store build of Noli holds someone's real data; use a preview or development build")
+    }
+    guard project == nil || relaunch else {
+      // A running Noli can hold a share dismissed earlier, which New chat would then import.
+      throw refused("NOLI_SHARE_RELAUNCH=0 is only for a test without NOLI_SHARE_PROJECT")
     }
     testToken = Self.runToken + "-" + shortName()
     try startFromHome()
@@ -164,6 +170,13 @@ final class ShareSheetTests: XCTestCase {
         isProject(control, project),
         "New task opens in another project, not \"\(project)\"; nothing was shared"
       )
+      // A share published meanwhile would go into this draft: it must stay empty, or the test
+      // stops here and leaves it on screen.
+      let settled = Date().addingTimeInterval(2)
+      while Date() < settled {
+        XCTAssertTrue(newTaskIsEmpty(), "Something arrived in the New task; left on screen, nothing was shared")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+      }
       let back = noli.buttons["BackButton"].firstMatch
       XCTAssertTrue(back.waitForExistence(timeout: 5), "Could not leave the New task; nothing was shared")
       back.tap()
@@ -209,42 +222,109 @@ final class ShareSheetTests: XCTestCase {
     )
   }
 
+  /// Where the share sheet's elements may live: the host app that presents it, or (iOS 26 can
+  /// draw the sheet out of process) the system's share sheet.
+  private func shareSheetOwners(_ host: XCUIApplication) -> [XCUIApplication] {
+    [host, XCUIApplication(bundleIdentifier: "com.apple.sharesheet")]
+  }
+
+  /// Running, in the foreground or background: an app that isn't installed reads as unknown.
+  private func isRunning(_ app: XCUIApplication) -> Bool {
+    [.runningForeground, .runningBackground, .runningBackgroundSuspended].contains(app.state)
+  }
+
+  /// An on-screen, hittable element labelled exactly `label`: a cell, a button, another element, or
+  /// (in More's list of apps) a text.
+  private func onScreen(_ label: String, in owners: [XCUIApplication]) -> XCUIElement? {
+    let exact = NSPredicate(format: "label == %@", label)
+    for owner in owners where isRunning(owner) {
+      for query in [owner.cells, owner.buttons, owner.otherElements, owner.staticTexts] {
+        if let element = query.matching(exact).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+          return element
+        }
+      }
+    }
+    return nil
+  }
+
   /// Taps Noli in the share sheet's row of apps, scrolling only that row, or through its More.
   private func pickNoli(in host: XCUIApplication) {
-    let isTarget = NSPredicate(format: "label == %@", targetName)
-    let isMore = NSPredicate(format: "label == 'More'")
-    // The sheet can hold hidden copies of its cells: only one on screen will do.
-    let onScreen = { (predicate: NSPredicate) in
-      host.cells.matching(predicate).allElementsBoundByIndex.first { $0.isHittable }
+    let owners = shareSheetOwners(host)
+    guard waitUntil(timeout: 20, { self.onScreen(self.targetName, in: owners) != nil || self.onScreen("More", in: owners) != nil }) else {
+      XCTFail("The share sheet did not open, or has no row of apps (\(describeShareSheet(owners)))")
+      return
     }
-    XCTAssertTrue(
-      waitUntil(timeout: 20) { onScreen(isTarget) != nil || onScreen(isMore) != nil },
-      "The share sheet did not open, or has no row of apps"
-    )
-    if let cell = onScreen(isTarget) {
-      cell.tap()
+    if let target = onScreen(targetName, in: owners) {
+      target.tap()
       return
     }
     // The apps row scrolls sideways: swipe only rows on screen that hold Noli or More.
-    let rows = (host.collectionViews.containing(isTarget).allElementsBoundByIndex
-      + host.collectionViews.containing(isMore).allElementsBoundByIndex)
+    let holds = NSPredicate(format: "label == %@ OR label == 'More'", targetName)
+    let rows = owners.filter { isRunning($0) }.flatMap {
+      $0.collectionViews.containing(holds).allElementsBoundByIndex
+        + $0.scrollViews.containing(holds).allElementsBoundByIndex
+    }
       .filter { $0.exists && !$0.frame.isEmpty && $0.isHittable }
     for row in rows {
       for _ in 0..<8 {
-        if let cell = onScreen(isTarget) {
-          cell.tap()
+        if let target = onScreen(targetName, in: owners) {
+          target.tap()
           return
         }
-        row.swipeLeft()
+        dragLeft(row)
       }
     }
-    guard let more = onScreen(isMore) else {
-      XCTFail("\(targetName) is not in the share sheet's apps, and More cannot be reached")
+    guard let more = onScreen("More", in: owners) else {
+      XCTFail("\(targetName) is not in the share sheet's apps, and More cannot be reached (\(describeShareSheet(owners)))")
       return
     }
     more.tap()
-    XCTAssertTrue(waitUntil(timeout: 10) { onScreen(isTarget) != nil }, "\(targetName) is not among the share sheet's apps")
-    onScreen(isTarget)?.tap()
+    guard waitUntil(timeout: 10, { self.onScreen(self.targetName, in: owners) != nil }) else {
+      XCTFail("\(targetName) is not among the share sheet's apps (\(describeShareSheet(owners)))")
+      return
+    }
+    onScreen(targetName, in: owners)?.tap()
+  }
+
+  /// Scrolls a row sideways by dragging across its frame: a swipe on the element itself can refuse
+  /// a row whose visible frame XCTest reads as empty (the sheet's out-of-process views).
+  private func dragLeft(_ row: XCUIElement) {
+    let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+    let end = row.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+    start.press(forDuration: 0.05, thenDragTo: end)
+  }
+
+  /// What the share sheet shows, for a failure: only elements whose labels name Noli or the sheet's
+  /// own controls (never people or contacts), with each owner's state and the sheet's containers.
+  private func describeShareSheet(_ owners: [XCUIApplication]) -> String {
+    let words = [targetName, "Noli", "More", "Edit", "Options", "Copy", "AirDrop"]
+    let named = NSCompoundPredicate(orPredicateWithSubpredicates: words.map {
+      NSPredicate(format: "label CONTAINS[c] %@", $0)
+    })
+    // Named by position, not `identifier`, which queries an app that may not be running.
+    return zip(["host", "share sheet"], owners).map { name, owner in
+      guard isRunning(owner) else { return "\(name): not running" }
+      let elements = owner.descendants(matching: .any).matching(named).allElementsBoundByIndex.prefix(30)
+        .map { "\(typeName($0.elementType)) \"\($0.label)\"\($0.isHittable ? " hittable" : "")" }
+      return "\(name): state \(owner.state.rawValue), "
+        + "sheets \(owner.sheets.count), ActivityListView \(owner.otherElements["ActivityListView"].exists), "
+        + "[\(elements.joined(separator: "; "))]"
+    }.joined(separator: " | ")
+  }
+
+  private func typeName(_ type: XCUIElement.ElementType) -> String {
+    switch type {
+    case .button: "button"
+    case .cell: "cell"
+    case .other: "other"
+    case .staticText: "text"
+    case .image: "image"
+    case .collectionView: "collection"
+    case .scrollView: "scroll"
+    case .sheet: "sheet"
+    case .navigationBar: "navbar"
+    default: "type\(type.rawValue)"
+    }
   }
 
   /// Where the share opened: true for a new-task draft, false for the project picker, nil for neither.
@@ -312,22 +392,40 @@ final class ShareSheetTests: XCTestCase {
   /// The draft holds this test's text and attachments, and nothing else.
   private func holdsExactly(_ expected: Shared) -> Bool {
     let field = composerField()
-    guard field.exists, let value = field.value as? String else { return false }
-    let text = String(value.filter { $0 != Self.attachmentCharacter })
-    let inlineCount = value.filter { $0 == Self.attachmentCharacter }.count
-    return text == (expected.text ?? "")
-      && inlineCount == expected.files.count
+    guard field.exists else { return false }
+    return composerValue() == Self.composerText(expected)
       && expected.files.allSatisfy { inlineFile($0).exists }
       && expected.images.allSatisfy { removeButton($0).exists }
       && stripRemoveButtons().count == expected.images.count
   }
 
+  /// The composer's text a share produces: its text, then each file as a chip followed by a space
+  /// (the share merge in use-composer-drafts.ts writes a file reference, then a space).
+  private static func composerText(_ expected: Shared) -> String {
+    var text = expected.text ?? ""
+    for _ in expected.files {
+      if !text.isEmpty, !(text.last?.isWhitespace ?? false) { text += " " }
+      text += String(attachmentCharacter) + " "
+    }
+    return text
+  }
+
   private func draftIsEmpty(_ expected: Shared) -> Bool {
-    let field = composerField()
-    guard field.exists, let value = field.value as? String else { return false }
-    return (value.isEmpty || value == field.placeholderValue)
-      && stripRemoveButtons().isEmpty
+    composerField().exists
+      && newTaskIsEmpty()
       && expected.files.allSatisfy { !inlineFile($0).exists }
+  }
+
+  /// The composer holds no text, file chip or image.
+  private func newTaskIsEmpty() -> Bool {
+    let value = composerValue()
+    return (value.isEmpty || value == composerField().placeholderValue)
+      && stripRemoveButtons().isEmpty
+  }
+
+  /// The composer's text; an empty one may report no value.
+  private func composerValue() -> String {
+    (composerField().value as? String) ?? ""
   }
 
   /// Selects the whole composer and deletes the selection, checking again just before the delete
@@ -432,9 +530,13 @@ final class ShareSheetTests: XCTestCase {
 
   /// Counts only: the draft may hold someone else's text or names.
   private func describeDraft() -> String {
-    let value = (composerField().value as? String) ?? ""
+    let value = composerValue()
     let inline = value.filter { $0 == Self.attachmentCharacter }.count
     return "\(value.count - inline) characters, \(inline) inline files, \(stripRemoveButtons().count) images"
+  }
+
+  private func refused(_ reason: String) -> Error {
+    NSError(domain: "NoliShareHarness", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
   }
 
   /// "test05HeicPhoto" gives "t05".

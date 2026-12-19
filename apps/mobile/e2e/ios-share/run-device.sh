@@ -27,6 +27,10 @@ shift 2
   echo "Set NOLI_SHARE_TEST_INSTALL=1: run this only against a disposable test install of Noli (README.md)." >&2
   exit 1
 }
+if [ "${NOLI_APP_BUNDLE_ID:-}" = codes.noli.mobile ]; then
+  echo "The store build of Noli holds someone's real data; use a preview or development build." >&2
+  exit 1
+fi
 if [ "${NOLI_SHARE_KEEP:-0}" = 1 ] && [ -z "${NOLI_SHARE_ONLY:-}" ]; then
   echo "NOLI_SHARE_KEEP=1 keeps a test's share in Noli: use it with NOLI_SHARE_ONLY, one test." >&2
   exit 1

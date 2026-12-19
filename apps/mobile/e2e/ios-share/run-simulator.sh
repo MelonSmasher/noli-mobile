@@ -14,6 +14,10 @@ shift
   echo "Set NOLI_SHARE_TEST_INSTALL=1: run this only against a disposable test install of Noli (README.md)." >&2
   exit 1
 }
+if [ "${NOLI_APP_BUNDLE_ID:-}" = codes.noli.mobile ]; then
+  echo "The store build of Noli holds someone's real data; use a preview or development build." >&2
+  exit 1
+fi
 if [ "${NOLI_SHARE_KEEP:-0}" = 1 ] && [ -z "${NOLI_SHARE_ONLY:-}" ]; then
   echo "NOLI_SHARE_KEEP=1 keeps a test's share in Noli: use it with NOLI_SHARE_ONLY, one test." >&2
   exit 1
@@ -23,6 +27,10 @@ if command -v xcodegen >/dev/null; then xcodegen generate --quiet; fi
 [ -d NoliShareHarness.xcodeproj ] || { echo "Generate NoliShareHarness.xcodeproj with XcodeGen first." >&2; exit 1; }
 out=${NOLI_SHARE_OUT:-${TMPDIR:-/tmp}/noli-share-harness}
 mkdir -p "$out"
+if [ -n "${NOLI_SHARE_PROJECT:-}" ] && [ "${NOLI_SHARE_RELAUNCH:-1}" = 0 ]; then
+  echo "NOLI_SHARE_RELAUNCH=0 is only for a test without NOLI_SHARE_PROJECT: a running Noli can hold a dismissed share." >&2
+  exit 1
+fi
 if [ -z "${NOLI_SHARE_PROJECT:-}" ] && [ -z "${NOLI_SHARE_ONLY:-}" ]; then
   echo "Without NOLI_SHARE_PROJECT each test leaves its share pending: set NOLI_SHARE_ONLY to one test." >&2
   exit 1
