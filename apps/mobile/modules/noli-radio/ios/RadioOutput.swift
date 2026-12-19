@@ -10,7 +10,7 @@ enum OutputEvent: Equatable {
     case pausedExternally
     /// The stream ended (`nil`) or failed (`message`).
     case finished(String?)
-    /// The radio's decoder cannot read this stream; AVPlayer should play it.
+    /// The radio's decoder cannot read this stream; the station fails.
     case unsupported(String)
     /// A paused stream gave up its connection: resuming must reconnect.
     case dropped

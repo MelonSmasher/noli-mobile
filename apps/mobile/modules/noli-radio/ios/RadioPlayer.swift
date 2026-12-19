@@ -32,8 +32,8 @@ struct RadioState: Equatable {
 let radioLog = Logger(subsystem: "codes.noli.mobile", category: "radio")
 
 /// The process's one radio player. Controls on the main
-/// thread drive one `RadioOutput` per loaded stream (`RadioStream`, or
-/// AVPlayer for formats its decoder cannot read); the published state and the
+/// thread drive one `RadioOutput` per loaded stream (`RadioStream`); the
+/// published state and the
 /// tapped samples can be read from any thread. It outlives JavaScript reloads:
 /// a new module instance finds it as it was.
 @MainActor
@@ -70,7 +70,10 @@ final class RadioPlayer {
     var interruptedWhilePlaying = false
     /// Advances with every load and stop, so late callbacks of an old item are ignored.
     var generation = 0
+    /// The radio activated the shared session and has not deactivated it.
     var sessionReady = false
+    /// The Now Playing centre shows the radio (read aloud's is left alone).
+    var ownsNowPlaying = false
     /// Lock-screen commands are registered on the first play, never while the radio is unused.
     var commandsRegistered = false
 

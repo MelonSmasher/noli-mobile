@@ -1,6 +1,6 @@
 # The noli-radio local Expo module: the radio's stream
 # player (its own fetch, AudioFileStream/AVAudioConverter decoder and
-# AVAudioEngine output, with AVPlayer for formats the decoder cannot read),
+# AVAudioEngine output; formats the decoder cannot read fail, never AVPlayer),
 # Now Playing and remote commands, audio session handling and
 # the PCM tap the braille oscilloscope reads. No third-party code.
 Pod::Spec.new do |s|

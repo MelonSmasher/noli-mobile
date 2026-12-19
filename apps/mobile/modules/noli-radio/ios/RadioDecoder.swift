@@ -1,8 +1,8 @@
 import AudioToolbox
 import AVFoundation
 
-/// Why the radio's own decoder cannot play a stream. `unsupported` streams are
-/// handed to AVPlayer instead; the others are failures of a stream it can read.
+/// Why the radio's own decoder cannot play a stream. `unsupported` streams fail
+/// as a format the radio cannot play; the others are failures of a stream it can read.
 enum DecoderFailure: Error, CustomStringConvertible, Equatable {
     case unsupported(String)
     case parse(OSStatus)
@@ -88,7 +88,7 @@ final class RadioDecoder: RadioDecoding {
 
     /// The `AudioFileStream` type for a response's MIME type (or, failing
     /// that, the URL's extension), 0 to let it sniff, or nil for containers it
-    /// cannot parse (Ogg, playlists), which AVPlayer plays instead.
+    /// cannot parse (Ogg, playlists), whose stations fail.
     static func typeHint(mimeType: String?, url: URL) -> AudioFileTypeID? {
         let mime = mimeType?.lowercased() ?? ""
         if let type = mimeTypes[mime] { return type }

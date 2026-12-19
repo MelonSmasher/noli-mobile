@@ -32,7 +32,7 @@ export function cleanStation(value: unknown): Station | null {
   // Directory rows are bounded too, so 200 favourites stay well inside the saved settings' budget.
   if (value.id.length > 128 || value.url.length > 1024) return null;
   const homepage = httpsHref(value.homepage);
-  return {
+  const station: Station = {
     id: value.id,
     name: value.name.slice(0, 120),
     url: value.url,
@@ -42,6 +42,8 @@ export function cleanStation(value: unknown): Station | null {
     ...(typeof value.provider === "string" ? { provider: value.provider.slice(0, 80) } : {}),
     homepage: homepage && homepage.length <= 1024 ? homepage : null,
   };
+  // Escaping can grow a field when saved: bound the saved size, not only the lengths.
+  return JSON.stringify(station).length <= 4096 ? station : null;
 }
 
 /** Valid stored favourites, one per id and URL, in their saved order. */

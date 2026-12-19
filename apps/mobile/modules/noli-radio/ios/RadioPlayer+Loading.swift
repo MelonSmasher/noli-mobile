@@ -146,23 +146,26 @@ extension RadioPlayer {
 
     func activateSession() {
         let session = AVAudioSession.sharedInstance()
+        // Read aloud's end switches the shared commands off; a resume needs them as much as a load.
+        enableRemoteCommands()
         do {
             // Dictation records in playAndRecord, which also plays; replacing it would cut the
             // microphone. Any other category (read aloud's, or a reset one) goes back to playback.
             let mixable = session.categoryOptions.contains(.mixWithOthers)
             if session.category != .playAndRecord && (session.category != .playback || mixable) {
                 try session.setCategory(.playback, mode: .default, options: [])
-                sessionReady = true
             }
             try session.setActive(true)
-            // Read aloud's end switches the shared commands off; a resume needs them as much as a load.
-            enableRemoteCommands()
+            sessionReady = true
         } catch {
             radioLog.error("audio session: \(error.localizedDescription, privacy: .public)")
         }
     }
 
     func deactivateSession() {
+        // Only a session the radio activated, once: read aloud may be playing in it now.
+        guard sessionReady else { return }
+        sessionReady = false
         // Dictation is recording in the shared session; it deactivates it when it ends.
         if AVAudioSession.sharedInstance().category == .playAndRecord { return }
         do {

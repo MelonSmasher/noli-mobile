@@ -98,7 +98,8 @@ export class SettingsStore {
     const text = serializeSettings(next);
     // Favourites are the only list that grows; they stop short of the budget, so turning Radio
     // off, the volume and the station (each bounded) always fit and are never dropped on reading.
-    if (change.favorites !== undefined && text.length > FAVORITES_BUDGET) {
+    const adds = (change.favorites?.length ?? 0) > this.current.favorites.length;
+    if (adds && text.length > FAVORITES_BUDGET) {
       this.report("Radio settings are full; the change was not saved", text.length);
       return this.current;
     }

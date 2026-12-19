@@ -15,9 +15,14 @@ extension RadioPlayer {
         let center = MPNowPlayingInfoCenter.default()
         let current = state
         guard let station = current.station, current.status != .stopped else {
-            center.nowPlayingInfo = nil
+            // Clear only what the radio wrote: read aloud shares the Now Playing centre.
+            if ownsNowPlaying {
+                center.nowPlayingInfo = nil
+                ownsNowPlaying = false
+            }
             return
         }
+        ownsNowPlaying = true
         let live = current.status == .live
         center.nowPlayingInfo = [
             MPMediaItemPropertyTitle: track.title ?? station.name,
@@ -146,7 +151,7 @@ extension RadioPlayer {
         publishRoute(reason: Self.name(of: reason), output: output)
         if reason == .oldDeviceUnavailable {
             pause(reason: .noisy)
-            // AVPlayer may already have paused itself; either way this pause is final.
+            // The output may already have paused itself; either way this pause is final.
             interruptedWhilePlaying = false
         }
     }
