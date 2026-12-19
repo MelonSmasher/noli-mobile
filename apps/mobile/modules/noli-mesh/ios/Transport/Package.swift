@@ -3,7 +3,7 @@
 // The loopback transport of the noli-mesh module (listener, forwarder,
 // exchange, per-machine lanes) as a package of its own, so its tests run as
 // plain `swift test` on a Mac: no Expo, no Mesh Core, no simulator. The pod
-// (`NoliMesh.podspec`) compiles the same sources into the module.
+// (`NoliMeshRuntime.podspec`) compiles the same sources into the module.
 import PackageDescription
 
 let package = Package(

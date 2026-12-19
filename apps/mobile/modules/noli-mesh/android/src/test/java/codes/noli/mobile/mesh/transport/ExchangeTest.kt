@@ -1,6 +1,7 @@
 package codes.noli.mobile.mesh.transport
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,6 +134,7 @@ class ExchangeTest {
           "{}"
         ),
         Triple("HTTP/1.1 204 No Content\r\n\r\n", 204, ""),
+        Triple("HTTP/1.0 200 OK\r\n\r\nold", 200, "old"),
       )
     for ((raw, status, body) in cases) {
       val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
@@ -159,6 +161,12 @@ class ExchangeTest {
       "HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}",
       "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
       "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n123456789\r\nx\r\n0\r\n\r\n",
+      // A chunk line with extensions and no size.
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n;17\r\n{}\r\n0\r\n\r\n",
+      // Only HTTP/1.1 and HTTP/1.0 status lines.
+      "HTTP/1.2 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+      "HTTP/1.10 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+      "HTTP/2 200 OK\r\nContent-Length: 2\r\n\r\n{}",
     )) {
       val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
       assertEquals(
@@ -168,6 +176,48 @@ class ExchangeTest {
         }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
       )
     }
+  }
+
+  @Test fun theParserKeepsItsPlaceAcrossOneByteFeeds() {
+    // Fed straight to the parser, byte by byte: every framing reads the same as whole.
+    for ((raw, status, body) in listOf(
+      Triple(
+        "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+          "4\r\nwiki\r\n5;x=1\r\npedia\r\n0\r\nTrailer: y\r\nOther: z\r\n\r\n",
+        200,
+        "wikipedia"
+      ),
+      Triple("HTTP/1.1 201 Created\r\nContent-Length: 3\r\n\r\nabc", 201, "abc"),
+      Triple("HTTP/1.1 204 No Content\r\n\r\n", 204, ""),
+    )) {
+      val parser = HttpResponseParser(1024)
+      val bytes = raw.toByteArray()
+      var response: MeshExchangeResponse? = null
+      bytes.forEachIndexed { index, byte ->
+        response = parser.feed(byteArrayOf(byte), 1)
+        if (response !=
+          null
+        ) {
+          assertEquals("complete only at its last byte: $raw", bytes.size - 1, index)
+        }
+      }
+      assertEquals(raw, status, response?.status)
+      assertEquals(raw, body, response?.body)
+    }
+    // A close-delimited body is complete at the end of the stream.
+    val parser = HttpResponseParser(1024)
+    for (byte in "HTTP/1.1 200 OK\r\n\r\nall".toByteArray()) {
+      assertNull(
+        parser.feed(byteArrayOf(byte), 1)
+      )
+    }
+    assertEquals("all", parser.finish().body)
+    // A malformed chunk line fails as soon as its line ends.
+    val bad = HttpResponseParser(1024)
+    for (byte in "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n;17\r".toByteArray()) {
+      assertNull(bad.feed(byteArrayOf(byte), 1))
+    }
+    assertEquals("protocol", runCatching { bad.feed(byteArrayOf(10), 1) }.failureCode)
   }
 
   @Test fun aBodyThatIsNotUtf8Fails() {

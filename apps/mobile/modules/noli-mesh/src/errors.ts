@@ -27,7 +27,10 @@ export const MESH_ERROR_CODES = [
   // Too many concurrent nextStatus calls (the bound on pending waiters).
   "too_many_waiters",
   // The JavaScript runtime that asked went away (reload), or the app went to
-  // the background while the call was in flight (its result is discarded).
+  // the background while the call was in flight (its result is discarded). For
+  // a session exchange, also: a newer session's answer was applied first, or a
+  // denial, forget or reset came after it was asked. In the foreground, ask
+  // again; in the background, wait for the foreground.
   "cancelled",
   // exchange(): the method and path are not on the native allowlist.
   "not_allowed",
@@ -40,7 +43,8 @@ export const MESH_ERROR_CODES = [
   "no_guard",
   // setForwarding(true): the app is in the background.
   "background",
-  // bindListener(): no loopback port could be bound.
+  // bindListener(): no loopback port could be bound. setForwarding(true): the
+  // listener is unbound (port 0); bind it again first.
   "bind_failed",
 ] as const;
 export type MeshErrorCode = (typeof MESH_ERROR_CODES)[number];

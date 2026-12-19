@@ -91,14 +91,15 @@ class ForwarderTest {
       ready.countDown()
     }
     connectLoopback(port(transport)).use { client ->
-      var written = 0
+      // Written on the writer thread, read on this one.
+      val written = java.util.concurrent.atomic.AtomicInteger(0)
       val writer =
         Thread {
           val block = ByteArray(64 * 1024) { 9 }
           try {
-            while (written < 64 * 1024 * 1024) {
+            while (written.get() < 64 * 1024 * 1024) {
               client.getOutputStream().write(block)
-              written += block.size
+              written.addAndGet(block.size)
             }
           } catch (ignored: java.io.IOException) {
             // Closed by the test.
@@ -113,7 +114,7 @@ class ForwarderTest {
       assertTrue(
         "the client's writes never stalled",
         eventually(10_000) {
-          val now = written
+          val now = written.get()
           val stalled = now == last && now > 0
           last = now
           Thread.sleep(500)
@@ -121,8 +122,8 @@ class ForwarderTest {
         },
       )
       assertTrue(writer.isAlive)
-      assertTrue("$written bytes were taken", written < 32 * 1024 * 1024)
-      val taken = written
+      val taken = written.get()
+      assertTrue("$taken bytes were taken", taken < 32 * 1024 * 1024)
       // Everything written so far reaches the machine once it reads.
       val got = peer!!.read(taken)
       assertEquals(taken, got.size)

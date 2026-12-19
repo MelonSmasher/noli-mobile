@@ -180,6 +180,13 @@ internal class HttpResponseParser(
 
   /** Chunked bodies: where the next chunk-size line starts, and what was decoded. */
   private var chunkCursor = 0
+
+  /** Where to resume looking for the end of the line at [chunkCursor]. */
+  private var lineScan = 0
+
+  /** A chunk whose size line was read, waiting for its data: where its data starts, and its size; or -1. */
+  private var pendingStart = -1
+  private var pendingSize = 0
   private val chunked = java.io.ByteArrayOutputStream()
   private var lastChunkSeen = false
 
@@ -229,6 +236,7 @@ internal class HttpResponseParser(
       }
       head = found
       chunkCursor = found.bodyStart
+      lineScan = found.bodyStart
     }
     val current = head ?: return null
     val text = body(current, atEOF) ?: if (atEOF) cutShort() else return null
@@ -309,7 +317,7 @@ internal class HttpResponseParser(
     val lines = String(data, headStart, end - headStart, Charsets.ISO_8859_1).split("\r\n")
     val parts = lines.first().split(" ", limit = 3)
     val status = parts.getOrNull(1)?.takeIf { it.length == 3 }?.toIntOrNull()
-    if (parts.size < 2 || !parts[0].startsWith("HTTP/1.") || status == null ||
+    if (parts.size < 2 || (parts[0] != "HTTP/1.1" && parts[0] != "HTTP/1.0") || status == null ||
       status !in 100..599
     ) {
       throw MeshFailure.protocol("The answer is not HTTP/1.1.")
@@ -352,45 +360,66 @@ internal class HttpResponseParser(
   /**
    * Decodes whole chunks from [chunkCursor] on; true once the last chunk and
    * its trailers arrived. Sizes are bounded before any offset arithmetic, so
-   * a peer's size can never overflow it.
+   * a peer's size can never overflow it. A line's end is looked for from
+   * where the last search stopped, and a size line is read once, so each
+   * byte is looked at a bounded number of times.
    */
   private fun dechunk(): Boolean {
     while (!lastChunkSeen) {
-      val lineEnd = find(CRLF, chunkCursor)
-      if (lineEnd < 0) return false
-      val sizeText = String(
-        data,
-        chunkCursor,
-        lineEnd - chunkCursor,
-        Charsets.ISO_8859_1
-      ).substringBefore(';').trim()
-      val chunkSize =
-        sizeText
-          .takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c in HEX } }
-          ?.toLong(16)
-          ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
-      if (chunkSize > limit) throw MeshFailure.tooLarge()
-      val start = lineEnd + 2
-      if (chunkSize == 0L) {
-        lastChunkSeen = true
-        chunkCursor = start
-        break
+      if (pendingStart < 0) {
+        val lineEnd = nextLineEnd()
+        if (lineEnd < 0) return false
+        val chunkSize = chunkSize(lineEnd)
+        if (chunkSize > limit) throw MeshFailure.tooLarge()
+        chunkCursor = lineEnd + 2
+        lineScan = chunkCursor
+        if (chunkSize == 0L) {
+          lastChunkSeen = true
+          break
+        }
+        pendingStart = chunkCursor
+        pendingSize = chunkSize.toInt()
       }
-      val length = chunkSize.toInt()
+      val start = pendingStart
+      val length = pendingSize
       if (size - start < length + 2) return false
       if (data[start + length] != CR || data[start + length + 1] != LF) {
         throw MeshFailure.protocol("The answer has a malformed chunk.")
       }
       chunked.write(data, start, length)
+      pendingStart = -1
       chunkCursor = start + length + 2
+      lineScan = chunkCursor
     }
     // Trailers, then an empty line.
     while (true) {
-      val lineEnd = find(CRLF, chunkCursor)
+      val lineEnd = nextLineEnd()
       if (lineEnd < 0) return false
       if (lineEnd == chunkCursor) return true
       chunkCursor = lineEnd + 2
+      lineScan = chunkCursor
     }
+  }
+
+  /** The end of the line at [chunkCursor], resuming the search where it stopped; -1 while it has not arrived. */
+  private fun nextLineEnd(): Int {
+    val end = find(CRLF, maxOf(chunkCursor, lineScan))
+    if (end < 0) lineScan = maxOf(chunkCursor, size - CRLF.size + 1)
+    return end
+  }
+
+  /** A chunk-size line: hex digits, then optional extensions after a `;`. */
+  private fun chunkSize(lineEnd: Int): Long {
+    val sizeText = String(
+      data,
+      chunkCursor,
+      lineEnd - chunkCursor,
+      Charsets.ISO_8859_1
+    ).substringBefore(';').trim()
+    return sizeText
+      .takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c in HEX } }
+      ?.toLong(16)
+      ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
   }
 
   private companion object {

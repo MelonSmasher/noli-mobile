@@ -93,6 +93,8 @@ final class MeshRuntime: @unchecked Sendable {
     var networkListeners: [Int: () -> Void] = [:]
     var machineListeners: [Int: (MeshMachineEvent) -> Void] = [:]
     var lifecycleListeners: [Int: (LifecycleEvent) -> Void] = [:]
+    /// Lifecycle announcements go out in epoch order.
+    let lifecycleGate = MeshEpochGate()
     // Main thread only.
     var observers: [NSObjectProtocol] = []
     /// Tests only: runs on the worker just before `noli_mesh_open`.

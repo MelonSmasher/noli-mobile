@@ -114,11 +114,18 @@ describe("createMachines", () => {
     await machines.waitReady(A, 120_000);
     await machines.waitReady(A, -5);
     await machines.waitReady(A, 1500.7);
+    await machines.waitReady(A, Number.POSITIVE_INFINITY);
     expect(fake.native.waitReady.mock.calls).toEqual([
       [A, 60_000],
       [A, 0],
       [A, 1500],
+      [A, 60_000],
     ]);
+    // NaN says nothing about how long: refused, not turned into "no wait".
+    await expect(machines.waitReady(A, Number.NaN)).rejects.toMatchObject({
+      code: "invalid_argument",
+    });
+    expect(fake.native.waitReady).toHaveBeenCalledTimes(4);
   });
 
   it("reads lifecycle events with their epoch as an exact u64 string", () => {
@@ -183,14 +190,14 @@ describe("createMachines", () => {
     } satisfies NativeMachineEvent);
     fake.emit("machineChanged", {
       instanceId: B,
-      port: 50_003,
-      mode: "forwarding",
+      port: 0,
+      mode: "refusing",
       previousPort: 50_002,
-      reason: "rebound",
+      reason: "unbound",
     } satisfies NativeMachineEvent);
     expect(seen).toEqual([
       { instanceId: B, port: 50_002, mode: "refusing", reason: "denied" },
-      { instanceId: B, port: 50_003, mode: "forwarding", previousPort: 50_002, reason: "rebound" },
+      { instanceId: B, port: 0, mode: "refusing", previousPort: 50_002, reason: "unbound" },
     ]);
     seen.length = 1;
     // A malformed event never throws into the native emitter; it goes to onError.
@@ -210,8 +217,18 @@ describe("createMachines", () => {
     expect(() =>
       fake.emit("machineChanged", { instanceId: B, port: -1, mode: "refusing", reason: "denied" }),
     ).not.toThrow();
+    // A previous port is a real port, never 0.
+    expect(() =>
+      fake.emit("machineChanged", {
+        instanceId: B,
+        port: 0,
+        mode: "refusing",
+        previousPort: 0,
+        reason: "unbound",
+      }),
+    ).not.toThrow();
     expect(seen).toHaveLength(1);
-    expect(errors.map((error) => error.code)).toEqual(["internal", "internal"]);
+    expect(errors.map((error) => error.code)).toEqual(["internal", "internal", "internal"]);
   });
 
   it("lists listeners and the current lifecycle", async () => {

@@ -92,10 +92,17 @@ class LifecycleTest {
   fun aStopBeforeTheObserverExistedIsCaughtUp() {
     val owner = Owner()
     onMain { owner.registry.currentState = Lifecycle.State.RESUMED }
-    // The runtime reads "started", then the app stops before its observer is added.
-    val runtime =
-      NoliMeshRuntime(context, stateDir, keystore, owner.lifecycle).also { runtimes += it }
-    onMain { owner.registry.currentState = Lifecycle.State.CREATED }
+    // The runtime reads "started", then the app stops before its observer is added:
+    // both in one main-thread turn, so the observer the constructor posts is added
+    // only after the stop, and is brought up to CREATED without any onStop.
+    var created: NoliMeshRuntime? = null
+    onMain {
+      created =
+        NoliMeshRuntime(context, stateDir, keystore, owner.lifecycle).also { runtimes += it }
+      assertTrue("constructed in the foreground", created!!.transport.isForeground)
+      owner.registry.currentState = Lifecycle.State.CREATED
+    }
+    val runtime = created!!
     idle()
     awaitCondition("the transport went to the background") { !runtime.transport.isForeground }
   }

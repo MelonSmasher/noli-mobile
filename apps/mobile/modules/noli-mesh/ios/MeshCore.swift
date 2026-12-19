@@ -183,11 +183,19 @@ enum MeshCore {
             if fd >= 0 { Darwin.close(fd) }
             throw error
         }
-        return fd
+        return try requireDescriptor(fd)
     }
 
     /// A forwarded stream: the machine grants nothing on this phone's
     /// identity alone over it. The only dial a loopback listener uses.
+    /// A dial that succeeded hands over a descriptor; one without is the library's fault.
+    private static func requireDescriptor(_ fd: Int32) throws -> Int32 {
+        guard fd >= 0 else {
+            throw MeshFailure(code: "internal", message: "The dial succeeded without a descriptor.")
+        }
+        return fd
+    }
+
     static func dialForwarded(_ handle: UInt64, instanceId: String) throws -> Int32 {
         #if NOLI_MESH_FORWARDED_DIAL
         var fd: Int32 = -1
@@ -197,7 +205,7 @@ enum MeshCore {
             if fd >= 0 { Darwin.close(fd) }
             throw error
         }
-        return fd
+        return try requireDescriptor(fd)
         #else
         throw MeshFailure.forwardedDialUnavailable
         #endif

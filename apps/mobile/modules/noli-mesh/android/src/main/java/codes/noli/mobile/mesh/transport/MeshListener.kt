@@ -99,7 +99,20 @@ internal class MeshListener(
           continue
         }
       pauseMs = 0
-      accept(socket)
+      try {
+        accept(socket)
+      } catch (error: RuntimeException) {
+        // One connection's failure never stops the port being served: it is refused.
+        closeQuietly(socket)
+      }
+    }
+  }
+
+  private fun closeQuietly(socket: Socket) {
+    try {
+      socket.close()
+    } catch (ignored: IOException) {
+      // Refused either way.
     }
   }
 

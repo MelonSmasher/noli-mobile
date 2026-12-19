@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import codes.noli.mobile.mesh.transport.MeshDialer
+import codes.noli.mobile.mesh.transport.MeshEpochGate
 import codes.noli.mobile.mesh.transport.MeshExchangeRequest
 import codes.noli.mobile.mesh.transport.MeshExchangeResponse
 import codes.noli.mobile.mesh.transport.MeshFailure
@@ -83,6 +84,9 @@ class NoliMeshRuntime internal constructor(
   private val networkListeners = HashMap<View, () -> Unit>()
   private val machineListeners = HashMap<View, (MeshMachineEvent) -> Unit>()
   private val lifecycleListeners = HashMap<View, (LifecycleEvent) -> Unit>()
+
+  /** Lifecycle announcements go out in epoch order. */
+  private val lifecycleGate = MeshEpochGate()
 
   // Kept from open until close: the core holds a reference through the JNI shim.
   private var bridge: ProtectorBridge? = null
@@ -247,7 +251,8 @@ class NoliMeshRuntime internal constructor(
       afterSeq: String,
       reply: Reply
     ) {
-      val after = afterSeq.toULongOrNull()
+      // Canonical only, as on iOS: no sign, no leading zeros.
+      val after = afterSeq.toULongOrNull()?.takeIf { it.toString() == afterSeq }
       var refusal: MeshFailure? = null
       val ready: NativeStatus? =
         synchronized(lock) {
@@ -373,30 +378,46 @@ class NoliMeshRuntime internal constructor(
     inner class Node internal constructor() {
       /**
        * Removes a paired server's pin and closes its streams; its grant stays on
-       * the server. First, whatever that machine granted this process no longer
-       * counts: its listener refuses until a session after a new pairing (also if
-       * the forget then fails).
+       * the server. Whatever that machine granted this process no longer counts,
+       * from before the forget is queued until after it ran (or failed): its
+       * listener refuses until a session asked after it.
        */
       fun forget(
         instanceId: String,
         reply: Reply
-      ) = command(reply) {
-        if (MeshInstance.isValid(instanceId)) transport.invalidate(instanceId)
-        NoliMeshNative.forget(requireHandle(), instanceId.utf8())
-        null
+      ) {
+        val valid = MeshInstance.isValid(instanceId)
+        if (valid) transport.invalidate(instanceId)
+        command(reply) {
+          try {
+            NoliMeshNative.forget(requireHandle(), instanceId.utf8())
+            null
+          } finally {
+            // Again once it ran: a grant a session answered while it waited in
+            // the queue was for the pairing it removed.
+            if (valid) transport.invalidate(instanceId)
+          }
+        }
       }
 
       /**
        * Log out and reset: new identity, no pairings or enrolment, best-effort
-       * provider logout. Every listener refuses first: no grant made to the old
-       * identity counts afterwards, also when the reset fails part way.
+       * provider logout. Every listener refuses from before the reset is queued
+       * until after it ran: no grant made to the old identity counts
+       * afterwards, also when the reset fails part way.
        */
-      fun reset(reply: Reply) =
+      fun reset(reply: Reply) {
+        transport.invalidate(null)
         command(reply) {
-          transport.invalidate(null)
-          NoliMeshNative.reset(requireHandle())
-          null
+          try {
+            NoliMeshNative.reset(requireHandle())
+            null
+          } finally {
+            // Again once it ran: a grant answered while it waited in the queue was for the old identity.
+            transport.invalidate(null)
+          }
         }
+      }
 
       /** The node's status read now, not the last published snapshot. */
       fun status(
@@ -602,9 +623,12 @@ class NoliMeshRuntime internal constructor(
     listeners.forEach { it(event) }
   }
 
+  /** In epoch order: an announcement overtaken by a newer one is dropped. */
   private fun announceLifecycle(event: LifecycleEvent) {
-    val listeners = synchronized(lock) { lifecycleListeners.values.toList() }
-    listeners.forEach { it(event) }
+    lifecycleGate.send(event.epoch) {
+      val listeners = synchronized(lock) { lifecycleListeners.values.toList() }
+      listeners.forEach { it(event) }
+    }
   }
 
   private fun suspendNode() {
@@ -625,6 +649,9 @@ class NoliMeshRuntime internal constructor(
    * grants a fresh session.
    */
   private fun foregroundOnWorker(requestedAt: Long) {
+    // A background came since: its suspend is queued behind this, and the
+    // foreground that follows it resumes. A stale one resumes nothing.
+    if (transport.currentEpoch != requestedAt) return
     val current = synchronized(lock) { handle }
     if (current != 0L) meshCall("resume") { NoliMeshNative.resume(current) }
     val (epoch, listeners) = transport.enterForeground(rebind = false, requestedAt = requestedAt)

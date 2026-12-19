@@ -119,13 +119,17 @@ extension MeshRuntime {
             application.endBackgroundTask(task)
             task = .invalid
         }
+        // A deadline, not a duration: the worker may reach the suspend only after
+        // work queued before it (a resume's rebinds), and must not overrun the task.
         let remaining = application.backgroundTimeRemaining
-        let budget = remaining.isFinite ? max(1, remaining - 2) * 1000 : Double(Self.suspendTimeoutMs)
-        let timeout = UInt32(min(Double(Self.suspendTimeoutMs), budget))
+        let budget = remaining.isFinite ? max(1, remaining - 2) : Double(Self.suspendTimeoutMs) / 1000
+        let deadline = Date().addingTimeInterval(min(Double(Self.suspendTimeoutMs) / 1000, budget))
         lock.withLock { lifecycle = "suspending" }
         worker.async {
             let current = self.lock.withLock { self.handle }
             if current != 0 {
+                // At least a moment: the core keeps stopping past it either way.
+                let timeout = UInt32(max(1, min(Double(Self.suspendTimeoutMs), deadline.timeIntervalSinceNow * 1000)))
                 // `unavailable` means the stop goes on past the deadline: this node was told either way.
                 try? MeshCore.suspend(current, timeoutMs: timeout)
                 self.lock.withLock { self.suspendedHandle = current }
@@ -155,6 +159,9 @@ extension MeshRuntime {
         lock.withLock { lifecycle = "foreground" }
         let requestedAt = transport.currentEpoch
         worker.async {
+            // A background came since: its suspend is queued behind this, and the
+            // foreground that follows it resumes. A stale one resumes nothing.
+            guard self.transport.currentEpoch == requestedAt else { return }
             let current = self.lock.withLock { self.handle }
             if current != 0 {
                 try? MeshCore.resume(current)
@@ -177,8 +184,11 @@ extension MeshRuntime {
         return LifecycleEvent(phase: now.foreground ? "foreground" : "background", epoch: now.epoch, listeners: now.listeners)
     }
 
+    /// In epoch order: an announcement overtaken by a newer one is dropped.
     private func announceLifecycle(_ event: LifecycleEvent) {
-        let listeners = lock.withLock { Array(lifecycleListeners.values) }
-        for listener in listeners { listener(event) }
+        lifecycleGate.send(event.epoch) {
+            let listeners = lock.withLock { Array(lifecycleListeners.values) }
+            for listener in listeners { listener(event) }
+        }
     }
 }

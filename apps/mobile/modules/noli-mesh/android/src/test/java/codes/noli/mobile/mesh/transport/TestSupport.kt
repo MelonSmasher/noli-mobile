@@ -119,6 +119,8 @@ class FakeDialer : MeshDialer {
   private val forwardedGates = HashMap<String, Semaphore>()
   private val forwardedFailures = HashMap<String, MeshFailure>()
   private val failures = HashMap<String, MeshFailure>()
+  private val nextGates = HashMap<String, Semaphore>()
+  private val heldNext = HashMap<String, Semaphore>()
 
   @Volatile var serve: ((Peer) -> Unit)? = null
 
@@ -130,6 +132,9 @@ class FakeDialer : MeshDialer {
 
   /** Dials waiting at a [hold] gate right now: the dial has begun. */
   val waiting = AtomicInteger(0)
+
+  /** Forwarded dials waiting at a [holdForwarded] gate right now. */
+  val forwardedWaiting = AtomicInteger(0)
 
   fun hold(instanceId: String) = synchronized(lock) { gates[instanceId] = Semaphore(0) }
 
@@ -151,6 +156,13 @@ class FakeDialer : MeshDialer {
     }
   }
 
+  /** Makes only [instanceId]'s next unforwarded dial wait, until [releaseHeld]; the dials after it go through. */
+  fun holdNext(instanceId: String) = synchronized(lock) { nextGates[instanceId] = Semaphore(0) }
+
+  fun releaseHeld(instanceId: String) = synchronized(lock) {
+    heldNext.remove(instanceId)
+  }?.release()
+
   /** Like [hold], [release] and [fail], for forwarded dials only. */
   fun holdForwarded(instanceId: String) = synchronized(lock) {
     forwardedGates[instanceId] =
@@ -171,8 +183,22 @@ class FakeDialer : MeshDialer {
     forwarded: Boolean
   ): MeshStream {
     if (forwarded) {
-      synchronized(lock) { forwardedGates[instanceId] }?.acquire()
+      synchronized(lock) { forwardedGates[instanceId] }?.let { gate ->
+        forwardedWaiting.incrementAndGet()
+        gate.acquire()
+        forwardedWaiting.decrementAndGet()
+      }
       synchronized(lock) { forwardedFailures[instanceId] }?.let { throw it }
+    } else {
+      synchronized(lock) {
+        nextGates.remove(instanceId)?.also {
+          heldNext[instanceId] = it
+          waiting.incrementAndGet()
+        }
+      }?.let { gate ->
+        gate.acquire()
+        waiting.decrementAndGet()
+      }
     }
     synchronized(lock) { gates[instanceId] }?.let { gate ->
       waiting.incrementAndGet()

@@ -30,11 +30,15 @@ internal class FdMeshStream(
     length: Int
   ): Int {
     if (length == 0) return 0
-    return try {
-      val count = Os.read(descriptor, buffer, offset, length)
-      if (count == 0) -1 else count
-    } catch (error: ErrnoException) {
-      if (shut.get()) -1 else throw IOException(error)
+    while (true) {
+      try {
+        val count = Os.read(descriptor, buffer, offset, length)
+        return if (count == 0) -1 else count
+      } catch (error: ErrnoException) {
+        if (shut.get()) return -1
+        // Interrupted before anything was read: try again.
+        if (error.errno != OsConstants.EINTR) throw IOException(error)
+      }
     }
   }
 
@@ -45,11 +49,16 @@ internal class FdMeshStream(
   ) {
     var written = 0
     while (written < length) {
-      try {
-        written += Os.write(descriptor, buffer, offset + written, length - written)
-      } catch (error: ErrnoException) {
-        throw IOException(error)
-      }
+      val count =
+        try {
+          Os.write(descriptor, buffer, offset + written, length - written)
+        } catch (error: ErrnoException) {
+          if (error.errno == OsConstants.EINTR && !shut.get()) continue
+          throw IOException(error)
+        }
+      // A blocking stream that takes nothing will never take the rest.
+      if (count <= 0) throw IOException("The Mesh stream took no bytes.")
+      written += count
     }
   }
 

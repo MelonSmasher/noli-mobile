@@ -18,7 +18,7 @@ data class MeshListenerInfo(
   val instanceId: String,
   val port: Int,
   val mode: MeshListenerMode,
-  /** After a rebind: the port before it, when it changed. */
+  /** After a rebind that landed on another port: the port before it. Never 0. */
   val previousPort: Int? = null
 )
 
@@ -79,6 +79,13 @@ class MeshTransport(
      */
     var sessionsStarted = 0L
     var sessionApplied = 0L
+
+    /**
+     * Moves whenever everything the machine granted lapses (a denial, a
+     * forget, a reset, a background). A denial, or a forwarded dial, only
+     * counts in the generation it started in.
+     */
+    var generation = 1L
     val forwarders = LinkedHashSet<MeshForwarder>()
   }
 
@@ -178,6 +185,7 @@ class MeshTransport(
       if (forwarding) {
         if (!available) throw MeshFailure.forwardedDialUnavailable()
         if (!foreground) throw MeshFailure.background()
+        if (machine.listener.port == 0) throw MeshFailure.bindFailed()
         if (machine.guardEpoch != epoch) throw MeshFailure.noGuard()
         machine.mode = MeshListenerMode.FORWARDING
         closing = emptyList()
@@ -231,11 +239,13 @@ class MeshTransport(
     rebind: Boolean,
     requestedAt: Long
   ): Pair<Long, List<MeshListenerInfo>>? {
-    if (synchronized(lock) { epoch != requestedAt || foreground }) return null
+    if (!foregroundWouldCommit(requestedAt)) return null
     val moved = HashMap<String, Int>()
     if (rebind) {
       synchronized(bindLock) {
         for (machine in synchronized(lock) { machines.values.toList() }) {
+          // A background that came meanwhile wins: no more listeners are touched for a stale resume.
+          if (!foregroundWouldCommit(requestedAt)) return null
           val previous = machine.listener.port
           val now =
             try {
@@ -243,7 +253,7 @@ class MeshTransport(
             } catch (error: MeshFailure) {
               0
             }
-          if (now != previous) moved[machine.instanceId] = previous
+          if (now != previous && previous != 0) moved[machine.instanceId] = previous
         }
       }
     }
@@ -256,6 +266,17 @@ class MeshTransport(
       epoch to
         machines.values.map { info(it, moved[it.instanceId]) }.sortedBy { it.instanceId }
     }
+  }
+
+  /**
+   * Whether a foreground observed at [requestedAt] would still commit: no
+   * background came since, and the transport is in the background.
+   */
+  fun foregroundWouldCommit(
+    requestedAt: Long
+  ): Boolean = synchronized(lock) {
+    epoch == requestedAt &&
+      !foreground
   }
 
   // --- Calls on a machine's lane -----------------------------------------
@@ -305,15 +326,15 @@ class MeshTransport(
     ) {
       return completion(Result.failure(MeshFailure.invalidInstance()))
     }
-    val started = currentEpoch
-    // Numbered when it starts, so only answers newer than the last applied one count.
-    val sequence =
-      if (!request.isSession) {
-        0L
-      } else {
-        synchronized(lock) {
-          machines[instanceId]?.let { machine -> ++machine.sessionsStarted }
-            ?: 0L
+    // Numbered when it starts, so only answers newer than the last applied one count,
+    // and tied to the epoch and generation it started in.
+    val started =
+      synchronized(lock) {
+        val machine = machines[instanceId]
+        when {
+          machine == null -> Started(epoch, 0L, 0L)
+          !request.isSession -> Started(epoch, machine.generation, 0L)
+          else -> Started(epoch, machine.generation, ++machine.sessionsStarted)
         }
       }
     val admitted =
@@ -327,11 +348,14 @@ class MeshTransport(
               dialer.dial(instanceId, forwarded = false).use { stream ->
                 // A dial that completes after a background sends nothing:
                 // the stream carries this phone's identity.
-                MeshExchange.perform(stream, request, options.exchange) { currentEpoch != started }
+                MeshExchange.perform(stream, request, options.exchange) {
+                  currentEpoch !=
+                    started.epoch
+                }
               }
             }.mapFailure()
           }
-        completion(settleExchange(instanceId, request, result, started, sequence))
+        completion(settleExchange(instanceId, request, result, started))
       }
     if (!admitted) completion(Result.failure(MeshFailure.busy()))
   }
@@ -368,14 +392,53 @@ class MeshTransport(
   ) = MeshListenerInfo(machine.instanceId, machine.listener.port, machine.mode, previousPort)
 
   /**
-   * Lock held. The machine's grant lapses and so does every session answer
-   * still in flight: only a session asked from now on can grant again.
-   * Returns the connections to close.
+   * Lock held. The machine refused this phone: everything it granted lapses
+   * ([lapse]). Returns the connections to close and, if it was forwarding,
+   * the event to send.
+   */
+  private fun deny(machine: Machine): Pair<List<MeshForwarder>, MeshMachineEvent?> {
+    val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
+    machine.mode = MeshListenerMode.REFUSING
+    val closing = lapse(machine)
+    return closing to
+      if (wasForwarding) MeshMachineEvent(info(machine), MeshFailure.DENIED) else null
+  }
+
+  /**
+   * Lock held. A session answer without the guard: the grant it had goes and
+   * the listener refuses, but sessions asked after this one still count,
+   * since their answers are newer.
+   */
+  private fun withdrawGuard(machine: Machine): Pair<List<MeshForwarder>, MeshMachineEvent?> {
+    val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
+    machine.mode = MeshListenerMode.REFUSING
+    machine.guardEpoch = 0
+    val closing = openForwarders(machine)
+    return closing to if (wasForwarding) MeshMachineEvent(info(machine), GUARD_LOST) else null
+  }
+
+  /**
+   * Lock held. The machine's grant lapses, and so does every session answer
+   * still in flight, and every denial or forwarded dial already started:
+   * only a session asked from now on can grant again. Returns the
+   * connections to close.
    */
   private fun lapse(machine: Machine): List<MeshForwarder> {
     machine.guardEpoch = 0
     machine.sessionApplied = machine.sessionsStarted
+    machine.generation += 1
     return openForwarders(machine)
+  }
+
+  /** Lock held. Whether [instanceId] still forwards under the grant a call started with. */
+  private fun isCurrent(
+    instanceId: String,
+    started: Long,
+    generation: Long
+  ): Boolean {
+    val machine = machines[instanceId] ?: return false
+    return epoch == started && machine.mode == MeshListenerMode.FORWARDING &&
+      machine.generation == generation
   }
 
   /**
@@ -389,55 +452,86 @@ class MeshTransport(
     info(it)
   }.sortedBy { it.instanceId }
 
+  /** Where an exchange started: its epoch, the machine's generation, and (a session) its number. */
+  private data class Started(
+    val epoch: Long,
+    val generation: Long,
+    val sequence: Long
+  )
+
+  /** What a session exchange's result says about the guard. */
+  private enum class SessionAnswer {
+    /** A 200 that carries `forwardedGuard: true`. */
+    GRANTED,
+
+    /** An answer without the guard, including one too large or malformed to read. */
+    WITHHELD,
+
+    /** No answer (a dial or a stream that failed, a timeout, a cancel): nothing changes. */
+    NONE;
+
+    companion object {
+      fun of(result: Result<MeshExchangeResponse>): SessionAnswer {
+        val response = result.getOrNull()
+        if (response != null) {
+          return if (response.status == HTTP_OK &&
+            carriesGuard(response.body)
+          ) {
+            GRANTED
+          } else {
+            WITHHELD
+          }
+        }
+        val code = (result.exceptionOrNull() as? MeshFailure)?.code
+        return if (code == "protocol" || code == "too_large") WITHHELD else NONE
+      }
+    }
+  }
+
   /** Applies a finished exchange to the machine's guard, unless the epoch moved. */
   private fun settleExchange(
     instanceId: String,
     request: MeshExchangeRequest,
     result: Result<MeshExchangeResponse>,
-    started: Long,
-    sequence: Long
+    started: Started
   ): Result<MeshExchangeResponse> {
-    var event: MeshMachineEvent? = null
-    var closing: List<MeshForwarder> = emptyList()
-    val response = result.getOrNull()
+    var changed: Pair<List<MeshForwarder>, MeshMachineEvent?> = emptyList<MeshForwarder>() to null
     // Parsed before the lock: the body is the machine's, of any shape.
-    val guarded =
-      request.isSession && response != null && response.status == 200 && carriesGuard(response.body)
+    val answer = if (request.isSession) SessionAnswer.of(result) else SessionAnswer.NONE
     val outcome =
       synchronized(lock) {
-        if (epoch != started) return@synchronized Result.failure(MeshFailure.cancelled())
+        if (epoch != started.epoch) return@synchronized Result.failure(MeshFailure.cancelled())
         val machine = machines[instanceId] ?: return@synchronized result
-        val failure = result.exceptionOrNull() as? MeshFailure
-        when {
-          response != null && request.isSession -> {
-            // Older than an answer already applied, asked before a denial or a forget,
-            // or sent before the machine was bound: it grants nothing, and the caller
-            // must not act on it either.
-            if (sequence <= machine.sessionApplied) {
-              return@synchronized Result.failure(MeshFailure.cancelled())
-            }
-            machine.sessionApplied = sequence
-            if (guarded) {
-              machine.guardEpoch = epoch
-            } else {
-              // The machine answered without the guard: whatever it granted before no longer counts.
-              val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
-              machine.mode = MeshListenerMode.REFUSING
-              closing = lapse(machine)
-              if (wasForwarding) event = MeshMachineEvent(info(machine), "guard_lost")
-            }
+        if ((result.exceptionOrNull() as? MeshFailure)?.code == MeshFailure.DENIED) {
+          // A denial counts for the grants it was asked under, not for any made
+          // after a forget, a reset or another denial.
+          if (machine.generation == started.generation) changed = deny(machine)
+          return@synchronized result
+        }
+        if (answer == SessionAnswer.NONE) return@synchronized result
+        // Older than an answer already applied, asked before a denial or a forget,
+        // or sent before the machine was bound: it changes nothing, and the caller
+        // must not act on what it says either.
+        if (started.sequence <= machine.sessionApplied) {
+          return@synchronized if (result.isSuccess) {
+            Result.failure(
+              MeshFailure.cancelled()
+            )
+          } else {
+            result
           }
-
-          failure?.code == MeshFailure.DENIED -> {
-            machine.mode = MeshListenerMode.REFUSING
-            closing = lapse(machine)
-            event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
-          }
+        }
+        machine.sessionApplied = started.sequence
+        if (answer == SessionAnswer.GRANTED) {
+          machine.guardEpoch = epoch
+        } else {
+          // Whatever the machine granted before no longer counts.
+          changed = withdrawGuard(machine)
         }
         result
       }
-    closing.forEach { it.close() }
-    event?.let(onEvent)
+    changed.first.forEach { it.close() }
+    changed.second?.let(onEvent)
     return outcome
   }
 
@@ -456,7 +550,7 @@ class MeshTransport(
           null
         } else {
           machine.forwarders += forwarder
-          epoch
+          epoch to machine.generation
         }
       }
     if (started == null) {
@@ -467,55 +561,48 @@ class MeshTransport(
       }
       return
     }
-    val admitted = lanes.run(instanceId) { dialForwarded(forwarder, instanceId, started) }
+    val admitted =
+      lanes.run(instanceId) { dialForwarded(forwarder, instanceId, started.first, started.second) }
     if (!admitted) forwarder.close()
   }
 
   private fun dialForwarded(
     forwarder: MeshForwarder,
     instanceId: String,
-    started: Long
+    started: Long,
+    generation: Long
   ) {
     val dialer = dialerRef.get() ?: return forwarder.close()
     // Nothing is dialled for a connection that closed, or after a background, while it waited for a lane.
     if (forwarder.isClosed || currentEpoch != started) return forwarder.close()
     val dialled = runCatching { dialer.dial(instanceId, forwarded = true) }.mapFailure()
     dialled.onSuccess { stream ->
-      val current = synchronized(lock) {
-        epoch == started &&
-          machines[instanceId]?.mode == MeshListenerMode.FORWARDING
-      }
-      if (current) {
+      if (synchronized(lock) { isCurrent(instanceId, started, generation) }) {
         forwarder.attach(stream)
       } else {
-        // Late: the app went to the background or the listener stopped forwarding meanwhile.
+        // Late: a background, a refusing listener, a forget or a denial came meanwhile.
         stream.close()
         forwarder.close()
       }
     }
     dialled.onFailure { error ->
-      if ((error as? MeshFailure)?.code !=
-        MeshFailure.DENIED
-      ) {
-        return@onFailure forwarder.close()
-      }
-      // A denial counts only in the epoch its dial started in: a stale one
+      if ((error as? MeshFailure)?.code != MeshFailure.DENIED) return@onFailure forwarder.close()
+      // A denial counts only under the grant its dial started with: a stale one
       // must not revoke a grant the machine made since.
       var current = false
-      var event: MeshMachineEvent? = null
-      val closing =
+      val denied =
         synchronized(lock) {
           val machine = machines[instanceId]
-          if (epoch != started || machine == null) return@synchronized emptyList()
+          if (epoch != started || machine == null || machine.generation != generation) {
+            return@synchronized emptyList<MeshForwarder>() to null
+          }
           current = true
-          val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
-          machine.mode = MeshListenerMode.REFUSING
-          if (wasForwarding) event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
-          lapse(machine).filter { it !== forwarder }
+          deny(machine)
         }
+      // The others close first: answering this one waits a moment for its client.
+      denied.first.filter { it !== forwarder }.forEach { it.close() }
       if (current) forwarder.reject(denied = true) else forwarder.close()
-      closing.forEach { it.close() }
-      event?.let(onEvent)
+      denied.second?.let(onEvent)
     }
   }
 
@@ -527,6 +614,9 @@ class MeshTransport(
   }
 
   companion object {
+    private const val HTTP_OK = 200
+    private const val GUARD_LOST = "guard_lost"
+
     /** Whether a session grant's JSON carries `forwardedGuard: true`, exactly, in a strictly valid document. */
     fun carriesGuard(body: String): Boolean = StrictJson.topLevelTrue(body, "forwardedGuard")
 

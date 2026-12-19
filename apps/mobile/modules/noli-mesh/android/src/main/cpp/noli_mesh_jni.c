@@ -489,6 +489,10 @@ static jint dial_with(JNIEnv *env, jlong handle, jbyteArray instance_id, dial_fn
 		throw_mesh(env, rc, err);
 		return -1;
 	}
+	if (fd < 0) {
+		throw_mesh(env, NOLI_MESH_E_INTERNAL, "the dial succeeded without a descriptor");
+		return -1;
+	}
 	return (jint)fd;
 }
 

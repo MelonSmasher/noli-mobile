@@ -92,7 +92,8 @@ final class ExchangeTests: XCTestCase {
             ),
             Case(raw: "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nno grant", status: 403, body: "no grant"),
             Case(raw: "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 202 Accepted\r\nContent-Length: 2\r\n\r\n{}", status: 202, body: "{}"),
-            Case(raw: "HTTP/1.1 204 No Content\r\n\r\n", status: 204, body: "")
+            Case(raw: "HTTP/1.1 204 No Content\r\n\r\n", status: 204, body: ""),
+            Case(raw: "HTTP/1.0 200 OK\r\n\r\nold", status: 200, body: "old")
         ]
         for testCase in cases {
             let dialer = FakeDialer()
@@ -120,7 +121,13 @@ final class ExchangeTests: XCTestCase {
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
             "HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}",
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
-            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n123456789\r\nx\r\n0\r\n\r\n"
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n123456789\r\nx\r\n0\r\n\r\n",
+            // A chunk line with extensions and no size.
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n;17\r\n{}\r\n0\r\n\r\n",
+            // Only HTTP/1.1 and HTTP/1.0 status lines.
+            "HTTP/1.2 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+            "HTTP/1.10 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+            "HTTP/2 200 OK\r\nContent-Length: 2\r\n\r\n{}"
         ] {
             let dialer = FakeDialer()
             dialer.serve = { answer($0, with: raw) }
@@ -186,6 +193,46 @@ final class ExchangeTests: XCTestCase {
         let response = try exchange(transport, machineA, "GET", "/api/mesh/update").get()
         XCTAssertEqual(response.status, 200)
         XCTAssertEqual(response.body, "wikipedia")
+    }
+
+    func testTheParserKeepsItsPlaceAcrossOneByteFeeds() throws {
+        // Fed straight to the parser, byte by byte: every framing reads the same as whole.
+        struct Case {
+            let raw: String
+            let status: Int
+            let body: String
+        }
+        let cases = [
+            Case(raw: "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                "4\r\nwiki\r\n5;x=1\r\npedia\r\n0\r\nTrailer: y\r\nOther: z\r\n\r\n", status: 200, body: "wikipedia"),
+            Case(raw: "HTTP/1.1 201 Created\r\nContent-Length: 3\r\n\r\nabc", status: 201, body: "abc"),
+            Case(raw: "HTTP/1.1 204 No Content\r\n\r\n", status: 204, body: "")
+        ]
+        for testCase in cases {
+            let (raw, status, body) = (testCase.raw, testCase.status, testCase.body)
+            var parser = HTTPResponseParser(limit: 1024)
+            var response: MeshExchangeResponse?
+            let bytes = Array(raw.utf8)
+            for (index, byte) in bytes.enumerated() {
+                response = try parser.feed([byte][...])
+                if response != nil {
+                    XCTAssertEqual(index, bytes.count - 1, "complete only at its last byte: \(raw)")
+                }
+            }
+            XCTAssertEqual(response?.status, status, raw)
+            XCTAssertEqual(response?.body, body, raw)
+        }
+        // A close-delimited body is complete at the end of the stream.
+        var parser = HTTPResponseParser(limit: 1024)
+        for byte in Array("HTTP/1.1 200 OK\r\n\r\nall".utf8) { XCTAssertNil(try parser.feed([byte][...])) }
+        XCTAssertEqual(try parser.finish().body, "all")
+        // A malformed chunk line fails as soon as its line ends.
+        var bad = HTTPResponseParser(limit: 1024)
+        let head = Array("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n;17\r".utf8)
+        for byte in head { XCTAssertNil(try bad.feed([byte][...])) }
+        XCTAssertThrowsError(try bad.feed([10][...])) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "protocol")
+        }
     }
 
     func testAMachineThatNeverFinishesTimesOutWhileItKeepsSending() throws {

@@ -208,6 +208,10 @@ struct HTTPResponseParser {
     private var head: Head?
     /// Chunked bodies: where the next chunk-size line starts, and what was decoded.
     private var chunkCursor = 0
+    /// Where to resume looking for the end of the line at `chunkCursor`.
+    private var lineScan = 0
+    /// A chunk whose size line was read, waiting for its data: where its data starts, and its size.
+    private var chunkPending: (start: Int, size: Int)?
     private var chunked: [UInt8] = []
     private var lastChunkSeen = false
 
@@ -254,6 +258,7 @@ struct HTTPResponseParser {
             }
             head = found
             chunkCursor = found.bodyStart
+            lineScan = found.bodyStart
         }
         guard let head else { return nil }
         guard let body = try body(of: head, atEOF: atEOF) else {
@@ -313,7 +318,7 @@ struct HTTPResponseParser {
         let lines = Self.latin1(data[headStart..<end]).components(separatedBy: "\r\n")
         guard let statusLine = lines.first else { throw MeshFailure.protocolError("The answer has no status line.") }
         let parts = statusLine.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
-        guard parts.count >= 2, parts[0].hasPrefix("HTTP/1."), parts[1].count == 3,
+        guard parts.count >= 2, parts[0] == "HTTP/1.1" || parts[0] == "HTTP/1.0", parts[1].count == 3,
               let status = Int(parts[1]), (100...599).contains(status)
         else {
             throw MeshFailure.protocolError("The answer is not HTTP/1.1.")
@@ -363,36 +368,60 @@ struct HTTPResponseParser {
     /// Decodes whole chunks from `chunkCursor` on; true once the last chunk
     /// and its trailers arrived. Chunk sizes are bounded by the response limit
     /// before any offset arithmetic, so a peer's size can never overflow it.
+    /// A line's end is looked for from where the last search stopped, and a
+    /// size line is read once, so each byte is looked at a bounded number of times.
     private mutating func dechunk() throws -> Bool {
         while !lastChunkSeen {
-            guard let lineEnd = Self.find(Self.crlf, in: data, from: chunkCursor) else { return false }
-            let sizeText = (Self.latin1(data[chunkCursor..<lineEnd]).split(separator: ";", maxSplits: 1).first ?? "")
-                .trimmingCharacters(in: .whitespaces)
-            guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(Self.isHex),
-                  let size = Int(sizeText, radix: 16)
-            else {
-                throw MeshFailure.protocolError("The answer has a malformed chunk.")
+            if chunkPending == nil {
+                guard let lineEnd = nextLineEnd() else { return false }
+                let size = try Self.chunkSize(data[chunkCursor..<lineEnd])
+                guard size <= limit else { throw MeshFailure.tooLarge }
+                chunkCursor = lineEnd + 2
+                lineScan = chunkCursor
+                if size == 0 {
+                    lastChunkSeen = true
+                    break
+                }
+                chunkPending = (chunkCursor, size)
             }
-            guard size <= limit else { throw MeshFailure.tooLarge }
-            let start = lineEnd + 2
-            if size == 0 {
-                lastChunkSeen = true
-                chunkCursor = start
-                break
-            }
+            guard let (start, size) = chunkPending else { return false }
             guard data.count - start >= size + 2 else { return false }
             guard data[start + size] == 13, data[start + size + 1] == 10 else {
                 throw MeshFailure.protocolError("The answer has a malformed chunk.")
             }
             chunked.append(contentsOf: data[start..<(start + size)])
+            chunkPending = nil
             chunkCursor = start + size + 2
+            lineScan = chunkCursor
         }
         // Trailers, then an empty line.
-        while let lineEnd = Self.find(Self.crlf, in: data, from: chunkCursor) {
+        while let lineEnd = nextLineEnd() {
             if lineEnd == chunkCursor { return true }
             chunkCursor = lineEnd + 2
+            lineScan = chunkCursor
         }
         return false
+    }
+
+    /// The end of the line at `chunkCursor`, resuming the search where it stopped.
+    private mutating func nextLineEnd() -> Int? {
+        guard let end = Self.find(Self.crlf, in: data, from: max(chunkCursor, lineScan)) else {
+            lineScan = max(chunkCursor, data.count - Self.crlf.count + 1)
+            return nil
+        }
+        return end
+    }
+
+    /// A chunk-size line: hex digits, then optional extensions after a `;`.
+    private static func chunkSize(_ line: ArraySlice<UInt8>) throws -> Int {
+        let sizeText = (latin1(line).split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(isHex),
+              let size = Int(sizeText, radix: 16)
+        else {
+            throw MeshFailure.protocolError("The answer has a malformed chunk.")
+        }
+        return size
     }
 
     private static func isHex(_ byte: UInt8) -> Bool {

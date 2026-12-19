@@ -266,6 +266,9 @@ public final class MeshForwarder: @unchecked Sendable {
             readSource?.suspend()
             readSuspended = true
         }
+        // Nothing more goes to a stream that ended, and a write source on it would fire until cancelled.
+        writeSource?.cancel()
+        writeSource = nil
         connection.send(
             content: nil,
             contentContext: .finalMessage,
@@ -322,9 +325,11 @@ public final class MeshForwarder: @unchecked Sendable {
         guard writeSource == nil, fd >= 0 else { return }
         let source = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in
-            guard let self, !self.closing else { return }
+            guard let self else { return }
+            // One-shot: a writable descriptor fires until its source is cancelled, closing or not.
             self.writeSource?.cancel()
             self.writeSource = nil
+            guard !self.closing else { return }
             self.drainToMesh()
         }
         watch(source)

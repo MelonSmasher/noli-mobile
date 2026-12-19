@@ -25,6 +25,8 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
     private var failures: [String: MeshFailure] = [:]
     private var forwardedGates: [String: DispatchSemaphore] = [:]
     private var forwardedFailures: [String: MeshFailure] = [:]
+    private var nextGates: [String: DispatchSemaphore] = [:]
+    private var heldNext: [String: DispatchSemaphore] = [:]
     /// Runs on a thread of its own for each dial, with the machine's end.
     var serve: ((Dial) -> Void)?
     var forwardedDialAvailable = true
@@ -35,6 +37,10 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
     /// Dials waiting at a `hold` gate right now: the dial has begun.
     private var waitingCount = 0
     var waiting: Int { lock.withLock { waitingCount } }
+
+    /// Forwarded dials waiting at a `holdForwarded` gate right now.
+    private var forwardedWaitingCount = 0
+    var forwardedWaiting: Int { lock.withLock { forwardedWaitingCount } }
 
     /// Makes `instanceId`'s next dials wait until `release(instanceId)`.
     func hold(_ instanceId: String) {
@@ -48,6 +54,16 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
 
     func fail(_ instanceId: String, with failure: MeshFailure?) {
         lock.withLock { failures[instanceId] = failure }
+    }
+
+    /// Makes only `instanceId`'s next unforwarded dial wait, until `releaseHeld(instanceId)`;
+    /// the dials after it go through.
+    func holdNext(_ instanceId: String) {
+        lock.withLock { nextGates[instanceId] = DispatchSemaphore(value: 0) }
+    }
+
+    func releaseHeld(_ instanceId: String) {
+        lock.withLock { heldNext.removeValue(forKey: instanceId) }?.signal()
     }
 
     /// Like `hold`, `release` and `fail`, for forwarded dials only.
@@ -64,8 +80,22 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
     }
 
     func dial(instanceId: String, forwarded: Bool) throws -> Int32 {
-        if forwarded, let gate = lock.withLock({ forwardedGates[instanceId] }) { gate.wait() }
+        if forwarded, let gate = lock.withLock({ forwardedGates[instanceId] }) {
+            lock.withLock { forwardedWaitingCount += 1 }
+            gate.wait()
+            lock.withLock { forwardedWaitingCount -= 1 }
+        }
         if forwarded, let failure = lock.withLock({ forwardedFailures[instanceId] }) { throw failure }
+        let next: DispatchSemaphore? = forwarded ? nil : lock.withLock {
+            guard let gate = nextGates.removeValue(forKey: instanceId) else { return nil }
+            heldNext[instanceId] = gate
+            waitingCount += 1
+            return gate
+        }
+        if let next {
+            next.wait()
+            lock.withLock { waitingCount -= 1 }
+        }
         if let gate = lock.withLock({ gates[instanceId] }) {
             lock.withLock { waitingCount += 1 }
             gate.wait()

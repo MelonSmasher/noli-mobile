@@ -65,18 +65,21 @@ export interface NativeListener {
   /** 0 while unbound (a rebind found no port). */
   readonly port: number;
   readonly mode: ListenerMode;
-  /** In a `foreground` event: the port before the rebind, when it moved. */
+  /**
+   * In a `foreground` event, the port before the rebind when it moved; in an
+   * `unbound` event, the port the failed listener had. Never 0.
+   */
   readonly previousPort?: number;
 }
 
 /**
  * A listener that stopped forwarding on its own: `denied` (the machine
- * refused this phone), or `guard_lost` (a session answer came back without
- * the forwarded guard), or `rebound` (the listener died while bound and was
- * bound again on another port, `previousPort`).
+ * refused this phone), `guard_lost` (a session answer came back without the
+ * forwarded guard), or `unbound` (iOS: the listener failed while bound; it
+ * refuses on port 0 until bound again, and `previousPort` is the port it had).
  */
 export interface NativeMachineEvent extends NativeListener {
-  readonly reason: "denied" | "guard_lost" | "rebound";
+  readonly reason: "denied" | "guard_lost" | "unbound";
 }
 
 /**

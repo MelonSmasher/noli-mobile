@@ -422,30 +422,217 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(readToEnd(client).0, [2], "it still forwards")
     }
 
-    func testAListenerThatDiesWhileBoundIsBoundAgain() throws {
+    func testAListenerThatFailsWhileBoundIsUnboundUntilBoundAgain() throws {
+        let dialer = FakeDialer()
         var events: [MeshMachineEvent] = []
         let lock = NSLock()
-        let transport = MeshTransport(dialer: FakeDialer()) { event in lock.withLock { events.append(event) } }
+        let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
         defer { transport.shutdown() }
-        let port = try transport.bind(machineA).port
-        // Dies with its port free: bound again on the same port, nothing to tell.
-        transport.machineListenerForTests(machineA)?.cancel()
+        dialer.serve = { dial in
+            _ = readBytes(dial.peer, count: 1)
+            _ = readToEnd(dial.peer)
+            close(dial.peer)
+        }
+        let port = transport.listeners()[0].port
+        let client = try connectLoopback(port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertTrue(eventually { transport.openConnections(machineA) == 1 })
+        // It fails: nothing binds behind the follower's back. It refuses, its grant and
+        // connections are gone, and the follower hears where it was.
         transport.failListenerForTests(machineA)
-        XCTAssertEqual(transport.listeners()[0].port, port)
-        XCTAssertTrue(lock.withLock { events.isEmpty })
-        // Dies while something else took the port: a new one, and the follower hears where it went.
-        transport.machineListenerForTests(machineA)?.cancel()
-        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
-        XCTAssertEqual(try squatter.bind(port: port), port)
-        defer { squatter.cancel() }
-        transport.failListenerForTests(machineA)
-        let moved = transport.listeners()[0]
-        XCTAssertNotEqual(moved.port, port)
-        XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["rebound"])
+        let failed = transport.listeners()[0]
+        XCTAssertEqual(failed.port, 0)
+        XCTAssertEqual(failed.mode, .refusing)
+        XCTAssertEqual(readToEnd(client).1, .closed)
+        XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["unbound"])
         XCTAssertEqual(lock.withLock { events.first?.listener.previousPort }, port)
-        let refused = try connectLoopback(moved.port)
+        XCTAssertEqual(lock.withLock { events.first?.listener.port }, 0)
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "bind_failed", "an unbound listener cannot forward")
+        }
+        // A late report for a listener that is gone changes nothing.
+        transport.failListenerForTests(machineA)
+        XCTAssertEqual(lock.withLock { events.count }, 1)
+        // The follower binds it again: on its port, refusing until a fresh grant.
+        let again = try transport.bind(machineA)
+        XCTAssertEqual(again.port, port)
+        XCTAssertEqual(again.mode, .refusing)
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
+        let refused = try connectLoopback(port)
         XCTAssertEqual(readToEnd(refused).1, .closed)
         close(refused)
+    }
+
+    func testAnUnboundListenerWhosePortWasTakenMovesWhenBoundAgain() throws {
+        let transport = MeshTransport(dialer: FakeDialer()) { _ in }
+        defer { transport.shutdown() }
+        let port = try transport.bind(machineA).port
+        transport.failListenerForTests(machineA)
+        // Another listener takes the port as soon as the failed one released it.
+        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
+        XCTAssertTrue(eventually { (try? squatter.bind(port: port)) == port })
+        defer { squatter.cancel() }
+        let moved = try transport.bind(machineA)
+        XCTAssertNotEqual(moved.port, port)
+        XCTAssertNotEqual(moved.port, 0)
+    }
+
+    func testAMalformedSessionAnswerWithdrawsTheGrant() throws {
+        for raw in [
+            "HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n{}",
+            "HTTP/1.1 200 OK\r\nContent-Length: 300000\r\n\r\n" + String(repeating: " ", count: 300_000)
+        ] {
+            let dialer = FakeDialer()
+            var events: [MeshMachineEvent] = []
+            let lock = NSLock()
+            let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
+            dialer.serve = { answer($0, with: raw) }
+            let code = exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").failureCode
+            XCTAssertTrue(code == "protocol" || code == "too_large", String(describing: code))
+            XCTAssertEqual(transport.listeners()[0].mode, .refusing, "an answer it cannot read carries no guard")
+            XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["guard_lost"])
+            transport.shutdown()
+        }
+    }
+
+    func testAnAnswerWithoutTheGuardLeavesNewerSessionsStanding() throws {
+        // Session 1 comes back without the guard while session 2 is still out: 2 is
+        // newer, so its guarded answer grants again.
+        let dialer = FakeDialer()
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        _ = try transport.bind(machineA)
+        let releaseSecond = DispatchSemaphore(value: 0)
+        dialer.serve = { dial in
+            if readRequest(dial.peer).hasSuffix("{\"n\":2}") {
+                releaseSecond.wait()
+                answer(dial, with: grantResponse(guarded: true), alreadyRead: true)
+            } else {
+                answer(dial, with: grantResponse(guarded: false), alreadyRead: true)
+            }
+        }
+        dialer.hold(machineA)
+        let firstDone = DispatchSemaphore(value: 0)
+        let secondDone = DispatchSemaphore(value: 0)
+        let first = try session(transport, machineA, 1, done: firstDone)
+        let second = try session(transport, machineA, 2, done: secondDone)
+        XCTAssertTrue(eventually { dialer.waiting == 2 }, "both are numbered and out")
+        dialer.release(machineA, count: 2)
+        XCTAssertEqual(firstDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(try first()?.get().status, 200)
+        releaseSecond.signal()
+        XCTAssertEqual(secondDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(try second()?.get().status, 200, "the newer answer still counts")
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
+    }
+
+    func testDenialsFromBeforeAForgetRevokeNothingAfterIt() throws {
+        // A forwarded dial and an exchange are both out when the machine is forgotten
+        // and granted again in the same epoch; both then come back denied.
+        let dialer = FakeDialer()
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let early = try connectLoopback(transport.listeners()[0].port)
+        defer { close(early) }
+        writeAll(early, [1])
+        XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 }, "the dial has begun")
+        dialer.holdNext(machineA)
+        let staleDone = DispatchSemaphore(value: 0)
+        let stale = ResultBox()
+        transport.exchange(machineA, try MeshExchangeRequest(method: "GET", path: MeshExchangeRequest.updatePath, body: nil)) {
+            stale.set($0)
+            staleDone.signal()
+        }
+        XCTAssertTrue(eventually { dialer.waiting == 1 })
+        transport.invalidate(machineA)
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
+        dialer.fail(machineA, with: MeshFailure.denied)
+        dialer.releaseHeld(machineA)
+        XCTAssertEqual(staleDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(stale.get()?.failureCode, "denied")
+        dialer.failForwarded(machineA, with: MeshFailure.denied)
+        dialer.releaseForwarded(machineA)
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
+        XCTAssertEqual(transport.listeners()[0].mode, .forwarding, "stale denials revoke nothing")
+        XCTAssertTrue(lock.withLock { events.isEmpty })
+        XCTAssertEqual(readToEnd(early).1, .closed)
+    }
+
+    func testALateDialFromBeforeAForgetIsNeverAttached() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let early = try connectLoopback(transport.listeners()[0].port)
+        defer { close(early) }
+        writeAll(early, [1])
+        XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 }, "the dial has begun")
+        transport.invalidate(machineA)
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
+        dialer.serve = nil
+        dialer.releaseForwarded(machineA)
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
+        let late = try XCTUnwrap(dialer.dials.last { $0.forwarded })
+        XCTAssertTrue(eventually { !isOpen(late.handed) }, "the late descriptor is closed, not bridged")
+        XCTAssertEqual(readBytes(late.peer, count: 1).1, .closed)
+        close(late.peer)
+    }
+
+    func testADeniedDialClosesTheOtherConnectionsWithoutWaitingForItsClient() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let bridged = DispatchSemaphore(value: 0)
+        dialer.serve = { dial in
+            _ = readBytes(dial.peer, count: 1)
+            bridged.signal()
+            _ = readToEnd(dial.peer)
+            close(dial.peer)
+        }
+        let other = try connectLoopback(transport.listeners()[0].port)
+        defer { close(other) }
+        writeAll(other, [1])
+        // Bridged before any dial is denied.
+        XCTAssertEqual(bridged.wait(timeout: .now() + 5), .success)
+        dialer.failForwarded(machineA, with: MeshFailure.denied)
+        // This client sends and then neither reads nor closes: its answer waits for it.
+        let denied = try connectLoopback(transport.listeners()[0].port)
+        defer { close(denied) }
+        writeAll(denied, [2])
+        let started = Date()
+        XCTAssertEqual(readToEnd(other).1, .closed)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.4, "closed before the denied one's answer drains")
+        let reply = utf8(readToEnd(denied).0)
+        XCTAssertTrue(reply.hasPrefix("HTTP/1.1 403 "), reply)
+    }
+
+    func testAForegroundCommitsOnlyFromTheEpochItWasAskedIn() throws {
+        let transport = MeshTransport(dialer: FakeDialer()) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertFalse(transport.foregroundWouldCommit(requestedAt: transport.currentEpoch), "already in the foreground")
+        transport.enterBackground()
+        let asked = transport.currentEpoch
+        XCTAssertTrue(transport.foregroundWouldCommit(requestedAt: asked))
+        XCTAssertFalse(transport.foregroundWouldCommit(requestedAt: asked - 1))
+        transport.enterBackground()
+        XCTAssertFalse(transport.foregroundWouldCommit(requestedAt: asked), "a background came since")
+    }
+
+    func testLifecycleAnnouncementsNeverGoBack() {
+        let gate = MeshEpochGate()
+        var sent: [UInt64] = []
+        for epoch: UInt64 in [2, 3, 3, 1, 5, 4] { gate.send(epoch) { sent.append(epoch) } }
+        XCTAssertEqual(sent, [2, 3, 5])
     }
 
     func testOneSlowMachineNeverHoldsUpAnother() throws {

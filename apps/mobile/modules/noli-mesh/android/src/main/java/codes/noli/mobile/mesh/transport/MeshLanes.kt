@@ -25,18 +25,23 @@ class MeshLanes(
       if (current >= limit) return false
       running[instanceId] = current + 1
     }
-    Thread(
-      {
-        try {
-          work()
-        } finally {
-          finished(instanceId)
-        }
-      },
-      "noli-mesh-lane",
-    ).apply {
-      isDaemon = true
-      start()
+    val thread =
+      Thread(
+        {
+          try {
+            work()
+          } finally {
+            finished(instanceId)
+          }
+        },
+        "noli-mesh-lane",
+      ).apply { isDaemon = true }
+    try {
+      thread.start()
+    } catch (error: OutOfMemoryError) {
+      // No thread to run it on (threads exhausted): nothing runs, and the slot is given back.
+      finished(instanceId)
+      return false
     }
     return true
   }
