@@ -45,7 +45,7 @@ export function SearchField({
   };
   return (
     <View
-      className="min-w-0 flex-1 flex-row items-center rounded-full border border-input-border bg-input"
+      className="min-w-0 flex-1 flex-row items-center rounded-sm border border-input-border bg-input"
       style={{
         minHeight: Math.max(48, 42 * scale),
         gap: 7 * scale,

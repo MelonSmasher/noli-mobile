@@ -94,6 +94,7 @@ import {
 import { createTerminalPasteSession } from "./terminalPaste";
 import { cacheTerminalGridSize, getCachedTerminalGridSize } from "./terminalUiState";
 import { getKeyboardShowEpoch, subscribeKeyboardShowing } from "./terminalKeyboardShowing";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 function TerminalHeader(props: {
   readonly subtitle: string;
@@ -1121,7 +1122,7 @@ function ThreadTerminal(props: {
                   onPress={handleShowKeyboard}
                   style={({ pressed }) => ({
                     bottom: 16,
-                    borderRadius: 28,
+                    borderRadius: NOLI_RADIUS.floating,
                     opacity: pressed ? 0.72 : 1,
                     position: "absolute",
                     right: 16,
@@ -1134,7 +1135,7 @@ function ThreadTerminal(props: {
                     tintColor="transparent"
                     style={{
                       alignItems: "center",
-                      borderRadius: 24,
+                      borderRadius: NOLI_RADIUS.floating,
                       height: 48,
                       justifyContent: "center",
                       width: 48,

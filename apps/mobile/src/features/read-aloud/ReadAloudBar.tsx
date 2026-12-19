@@ -18,6 +18,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -33,7 +34,11 @@ const WAVEFORM_REST_SCALE = 0.2;
 const WAVEFORM_TIMING = { duration: 100, easing: Easing.out(Easing.quad) };
 const WAVEFORM_BAR_IDS = Array.from({ length: WAVEFORM_BAR_COUNT }, (_, index) => String(index));
 const SILENT_LEVELS: ReadonlyArray<number> = Array<number>(WAVEFORM_BAR_COUNT).fill(0);
-const BAR_SHAPE = { borderRadius: 22, borderCurve: "circular", overflow: "hidden" } as const;
+const BAR_SHAPE = {
+  borderRadius: NOLI_RADIUS.floating,
+  borderCurve: "circular",
+  overflow: "hidden",
+} as const;
 
 /**
  * Controls for the reply read aloud in this thread, above its composer while it is read: its

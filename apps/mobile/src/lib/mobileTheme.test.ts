@@ -17,7 +17,6 @@ import {
   getMobileThemeVariables,
   MOBILE_THEME_IDS,
   resolveMobileThemeIds,
-  themeColorWithAlpha,
   themeColorWithContrast,
   themeColorToNativeColor,
 } from "./mobileTheme";
@@ -66,9 +65,8 @@ describe("mobile themes", () => {
         themeColorToNativeColor(colors.sidebarRowHover),
       );
       expect(variables["--color-card"]).toBe(themeColorToNativeColor(colors.surface));
-      expect(variables["--color-composer-surface"]).toBe(
-        themeColorWithAlpha(variables["--color-grouped-card"], appearance === "dark" ? 0.9 : 0.94),
-      );
+      // Noli's composer is opaque.
+      expect(variables["--color-composer-surface"]).toBe(variables["--color-grouped-card"]);
       expect(variables["--color-thread-selected"]).toBe(
         themeColorToNativeColor(colors.sidebarRowActive),
       );

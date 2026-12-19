@@ -20,6 +20,7 @@ import { useResolveClassNames } from "uniwind";
 import { AppText as Text } from "./components/ui/AppText";
 import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-navigation";
 import { FILE_PATH_LINK_PARAM } from "./lib/appLinking";
+import { NOLI_RADIUS } from "./lib/designLanguage";
 import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-header-options";
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
@@ -507,7 +508,7 @@ function NotFoundScreen() {
   const primaryBgStyle = StyleSheet.flatten(useResolveClassNames("bg-primary"));
   const returnHomeButtonStyle = StyleSheet.flatten([
     {
-      borderRadius: 999,
+      borderRadius: NOLI_RADIUS.control,
       paddingHorizontal: 20,
       paddingVertical: 14,
     },

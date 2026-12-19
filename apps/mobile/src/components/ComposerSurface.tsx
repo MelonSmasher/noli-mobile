@@ -26,6 +26,7 @@ import { MOBILE_TYPOGRAPHY } from "../lib/typography";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
 import { GlassSurface } from "./ui/GlassSurface";
 import { NOLI_RADIUS } from "../lib/designLanguage";
+import { useFloatingShadow } from "../lib/useFloatingShadow";
 
 const COLLAPSED_EDITOR_DEFAULT_INSET = 6;
 // iOS puts line-height slack above glyphs. Inter's lowercase midline is
@@ -181,6 +182,7 @@ export function ComposerSurface(props: {
   readonly animateLayout?: boolean;
   readonly tone?: "warning";
 }) {
+  const floatingShadow = useFloatingShadow();
   const colors = useUniwindTheme();
   const targetBorderRadius =
     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
@@ -203,12 +205,10 @@ export function ComposerSurface(props: {
   // Animate every native frame or glass and content jump to final height inside the clip.
   return (
     <Animated.View
-      className={
-        Platform.OS === "android" ? undefined : "shadow-[0_6px_28px] shadow-adaptive-black-a15-a35"
-      }
       layout={layoutTransition}
       style={[
         animatedShapeStyle,
+        floatingShadow,
         {
           overflow: "hidden",
         },

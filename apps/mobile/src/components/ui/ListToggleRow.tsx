@@ -40,7 +40,7 @@ export function ListToggleRow(
             accessibilityHint={props.description}
             accessibilityState={{ disabled: Boolean(props.disabled) }}
             disabled={props.disabled}
-            className="rounded-full bg-subtle px-3 py-2 active:opacity-70"
+            className="rounded-sm bg-subtle px-3 py-2 active:opacity-70"
             onPress={() => pick(!picked)}
           >
             <AppText className="text-sm font-noli-medium text-foreground">

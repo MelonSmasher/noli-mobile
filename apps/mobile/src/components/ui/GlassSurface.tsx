@@ -1,7 +1,6 @@
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import type { ReactNode, Ref } from "react";
 import {
-  Platform,
   View,
   type ColorValue,
   type ViewInstance,
@@ -14,6 +13,7 @@ import { MOBILE_SHAPE } from "../../lib/designTokens";
 import { cn } from "../../lib/cn";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { GlassBackdrop } from "./GlassBackdrop";
+import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 
 // Explicit mappings keep the native glassEffectStyle enum out of style-array conversion.
 const ThemedGlassView = withUniwind(GlassView, {
@@ -46,18 +46,14 @@ export function GlassSurface({
   style,
   ...props
 }: GlassSurfaceProps) {
-  const { themeAppearance } = useAppearancePreferences();
+  const { themeAppearance, themeVariables } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
-  const supportsGlass = Platform.OS === "ios" && isGlassEffectAPIAvailable();
-  const hasShadow = chrome !== "none" && Platform.OS !== "android";
+  // Noli's floating surfaces are opaque on a hard 4px 4px 0 shadow; only system chrome is glass.
+  const supportsGlass = APP_DRAWN_LIQUID_GLASS && isGlassEffectAPIAvailable();
   const surfaceStyle: ViewStyle = {
     borderRadius: MOBILE_SHAPE.glass,
     overflow: "hidden",
-    shadowColor: hasShadow ? "#000000" : "transparent",
-    shadowOpacity: hasShadow ? (isDarkMode ? 0.22 : 0.08) : 0,
-    shadowRadius: hasShadow ? 28 : 0,
-    shadowOffset: { width: 0, height: hasShadow ? 14 : 0 },
-    elevation: hasShadow ? 12 : 0,
+    boxShadow: chrome === "none" ? undefined : themeVariables["--shadow-floating"],
   };
 
   if (supportsGlass) {

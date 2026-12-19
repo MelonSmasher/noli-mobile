@@ -31,7 +31,7 @@ import { usePullRequestPermissions } from "./usePullRequestPermissions";
 
 const EMPTY_PENDING: ReadonlyMap<PullRequestReactionContent, PendingPullRequestReaction> =
   new Map();
-const PILL = "min-h-8 flex-row items-center gap-1 rounded-full border px-2.5 active:opacity-70";
+const PILL = "min-h-8 flex-row items-center gap-1 rounded-sm border px-2.5 active:opacity-70";
 
 /** Reaction pills for any subject; `onReact` resolves false when the host refused the change. */
 export function ReactionPills(props: {

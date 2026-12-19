@@ -17,7 +17,7 @@ export function NumberField(props: NumberFieldProps) {
     <View className="shrink-0 flex-row items-center">
       <View
         pointerEvents="none"
-        className="absolute inset-x-0 rounded-full bg-subtle"
+        className="absolute inset-x-0 rounded-sm bg-subtle"
         style={{ height: 32 }}
       />
       <IconButton

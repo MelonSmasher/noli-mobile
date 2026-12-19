@@ -34,13 +34,15 @@ import { AppState, useWindowDimensions } from "react-native";
 import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
+import { useChromeTextRole, useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import {
   applySnoozePickerDate,
   applySnoozePickerTime,
   snoozeDateToPickerDate,
   snoozePickerLabels,
 } from "./customSnoozeDate";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 
 type Props = {
   readonly onClose: () => void;
@@ -67,7 +69,7 @@ export function CustomSnoozeSheet(props: Props) {
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
-  const { themeAppearance, themeVariables: colors } = useAppearancePreferences();
+  const { themeAppearance, themeVariables: colors, fontFamilies } = useAppearancePreferences();
   const [is24Hour, setIs24Hour] = useState(systemUses24HourClock);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- subscribes to AppState to re-read the native 24-hour clock setting when the app resumes
   useEffect(() => {
@@ -76,8 +78,13 @@ export function CustomSnoozeSheet(props: Props) {
     });
     return () => subscription.remove();
   }, []);
-  const titleTypography = useScaledTextRole("title");
-  const bodyTypography = useScaledTextRole("footnote");
+  const titleTypography = { ...useScaledTextRole("title"), fontFamily: fontFamilies.semibold };
+  const bodyTypography = { ...useScaledTextRole("footnote"), fontFamily: fontFamilies.regular };
+  // The sheet's actions are buttons, so chrome.
+  const actionTypography = {
+    ...useChromeTextRole("label"),
+    fontFamily: CHROME_FONT_FAMILIES.medium,
+  };
   const { width: windowWidth } = useWindowDimensions();
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
   const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
@@ -145,7 +152,12 @@ export function CustomSnoozeSheet(props: Props) {
             color={colors["--color-card-alt"]}
             contentColor={colors["--color-foreground"]}
             shape={roundedCorner({
-              cornerRadii: { topStart: 28, topEnd: 28, bottomStart: 28, bottomEnd: 28 },
+              cornerRadii: {
+                topStart: NOLI_RADIUS.floating,
+                topEnd: NOLI_RADIUS.floating,
+                bottomStart: NOLI_RADIUS.floating,
+                bottomEnd: NOLI_RADIUS.floating,
+              },
             })}
           >
             <Column modifiers={[fillMaxWidth(), verticalScroll()]}>
@@ -257,13 +269,13 @@ export function CustomSnoozeSheet(props: Props) {
                     onClick={props.onClose}
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
-                    <Text style={bodyTypography}>{gt`Cancel`}</Text>
+                    <Text style={actionTypography}>{gt`Cancel`}</Text>
                   </TextButton>
                   <TextButton
                     onClick={submit}
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
-                    <Text style={bodyTypography}>
+                    <Text style={actionTypography}>
                       {gt({ context: "verb, confirm button" })`Snooze`}
                     </Text>
                   </TextButton>

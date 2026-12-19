@@ -27,7 +27,6 @@ import Animated, {
 import { AppText } from "./AppText";
 import { Button } from "./Button";
 import { GlassSurface } from "./GlassSurface";
-import { useControlTheme } from "./useControlTheme";
 import { IconButton } from "./IconButton";
 import { AppActivityIndicator } from "./AppActivityIndicator";
 import { SymbolView } from "./AppSymbol";
@@ -61,7 +60,6 @@ export function Toast(props: ToastProps) {
 function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
   const gt = useGT();
   const { fontScale } = useWindowDimensions();
-  const { colorScheme } = useControlTheme();
   const borderRadius = MOBILE_SHAPE.toast;
   const { onCollapsedHeightChange } = props;
   // Explicit single-line notices reserve the action's width and truncate the text.
@@ -84,7 +82,7 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
   const surface = (
     <GlassSurface
       key={props.glassReady === false ? "entering" : "settled"}
-      chrome={Platform.OS === "ios" && colorScheme === "dark" ? "none" : undefined}
+      // Opaque on the hard floating shadow in light and dark (Noli's design language).
       tintColor={Platform.OS === "ios" ? null : undefined}
       className={Platform.OS === "ios" ? "bg-transparent p-2" : "p-3"}
       style={{ borderRadius }}
@@ -163,25 +161,7 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
       ) : null}
     </GlassSurface>
   );
-  return Platform.OS === "ios" ? (
-    <View
-      style={{
-        borderRadius,
-        boxShadow: [
-          {
-            offsetX: 0,
-            offsetY: 0,
-            blurRadius: 8,
-            color: colorScheme === "dark" ? "rgba(0, 0, 0, 0.22)" : "rgba(0, 0, 0, 0.08)",
-          },
-        ],
-      }}
-    >
-      {surface}
-    </View>
-  ) : (
-    surface
-  );
+  return surface;
 }
 
 function Disclosure(props: {
@@ -204,7 +184,7 @@ function Disclosure(props: {
       hitSlop={4}
       onPress={() => props.onExpandedChange(!expanded)}
       className={cn(
-        "items-center justify-center rounded-full bg-secondary active:opacity-70",
+        "items-center justify-center rounded-sm bg-secondary active:opacity-70",
         Platform.OS === "ios" ? "size-10" : "size-12",
       )}
     >
@@ -316,6 +296,13 @@ function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) 
   return (
     <Animated.View
       className={Platform.OS === "android" ? "overflow-hidden" : undefined}
+      // Room inside Android's clip for the hard 4px floating shadow; the negative margins keep the
+      // toast's own box where upstream placed it.
+      style={
+        Platform.OS === "android"
+          ? { paddingRight: 4, paddingBottom: 4, marginRight: -4, marginBottom: -4 }
+          : undefined
+      }
       pointerEvents="box-none"
       exiting={TOAST_EXITING}
       onAccessibilityEscape={onDismiss}

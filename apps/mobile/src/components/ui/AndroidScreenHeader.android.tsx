@@ -9,10 +9,15 @@ import { NativeAppBar } from "./NativeAppBar.android";
 import { IconButton } from "./IconButton";
 import { AndroidAnchoredMenu } from "./AndroidAnchoredMenu.android";
 import { splitAndroidHeaderActions } from "./headerMenu.android";
-import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
+import {
+  useChromeTextRole,
+  useScaledTextRole,
+} from "../../features/settings/appearance/useScaledTextRole";
 import { useToolbarLayout } from "./useToolbarLayout";
 import { useControlTheme } from "./useControlTheme";
 import { RoutedFormSheetContext } from "./RoutedFormSheetContext";
+import { NATIVE_HEADER_TITLE_STYLE } from "../../lib/fontFamilies";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 
 export interface AndroidHeaderAction {
   readonly accessibilityLabel: string;
@@ -52,8 +57,15 @@ export function AndroidScreenHeader(props: {
 }) {
   const gt = useGT();
   const { colors } = useControlTheme();
-  const titleTypography = useScaledTextRole("title");
-  const subtitleTypography = useScaledTextRole("label");
+  // Screen titles take the chrome font, as the iOS bar's do.
+  const titleTypography = {
+    ...useScaledTextRole("headline"),
+    fontFamily: NATIVE_HEADER_TITLE_STYLE.fontFamily,
+  };
+  const subtitleTypography = {
+    ...useChromeTextRole("label"),
+    fontFamily: CHROME_FONT_FAMILIES.regular,
+  };
   const inFormSheet = use(RoutedFormSheetContext);
   const { paddingTop, paddingBottom } = useToolbarLayout(props.embedded || inFormSheet);
   const [headerWidth, setHeaderWidth] = useState(0);

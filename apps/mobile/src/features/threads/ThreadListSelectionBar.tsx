@@ -495,7 +495,7 @@ function ThreadListSelectionBar(props: {
   const secondaryButtonFace = (enabled: boolean) => (
     <View
       className={cn(
-        "min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-full px-3.5",
+        "min-h-[44px] flex-row items-center justify-center gap-1.5 rounded-sm px-3.5",
         enabled ? "border border-secondary-border bg-secondary" : "bg-subtle-strong",
       )}
     >
@@ -522,7 +522,7 @@ function ThreadListSelectionBar(props: {
   const moreButtonFace = (enabled: boolean) => (
     <View
       className={cn(
-        "h-[44px] w-[44px] items-center justify-center rounded-full",
+        "h-[44px] w-[44px] items-center justify-center rounded-sm",
         enabled ? "border border-secondary-border bg-secondary" : "bg-subtle-strong",
       )}
     >
@@ -552,7 +552,7 @@ function ThreadListSelectionBar(props: {
             disabled={busy}
             hitSlop={4}
             onPress={props.onCancel}
-            className="h-10 w-10 items-center justify-center rounded-full active:bg-subtle"
+            className="h-10 w-10 items-center justify-center rounded-sm active:bg-subtle"
             style={{ opacity: busy ? 0.45 : 1 }}
           >
             <SymbolView
@@ -579,7 +579,7 @@ function ThreadListSelectionBar(props: {
             disabled={busy || props.visibleCount === 0}
             hitSlop={4}
             onPress={props.onToggleSelectAll}
-            className="min-h-10 items-center justify-center rounded-full px-2.5 active:bg-subtle"
+            className="min-h-10 items-center justify-center rounded-sm px-2.5 active:bg-subtle"
             style={{ opacity: busy || props.visibleCount === 0 ? 0.45 : 1 }}
           >
             <AppText
@@ -600,7 +600,7 @@ function ThreadListSelectionBar(props: {
             disabled={primaryMeta.disabled}
             onPress={primaryMeta.onPress}
             className={cn(
-              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-full px-3.5 active:opacity-75",
+              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-sm px-3.5 active:opacity-75",
               primaryMeta.disabled ? "bg-subtle-strong" : "bg-primary",
             )}
           >

@@ -21,6 +21,7 @@ import { OverlayPortal } from "./OverlayPortal";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { MenuPopup } from "./MenuPopup";
 import { NOLI_RADIUS } from "../../lib/designLanguage";
+import { useFloatingShadow } from "../../lib/useFloatingShadow";
 
 const SCREEN_MARGIN = 12;
 const ANCHOR_GAP = 6;
@@ -154,6 +155,7 @@ function extractTriggerAccessibility(
 }
 
 export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
+  const floatingShadow = useFloatingShadow();
   const { scale, menuWidth: desiredMenuWidth, menuItemHeight } = useAndroidControlSizing();
   const [anchor, setAnchor] = useState<AnchorSnapshot | null>(null);
   const [path, setPath] = useState<readonly MenuAction[]>([]);
@@ -329,11 +331,12 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
             {local === null || !anchor.keyboardWasVisible ? null : (
               <View
                 // No entering animation: it freezes this frame before the Compose host reports its size.
-                className="absolute overflow-hidden bg-card-alt shadow-md"
+                className="absolute overflow-hidden bg-card-alt"
                 style={{
                   left,
                   width: menuWidth,
                   borderRadius: NOLI_RADIUS.floating,
+                  ...floatingShadow,
                   ...verticalPlacement,
                 }}
               >

@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { useNavigation } from "@react-navigation/native";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -23,6 +22,7 @@ import { WorkspaceColumnMetricsContext } from "../../native/v5-workspace-context
 import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 
 type BrowserBarProps = {
   readonly url: string;
@@ -102,8 +102,8 @@ export function BrowserChrome(props: {
 }
 
 /**
- * Safari's bar: frosted and tinted by the page (`pageColor`), with round controls and a centered
- * host. `compact`, while the page scrolls down, shrinks it to a small host pill that expands it.
+ * Safari's bar, drawn opaque and tinted by the page (`pageColor`), with square controls and a
+ * centered host. `compact`, while the page scrolls down, shrinks it to a small host tab that expands it.
  */
 function BrowserBar(
   props: BrowserBarProps & {
@@ -144,20 +144,10 @@ function BrowserBar(
 
   return (
     <Animated.View style={[{ overflow: "hidden" }, barStyle]}>
-      {Platform.OS === "ios" ? (
-        <BlurView
-          pointerEvents="none"
-          intensity={60}
-          tint={ink === "light" ? "dark" : "light"}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {/* Opaque, never blurred: Noli's surfaces keep the page from showing through. */}
       <View
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: themeColorWithAlpha(surface, Platform.OS === "ios" ? 0.82 : 1) },
-        ]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: themeColorWithAlpha(surface, 1) }]}
       />
       <Animated.View
         pointerEvents={compact ? "none" : "auto"}
@@ -180,9 +170,9 @@ function BrowserBar(
               : "flex-row items-center gap-2 px-3"
           }
         >
-          <RoundButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
+          <BarButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
           {props.canGoBack ? (
-            <RoundButton
+            <BarButton
               icon="chevron.left"
               label={gt({ context: "browser history" })`Back`}
               ink={ink}
@@ -191,7 +181,7 @@ function BrowserBar(
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-sm">
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -236,7 +226,7 @@ function BrowserBar(
           </View>
           {props.trailing}
           {props.onMaximize ? (
-            <RoundButton
+            <BarButton
               icon="arrow.up.left.and.arrow.down.right"
               label={gt`Maximize page`}
               ink={ink}
@@ -258,7 +248,7 @@ function BrowserBar(
           accessibilityLabel={gt`Address ${{ url: props.url }}. Show the browser controls`}
           onPress={props.onExpand}
         >
-          <Glass ink={ink} className="h-7 justify-center rounded-full px-3.5">
+          <Glass ink={ink} className="h-7 justify-center rounded-sm px-3.5">
             <AppText numberOfLines={1} className="text-xs" style={{ color: inkColor }}>
               {hostOf(props.url)}
             </AppText>
@@ -339,7 +329,7 @@ type Ink = "light" | "dark";
 
 const StyledGlassView = withUniwind(GlassView, { style: { fromClassName: "className" } });
 
-function RoundButton(props: {
+function BarButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly ink: Ink;
@@ -347,7 +337,7 @@ function RoundButton(props: {
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-full">
+      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-sm">
         <SymbolView
           name={props.icon}
           size={17}
@@ -364,7 +354,7 @@ function Glass(props: {
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  if (Platform.OS === "ios" && isGlassEffectAPIAvailable()) {
+  if (APP_DRAWN_LIQUID_GLASS && isGlassEffectAPIAvailable()) {
     return (
       <StyledGlassView
         glassEffectStyle="regular"

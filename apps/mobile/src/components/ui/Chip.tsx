@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { withUniwind } from "uniwind";
 
 import { cn } from "../../lib/cn";
-import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 import { AppText } from "./AppText";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
 
@@ -26,7 +26,7 @@ export function Chip(props: {
 }) {
   const small = props.size === "small";
   const layout = cn(
-    "flex-row items-center gap-1.5 rounded-2xl px-3",
+    "flex-row items-center gap-1.5 rounded-sm px-3",
     small ? "py-1" : "min-h-8 py-1.5",
   );
   const iconColor = props.selected ? "accent-primary-foreground" : "accent-icon-muted";
@@ -53,7 +53,7 @@ export function Chip(props: {
     </>
   );
   const body =
-    props.glass && NATIVE_LIQUID_GLASS_SUPPORTED ? (
+    props.glass && APP_DRAWN_LIQUID_GLASS ? (
       <ChipGlass
         isInteractive
         colorScheme={props.colorScheme}

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
+import { BUILT_IN_THEME_IDS } from "@noli/shared/themePalettes";
 
 import { MIN_BASE_FONT_SIZE, resolveTextScaleVariables } from "./appearancePreferences";
 import { cn } from "./cn";
+import { getMobileThemeVariables } from "./mobileTheme";
 import { CHROME_TEXT_MIN_SIZE, chromeTextFloor } from "./typography";
 
 const CHROME_VARIABLES = [
@@ -40,5 +42,30 @@ describe("chrome text", () => {
     expect(cn("text-sm font-noli-medium", "text-chrome-sm font-chrome-medium")).toBe(
       "text-chrome-sm font-chrome-medium",
     );
+  });
+});
+
+describe("surfaces", () => {
+  // Noli's surfaces are opaque: nothing the app draws lets the content show through.
+  const SURFACES = [
+    "--color-sheet",
+    "--color-sheet-solid",
+    "--color-card-translucent",
+    "--color-composer-panel",
+    "--color-composer-surface",
+    "--color-glass-surface",
+    "--color-glass-fallback",
+    "--color-header",
+  ] as const;
+
+  it.each(
+    BUILT_IN_THEME_IDS.flatMap((id) =>
+      (["light", "dark"] as const).map((mode) => [id, mode] as const),
+    ),
+  )("%s %s draws every surface opaque", (id, mode) => {
+    const variables = getMobileThemeVariables(id, mode);
+    for (const name of SURFACES) {
+      expect(variables[name], name).toMatch(/^#[\da-f]{6}$/i);
+    }
   });
 });

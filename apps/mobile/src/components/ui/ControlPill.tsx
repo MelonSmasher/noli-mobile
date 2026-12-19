@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { cn } from "../../lib/cn";
 import { SymbolView } from "./AppSymbol";
@@ -6,6 +6,8 @@ import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
+import { KeycapLip } from "./KeycapLip";
+import { FocusMark, useFocusMark } from "./FocusMark";
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -18,6 +20,8 @@ export function ControlPill(props: {
   readonly className?: string;
 }) {
   const variant = props.variant ?? "circle";
+  const [pressed, setPressed] = useState(false);
+  const focus = useFocusMark({});
   const { smallIconSize } = useAndroidControlSizing();
 
   const iconTintClassName =
@@ -32,11 +36,12 @@ export function ControlPill(props: {
   const isCircle =
     variant === "circle" || variant === "danger" || (variant === "primary" && !props.label);
   const containerClassName = cn(
+    "relative overflow-hidden",
     isCircle
-      ? "h-[44px] w-[44px] items-center justify-center rounded-full android:h-[48px] android:w-[48px]"
+      ? "h-[44px] w-[44px] items-center justify-center rounded-sm android:h-[48px] android:w-[48px]"
       : variant === "primary"
-        ? "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-5 android:h-[48px]"
-        : "h-[44px] flex-row items-center justify-center gap-2 rounded-full px-3.5 android:h-[48px]",
+        ? "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-5 android:h-[48px]"
+        : "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-3.5 android:h-[48px]",
     variant === "primary"
       ? props.disabled
         ? "bg-subtle-strong"
@@ -103,6 +108,10 @@ export function ControlPill(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       className={containerClassName}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
     >
       {props.iconNode ? (
         <View className="h-4 w-4 items-center justify-center">{props.iconNode}</View>
@@ -115,6 +124,19 @@ export function ControlPill(props: {
         />
       ) : null}
       {props.label ? <Text className={labelClassName}>{props.label}</Text> : null}
+      {/* A keycap: its lip shows at rest and drops while pressed. */}
+      <KeycapLip hidden={props.disabled || pressed} />
+      <FocusMark
+        visible={focus.focused}
+        // On a filled pill the focus colour can match the fill, so the mark takes the label's ink.
+        className={
+          variant === "primary" && !props.disabled
+            ? "border-primary-foreground"
+            : variant === "danger"
+              ? "border-danger-foreground"
+              : undefined
+        }
+      />
     </Pressable>
   );
 }
