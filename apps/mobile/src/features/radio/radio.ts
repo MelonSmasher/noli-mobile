@@ -1,3 +1,4 @@
+import { runAtomCommand } from "@noli/client-runtime/state/runtime";
 import Constants from "expo-constants";
 import { fetch } from "expo/fetch";
 import { AppState } from "react-native";
@@ -38,7 +39,7 @@ function preferenceFile(saved: string | null): TextFile {
   return {
     read: () => saved,
     write: (text) => {
-      void saveMobilePreferences.run(appAtomRegistry, { radio: text });
+      void runAtomCommand(appAtomRegistry, saveMobilePreferences, { radio: text });
     },
   };
 }
