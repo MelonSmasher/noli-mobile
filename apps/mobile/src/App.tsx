@@ -1,5 +1,6 @@
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
 import { installOwnedDataCleanupRetry } from "./connection/environment-owned-data-retry";
+import { installPurgedCache } from "./lib/purgedCache";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
@@ -205,6 +206,7 @@ const appServiceDisposers = [
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
   installOwnedDataCleanupRetry(),
+  installPurgedCache(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAppShortcuts(linkToAppPath),

@@ -229,9 +229,11 @@ final class NoliNativeFilePresentation: NSObject, QLPreviewControllerDataSource,
   /// Copy original bytes so preview and sharing do not mutate a draft or workspace file.
   nonisolated static func prepareFile(url: URL, title: String) async throws -> URL {
     try Task.checkCancellation()
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("noli-preview-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    // The purged cache, not tmp: protected while the device is locked and cleared on background.
+    let directory = try NoliPurgedCache.directory().appendingPathComponent("noli-preview-\(UUID().uuidString)")
     do {
+      // Held while the viewer shows it; the viewer deletes the folder when it is done.
+      try NoliPurgedCache.hold(directory)
       let download = directory.appendingPathComponent("original")
       let mimeType = try await copyOriginal(url, to: download)
       try Task.checkCancellation()
@@ -263,6 +265,7 @@ final class NoliNativeFilePresentation: NSObject, QLPreviewControllerDataSource,
       let file = directory.appendingPathComponent(
         fileExtension.isEmpty ? baseName : "\(baseName).\(fileExtension)")
       try FileManager.default.moveItem(at: download, to: file)
+      try NoliPurgedCache.protect(file)
       return file
     } catch {
       try? FileManager.default.removeItem(at: directory)

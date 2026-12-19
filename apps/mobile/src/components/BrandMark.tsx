@@ -23,6 +23,7 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
   return (
     <View className="flex-row items-center gap-3">
       <Image
+        cachePolicy="memory"
         source={NOLI_CODE_BRAND_MARK_SOURCE}
         accessibilityIgnoresInvertColors
         style={{

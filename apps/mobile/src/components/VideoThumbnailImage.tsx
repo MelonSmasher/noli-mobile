@@ -55,6 +55,7 @@ export function VideoThumbnailImage(props: {
   const [laidOut, setLaidOut] = useState(false);
   return (
     <Image
+      cachePolicy="memory"
       onLayout={() => setLaidOut(true)}
       source={laidOut ? thumbnail : null}
       style={StyleSheet.absoluteFill}

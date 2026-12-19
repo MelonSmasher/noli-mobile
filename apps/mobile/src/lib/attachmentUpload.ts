@@ -25,6 +25,11 @@ import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
+import {
+  holdWhileInUse,
+  purgedCacheDirectoryUri,
+  untilPurgedCacheWritable,
+} from "./purgedCacheFiles";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 import {
   isComposerImageAttachment,
@@ -226,10 +231,18 @@ async function uploadFileBytes(
   if (fileUri === undefined && inlineDataUrl === undefined) {
     throw new Error(`'${attachment.name}' is no longer available. Attach the image again.`);
   }
+  // Staging waits for the unlock first: the purged cache directory is protected `complete`.
+  if (fileUri === undefined) {
+    await untilPurgedCacheWritable(signal).catch(() => {
+      throw new Error("Upload cancelled.");
+    });
+  }
   const file =
     fileUri === undefined
-      ? new File(Paths.cache, `noli-upload-${uuidv4()}`)
+      ? new File(purgedCacheDirectoryUri(), `noli-upload-${uuidv4()}`)
       : new File(resolveOwnedComposerAttachmentFileUri(fileUri, Paths.document.uri) ?? fileUri);
+  // A staged copy is kept through a purge on going to the background while the upload runs.
+  const release = fileUri === undefined ? holdWhileInUse(file.uri) : undefined;
   try {
     if (fileUri === undefined && inlineDataUrl !== undefined) {
       file.create();
@@ -277,7 +290,12 @@ async function uploadFileBytes(
       );
     }
   } finally {
-    if (fileUri === undefined && file.exists) file.delete();
+    // Released even if the delete fails, so the next purge removes what is left.
+    try {
+      if (fileUri === undefined && file.exists) file.delete();
+    } finally {
+      release?.();
+    }
   }
 }
 

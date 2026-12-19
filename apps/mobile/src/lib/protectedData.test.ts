@@ -66,6 +66,19 @@ afterEach(async () => {
 });
 
 describe("protected data", () => {
+  it("stops waiting and removes its listeners when the wait is aborted", async () => {
+    const { waitForProtectedData } = await import("./protectedData");
+    const controller = new AbortController();
+    const wait = waitForProtectedData(controller.signal);
+    await flush();
+    expect(mocks.unlockListeners.size).toBe(1);
+    expect(mocks.appStateListeners.size).toBe(1);
+    controller.abort(new Error("cancelled"));
+    await expect(wait).rejects.toThrow("cancelled");
+    expect(mocks.unlockListeners.size).toBe(0);
+    expect(mocks.appStateListeners.size).toBe(0);
+  });
+
   it("is ready at once when the native check says so", async () => {
     mocks.available = true;
     const { waitForProtectedData } = await import("./protectedData");

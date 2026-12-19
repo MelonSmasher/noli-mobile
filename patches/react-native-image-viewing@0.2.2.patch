@@ -82,19 +82,17 @@ index 0b1aa96dce0f1f9336934be1f44c4e30687454e5..cba7d2d28e1435f37d4287e20c4d02f3
 +declare const _default: React.MemoExoticComponent<({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled, doubleTapToZoomEnabled, onTap, }: Props) => JSX.Element>;
  export default _default;
 diff --git a/dist/components/ImageItem/ImageItem.android.js b/dist/components/ImageItem/ImageItem.android.js
-index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c9b50df5e 100644
+index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b79efb969b 100644
 --- a/dist/components/ImageItem/ImageItem.android.js
 +++ b/dist/components/ImageItem/ImageItem.android.js
-@@ -5,20 +5,39 @@
-  * LICENSE file in the root directory of this source tree.
+@@ -6,19 +6,30 @@
   *
   */
--import React, { useCallback, useRef, useState } from "react";
+ import React, { useCallback, useRef, useState } from "react";
 -import { Animated, ScrollView, Dimensions, StyleSheet, } from "react-native";
-+import React, { useCallback, useEffect, useRef, useState } from "react";
+-import useImageDimensions from "../../hooks/useImageDimensions";
 +import { Animated, ScrollView, Dimensions, View, } from "react-native";
 +import { Image as ExpoImage } from "expo-image";
- import useImageDimensions from "../../hooks/useImageDimensions";
  import usePanResponder from "../../hooks/usePanResponder";
  import { getImageStyles, getImageTransform } from "../../utils";
  import { ImageLoading } from "./ImageLoading";
@@ -111,28 +109,21 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 +    const SCREEN_HEIGHT = SCREEN.height;
      const imageContainer = useRef(null);
 -    const imageDimensions = useImageDimensions(imageSrc);
-+    const sizedDimensions = useImageDimensions(imageSrc);
-+    // React Native's decoder cannot read some images, such as SVG; expo-image draws those or reports a failure.
-+    const fallbackUri = imageSrc?.uri && sizedDimensions?.width === 0 ? imageSrc.uri : null;
-+    const [fallback, setFallback] = useState(null);
-+    useEffect(() => {
-+        if (!fallbackUri) return;
-+        let live = true;
-+        ExpoImage.loadAsync(imageSrc).then((image) => live ? setFallback({ image }) : image.release(), () => live && setFallback({ failed: true }));
-+        return () => { live = false; };
-+    }, [fallbackUri]);
-+    useEffect(() => {
-+        const image = fallback?.image;
-+        // Released after the commit that unmounts it, as expo-image's useImage does.
-+        return image ? () => { Promise.resolve().then(() => image.release()); } : undefined;
-+    }, [fallback]);
++    // expo-image draws every image in memory only, and its load reports the size. React Native's
++    // Image and getSize would keep it in Fresco's disk cache (section 9.3 of Noli's
++    // .noli-port/PORT-PLAN.md). It also draws images React Native cannot decode, such as SVG.
++    const uri = imageSrc?.uri ?? null;
++    const [loadedImage, setLoadedImage] = useState(null);
++    const loaded = loadedImage?.uri === uri ? loadedImage : null;
++    // Drawn at full size and filled into the aspect-preserving layout, so resizing the view never
++    // asks Glide again; with no disk cache that would download the image again.
 +    // Lay small images out at the fitted size, so double-tap's fixed 2x zooms in rather than out.
-+    const fit = fallback?.image && Math.max(1, Math.min(SCREEN_WIDTH / fallback.image.width, SCREEN_HEIGHT / fallback.image.height));
-+    const imageDimensions = !fallbackUri ? sizedDimensions : fit ? { width: fallback.image.width * fit, height: fallback.image.height * fit } : null;
++    const fit = loaded?.width && Math.max(1, Math.min(SCREEN_WIDTH / loaded.width, SCREEN_HEIGHT / loaded.height));
++    const imageDimensions = fit ? { width: loaded.width * fit, height: loaded.height * fit } : null;
      const [translate, scale] = getImageTransform(imageDimensions, SCREEN);
      const scrollValueY = new Animated.Value(0);
      const [isLoaded, setLoadEnd] = useState(false);
-@@ -28,10 +47,10 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+@@ -28,10 +39,10 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
          onZoom(isZoomed);
          if ((_a = imageContainer) === null || _a === void 0 ? void 0 : _a.current) {
              imageContainer.current.setNativeProps({
@@ -145,7 +136,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
      const onLongPressHandler = useCallback(() => {
          onLongPress(imageSrc);
      }, [imageSrc, onLongPress]);
-@@ -42,6 +61,7 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+@@ -42,6 +53,7 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
          doubleTapToZoomEnabled,
          onLongPress: onLongPressHandler,
          delayLongPress,
@@ -153,7 +144,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
      });
      const imagesStyles = getImageStyles(imageDimensions, translateValue, scaleValue);
      const imageOpacity = scrollValueY.interpolate({
-@@ -64,21 +84,15 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+@@ -64,21 +76,15 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
          const offsetY = (_c = (_b = (_a = nativeEvent) === null || _a === void 0 ? void 0 : _a.contentOffset) === null || _b === void 0 ? void 0 : _b.y, (_c !== null && _c !== void 0 ? _c : 0));
          scrollValueY.setValue(offsetY);
      };
@@ -166,8 +157,8 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e449400e042b4ece61f9a0262700e8c
 -      {(!isLoaded || !imageDimensions) && <ImageLoading />}
 +      {/* Pinch from anywhere on screen, not only on the fitted image. */}
 +      <View {...panHandlers} pointerEvents={isLoaded && imageDimensions ? "auto" : "none"} style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>
-+        {fallbackUri ? (fallback?.image && <AnimatedExpoImage source={fallback.image} style={imageStylesWithOpacity} onLoad={onLoaded}/>) : (<Animated.Image source={imageSrc} style={imageStylesWithOpacity} onLoad={onLoaded}/>)}
-+        {(!isLoaded || !imageDimensions) && !fallback?.failed && <ImageLoading />}
++        <AnimatedExpoImage source={imageSrc} cachePolicy="memory" contentFit="fill" allowDownscaling={false} style={imageDimensions ? imageStylesWithOpacity : { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, opacity: 0 }} onLoad={(event) => { setLoadedImage({ uri, width: event.source.width, height: event.source.height }); onLoaded(); }} onError={() => setLoadedImage((current) => (current?.uri === uri && current.width ? current : { uri, failed: true }))}/>
++        {(!isLoaded || !imageDimensions) && !loaded?.failed && <ImageLoading />}
 +      </View>
      </ScrollView>);
  };

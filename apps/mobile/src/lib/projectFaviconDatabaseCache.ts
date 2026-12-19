@@ -5,6 +5,7 @@ import {
   PROJECT_FAVICON_THUMBNAIL_SIZE,
   type ProjectFaviconEntry,
 } from "@noli/client-runtime/project-favicon-cache";
+import * as Base64 from "effect/encoding/Base64";
 import * as Effect from "effect/Effect";
 
 import * as MobileDatabase from "../persistence/mobile-database";
@@ -25,49 +26,33 @@ const runDatabase = <A, E>(
     ? Effect.runPromise(use(database))
     : Promise.reject(new Error("Project icon storage is not attached."));
 
-/** expo-image encodes only through disk cache; remove the temporary frame after reading bytes. */
-export async function downscaleProjectFavicon(
-  image: { readonly url: string },
-  signal: AbortSignal,
-) {
-  const [{ Image }, { File }] = await Promise.all([
-    import("expo-image"),
-    import("expo-file-system"),
-  ]);
-  for (const size of [PROJECT_FAVICON_THUMBNAIL_SIZE, PROJECT_FAVICON_THUMBNAIL_SIZE / 2]) {
-    signal.throwIfAborted();
-    const decoded = await Image.loadAsync(image.url, { maxWidth: size, maxHeight: size });
-    const cacheKey = `noli-favicon-thumbnail:${size}:${image.url}`;
-    try {
+type PngThumbnail = (base64: string, maxPixelSize: number) => Promise<string>;
+
+const nativePngThumbnail: PngThumbnail = (base64, maxPixelSize) =>
+  (require("../../modules/noli-storage") as typeof import("../../modules/noli-storage"))
+    .noliStorage()
+    .pngThumbnailAsync(base64, maxPixelSize);
+
+/**
+ * Scales the fetched bytes in memory, never through a disk cache (section 9.3 of
+ * .noli-port/PORT-PLAN.md), halving the size once if the first PNG is still too large.
+ */
+export function makeDownscaleProjectFavicon(pngThumbnail: PngThumbnail) {
+  return async (
+    image: { readonly bytes: Uint8Array<ArrayBuffer> },
+    signal: AbortSignal,
+  ): Promise<string> => {
+    const source = Base64.encode(image.bytes);
+    for (const size of [PROJECT_FAVICON_THUMBNAIL_SIZE, PROJECT_FAVICON_THUMBNAIL_SIZE / 2]) {
       signal.throwIfAborted();
-      if (decoded.width > size || decoded.height > size) {
-        throw new Error("Project icon was not resized.");
-      }
-      await Image.writeToCacheAsync(decoded, cacheKey);
-      const path = await Image.getCachePathAsync(cacheKey);
-      if (!path) throw new Error("Project icon thumbnail was not written.");
-      const file = new File(path.startsWith("file:") ? path : `file://${path}`);
-      try {
-        if (file.size > PROJECT_FAVICON_MAX_DATA_URL_LENGTH) continue;
-        const base64 = await file.base64();
-        // SDWebImage chooses JPEG for opaque images and PNG for transparency; Glide always writes PNG.
-        const mimeType = base64.startsWith("/9j/")
-          ? "image/jpeg"
-          : base64.startsWith("iVBORw0KGgo")
-            ? "image/png"
-            : null;
-        if (!mimeType) throw new Error("Unsupported project icon thumbnail encoding.");
-        const dataUrl = `data:${mimeType};base64,${base64}`;
-        if (dataUrl.length <= PROJECT_FAVICON_MAX_DATA_URL_LENGTH) return dataUrl;
-      } finally {
-        file.delete();
-      }
-    } finally {
-      decoded.release();
+      const dataUrl = `data:image/png;base64,${await pngThumbnail(source, size)}`;
+      if (dataUrl.length <= PROJECT_FAVICON_MAX_DATA_URL_LENGTH) return dataUrl;
     }
-  }
-  throw new Error("Project icon thumbnail exceeds the cache limit.");
+    throw new Error("Project icon thumbnail exceeds the cache limit.");
+  };
 }
+
+export const downscaleProjectFavicon = makeDownscaleProjectFavicon(nativePngThumbnail);
 
 export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
   storage: {

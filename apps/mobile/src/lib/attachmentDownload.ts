@@ -5,6 +5,14 @@ import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { beginForegroundHandoff } from "./foreground-handoff";
+import {
+  holdWhileInUse,
+  isKeptThroughPurge,
+  keepUntilNextLaunch,
+  protectPurgedFile,
+  purgedCacheDirectoryUri,
+} from "./purgedCacheFiles";
+import { normalizePurgeUri } from "./purgeDirectory";
 import { uuidv4 } from "./uuid";
 
 const ATTACHMENT_DOWNLOAD_DIRECTORY = "noli-attachment-downloads";
@@ -94,8 +102,8 @@ async function availableSharing(signal: AbortSignal) {
 }
 
 async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
-  const { Directory, File, Paths } = await import("expo-file-system");
-  const cache = new Directory(Paths.cache, ATTACHMENT_DOWNLOAD_DIRECTORY);
+  const { Directory, File } = await import("expo-file-system");
+  const cache = new Directory(purgedCacheDirectoryUri(), ATTACHMENT_DOWNLOAD_DIRECTORY);
   cache.create({ idempotent: true, intermediates: true });
   const now = Date.now();
   try {
@@ -105,7 +113,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
         entry instanceof Directory &&
         match &&
         Number(match[1]) < now - DOWNLOAD_RETENTION_MS &&
-        !activeDirectories.has(entry.uri)
+        !activeDirectories.has(entry.uri) &&
+        !isKeptThroughPurge(normalizePurgeUri(entry.uri))
       ) {
         removeDownloadDirectory(entry);
       }
@@ -124,12 +133,15 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
     throw error;
   }
   activeDirectories.add(directory.uri);
+  // An open preview keeps its file through a purge on going to the background.
+  const releaseHold = holdWhileInUse(directory.uri);
   let disposed = false;
   let shared = false;
   let sharing = false;
   const release = () => {
     if (!disposed || sharing) return;
     activeDirectories.delete(directory.uri);
+    releaseHold();
     // A receiver can still be reading after Android's chooser returns.
     if (!shared) removeDownloadDirectory(directory);
   };
@@ -159,6 +171,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
             await Sharing.shareAsync(file.uri, options);
           }
           shared = true;
+          // The receiving app may still be reading it: kept until the next launch's purge.
+          keepUntilNextLaunch(directory.uri);
         } catch (cause) {
           if (!signal.aborted) {
             throw new Error(m(msg("Could not open the share sheet. Try again.")), { cause });
@@ -177,6 +191,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
     preview,
     retainAfterHandoff: () => {
       shared = true;
+      // The other app may still be reading it: kept until the next launch's purge.
+      keepUntilNextLaunch(directory.uri);
     },
   };
 }
@@ -203,6 +219,8 @@ export async function openAttachmentInViewer(input: {
     } else {
       await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
     }
+    // A move or copy keeps the source's protection class, not the folder's.
+    protectPurgedFile(cached.file.uri);
     if (input.signal.aborted) return;
     const endHandoff = beginForegroundHandoff();
     try {
@@ -256,6 +274,8 @@ export async function downloadAttachmentForPreview(input: {
     } else {
       await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
     }
+    // A move or copy keeps the source's protection class, not the folder's.
+    protectPurgedFile(cached.file.uri);
     if (input.signal.aborted) {
       cached.preview.dispose();
       return null;
@@ -303,6 +323,7 @@ export async function shareLocalAttachment(input: {
     if (input.signal.aborted) return;
     try {
       await new File(input.uri).copy(cached.file);
+      protectPurgedFile(cached.file.uri);
     } catch (cause) {
       if (input.signal.aborted) return;
       throw new Error(m(msg("Could not prepare the attachment for sharing.")), { cause });

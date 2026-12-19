@@ -79,6 +79,24 @@ class NoliStorageModule : Module() {
                 Uri.fromFile(directory).toString()
             }
 
+            // The one directory for derived and temporary copies: `cache/noli-cache`, which
+            // JavaScript purges on launch and on going to the background.
+            Function("preparePurgedCacheDirectory") {
+                val directory = File(context.cacheDir, PURGED_CACHE_DIRECTORY)
+                if (!directory.isDirectory && !directory.mkdirs()) {
+                    throw IllegalStateException("could not create $PURGED_CACHE_DIRECTORY")
+                }
+                Uri.fromFile(directory).toString()
+            }
+
+            // iOS gives a moved file the folder's protection class here; Android has no such class.
+            Function("protectPurgedFile") { _: String -> }
+
+            // A PNG of an encoded image, scaled to fit maxPixelSize, made in memory.
+            AsyncFunction("pngThumbnailAsync") { base64: String, maxPixelSize: Int ->
+                pngThumbnail(base64, maxPixelSize)
+            }
+
             AsyncFunction("copyContentBounded") { from: String, to: String, maxBytes: Double ->
                 require(maxBytes.isFinite() && maxBytes >= 0 && maxBytes <= Long.MAX_VALUE.toDouble()) {
                     "maxBytes must be a non-negative byte count: $maxBytes"
@@ -110,6 +128,7 @@ class NoliStorageModule : Module() {
     companion object {
         private const val PROTECTED_DATA_AVAILABLE = "protectedDataAvailable"
         private const val STOP_AFTER = "noliWipeStopAfter"
+        const val PURGED_CACHE_DIRECTORY = "noli-cache"
 
         private fun isPlainName(name: String): Boolean =
             name.isNotEmpty() && name.length <= 64 && name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }

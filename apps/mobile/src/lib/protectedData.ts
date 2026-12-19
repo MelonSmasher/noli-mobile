@@ -7,17 +7,25 @@ import { noliStorage } from "../../modules/noli-storage";
  * native unlock event. A return to the foreground asks the native check again, in case an event
  * was missed; the app's state alone proves nothing.
  */
-export function waitForProtectedData(): Promise<void> {
-  return new Promise((resolve) => {
+export function waitForProtectedData(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
     const storage = noliStorage();
     let done = false;
     const subscriptions: Array<{ remove(): void }> = [];
-    const finish = () => {
+    const settle = (outcome: () => void) => {
       if (done) return;
       done = true;
       for (const subscription of subscriptions) subscription.remove();
-      resolve();
+      outcome();
     };
+    const finish = () => settle(resolve);
+    // An abort stops waiting and removes the listeners.
+    if (signal) {
+      const abort = () => settle(() => reject(signal.reason));
+      if (signal.aborted) return abort();
+      signal.addEventListener("abort", abort, { once: true });
+      subscriptions.push({ remove: () => signal.removeEventListener("abort", abort) });
+    }
     const check = () => {
       // A failed check, even a synchronous throw, does not establish readiness; the event still can.
       Promise.resolve()

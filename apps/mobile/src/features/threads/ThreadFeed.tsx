@@ -663,6 +663,11 @@ function MessageImage(props: {
 }) {
   const imageStyle = useResolveClassNames(props.className);
   const [loadedSize, setSize] = useState<{ width: number; height: number } | null>(null);
+  const sourceUri =
+    typeof props.source === "object" && props.source !== null && "uri" in props.source
+      ? props.source.uri
+      : undefined;
+  const [loadedUri, setLoadedUri] = useState<string | undefined | null>(null);
   // Until it loads, assume a handed-off image is a photo larger than the bubble's caps.
   const size =
     loadedSize ??
@@ -694,14 +699,23 @@ function MessageImage(props: {
             : undefined,
       ]}
     >
+      {/* The handed-off pixels show behind until this source loads. expo-image's own placeholder
+          would cache them on disk whatever the cachePolicy. */}
+      {props.handoff && loadedUri !== sourceUri ? (
+        <ExpoImage
+          source={{ uri: props.handoff.uri }}
+          cachePolicy="memory"
+          style={StyleSheet.absoluteFill}
+          contentFit={contentFit}
+        />
+      ) : null}
       <ExpoImage
         source={props.source}
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
         style={{ width: "100%", height: "100%" }}
         contentFit={contentFit}
-        placeholder={props.handoff ? { uri: props.handoff.uri } : undefined}
-        placeholderContentFit={contentFit}
         onLoad={(event) => {
+          setLoadedUri(sourceUri);
           if (props.maxWidth !== undefined) setSize(event.source);
           props.onLoad?.(event.source);
         }}
@@ -1158,9 +1172,9 @@ function PendingMessageImage(props: {
   const { attachment, handoff } = props;
   const fileBacked = isFileBackedComposerAttachment(attachment);
   const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
-  // The composer already showed this image; reuse its pixels and shape instead of a blank box.
-  const uri =
-    handoff?.uri ?? (fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri));
+  // The attachment's own data is the source. The composer's pixels and shape (the handoff) show
+  // behind it until it loads; they may sit in the purged cache directory, so never replace it.
+  const uri = fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri);
   return (
     <MessageImage
       key={attachment.id}

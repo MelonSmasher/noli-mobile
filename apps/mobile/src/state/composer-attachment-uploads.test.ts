@@ -209,6 +209,9 @@ import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as drafts from "./use-composer-drafts";
 import { memoryDocuments, setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { prepareQueuedMessageAttachments } from "./threadOutboxDelivery";
+import { setPurgedCacheDirectoryForTests } from "../lib/purgedCacheFiles";
+
+setPurgedCacheDirectoryForTests("file:///cache");
 
 const environmentId = EnvironmentId.make("environment-1");
 const draftKey = "environment-1:thread-1";

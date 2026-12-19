@@ -12,6 +12,7 @@ from pathlib import Path
 module = Path(sys.argv[1])
 source = (module / "ios/NoliComposerEditorView.swift").read_text()
 source = source.replace("import ExpoModulesCore\n", "")
+source += "\n" + (module / "ios/NoliPurgedCache.swift").read_text()
 stubs = """
 public final class AppContext {}
 open class ExpoView: UIView {

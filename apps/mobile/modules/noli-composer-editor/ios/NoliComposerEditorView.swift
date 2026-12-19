@@ -484,9 +484,10 @@ private final class ComposerTextView: UITextView {
   }
 
   private static func writeTemporaryImage(_ data: Data, fileExtension: String) -> String? {
-    let directory = FileManager.default.temporaryDirectory
-      .appendingPathComponent(pastedImageDirectoryName, isDirectory: true)
     do {
+      // The purged cache, not tmp: protected while the device is locked and cleared on background.
+      let directory = try NoliPurgedCache.directory()
+        .appendingPathComponent(pastedImageDirectoryName, isDirectory: true)
       try FileManager.default.createDirectory(
         at: directory,
         withIntermediateDirectories: true

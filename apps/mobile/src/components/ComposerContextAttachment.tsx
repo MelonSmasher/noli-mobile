@@ -103,6 +103,7 @@ export function ComposerContextAttachment(props: {
           onPress={() => setPreviewOpen(true)}
         >
           <Image
+            cachePolicy="memory"
             source={
               remoteEnvironmentId === null
                 ? { uri }

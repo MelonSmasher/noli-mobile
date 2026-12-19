@@ -83,7 +83,7 @@ function QueuedEditAttachmentChip(props: {
       {isImage && url !== null ? (
         <Image
           source={assetImageSource(props.environmentId, resource, url)}
-          cachePolicy="memory-disk"
+          cachePolicy="memory"
           contentFit="cover"
           style={{ width: 24, height: 24, borderRadius: NOLI_RADIUS.control }}
           accessibilityIgnoresInvertColors
