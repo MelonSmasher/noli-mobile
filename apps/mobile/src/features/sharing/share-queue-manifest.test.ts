@@ -33,15 +33,15 @@ describe("the share extension's queue", () => {
         shareType: "image",
         value: "file:///group/Shares-v2/1b2c/0.heic",
         mimeType: "image/heic",
-        name: "IMG_0001.HEIC",
+        originalName: "IMG_0001.HEIC",
       },
       {
         shareType: "file",
         value: "file:///group/Shares-v2/1b2c/1.pdf",
         mimeType: "application/pdf",
-        name: "Report Q3.pdf",
+        originalName: "Report Q3.pdf",
       },
-      { shareType: "file", value: "file:///group/Shares-v2/1b2c/2.bin", name: "data" },
+      { shareType: "file", value: "file:///group/Shares-v2/1b2c/2.bin", originalName: "data" },
     ]);
   });
 

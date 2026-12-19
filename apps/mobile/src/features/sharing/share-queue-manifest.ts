@@ -64,7 +64,8 @@ export function queuedSharePayloads(
           shareType: fileShareType(mimeType),
           value: `${base}/${encodeURIComponent(item.file)}`,
           ...(mimeType ? { mimeType } : {}),
-          ...(typeof item.name === "string" ? { name: item.name } : {}),
+          // The name the sending app gave it; the share model names the attachment by it.
+          ...(typeof item.name === "string" ? { originalName: item.name } : {}),
         } as SharePayload,
       ];
     }
