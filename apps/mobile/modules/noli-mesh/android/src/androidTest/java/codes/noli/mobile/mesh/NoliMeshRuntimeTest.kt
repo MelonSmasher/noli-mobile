@@ -241,6 +241,9 @@ class NoliMeshRuntimeTest {
     view.call { start(it) }
     val forgotten = BlockingReply().also { view.node.forget(randomInstanceId(), it) }
     assertEquals("not_paired", forgotten.rejectionCode())
+    // Not one of our ids (uppercase hex): refused before Mesh Core ever sees it.
+    val upper = BlockingReply().also { view.node.forget("A".repeat(64), it) }
+    assertEquals("invalid_argument", upper.rejectionCode())
   }
 
   @Test

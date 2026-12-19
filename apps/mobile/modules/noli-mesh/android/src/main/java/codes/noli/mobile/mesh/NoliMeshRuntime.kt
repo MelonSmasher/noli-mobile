@@ -406,9 +406,14 @@ class NoliMeshRuntime internal constructor(
         reply: Reply
       ) {
         if (isDestroyed()) return reply.reject(CANCELLED, "the module was destroyed")
-        val valid = MeshInstance.isValid(instanceId)
-        if (valid) transport.fence(instanceId)
-        command(reply, after = { if (valid) transport.unfence(instanceId) }) {
+        // Checked before anything: an id that is not one of ours could still name a machine in
+        // Mesh Core without that machine being fenced here.
+        if (!MeshInstance.isValid(instanceId)) {
+          val invalid = MeshFailure.invalidInstance()
+          return reply.reject(invalid.code, invalid.message.orEmpty())
+        }
+        transport.fence(instanceId)
+        command(reply, after = { transport.unfence(instanceId) }) {
           NoliMeshNative.forget(requireHandle(), instanceId.utf8())
           null
         }

@@ -339,7 +339,7 @@ internal class HttpResponseParser(
         throw MeshFailure.protocol("The answer has a malformed header.")
       }
       val name = line.substring(0, colon).lowercase()
-      val value = line.substring(colon + 1).trim()
+      val value = line.substring(colon + 1).trim(::isSpaceOrTab)
       when (name) {
         "content-length" -> {
           val length = value.takeIf {
@@ -426,12 +426,15 @@ internal class HttpResponseParser(
       chunkCursor,
       lineEnd - chunkCursor,
       Charsets.ISO_8859_1
-    ).substringBefore(';').trim()
+    ).substringBefore(';').trim(::isSpaceOrTab)
     return sizeText
       .takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c in HEX } }
       ?.toLong(16)
       ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
   }
+
+  /** HTTP's optional whitespace only (space and tab), as iOS trims it: nothing else counts. */
+  private fun isSpaceOrTab(char: Char): Boolean = char == ' ' || char == '\t'
 
   private fun hasBareLineBreak(line: String): Boolean = line.any { it == '\r' || it == '\n' }
 

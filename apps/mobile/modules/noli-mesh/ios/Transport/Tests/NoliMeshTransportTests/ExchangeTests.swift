@@ -133,7 +133,9 @@ final class ExchangeTests: XCTestCase {
             "HTTP/1.1 200 OK\r\nContent-Length : 2\r\n\r\n{}",
             "HTTP/1.1 200 OK\r\nX-A: b\r\n folded: x\r\nContent-Length: 2\r\n\r\n{}",
             "HTTP/1.1 200 OK\r\n: v\r\nContent-Length: 2\r\n\r\n{}",
-            "HTTP/1.1 200 OK\rX\r\nContent-Length: 2\r\n\r\n{}"
+            "HTTP/1.1 200 OK\rX\r\nContent-Length: 2\r\n\r\n{}",
+            // Only space and tab are trimmed around a value, as on Android.
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\u{0C}\r\n\r\n{}"
         ] {
             let dialer = FakeDialer()
             dialer.serve = { answer($0, with: raw) }

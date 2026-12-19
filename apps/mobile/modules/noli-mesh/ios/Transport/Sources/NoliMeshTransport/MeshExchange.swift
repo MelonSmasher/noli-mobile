@@ -350,7 +350,7 @@ struct HTTPResponseParser {
                     throw MeshFailure.protocolError("The answer has a malformed header.")
                 }
                 let name = line[..<colon].lowercased()
-                let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                let value = HTTPResponseParser.trimmingSpaceAndTab(line[line.index(after: colon)...])
                 if name == "content-length" {
                     guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }), let length = Int(value),
                           contentLength == nil || contentLength == length
@@ -421,14 +421,23 @@ struct HTTPResponseParser {
 
     /// A chunk-size line: hex digits, then optional extensions after a `;`.
     private static func chunkSize(_ line: ArraySlice<UInt8>) throws -> Int {
-        let sizeText = (latin1(line).split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
-            .trimmingCharacters(in: .whitespaces)
+        let sizePart = latin1(line).split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        let sizeText = trimmingSpaceAndTab(sizePart)
         guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(isHex),
               let size = Int(sizeText, radix: 16)
         else {
             throw MeshFailure.protocolError("The answer has a malformed chunk.")
         }
         return size
+    }
+
+    /// HTTP's optional whitespace only (space and tab), as Android trims it: nothing else counts.
+    static func trimmingSpaceAndTab<S: StringProtocol>(_ text: S) -> String {
+        let isSpace: (Character) -> Bool = { $0 == " " || $0 == "\t" }
+        guard let first = text.firstIndex(where: { !isSpace($0) }),
+              let last = text.lastIndex(where: { !isSpace($0) })
+        else { return "" }
+        return String(text[first...last])
     }
 
     static func hasBareLineBreak(_ line: String) -> Bool {

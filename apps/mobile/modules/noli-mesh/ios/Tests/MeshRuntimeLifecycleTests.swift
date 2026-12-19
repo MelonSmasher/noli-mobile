@@ -13,6 +13,19 @@ extension MeshRuntimeTests {
         XCTAssertEqual(runtime.diagnostics().lifecycle, expected)
     }
 
+    /// The worker finished the foreground: the node resumed and the transport committed it.
+    func waitForResume() async throws {
+        let deadline = Date().addingTimeInterval(30)
+        func resumed() -> Bool {
+            runtime.lock.withLock { runtime.suspendedHandle == 0 } && runtime.transport.isForeground
+        }
+        while !resumed(), Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(runtime.lock.withLock { runtime.suspendedHandle == 0 }, "the node was not resumed")
+        XCTAssertTrue(runtime.transport.isForeground, "the transport did not commit the foreground")
+    }
+
     /// A start that finds the app already in the background (it went there
     /// before the observers existed) suspends the node; back in the
     /// foreground it resumes.
@@ -26,6 +39,7 @@ extension MeshRuntimeTests {
             runtime.reconcileLifecycle()
         }
         try await waitForLifecycle("foreground")
+        try await waitForResume()
     }
 
     /// The app goes to the background while the node is still opening (the
@@ -149,5 +163,6 @@ extension MeshRuntimeTests {
             NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         }
         try await waitForLifecycle("foreground")
+        try await waitForResume()
     }
 }
