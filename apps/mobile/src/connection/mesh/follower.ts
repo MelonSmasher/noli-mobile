@@ -1,7 +1,7 @@
 import {
   type ConnectionBlockedError,
+  EnvironmentNotRegisteredError,
   EnvironmentRegistry,
-  type EnvironmentNotRegisteredError,
 } from "@noli/client-runtime/connection";
 import type { ConnectionPersistenceError } from "@noli/client-runtime/platform";
 import type { EnvironmentId } from "@noli/contracts";
@@ -100,7 +100,7 @@ const call = <A>(run: () => Promise<A>): Effect.Effect<A, MeshNativeCallError> =
 
 /** How one turn of a machine's loop ended. */
 type Step =
-  | { readonly _tag: "again"; readonly after: "refresh" | "backoff" | "now" }
+  | { readonly _tag: "again"; readonly after: "refresh" | "backoff" | "now" | "rebound" }
   /** A verdict: nothing more until a retry or the next foreground. */
   | { readonly _tag: "settled" }
   /** Mesh Core does not pair it now, or the node is not running: the next status change asks again. */
@@ -125,7 +125,10 @@ export interface MeshFollower {
   /** Forget: the machine's registration and its cached data, drafts and outbox go. */
   readonly forget: (
     environmentId: EnvironmentId,
-  ) => Effect.Effect<void, MeshNativeCallError | MeshMachineStoreError>;
+  ) => Effect.Effect<
+    void,
+    MeshNativeCallError | MeshMachineStoreError | EnvironmentNotRegisteredError
+  >;
   readonly setEnabled: (
     environmentId: EnvironmentId,
     enabled: boolean,
@@ -180,6 +183,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Machines a Forget holds: no loop starts for them until it ends. */
   const forgetting = yield* Ref.make<ReadonlySet<string>>(new Set());
   const pairedNames = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
+  /** Stored machines Mesh Core no longer pairs, already suspended: each status does not repeat it. */
+  const absent = yield* Ref.make<ReadonlySet<string>>(new Set());
+  /**
+   * Each machine's readiness wait still out. A native wait cannot be cancelled, so a loop that
+   * replaces another shares it: one wait per machine, never a pile of them.
+   */
+  const waits = new Map<string, Promise<void>>();
   const loops = yield* FiberMap.make<string>();
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
@@ -223,6 +233,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           startFailure = undefined;
         } else {
           startFailure = started.failure.code;
+          yield* Effect.logWarning("Could not start the Mesh node", { code: startFailure });
         }
       }
       return forwardedDial;
@@ -295,16 +306,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * The registration is suspended (offline), then the listener refuses: the entry is never
    * connectable while its listener refuses.
    */
-  const stopForwarding = Effect.fn("mobile.mesh.stopForwarding")(function* (
-    machine: StoredMachine,
-  ) {
+  const stopForwarding = Effect.fnUntraced(function* (machine: StoredMachine) {
     yield* toggle(live, machine.instanceId, false);
     yield* suspend(machine.environmentId, true);
     yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
   });
 
   /** Binds the machine's listener if it has no port; true once it has one. */
-  const ensureBound = Effect.fn("mobile.mesh.ensureBound")(function* (instanceId: string) {
+  const ensureBound = Effect.fnUntraced(function* (instanceId: string) {
     if ((yield* routeOf(instanceId)).port > 0) return true;
     return yield* rebind(instanceId);
   });
@@ -408,10 +417,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * No session now. A machine that forwards keeps forwarding through a transient failure, as its
    * listener does; otherwise its listener refuses and it is suspended until a fresh session.
    */
-  const offline = Effect.fn("mobile.mesh.offline")(function* (
-    machine: StoredMachine,
-    transient: boolean,
-  ) {
+  const offline = Effect.fnUntraced(function* (machine: StoredMachine, transient: boolean) {
     if (transient && (yield* Ref.get(live)).has(machine.instanceId)) {
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
@@ -426,13 +432,21 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   /** Mesh Core does not pair it now, or its node is not running: nothing until a status change. */
-  const idle = Effect.fn("mobile.mesh.idle")(function* (instanceId: string) {
+  const idle = Effect.fnUntraced(function* (instanceId: string) {
     const machine = yield* machineFor(instanceId);
     if (machine !== undefined) yield* stopForwarding(machine);
     return { _tag: "idle" } satisfies Step as Step;
   });
 
   const IDLE = new Set(["not_paired", "not_started", "state"]);
+
+  const waitReady = (instanceId: string) => {
+    const pending = waits.get(instanceId);
+    if (pending !== undefined) return pending;
+    const wait = native.waitReady(instanceId, 60_000).finally(() => waits.delete(instanceId));
+    waits.set(instanceId, wait);
+    return wait;
+  };
 
   /** Reads the descriptor again: null once the stored binding is current, else how the turn ends. */
   const verify = Effect.fnUntraced(function* (instanceId: string, name: string) {
@@ -465,7 +479,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (START_FINAL.has(startFailure ?? "")) return yield* idle(instanceId);
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
-    const ready = yield* call(() => native.waitReady(instanceId, 60_000)).pipe(
+    const ready = yield* call(() => waitReady(instanceId)).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
     );
@@ -544,7 +558,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (forwarding === "bind_failed" || forwarding === "state") {
       if (yield* rebind(instanceId)) {
         yield* apply;
-        return { _tag: "again", after: "now" } satisfies Step as Step;
+        return { _tag: "again", after: "rebound" } satisfies Step as Step;
       }
     }
     return { _tag: "again", after: "backoff" } satisfies Step as Step;
@@ -554,27 +568,29 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   // Untraced: it runs for as long as the app is in the foreground.
   const follow = Effect.fnUntraced(function* (instanceId: string, name: string) {
     let backoffMs = initialBackoffMs;
-    while (true) {
+    let rebound = false;
+    // A loop started just as the app left the foreground ends at its next turn.
+    while (yield* Ref.get(foreground)) {
       const step = yield* turn(instanceId, name);
       if (step._tag === "settled") {
         yield* toggle(settled, instanceId, true);
         return;
       }
       if (step._tag === "idle") return;
-      if (step.after === "refresh") {
+      // One rebind is tried at once; a listener that fails again right after waits its turn.
+      const after = step.after === "rebound" ? (rebound ? "backoff" : "now") : step.after;
+      rebound = step.after === "rebound";
+      if (after === "refresh") {
         backoffMs = initialBackoffMs;
         yield* Effect.sleep(Duration.millis(refreshMs));
-      } else if (step.after === "backoff") {
+      } else if (after === "backoff") {
         yield* Effect.sleep(Duration.millis(backoffMs));
         backoffMs = Math.min(backoffMs * 2, maxBackoffMs);
       }
     }
   });
 
-  const startLoop = Effect.fn("mobile.mesh.startLoop")(function* (
-    instanceId: string,
-    name: string,
-  ) {
+  const startLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
     if (!seeded || !(yield* Ref.get(foreground))) return;
     if ((yield* Ref.get(forgetting)).has(instanceId)) return;
     // A machine the user switched off is left alone: no sessions, and its listener refuses.
@@ -591,7 +607,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   });
 
-  const nameOf = Effect.fn("mobile.mesh.nameOf")(function* (instanceId: string) {
+  const nameOf = Effect.fnUntraced(function* (instanceId: string) {
     const machine = yield* machineFor(instanceId);
     return machine?.label ?? (yield* Ref.get(pairedNames)).get(instanceId) ?? "";
   });
@@ -692,9 +708,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* startLoop(event.instanceId, machine.label);
   });
 
-  const onPairedMachines = Effect.fn("mobile.mesh.onPairedMachines")(function* (
-    paired: ReadonlyArray<PairedMachine>,
-  ) {
+  const onPairedMachines = Effect.fnUntraced(function* (paired: ReadonlyArray<PairedMachine>) {
     const before = yield* Ref.get(pairedNames);
     yield* Ref.set(
       pairedNames,
@@ -705,11 +719,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (!present.has(instanceId)) yield* FiberMap.remove(loops, instanceId);
     }
     if (!(yield* ensureSeeded(1))) return;
-    // A stored machine Mesh Core no longer pairs keeps its binding, suspended, until Forget.
+    // A stored machine Mesh Core no longer pairs keeps its binding, suspended, until Forget. It is
+    // suspended once, as it leaves, not again at every status.
+    const alreadyAbsent = yield* Ref.get(absent);
     for (const machine of (yield* Ref.get(document)).machines) {
-      if (present.has(machine.instanceId)) continue;
+      if (present.has(machine.instanceId)) {
+        yield* toggle(absent, machine.instanceId, false);
+        continue;
+      }
+      if (alreadyAbsent.has(machine.instanceId)) continue;
       yield* FiberMap.remove(loops, machine.instanceId);
       yield* stopForwarding(machine);
+      yield* toggle(absent, machine.instanceId, true);
     }
     yield* followAll;
   });
@@ -806,7 +827,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             other.instanceId !== machine.instanceId || other.environmentId !== environmentId,
         ),
       }));
+      // Paired again, it starts clean: no verdict, no token, nothing settled or verified.
       yield* setRoute(machine.instanceId, (route) => ({ ...route, token: "", verdict: null }));
+      yield* toggle(settled, machine.instanceId, false);
+      yield* toggle(verified, machine.instanceId, false);
+      yield* toggle(absent, machine.instanceId, false);
       yield* Ref.update(pairedNames, (all) => {
         const next = new Map(all);
         next.delete(machine.instanceId);
@@ -814,7 +839,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       });
     } else {
       const current = yield* Ref.get(document);
-      if (!current.retired.some((binding) => binding.environmentId === environmentId)) return;
+      if (!current.retired.some((binding) => binding.environmentId === environmentId)) {
+        return yield* new EnvironmentNotRegisteredError({ environmentId });
+      }
       yield* saveDocument((latest) => ({
         ...latest,
         retired: latest.retired.filter((binding) => binding.environmentId !== environmentId),

@@ -46,6 +46,7 @@ const nativeFailure = (code: string) => Object.assign(new Error(code), { code })
 interface Fake {
   forwardedDial: boolean;
   start: () => Promise<{ readonly forwardedDial: boolean }>;
+  waitReady: (instanceId: string) => Promise<void>;
   lifecycle: () => Promise<Follower.MeshLifecycle>;
   session: (instanceId: string) => Promise<ExchangeAnswer>;
   descriptor: (instanceId: string) => Promise<ExchangeAnswer>;
@@ -120,8 +121,9 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       machine = listener;
       return () => (machine = undefined);
     },
-    waitReady: async () => {
+    waitReady: async (instanceId) => {
       if (!started) throw nativeFailure("not_started");
+      return fake.waitReady(instanceId);
     },
     // Any answer but a guarded 200 withholds the guard, and the listener refuses.
     session: async (instanceId) => {
@@ -317,6 +319,7 @@ const fake = (overrides: Partial<Fake> = {}): Fake => ({
       port,
     })),
   }),
+  waitReady: async () => undefined,
   session: async () => guardedGrant,
   descriptor: async () => descriptor(envA, "Studio"),
   forget: async () => undefined,
@@ -421,7 +424,18 @@ describe("the Mesh route follower", () => {
 
   it.effect("stops asking a machine that denied this phone", () =>
     run(
-      fake({ session: () => Promise.reject(nativeFailure("denied")) }),
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === A ? descriptor(envA, "Studio") : descriptor(envB, "Laptop"),
+        session: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("denied"))
+            : Promise.resolve(guardedGrant),
+      }),
       stored(),
       ({ driver, snapshots, changes }) =>
         Effect.gen(function* () {
@@ -432,11 +446,15 @@ describe("the Mesh route follower", () => {
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
             /no longer accepts this phone/,
           );
-          // Neither time nor a status change asks it again.
+          // Neither time nor a status change asks it again; the status that brings a second
+          // machine is handled once that machine forwards.
           yield* TestClock.adjust("5 minutes");
           yield* Effect.promise(() => driver.pairedReady);
-          driver.emitPaired([{ instanceId: A, name: "studio" }]);
-          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "laptop" },
+          ]);
+          yield* until(changes, `resume ${envB}`);
           expect(driver.calls.filter((call) => call === "session a")).toHaveLength(1);
         }),
     ),
@@ -596,11 +614,11 @@ describe("the Mesh route follower", () => {
     );
   });
 
-  it.effect("leaves a switched-off machine alone, and follows it again once switched on", () =>
+  // That nothing is asked while it is off is shown by "runs no session for a switched-off machine".
+  it.effect("follows a switched-off machine once it is switched on", () =>
     run(fake(), stored(false), ({ follower, driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `disable ${envA}`);
-        expect(driver.calls).not.toContain("session a");
         yield* follower.setEnabled(envA, true);
         yield* until(changes, `resume ${envA}`);
         expect(driver.calls).toEqual(["session a", "forward a true"]);
@@ -1074,4 +1092,95 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("follows a machine paired again after Forget from a clean slate", () => {
+    let answers = 0;
+    return run(
+      fake({
+        session: () => {
+          answers += 1;
+          return answers === 1
+            ? Promise.reject(nativeFailure("denied"))
+            : Promise.resolve(guardedGrant);
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          // It denied this phone, so its loop settled.
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.forget(envA);
+          expect(current().machines).toEqual([]);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+          expect(current().machines.map((machine) => machine.environmentId)).toEqual([envA]);
+          expect(answers).toBe(2);
+        }),
+    );
+  });
+
+  it.effect("shares one readiness wait per machine, however often it is retried", () => {
+    let waitsAsked = 0;
+    let ready: () => void = () => undefined;
+    let asked: () => void = () => undefined;
+    const firstAsked = new Promise<void>((resolve) => (asked = resolve));
+    const reachable = new Promise<void>((resolve) => (ready = resolve));
+    return run(
+      fake({
+        // A native wait cannot be cancelled: each one asked holds one of the machine's lanes.
+        waitReady: () => {
+          waitsAsked += 1;
+          asked();
+          return reachable;
+        },
+      }),
+      stored(),
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => firstAsked);
+          yield* follower.retry(envA);
+          yield* follower.retry(envA);
+          yield* follower.retry(envA);
+          ready();
+          yield* until(changes, `resume ${envA}`);
+          expect(waitsAsked).toBe(1);
+        }),
+    );
+  });
+
+  it.effect("fails Forget for an environment it does not hold", () =>
+    run(
+      fake({ session: () => new Promise(() => undefined) }),
+      stored(),
+      ({ follower, stored: current }) =>
+        Effect.gen(function* () {
+          const failed = yield* follower.forget(envB).pipe(Effect.flip);
+          expect(failed).toMatchObject({
+            _tag: "EnvironmentNotRegisteredError",
+            environmentId: envB,
+          });
+          expect(current().machines).toHaveLength(1);
+        }),
+    ),
+  );
+
+  it.effect("binds a listener again at once only once, then backs off", () =>
+    run(
+      fake({
+        setForwarding: async (_instanceId, on) => {
+          if (on) throw nativeFailure("bind_failed");
+        },
+      }),
+      stored(),
+      ({ sessions }) =>
+        Effect.gen(function* () {
+          yield* Queue.take(sessions);
+          // The rebind is tried at once; it fails again, so the next session waits its backoff.
+          yield* Queue.take(sessions);
+          yield* TestClock.adjust("1 second");
+          yield* Queue.take(sessions);
+        }),
+    ),
+  );
 });
