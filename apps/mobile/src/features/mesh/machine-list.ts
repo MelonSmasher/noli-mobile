@@ -200,7 +200,10 @@ export function machineDescription(
       if (state.holder === null) {
         return resolve(msg("Waiting while this phone deletes what it kept for this environment."));
       }
-      const waiting = resolve(msg("Waiting: an older record of this machine holds its data."));
+      // Only the environment is known to match: whether it is the same machine is the user's call.
+      const waiting = resolve(
+        msg`Waiting: it reports the same environment as ${{ holder: state.holder.label }}, which this phone keeps data for.`,
+      );
       return state.holderOnline
         ? join(
             waiting,

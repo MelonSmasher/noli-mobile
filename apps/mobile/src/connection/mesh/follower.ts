@@ -1874,16 +1874,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       error.code === "unavailable" || error.code === "not_paired";
     const answering = (error: MeshNativeCallError) =>
       ["denied", "protocol", "too_large"].includes(error.code);
+    // Its own wait, beside any the machine's loop has out (commands run one at a time, and it
+    // is bounded): the shared one may belong to an earlier foreground.
     const ready = yield* call(() => native.waitReady(holderInstanceId, 10_000)).pipe(
       Effect.as("ready" as const),
       Effect.catchIf(unreachable, () => Effect.succeed("unreachable" as const)),
       Effect.catchIf(answering, () => Effect.succeed("answers" as const)),
     );
     if (ready !== "ready") return ready;
-    // Its node answers; the descriptor says whether the machine behind it is this record's.
+    // Its node answers, so a read that cannot get through (a timeout among them) decides nothing
+    // and fails the command: only a machine Mesh Core does not pair lets it go on from here.
     return yield* call(() => native.descriptor(holderInstanceId)).pipe(
       Effect.as("answers" as const),
-      Effect.catchIf(unreachable, () => Effect.succeed("unreachable" as const)),
+      Effect.catchIf(
+        (error) => error.code === "not_paired",
+        () => Effect.succeed("unreachable" as const),
+      ),
       Effect.catchIf(answering, () => Effect.succeed("answers" as const)),
     );
   });

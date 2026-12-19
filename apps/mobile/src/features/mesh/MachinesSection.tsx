@@ -83,17 +83,20 @@ function MachineRow(props: {
 
   const forgetRow = () => {
     if (state.kind === "registered") {
-      void confirmForgetMachine(
-        { environmentId: state.environmentId, label: row.name },
-        () =>
-          void commands.run("forget", async () => {
-            const outcome = await settled(forget(state.environmentId));
-            props.onForgotten(
-              outcome === "takenOver"
-                ? gt`${{ machine: row.name }} took its environment back meanwhile, so nothing was deleted.`
-                : gt`${{ machine: row.name }} was forgotten.`,
-            );
-          }),
+      // Counted inside a command: a second tap while it counts opens no second dialog.
+      void commands.run("forget", () =>
+        confirmForgetMachine(
+          { environmentId: state.environmentId, label: row.name },
+          () =>
+            void commands.run("forget", async () => {
+              const outcome = await settled(forget(state.environmentId));
+              props.onForgotten(
+                outcome === "takenOver"
+                  ? gt`${{ machine: row.name }} took its environment back meanwhile, so nothing was deleted.`
+                  : gt`${{ machine: row.name }} was forgotten.`,
+              );
+            }),
+        ),
       );
       return;
     }

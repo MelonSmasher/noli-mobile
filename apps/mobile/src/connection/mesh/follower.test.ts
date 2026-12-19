@@ -3971,6 +3971,8 @@ describe("the Mesh route follower", () => {
     let pathUp = false;
     let up: () => void = () => undefined;
     const path = new Promise<void>((resolve) => (up = resolve));
+    let waiting: () => void = () => undefined;
+    const probeWaits = new Promise<void>((resolve) => (waiting = resolve));
     return run(
       fake({
         ports: new Map([
@@ -3981,7 +3983,9 @@ describe("the Mesh route follower", () => {
         waitReady: (instanceId) => {
           if (instanceId !== A) return Promise.resolve();
           waitsOfA += 1;
-          return waitsOfA === 1 ? Promise.reject(nativeFailure("unavailable")) : path;
+          if (waitsOfA === 1) return Promise.reject(nativeFailure("unavailable"));
+          waiting();
+          return path;
         },
         descriptor: (instanceId) =>
           instanceId === A && !pathUp
@@ -4000,8 +4004,8 @@ describe("the Mesh route follower", () => {
           const handing = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
             .pipe(Effect.flip, Effect.forkChild);
-          yield* Effect.yieldNow;
-          yield* Effect.yieldNow;
+          // The path comes up while the hand-over's own wait is out.
+          yield* Effect.promise(() => probeWaits);
           pathUp = true;
           up();
           expect(yield* Fiber.join(handing)).toMatchObject({
@@ -4137,4 +4141,44 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "hands nothing over when the older machine's node answers but its read gets nowhere",
+    () => {
+      let waitsOfA = 0;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          waitReady: (instanceId) =>
+            instanceId === A && (waitsOfA += 1) === 1
+              ? Promise.reject(nativeFailure("unavailable"))
+              : Promise.resolve(),
+          // Its node is up, but the read hits the dial's bound: nothing is decided.
+          descriptor: (instanceId) =>
+            instanceId === A
+              ? Promise.reject(nativeFailure("unavailable"))
+              : Promise.resolve(descriptor(envA, "Studio")),
+        }),
+        stored(),
+        ({ follower, driver, stored: current }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "studio" },
+            ]);
+            yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+            const failed = yield* follower
+              .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+              .pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "unavailable" });
+            expect(current().machines).toEqual(stored().machines);
+            expect(driver.calls).not.toContain("forget a");
+          }),
+      );
+    },
+  );
 });
