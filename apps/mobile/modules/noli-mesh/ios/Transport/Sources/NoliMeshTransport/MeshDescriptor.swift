@@ -43,7 +43,16 @@ public final class MeshDescriptor: @unchecked Sendable {
     public func setNonBlocking() -> Bool {
         let current = value
         guard current >= 0 else { return false }
+        Self.noSigPipe(current)
         let flags = fcntl(current, F_GETFL)
         return flags >= 0 && fcntl(current, F_SETFL, flags | O_NONBLOCK) == 0
+    }
+
+    /// A write to a stream whose far end closed fails with EPIPE instead of raising SIGPIPE.
+    /// Mesh Core sets this on the descriptors it hands over; it is set here too, so the app never
+    /// depends on that.
+    static func noSigPipe(_ fd: Int32) {
+        var on: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 }

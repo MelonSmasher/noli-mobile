@@ -9,6 +9,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.Socket
+import java.net.InetSocketAddress
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -37,6 +39,28 @@ class TransportTest {
       )
     }
     assertTrue("nothing is dialled for a refusing listener", dialer.dials.isEmpty())
+  }
+
+  @Test fun aListenerCannotBeReachedFromAnotherInterface() {
+    // Loopback only: no other host on the network can open a listener's port.
+    val transport = track(forwardingTransport(FakeDialer()))
+    val port = transport.listeners().first().port
+    val addresses =
+      java.net.NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .filterIsInstance<java.net.Inet4Address>()
+    org.junit.Assume.assumeTrue("no interface other than loopback to try", addresses.isNotEmpty())
+    for (address in addresses) {
+      val reached =
+        try {
+          Socket().use { it.connect(InetSocketAddress(address, port), 1_000) }
+          true
+        } catch (refused: java.io.IOException) {
+          false
+        }
+      assertFalse("reachable on $address", reached)
+    }
   }
 
   @Test fun bindingTwiceKeepsOneListener() {

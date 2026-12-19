@@ -135,7 +135,9 @@ class MeshTransport(
     synchronized(bindLock) {
       synchronized(lock) { machines[instanceId] }?.let { existing ->
         if (existing.listener.port == 0) {
-          // Bound again after it was left unbound, as on iOS: what was granted under the old
+          // Parity with iOS: an Android listener never fails while bound and is never rebound,
+          // so a port of 0 here would come only from a failed rebind. Bound again after it was
+          // left unbound: what was granted under the old
           // listener lapses and its connections close; then the port it last had, if free.
           synchronized(lock) {
             existing.mode = MeshListenerMode.REFUSING
@@ -531,7 +533,10 @@ class MeshTransport(
     /** An answer without the guard, including one too large or malformed to read. */
     WITHHELD,
 
-    /** No answer (a dial or a stream that failed, a timeout, a cancel): nothing changes. */
+    /**
+     * No answer (a dial that failed, a timeout, a cancel): nothing changes. A stream that drops
+     * after the request went out reads as `protocol`, an answer it could not read.
+     */
     NONE;
 
     companion object {

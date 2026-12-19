@@ -533,7 +533,8 @@ public final class MeshTransport: @unchecked Sendable {
         case granted
         /// An answer without the guard, including one too large or malformed to read.
         case withheld
-        /// No answer (a dial or a stream that failed, a timeout, a cancel): nothing changes.
+        /// No answer (a dial that failed, a timeout, a cancel): nothing changes. A stream that
+        /// drops after the request went out reads as `protocol`, an answer it could not read.
         case none
 
         init(_ result: Result<MeshExchangeResponse, MeshFailure>) {

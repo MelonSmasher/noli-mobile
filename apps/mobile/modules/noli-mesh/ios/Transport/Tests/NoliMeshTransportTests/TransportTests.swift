@@ -27,6 +27,19 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(dialer.dials.isEmpty, "nothing is dialled for a refusing listener")
     }
 
+    func testAListenerCannotBeReachedFromAnotherInterface() throws {
+        // Loopback only: no other host on the network can open a listener's port.
+        let transport = try forwardingTransport(FakeDialer())
+        defer { transport.shutdown() }
+        let port = transport.listeners()[0].port
+        XCTAssertTrue(accepts("127.0.0.1", port))
+        let addresses = nonLoopbackIPv4Addresses()
+        try XCTSkipIf(addresses.isEmpty, "no interface other than loopback to try")
+        for address in addresses {
+            XCTAssertFalse(accepts(address, port), "reachable on \(address)")
+        }
+    }
+
     func testBindingTwiceKeepsOneListener() throws {
         let transport = MeshTransport(dialer: FakeDialer()) { _ in }
         defer { transport.shutdown() }

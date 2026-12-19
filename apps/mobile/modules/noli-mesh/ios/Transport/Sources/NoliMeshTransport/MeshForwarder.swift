@@ -154,6 +154,7 @@ public final class MeshForwarder: @unchecked Sendable {
             markDescriptorClosed()
             return
         }
+        MeshDescriptor.noSigPipe(raw)
         let flags = fcntl(raw, F_GETFL)
         guard flags >= 0, fcntl(raw, F_SETFL, flags | O_NONBLOCK) == 0 else {
             Darwin.close(raw)
