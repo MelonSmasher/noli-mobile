@@ -322,9 +322,10 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#ffffff",
+        // Evergruv's canvas, so the splash hands over to the first screen without a flash.
+        backgroundColor: "#f5f5f2",
         dark: {
-          backgroundColor: "#0a0a0a",
+          backgroundColor: "#1d2021",
         },
       },
     ],

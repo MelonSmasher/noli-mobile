@@ -25,9 +25,12 @@ type Phase =
  */
 export function OpenRouterSignIn({
   prepared,
+  onStart,
   onSignedIn,
 }: {
   readonly prepared: PreparedConnection;
+  /** Called as a sign-in starts, before any answer from OpenRouter can arrive. */
+  readonly onStart?: () => void;
   readonly onSignedIn: () => void;
 }) {
   const gt = useGT();
@@ -36,6 +39,7 @@ export function OpenRouterSignIn({
   const [error, setError] = useState("");
 
   const start = async () => {
+    onStart?.();
     setError("");
     setPhase({ kind: "starting" });
     const signIn = await runSpeech(startOpenRouterSignIn(prepared)).catch(() => null);

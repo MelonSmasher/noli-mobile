@@ -61,14 +61,15 @@ function lockedPackageNames(file: string): string[] {
   return [...names];
 }
 
-const manifests = [...tracked("package.json", `${APP}/package.json`)];
+// The root's, the app's and every native module's: a module can declare a dependency too.
+const manifests = tracked("package.json", `${APP}/package.json`, `${APP}/modules/*/package.json`);
 const lockfiles = tracked("pnpm-lock.yaml", "pnpm-workspace.yaml", "pnpm-workspace.mobile.yaml");
 const packageNames = new Set([
   ...manifests.flatMap(manifestPackageNames),
   ...lockfiles.flatMap(lockedPackageNames),
 ]);
 check(
-  manifests.length === 2 && lockfiles.length === 3 && packageNames.has("expo"),
+  manifests.length >= 2 && lockfiles.length === 3 && packageNames.has("expo"),
   `control: ${manifests.length} manifests and ${lockfiles.length} lock and workspace files name a real dependency (expo)`,
 );
 for (const [label, denied] of DENIED_PACKAGES) {
@@ -88,7 +89,7 @@ const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /t3\.codes/i,
   /axiom\.co\b/i,
   /u\.expo\.dev/i,
-  /managedRelay|relay(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope)|relay\.t3/i,
+  /managedRelay|relay(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.t3/i,
   /clerk/i,
 ];
 const sourceText = new Map(SOURCE.map((file) => [file, read(file)]));

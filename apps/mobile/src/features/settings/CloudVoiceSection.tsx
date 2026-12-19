@@ -27,7 +27,7 @@ import {
 } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { Sheet } from "../../components/ui/Sheet";
 import * as Dialog from "../../components/ui/Dialog";
@@ -179,6 +179,16 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
         ? draft.trim()
         : undefined;
   const [saving, setSaving] = useState(false);
+  // Taken when an OpenRouter sign-in starts, so a destination chosen meanwhile, or closing the
+  // sheet, keeps a late sign-in from switching dictation back to OpenRouter.
+  const pendingSignInChoice = useRef<(() => void) | null>(null);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a sign-in that finishes after the sheet closes must not change the destination
+  useEffect(
+    () => () => {
+      pendingSignInChoice.current = null;
+    },
+    [],
+  );
   const activeModel = active?.provider === "openrouter" ? active.model : undefined;
   // The model is chosen on this page once OpenRouter is set up; it starts at the default.
   const routedModel = activeModel ?? DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL;
@@ -379,10 +389,16 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
               {routed && connection && (
                 <OpenRouterSignIn
                   prepared={connection}
+                  onStart={() => {
+                    pendingSignInChoice.current = editing.enable
+                      ? pendingCloudVoiceChoice(id, "openrouter", routedModel)
+                      : null;
+                  }}
                   onSignedIn={() => {
                     reload();
-                    if (editing.enable)
-                      enable(pendingCloudVoiceChoice(id, "openrouter", routedModel));
+                    const choice = pendingSignInChoice.current;
+                    pendingSignInChoice.current = null;
+                    if (choice) enable(choice);
                     onClose();
                   }}
                 />

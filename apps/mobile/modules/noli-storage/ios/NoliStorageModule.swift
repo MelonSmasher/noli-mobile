@@ -37,20 +37,37 @@ public final class NoliStorageModule: Module {
     /// Mesh state use, so a write while the phone is locked still succeeds. Run on every launch:
     /// a restore or migration can clear either.
     Function("protectAppDirectories") { () throws -> Void in
+      // Each directory and each attribute is tried on its own, so one refusal leaves no other undone.
+      var failures: [String] = []
       for kind in [FileManager.SearchPathDirectory.documentDirectory, .applicationSupportDirectory] {
-        var directory = try FileManager.default.url(
-          for: kind,
-          in: .userDomainMask,
-          appropriateFor: nil,
-          create: true
-        )
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try directory.setResourceValues(values)
-        try FileManager.default.setAttributes(
-          [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-          ofItemAtPath: directory.path
-        )
+        do {
+          var directory = try FileManager.default.url(
+            for: kind,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+          )
+          do {
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+          } catch {
+            failures.append("\(directory.lastPathComponent) backup exclusion: \(error.localizedDescription)")
+          }
+          do {
+            try FileManager.default.setAttributes(
+              [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+              ofItemAtPath: directory.path
+            )
+          } catch {
+            failures.append("\(directory.lastPathComponent) file protection: \(error.localizedDescription)")
+          }
+        } catch {
+          failures.append("\(kind): \(error.localizedDescription)")
+        }
+      }
+      if !failures.isEmpty {
+        throw DirectoryProtectionError(failures: failures)
       }
     }
 
@@ -83,4 +100,9 @@ final class InvalidStorageNameException: GenericException<String> {
   override var reason: String {
     "'\(param)' is not a storage directory name or file URL"
   }
+}
+
+struct DirectoryProtectionError: Error, LocalizedError {
+  let failures: [String]
+  var errorDescription: String? { failures.joined(separator: "; ") }
 }
