@@ -1277,7 +1277,8 @@ function ThreadSettingsMainContent(props: {
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
     }
-    if (item.kind === "auto" && session.autoModel !== undefined) {
+    if (item.kind === "auto") {
+      if (session.autoModel === undefined) return null;
       const auto = session.autoModel;
       return (
         <View className="mx-4 mb-4 overflow-hidden rounded-2xl">

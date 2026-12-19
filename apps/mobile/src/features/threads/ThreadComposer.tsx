@@ -345,7 +345,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       states: uploadStates,
     });
   const currentModelSelection = props.selectedThread.modelSelection;
+  // A new draft on Auto, or a thread whose first message Auto still holds.
+  const draftOnAuto = useDraftAutoModel(
+    props.isDraft ? (props.draftKey ?? null) : null,
+    props.serverConfig,
+    draftModelSelection,
+  );
+  const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
+  // On Auto the draft's model is only a fallback the server may not use: it never blocks a send.
   const modelUnavailable =
+    !showsAuto &&
     props.connectionState === "connected" &&
     isModelSelectionUnavailable(
       props.serverConfig,
@@ -428,7 +437,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // Mentions name any model for the agent, so they aren't limited to models this thread can switch to.
   const mentionModelOptions = buildModelOptions(
     props.serverConfig,
-    currentModelSelection,
+    // Auto is no model: it gets no "auto" option of its own.
+    isAutoModelSelection(currentModelSelection) ? null : currentModelSelection,
     undefined,
     props.selectedThread.projectId,
   );
@@ -670,13 +680,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.queueSend(() => setReleasedDictationSend({ draftKey, followUp }));
   };
 
-  // A new draft on Auto, or a thread whose first message Auto still holds.
-  const draftOnAuto = useDraftAutoModel(
-    props.isDraft ? (props.draftKey ?? null) : null,
-    props.serverConfig,
-    draftModelSelection,
-  );
-  const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
   // Auto is no provider: on it, any provider's model may be picked.
   const lockedProviderInstanceId =
     props.canSwitchProvider || isAutoModelSelection(currentModelSelection)
@@ -684,7 +687,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       : currentModelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfigForCwd(props.serverConfig, props.projectCwd),
-    currentModelSelection,
+    isAutoModelSelection(currentModelSelection) ? null : currentModelSelection,
     lockedProviderInstanceId,
     props.selectedThread.projectId,
   );

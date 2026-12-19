@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isAutoModelSelection, type ModelSelection } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -39,4 +40,24 @@ export function resolveAutoModelPicked(input: {
   readonly forNewThreads: boolean;
 }): boolean {
   return input.offered && (input.choice ?? input.forNewThreads);
+}
+
+/**
+ * Whether a new-task draft is on Auto: by its own choice, by a saved Auto (a task the outbox handed
+ * back), or by "Auto for new threads", which applies only to a draft without a model of its own: a
+ * model picked for it is saved with the draft and outlives a restart, as the desktop seeds that
+ * setting only when a draft is made.
+ */
+export function draftOnAuto(input: {
+  readonly offered: boolean;
+  readonly choice: boolean | undefined;
+  readonly draftModelSelection: ModelSelection | null | undefined;
+  readonly forNewThreads: boolean;
+}): boolean {
+  const saved = input.draftModelSelection;
+  return resolveAutoModelPicked({
+    offered: input.offered,
+    choice: input.choice ?? (saved != null && isAutoModelSelection(saved) ? true : undefined),
+    forNewThreads: saved == null && input.forNewThreads,
+  });
 }

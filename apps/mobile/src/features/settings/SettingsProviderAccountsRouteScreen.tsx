@@ -83,7 +83,7 @@ export function SettingsProviderAccountsRouteScreen() {
               </SettingsSection>
               <AutomaticSelectionSection
                 environment={environment}
-                providers={providersByEnvironment.get(environment.environmentId) ?? []}
+                providers={managedProviders(environment, providersByEnvironment)}
               />
             </View>
           ))

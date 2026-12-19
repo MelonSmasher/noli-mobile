@@ -650,8 +650,10 @@ export function NewTaskDraftScreen(props: {
     ) {
       return null;
     }
+    // On Auto, the server chooses the model: the fallback's availability does not hold the send.
     if (
       environmentConnected &&
+      !flow.autoModel.picked &&
       isModelSelectionUnavailable(
         selectedEnvironmentServerConfig,
         modelSelection,

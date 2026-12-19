@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveAutoModelPicked } from "./auto-model-picks";
+import { AUTO_MODEL_SELECTION, ProviderInstanceId } from "@noli/contracts";
+
+import { draftOnAuto, resolveAutoModelPicked } from "./auto-model-picks";
 
 describe("resolveAutoModelPicked", () => {
   it("is off wherever the machine does not offer Auto, whatever was chosen", () => {
@@ -23,5 +25,48 @@ describe("resolveAutoModelPicked", () => {
     expect(resolveAutoModelPicked({ offered: true, choice: true, forNewThreads: false })).toBe(
       true,
     );
+  });
+});
+
+describe("draftOnAuto", () => {
+  const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
+
+  it("keeps a model saved with the draft over Auto for new threads, after a restart too", () => {
+    expect(
+      draftOnAuto({
+        offered: true,
+        choice: undefined,
+        draftModelSelection: model,
+        forNewThreads: true,
+      }),
+    ).toBe(false);
+    expect(
+      draftOnAuto({
+        offered: true,
+        choice: undefined,
+        draftModelSelection: null,
+        forNewThreads: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("reads Auto saved in a draft the outbox handed back as Auto", () => {
+    expect(
+      draftOnAuto({
+        offered: true,
+        choice: undefined,
+        draftModelSelection: AUTO_MODEL_SELECTION,
+        forNewThreads: false,
+      }),
+    ).toBe(true);
+    // A model picked over it since wins.
+    expect(
+      draftOnAuto({
+        offered: true,
+        choice: false,
+        draftModelSelection: AUTO_MODEL_SELECTION,
+        forNewThreads: false,
+      }),
+    ).toBe(false);
   });
 });

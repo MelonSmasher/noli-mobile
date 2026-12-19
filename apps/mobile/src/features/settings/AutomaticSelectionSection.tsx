@@ -2,18 +2,18 @@ import {
   ANY_ACCOUNT_DRIVERS,
   AuthSettingsWriteScope,
   AutoEffortCap,
-  DEFAULT_SERVER_SETTINGS,
   PROVIDER_DISPLAY_NAMES,
   type RoutingPolicy,
   type ServerProvider,
 } from "@noli/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Menu } from "../../components/ui/Menu";
 import { serverEnvironment } from "../../state/server";
-import { useEnvironmentsWithScope } from "../../state/session";
+import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
@@ -44,26 +44,28 @@ export function AutomaticSelectionSection(props: {
   const m = useMessages();
   const { environment } = props;
   const config = environment.serverConfig;
-  const writable = useEnvironmentsWithScope([environment], AuthSettingsWriteScope).has(
-    environment.environmentId,
-  );
+  const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     label: "automatic selection update",
     reportFailure: true,
   });
-  // Settings arrive sparse: a machine that never changed routing sends none of it.
-  const policy: RoutingPolicy =
-    config.settings.accountRouting ?? DEFAULT_SERVER_SETTINGS.accountRouting;
-  const updatePolicy = (next: Partial<RoutingPolicy>) =>
+  // One write at a time: each replaces the whole policy, so a second one built before the first
+  // lands would undo it.
+  const [saving, setSaving] = useState(false);
+  const policy: RoutingPolicy = config.settings.accountRouting;
+  const updatePolicy = (next: Partial<RoutingPolicy>) => {
+    if (saving) return;
+    setSaving(true);
     void updateSettings({
       environmentId: environment.environmentId,
       input: { patch: { accountRouting: { ...policy, ...next } } },
-    });
+    }).finally(() => setSaving(false));
+  };
   const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
     props.providers.some((provider) => provider.driver === driver),
   );
   const autoEffortOn = drivers.some((driver) => policy.autoEffort.enabled[driver] === true);
-  const readOnly = !writable;
+  const readOnly = !writable || saving;
   if (drivers.length === 0 && config.autoModel !== true) return null;
   return (
     <SettingsSection title={gt`Automatic selection`}>
@@ -93,28 +95,30 @@ export function AutomaticSelectionSection(props: {
           description={gt`Auto effort never chooses a level above this.`}
           disabled={readOnly || !autoEffortOn}
           accessory={
-            <Menu
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={gt`Highest automatic effort`}
-              title={gt`Highest automatic effort`}
-              actions={AutoEffortCap.literals.map((cap) => ({
-                id: cap,
-                title: m(AUTO_EFFORT_CAPS[cap]),
-                state: cap === policy.autoEffort.maxEffort ? "on" : "off",
-              }))}
-              onPressAction={({ nativeEvent }) => {
-                if (readOnly || !autoEffortOn || !isAutoEffortCap(nativeEvent.event)) return;
-                updatePolicy({
-                  autoEffort: { ...policy.autoEffort, maxEffort: nativeEvent.event },
-                });
-              }}
-            >
-              <ControlPill
-                label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])}
-                disabled={readOnly || !autoEffortOn}
-              />
-            </Menu>
+            readOnly || !autoEffortOn ? (
+              // A disabled pill opens no menu.
+              <ControlPill label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])} disabled />
+            ) : (
+              <Menu
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={gt`Highest automatic effort`}
+                title={gt`Highest automatic effort`}
+                actions={AutoEffortCap.literals.map((cap) => ({
+                  id: cap,
+                  title: m(AUTO_EFFORT_CAPS[cap]),
+                  state: cap === policy.autoEffort.maxEffort ? "on" : "off",
+                }))}
+                onPressAction={({ nativeEvent }) => {
+                  if (!isAutoEffortCap(nativeEvent.event)) return;
+                  updatePolicy({
+                    autoEffort: { ...policy.autoEffort, maxEffort: nativeEvent.event },
+                  });
+                }}
+              >
+                <ControlPill label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])} />
+              </Menu>
+            )
           }
         />
       ) : null}
