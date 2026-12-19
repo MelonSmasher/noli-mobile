@@ -52,6 +52,8 @@ const CONTEXT_CHIP_PRESENTATIONS = {
   environment: { accent: "#3f9a4f", icon: "server" },
   // An earlier response the message replies to. Mobile shows it as a plain labelled chip.
   response: { accent: "#7f8793", icon: null },
+  // An issue without its state; with one, it wears ISSUE_CHIP_PRESENTATIONS.
+  issue: { accent: "#009f6e", icon: "circle-dot" },
 } as const satisfies Record<string, ContextChipPresentation>;
 
 const CHIP_CONTRAST = 5;
@@ -126,6 +128,29 @@ const PULL_REQUEST_CHIP_PRESENTATIONS = {
   closed: { accent: "#d55665", icon: "git-pull-request-closed" },
 } as const satisfies Record<string, ContextChipPresentation>;
 
+/**
+ * An issue's state as the desktop shows it: open, done, or stopped some other way than done, so
+ * work that stopped never looks like work that finished.
+ */
+export type IssueStateTone = "open" | "completed" | "stopped";
+
+export function issueStateTone(state: {
+  readonly category?: string;
+  readonly closeReason?: string;
+}): IssueStateTone {
+  if (state.category === "open") return "open";
+  return state.closeReason === undefined || state.closeReason === "completed"
+    ? "completed"
+    : "stopped";
+}
+
+// The pull request's open, merged and draft inks, so green and violet mean the same on both.
+const ISSUE_CHIP_PRESENTATIONS = {
+  open: { accent: "#009f6e", icon: "circle-dot" },
+  completed: { accent: "#8a70dd", icon: "circle-check" },
+  stopped: { accent: "#7f8793", icon: "circle-slash" },
+} as const satisfies Record<IssueStateTone, ContextChipPresentation>;
+
 export function contextChipPresentation(
   kind: string,
   record?: {
@@ -136,6 +161,10 @@ export function contextChipPresentation(
     readonly pullRequest?: {
       readonly state?: string;
       readonly isDraft?: boolean;
+    };
+    readonly state?: {
+      readonly category?: string;
+      readonly closeReason?: string;
     };
   },
 ): ContextChipPresentation {
@@ -152,6 +181,9 @@ export function contextChipPresentation(
         : kind === "review-comment" && record?.sectionId?.startsWith("pull-request:")
           ? "pull-request"
           : kind;
+  if (presentationKind === "issue" && record?.state) {
+    return ISSUE_CHIP_PRESENTATIONS[issueStateTone(record.state)];
+  }
   if (presentationKind === "pull-request") {
     const pullRequest = record?.pullRequest;
     const state =
