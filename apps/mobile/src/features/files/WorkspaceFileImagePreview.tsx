@@ -1,6 +1,7 @@
+import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
 import { useId, useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { FilePreviewLoading } from "./FilePreviewFeedback";
@@ -22,7 +23,6 @@ function ResolvedWorkspaceFileImagePreview(props: {
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const sourceIdentifier = useId();
   const mediaActions = useMediaActions(props.actionsSource);
-  const imageSource = { uri: props.uri, cache: "force-cache" as const };
 
   return (
     <View className="relative flex-1 bg-subtle" style={{ marginTop: barOverlap }}>
@@ -46,14 +46,16 @@ function ResolvedWorkspaceFileImagePreview(props: {
           }
         >
           <PresentationSource identifier={sourceIdentifier} style={{ flex: 1 }}>
+            {/* In memory only: React Native's Image keeps it in Fresco's or the URL cache's disk. */}
             <Image
               accessible={false}
-              source={imageSource}
-              className="h-full w-full"
-              resizeMode="contain"
+              source={{ uri: props.uri }}
+              cachePolicy="memory"
+              style={{ width: "100%", height: "100%" }}
+              contentFit="contain"
               onLoadStart={() => setLoadError(null)}
               onError={(event) => {
-                setLoadError(event.nativeEvent.error || gt`The image could not be rendered.`);
+                setLoadError(event.error || gt`The image could not be rendered.`);
               }}
             />
           </PresentationSource>

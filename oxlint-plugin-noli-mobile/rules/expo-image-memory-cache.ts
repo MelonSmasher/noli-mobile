@@ -5,6 +5,8 @@ const ELEMENT_MESSAGE =
 const CALL_MESSAGE =
   'expo-image\'s prefetch must pass "memory", and loadAsync and writeToCacheAsync go through its disk cache: keep images in memory or in the purged cache directory (section 9.3 of .noli-port/PORT-PLAN.md).';
 
+const SPREAD_MESSAGE =
+  "Pass expo-image's props one by one: a spread can carry a cachePolicy or a placeholder that keeps images on disk (section 9.3 of .noli-port/PORT-PLAN.md).";
 const PLACEHOLDER_MESSAGE =
   "expo-image caches a placeholder on disk whatever the cachePolicy: draw it as its own memory-only Image behind this one (section 9.3 of .noli-port/PORT-PLAN.md).";
 const LOAD_MESSAGE =
@@ -92,12 +94,14 @@ export default defineRule({
       },
       JSXOpeningElement(node) {
         if (node.name.type !== "JSXIdentifier" || !images.has(node.name.name)) return;
+        const spread = node.attributes.find((attribute) => attribute.type === "JSXSpreadAttribute");
+        if (spread) {
+          context.report({ node: spread, message: SPREAD_MESSAGE });
+          return;
+        }
         let memory = false;
         for (const attribute of node.attributes) {
-          if (attribute.type === "JSXSpreadAttribute") {
-            memory = false;
-            continue;
-          }
+          if (attribute.type === "JSXSpreadAttribute") continue;
           if (attribute.name.type === "JSXIdentifier" && attribute.name.name === "cachePolicy") {
             memory = isMemoryLiteral(attribute.value as ESTree.Node | null);
           }

@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -200,7 +199,6 @@ import {
   sentImageHandoff,
   type SentImageHandoff,
 } from "../../lib/sentImageHandoff";
-import { purgeGenerationAtom } from "../../lib/purgeGeneration";
 import { messageImageGallery } from "./messageImageGallery";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -1035,8 +1033,6 @@ function UserMessageMedia(props: {
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
 }) {
-  // A purge drops handoffs whose files it deleted; read them again once it has.
-  useAtomValue(purgeGenerationAtom);
   const attachments = [...props.pendingAttachments, ...props.attachments];
   const collage = attachments.length > 1 && attachments.every(isImageAttachment);
   const imageProps = (index: number) => ({
@@ -1176,9 +1172,9 @@ function PendingMessageImage(props: {
   const { attachment, handoff } = props;
   const fileBacked = isFileBackedComposerAttachment(attachment);
   const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
-  // The composer already showed this image; reuse its pixels and shape instead of a blank box.
-  const uri =
-    handoff?.uri ?? (fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri));
+  // The attachment's own data is the source. The composer's pixels and shape (the handoff) show
+  // behind it until it loads; they may sit in the purged cache directory, so never replace it.
+  const uri = fileBacked ? preview.uri : (attachment.dataUrl ?? attachment.previewUri);
   return (
     <MessageImage
       key={attachment.id}

@@ -4,10 +4,12 @@ import { makePurgeSchedule } from "./purgeSchedule";
 
 function deferred() {
   let resolve!: () => void;
-  const promise = new Promise<void>((settle) => {
+  let reject!: (cause: Error) => void;
+  const promise = new Promise<void>((settle, fail) => {
     resolve = settle;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 function schedule() {
@@ -80,7 +82,7 @@ describe("purge schedule", () => {
     purger.purge("launch");
     const background = purger.purge("background");
     await flush();
-    purges[0]!.done.resolve();
+    purges[0]!.done.reject(new Error("could not list"));
     await flush();
     expect(purges).toHaveLength(2);
     purges[1]!.done.resolve();

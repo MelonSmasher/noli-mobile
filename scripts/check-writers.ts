@@ -161,7 +161,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "native database or key-value store",
-    /\b(?:NS)?UserDefaults\b|@AppStorage\b|\bNSUbiquitousKeyValueStore\b|\bgetSharedPreferences\b|\bPreferenceManager\b|\b(?:preferences)?DataStore(?:Factory)?\b|\bsqlite3_open(?:_v2)?\b|\bopenOrCreateDatabase\b|\bSQLiteOpenHelper\b|\bRoom\.databaseBuilder\b|\bNSPersistent(?:CloudKit)?Container\b/g,
+    /\b(?:NS)?UserDefaults\b|@AppStorage\b|\bNSUbiquitousKeyValueStore\b|\bgetSharedPreferences\b|\bPreferenceManager\b|\w*DataStore(?:Factory|File)?\b|\bdataStoreFile\b|\bsqlite3_open(?:_v2)?\b|\bopenOrCreateDatabase\b|\bSQLiteOpenHelper\b|\bRoom\.databaseBuilder\b|\bNSPersistent(?:CloudKit)?Container\b/g,
     [
       'UserDefaults.standard.set(true, forKey: "x")',
       '[[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"x"]',
@@ -174,6 +174,10 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       'NSUbiquitousKeyValueStore.default.set(1, forKey: "x")',
       'val Context.settings by preferencesDataStore("x")',
       "DataStoreFactory.create(serializer) { file }",
+      "PreferenceDataStoreFactory.create { file }",
+      'context.preferencesDataStoreFile("x")',
+      "MultiProcessDataStoreFactory.create(serializer) { file }",
+      'context.dataStoreFile("x")',
       "class Helper : SQLiteOpenHelper(context, name, null, 1)",
       'NSPersistentContainer(name: "x")',
       'NSPersistentCloudKitContainer(name: "x")',
@@ -349,6 +353,13 @@ const ALLOWED: ReadonlyArray<
     "creates the vault's storage directory",
   ],
   [`${APP}/modules/noli-vault/ios/SealedFile.swift`, "iOS file write", 1, "sealed files"],
+  // WebViews keep nothing: their website data stores are non-persistent.
+  [
+    `${APP}/modules/noli-preview-tunnel/ios/NoliTunnelWebView.swift`,
+    "native database or key-value store",
+    4,
+    "the preview WebView's website data store, made with WKWebsiteDataStore.nonPersistent()",
+  ],
   // The Mesh node's state, which Mesh Core keeps sealed under its own key, outside backups.
   [
     `${APP}/modules/noli-mesh/ios/MeshRuntime.swift`,
