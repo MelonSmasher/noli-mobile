@@ -375,6 +375,33 @@ check(
   `radio code names only the hosts listed for it${unlistedRadioHosts.length ? `: ${unlistedRadioHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
+// Open VSX's destinations (PORT-PLAN.md §9.2): with Radio's, the only ones the app adds, contacted
+// only when the user searches or installs, never at launch. The API host answers file requests
+// with a redirect to its content host; the app follows no other.
+const OPEN_VSX_HOSTS: ReadonlyArray<string> = ["open-vsx.org", "openvsx.eclipsecontent.org"];
+const OPEN_VSX_CODE = tracked(`${APP}/src/features/settings/appearance/openvsx`).filter(
+  (file) => /\.[cm]?[jt]sx?$/.test(file) && !/(?:\.test\.[jt]sx?|\.test-support\.ts)$/.test(file),
+);
+const openVsxHostAllowed = (host: string) => OPEN_VSX_HOSTS.includes(host);
+check(
+  httpsHosts('fetch("https://openvsx.eclipsecontent.org/acme/x.vsix")').every(openVsxHostAllowed) &&
+    !httpsHosts('fetch("https://open-vsx.org.planted.example/x")').every(openVsxHostAllowed),
+  "control: the Open VSX host list passes a listed host and catches a planted one",
+);
+check(
+  OPEN_VSX_CODE.some((file) => read(file).includes("https://open-vsx.org/")),
+  `control: ${OPEN_VSX_CODE.length} Open VSX files read, and they name its API host (https://open-vsx.org/)`,
+);
+const unlistedOpenVsxHosts = OPEN_VSX_CODE.flatMap((file) =>
+  httpsHosts(read(file))
+    .filter((host) => !openVsxHostAllowed(host))
+    .map((host) => `${file}: ${host}`),
+);
+check(
+  unlistedOpenVsxHosts.length === 0,
+  `Open VSX code names only the hosts listed for it${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
+);
+
 if (failures.length > 0) {
   console.error(`outbound check failed: ${failures.length} problem(s)`);
   process.exit(1);
