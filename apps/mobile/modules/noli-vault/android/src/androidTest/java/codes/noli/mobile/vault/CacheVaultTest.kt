@@ -241,6 +241,25 @@ class CacheVaultTest {
     }
 
     @Test
+    fun sealsAWholeFileInRecordsAndRestoresIt() {
+        seed()
+        val source = File(directory, "source.bin")
+        val bytes = ByteArray(SealedFile.FILE_RECORD * 2 + 1234) { (it % 251).toByte() }
+        source.writeBytes(bytes)
+        vault.sealedWriteFile("whole", source)
+        assertFalse(File(attachments, "whole.sealing").exists())
+        val (_, records) = sealedRecords(File(attachments, "whole").readBytes())
+        assertEquals("three data records and the end record", 4, records.size)
+        val restored = File(directory, "whole.out")
+        vault.sealedRestore("whole", restored)
+        assertArrayEquals(bytes, restored.readBytes())
+
+        assertThrows<java.io.FileNotFoundException> { vault.sealedWriteFile("never", File(directory, "missing.bin")) }
+        assertFalse(File(attachments, "never").exists())
+        assertFalse(File(attachments, "never.sealing").exists())
+    }
+
+    @Test
     fun sealedRecordsCannotBeReordered() {
         seed()
         vault.sealedWrite("r", "aaaa".toByteArray(), append = false)

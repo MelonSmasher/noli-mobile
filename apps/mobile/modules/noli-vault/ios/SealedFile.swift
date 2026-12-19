@@ -29,7 +29,7 @@ enum SealedFile {
         /// Records up to and including this one.
         let count: UInt32
     }
-    /// Upper bound for one record (the attachment store writes ≤ 256 KiB chunks).
+    /// Upper bound for one record (`sealFile` writes `fileRecord`, 4 MiB, per record).
     static let maxRecord = 64 * 1024 * 1024
     private static let overhead = 12 + 16
     private static let dataKind: UInt8 = 0
@@ -82,6 +82,58 @@ enum SealedFile {
         }
         // No end record: cut short (or only the magic).
         throw SealedFileError.unreadable
+    }
+
+    /// The plaintext each record of `sealFile` holds.
+    static let fileRecord = 4 * 1024 * 1024
+
+    /// Seals the whole of `source` into `url`, `fileRecord` bytes per record, so memory stays bounded
+    /// by one record. It is written beside `url` and moved into place only once every record and the
+    /// end record are in, so a read that fails part way leaves no shorter file.
+    static func sealFile(_ source: URL, to url: URL, key: SymmetricKey) throws {
+        let part = URL(fileURLWithPath: url.path + ".sealing")
+        do {
+            let input: FileHandle
+            do {
+                input = try FileHandle(forReadingFrom: source)
+            } catch {
+                throw SealedFileError.ioFailure
+            }
+            defer { try? input.close() }
+            guard
+                FileManager.default.createFile(
+                    atPath: part.path, contents: magic,
+                    attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]),
+                let output = try? FileHandle(forWritingTo: part)
+            else {
+                throw SealedFileError.ioFailure
+            }
+            defer { try? output.close() }
+            try output.seekToEnd()
+            var index: UInt32 = 0
+            var total: UInt64 = 0
+            while true {
+                let more: Bool = try autoreleasepool {
+                    guard let chunk = try? input.read(upToCount: fileRecord) else { throw SealedFileError.ioFailure }
+                    if chunk.isEmpty { return false }
+                    try output.write(contentsOf: try seal(chunk, index: index, kind: dataKind, key: key))
+                    index += 1
+                    total += UInt64(chunk.count)
+                    return chunk.count == fileRecord
+                }
+                if !more { break }
+            }
+            try output.write(contentsOf: try seal(lengthBytes(total), index: index, kind: endKind, key: key))
+            try output.synchronize()
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.moveItem(at: part, to: url)
+        } catch let error as SealedFileError {
+            try? FileManager.default.removeItem(at: part)
+            throw error
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            throw SealedFileError.ioFailure
+        }
     }
 
     /// Decrypts `url` into `destination` one record at a time, so memory stays bounded by one record

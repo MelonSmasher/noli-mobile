@@ -28,6 +28,11 @@ export interface NoliVaultModule {
   sealedWrite(name: string, bytes: Uint8Array, append: boolean): Promise<void>;
   /** The plaintext of the attachment file `name`. */
   sealedRead(name: string): Promise<Uint8Array>;
+  /**
+   * Seals the whole file at `from` into the attachment file `name`, with memory bounded by one
+   * record. It is published only once complete: a failure leaves no shorter file.
+   */
+  sealedWriteFile(name: string, from: string): Promise<void>;
   /** Decrypts the attachment file `name` into the file at `to`, with memory bounded by one record. */
   sealedRestore(name: string, to: string): Promise<void>;
 }

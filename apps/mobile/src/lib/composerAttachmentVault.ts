@@ -10,18 +10,17 @@ import {
  */
 export interface AttachmentFiles {
   readonly exists: (uri: string) => boolean;
-  /** Calls `onChunk` with the file's bytes in order; at least once, even for an empty file. */
-  readonly readChunks: (
-    uri: string,
-    onChunk: (bytes: Uint8Array) => Promise<void>,
-  ) => Promise<void>;
   /** Moves `from` to `to`, replacing what is there. */
   readonly move: (from: string, to: string) => void;
   readonly remove: (uri: string) => void;
 }
 
 export interface AttachmentSeal {
-  readonly sealedWrite: (name: string, bytes: Uint8Array, append: boolean) => Promise<void>;
+  /**
+   * Seals the whole file at `from` into the sealed file `name`, natively and one record at a time;
+   * published only once complete, so a failure leaves no shorter file.
+   */
+  readonly sealedWriteFile: (name: string, from: string) => Promise<void>;
   /** Decrypts the sealed file `name` into the file at `to`, creating or replacing it. */
   readonly sealedRestore: (name: string, to: string) => Promise<void>;
   readonly removeSealed: (name: string) => void;
@@ -55,10 +54,13 @@ export function makeComposerAttachmentVault(dependencies: {
     return name === null || sealed === null ? null : { name, sealed };
   }
 
-  /** Decrypts into a held file beside the working copy and moves it in only once it is whole. */
+  /**
+   * Decrypts into a held file beside the working copy and moves it in only once it is whole. Its
+   * name is short whatever the attachment's, within the 255-byte name limit.
+   */
   async function restore(sealed: string, target: string): Promise<string> {
     restores += 1;
-    const partial = `${target}.restoring-${restores}`;
+    const partial = `${directory()}/.restoring-${sealed}-${restores}`;
     const release = hold(partial);
     try {
       await seal.sealedRestore(sealed, partial);
@@ -76,15 +78,11 @@ export function makeComposerAttachmentVault(dependencies: {
     /** Where new working copies go: in the purged cache directory. */
     workingDirectoryUri: directory,
 
-    /** Seals the working copy at `uri`, an attachment file the app just wrote. */
+    /** Seals the file at `uri`, an attachment file this app owns. */
     async seal(uri: string): Promise<void> {
       const owned = sealedNameOf(uri);
       if (owned === null) throw new Error("Not an attachment file this app owns.");
-      let append = false;
-      await files.readChunks(uri, async (bytes) => {
-        await seal.sealedWrite(owned.sealed, bytes, append);
-        append = true;
-      });
+      await seal.sealedWriteFile(owned.sealed, uri);
     },
 
     /**
@@ -115,6 +113,7 @@ export function makeComposerAttachmentVault(dependencies: {
       await restoring.get(target)?.catch(() => {});
       if (files.exists(target)) files.remove(target);
       seal.removeSealed(owned.sealed);
+      seal.removeSealed(`${owned.sealed}.sealing`);
     },
 
     /** The current working copy's URI for an owned attachment, written or not; null otherwise. */

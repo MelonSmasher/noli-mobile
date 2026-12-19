@@ -46,6 +46,19 @@ public final class NoliVaultModule: Module {
             }
         }
 
+        /// Seals the whole file at `from` into the attachment file `name`, with memory bounded by one
+        /// record; it is published only once complete.
+        AsyncFunction("sealedWriteFile") { (name: String, from: String) throws in
+            guard let source = URL(string: from), source.isFileURL else {
+                throw Self.exception(VaultFailure.invalidPath, name)
+            }
+            do {
+                try CacheVault.shared.sealedWriteFile(name: name, from: source)
+            } catch {
+                throw Self.exception(error, name)
+            }
+        }
+
         /// Decrypts the attachment file `name` into the file at `to`, with memory bounded by one record.
         AsyncFunction("sealedRestore") { (name: String, to: String) throws in
             guard let destination = URL(string: to), destination.isFileURL else {

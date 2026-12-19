@@ -9,10 +9,13 @@ import { waitForProtectedData } from "./protectedData";
 import { holdWhileInUse, protectPurgedFile, purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { storageGate } from "./storageGate";
 
-// Each chunk is one sealed record: few appends for a 50 MB file, and a restore holds one at most.
-const CHUNK_BYTES = 4 * 1024 * 1024;
-
 const fileSystem = () => require("expo-file-system") as typeof import("expo-file-system");
+
+function sealedDirectoryUri(): string {
+  const directory = storageGate.openedStorage()?.sealedDirectoryUri;
+  if (directory === undefined) throw new Error("Storage is not open yet.");
+  return directory;
+}
 
 function removeFile(uri: string): void {
   const file = new (fileSystem().File)(uri);
@@ -23,30 +26,16 @@ function removeFile(uri: string): void {
 export const composerAttachmentVault = makeComposerAttachmentVault({
   files: {
     exists: (uri) => new (fileSystem().File)(uri).exists,
-    readChunks: async (uri, onChunk) => {
-      const { File, FileMode } = fileSystem();
-      const handle = new File(uri).open(FileMode.ReadOnly);
-      try {
-        let first = true;
-        while (true) {
-          const chunk = await handle.readBytes(CHUNK_BYTES);
-          if (chunk.byteLength > 0 || first) await onChunk(chunk);
-          if (chunk.byteLength === 0) break;
-          first = false;
-        }
-      } finally {
-        handle.close();
-      }
-    },
     move: (from, to) => {
       const { File } = fileSystem();
       removeFile(to);
-      new File(from).move(new File(to));
+      new File(from).moveSync(new File(to));
     },
     remove: removeFile,
   },
   seal: {
-    sealedWrite: (name, bytes, append) => noliVault().sealedWrite(name, bytes, append),
+    // Read and sealed natively one record at a time, and published only once complete.
+    sealedWriteFile: (name, from) => noliVault().sealedWriteFile(name, from),
     // Decrypted natively one record at a time, so a 50 MB attachment never sits in memory whole.
     sealedRestore: (name, to) => {
       const { Directory, File } = fileSystem();
@@ -56,11 +45,7 @@ export const composerAttachmentVault = makeComposerAttachmentVault({
       });
       return noliVault().sealedRestore(name, to);
     },
-    removeSealed: (name) => {
-      const directory = storageGate.openedStorage()?.sealedDirectoryUri;
-      if (directory === undefined) throw new Error("Storage is not open yet.");
-      removeFile(`${directory}/${name}`);
-    },
+    removeSealed: (name) => removeFile(`${sealedDirectoryUri()}/${name}`),
   },
   workingDirectoryUri: () =>
     `${purgedCacheDirectoryUri().replace(/\/+$/, "")}/${COMPOSER_ATTACHMENT_DIRECTORY}`,
@@ -69,6 +54,12 @@ export const composerAttachmentVault = makeComposerAttachmentVault({
 
 let legacySealed: Promise<void> | undefined;
 
+/** Where earlier 0.2 builds kept attachment files, as plaintext. */
+function legacyFolder() {
+  const { Directory, Paths } = fileSystem();
+  return new Directory(Paths.document, COMPOSER_ATTACHMENT_DIRECTORY);
+}
+
 /**
  * Earlier 0.2 builds kept attachment files as plaintext in Documents. Each one is sealed, then
  * deleted; drafts keep their URIs, which name the same sealed file. Once per launch; a file that
@@ -76,8 +67,7 @@ let legacySealed: Promise<void> | undefined;
  */
 export function sealLegacyComposerAttachments(): Promise<void> {
   legacySealed ??= (async () => {
-    const { Directory, Paths } = fileSystem();
-    const folder = new Directory(Paths.document, COMPOSER_ATTACHMENT_DIRECTORY);
+    const folder = legacyFolder();
     if (!folder.exists) return;
     for (const entry of folder.list()) {
       if (ownedComposerAttachmentName(entry.uri) === null) continue;
@@ -124,5 +114,9 @@ export const composerAttachmentVaultStore: ComposerAttachmentStore = {
   remove: async (uri) => {
     await sealLegacyComposerAttachments();
     await composerAttachmentVault.remove(uri);
+    // An earlier build's plaintext copy that could not be sealed goes too.
+    const name = ownedComposerAttachmentName(uri);
+    if (name !== null)
+      removeFile(`${legacyFolder().uri.replace(/\/+$/, "")}/${encodeURIComponent(name)}`);
   },
 };

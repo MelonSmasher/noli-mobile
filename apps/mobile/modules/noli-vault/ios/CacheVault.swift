@@ -73,6 +73,12 @@ final class CacheVault: @unchecked Sendable {
         return try SealedFile.read(url, key: key)
     }
 
+    /// Seals the whole of `source` into the attachment file `name`, published only once complete.
+    func sealedWriteFile(name: String, from source: URL) throws {
+        let (url, key) = try sealedTarget(name)
+        try SealedFile.sealFile(source, to: url, key: key)
+    }
+
     /// Decrypts the attachment file `name` into `destination`, one record at a time.
     func sealedRestore(name: String, to destination: URL) throws {
         let (url, key) = try sealedTarget(name)

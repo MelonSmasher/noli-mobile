@@ -15,12 +15,6 @@ function harness() {
   const vault = makeComposerAttachmentVault({
     files: {
       exists: (uri) => files.has(uri),
-      readChunks: async (uri, onChunk) => {
-        const bytes = files.get(uri)!;
-        for (let offset = 0; offset < Math.max(bytes.length, 1); offset += 2) {
-          await onChunk(bytes.slice(offset, offset + 2));
-        }
-      },
       move: (from, to) => {
         files.set(to, files.get(from)!);
         files.delete(from);
@@ -28,9 +22,10 @@ function harness() {
       remove: (uri) => void files.delete(uri),
     },
     seal: {
-      sealedWrite: async (name, bytes, append) => {
-        const before = append ? (sealed.get(name) ?? new Uint8Array()) : new Uint8Array();
-        sealed.set(name, new Uint8Array([...before, ...bytes]));
+      sealedWriteFile: async (name, from) => {
+        const bytes = files.get(from);
+        if (!bytes) throw new Error("ENOENT");
+        sealed.set(name, new Uint8Array(bytes));
       },
       sealedRestore: async (name, to) => {
         restores += 1;
@@ -146,5 +141,19 @@ describe("sealed composer attachments", () => {
     await Promise.all([restoring, removing]);
     expect(test.files.size).toBe(0);
     expect(test.sealed.size).toBe(0);
+  });
+
+  it("restores an attachment whose name takes the whole 255 bytes, through a short partial name", async () => {
+    const test = harness();
+    const name = `${UUID}-${"a".repeat(255 - UUID.length - 1)}`;
+    const owned = `${WORKING}/${name}`;
+    test.sealed.set(UUID, new Uint8Array([4]));
+    const resume = test.pauseRestores();
+    const restoring = test.vault.ensure(owned);
+    await Promise.resolve();
+    const [partial] = [...test.held];
+    expect(partial!.slice(partial!.lastIndexOf("/") + 1).length).toBeLessThan(100);
+    resume();
+    await expect(restoring).resolves.toBe(owned);
   });
 });

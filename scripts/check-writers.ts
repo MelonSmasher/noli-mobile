@@ -337,8 +337,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/SealedFile.kt`,
     "Android file write",
-    8,
-    "sealed files, and their plaintext restored into the purged cache directory",
+    10,
+    "sealed files (sealed whole from a file and published by rename), and their plaintext restored into the purged cache directory",
   ],
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/VaultKeyStore.kt`,
@@ -355,8 +355,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/ios/SealedFile.swift`,
     "iOS file write",
-    3,
-    "sealed files, and their plaintext restored into the purged cache directory",
+    6,
+    "sealed files (sealed whole from a file and published by rename), and their plaintext restored into the purged cache directory",
   ],
   // Composer attachment files earlier 0.2 builds left in Documents, sealed and then deleted.
   [

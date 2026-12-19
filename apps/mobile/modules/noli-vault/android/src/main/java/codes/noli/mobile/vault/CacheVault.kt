@@ -95,6 +95,19 @@ class CacheVault(
         }
     }
 
+    /** Seals the whole of [source] into the attachment file [name], published only once complete. */
+    fun sealedWriteFile(
+        name: String,
+        source: File,
+    ) {
+        val (file, key) = sealedTarget(name)
+        try {
+            SealedFile.sealFile(source, file, key)
+        } finally {
+            key.fill(0)
+        }
+    }
+
     /** Decrypts the attachment file [name] into [output], one record at a time. */
     fun sealedRestore(
         name: String,

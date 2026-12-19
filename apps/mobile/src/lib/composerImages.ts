@@ -425,22 +425,20 @@ export async function pickComposerFiles(input: {
           const candidate = await fitComposerImageFile({ uri: fileUri, mimeType }).catch(() => {
             throw new Error(m(msg`'${{ name }}' is empty or could not be read.`));
           });
-          const fitted =
-            candidate !== null && candidate.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-              ? candidate
-              : null;
-          if (fitted !== null) {
-            try {
+          try {
+            if (candidate !== null && candidate.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
               fileUri = await persistComposerAttachmentFile(
-                fitted.uri,
+                candidate.uri,
                 name,
                 PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
               );
-            } finally {
-              // The resized copy is plaintext outside the purged cache directory.
-              if (fitted.uri !== attachment.fileUri) await removeTemporaryPhoto(fitted.uri);
+              await removePersistedComposerAttachmentFile(attachment.fileUri);
             }
-            await removePersistedComposerAttachmentFile(attachment.fileUri);
+          } finally {
+            // Every resized copy, kept or not, is plaintext outside the purged cache directory.
+            if (candidate !== null && candidate.uri !== attachment.fileUri) {
+              await removeTemporaryPhoto(candidate.uri);
+            }
           }
         } catch (cause) {
           await removePersistedComposerAttachmentFile(attachment.fileUri);

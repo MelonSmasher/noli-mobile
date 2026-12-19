@@ -29,6 +29,7 @@ import { IncomingShareInbox } from "./incoming-share-inbox";
 import {
   persistComposerAttachmentFile,
   removePersistedComposerAttachmentFile,
+  removeTemporaryPhoto,
 } from "../../lib/composerImages";
 import { subscribeAppActive } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
@@ -185,6 +186,7 @@ const incomingShareInbox = new IncomingShareInbox({
           return persistedUri;
         },
         readSize: readFileSize,
+        removeTemporaryFile: removeTemporaryPhoto,
         removeOwnedFile: (uri) => {
           cleanupUris.add(uri);
         },

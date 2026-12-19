@@ -2,6 +2,7 @@ package codes.noli.mobile.vault
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -95,6 +96,51 @@ object SealedFile {
             index += 1
         }
         throw SealedFileUnreadable("no end record")
+    }
+
+    /** The plaintext each record of [sealFile] holds. */
+    const val FILE_RECORD = 4 * 1024 * 1024
+
+    /**
+     * Seals the whole of [source] into [file], [FILE_RECORD] bytes per record, so memory stays
+     * bounded by one record. It is written beside [file] and renamed into place only once every
+     * record and the end record are in, so a read that fails part way leaves no shorter file.
+     */
+    fun sealFile(
+        source: File,
+        file: File,
+        key: ByteArray,
+    ) {
+        val part = File(file.path + ".sealing")
+        try {
+            FileInputStream(source).use { input ->
+                FileOutputStream(part).use { out ->
+                    out.write(MAGIC)
+                    val buffer = ByteArray(FILE_RECORD)
+                    var index = 0
+                    var total = 0L
+                    while (true) {
+                        var filled = 0
+                        while (filled < buffer.size) {
+                            val read = input.read(buffer, filled, buffer.size - filled)
+                            if (read < 0) break
+                            filled += read
+                        }
+                        if (filled == 0) break
+                        out.write(seal(buffer.copyOf(filled), index, DATA_KIND, key))
+                        index += 1
+                        total += filled
+                        if (filled < buffer.size) break
+                    }
+                    out.write(seal(lengthBytes(total), index, END_KIND, key))
+                    out.fd.sync()
+                }
+            }
+            if (!part.renameTo(file)) throw IOException("could not replace ${file.name}")
+        } catch (error: Exception) {
+            part.delete()
+            throw error
+        }
     }
 
     /**
