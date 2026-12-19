@@ -1,0 +1,50 @@
+import { AppState } from "react-native";
+
+import {
+  DESCRIPTOR_PATH,
+  NoliMesh,
+  NoliMeshMachines,
+  SESSION_PATH,
+} from "../../../modules/noli-mesh";
+import type { MeshNative } from "./follower";
+
+/**
+ * Settles once the app is active or inactive (in front), and only then. Until the module observes
+ * the app (at its first start or bind), its lifecycle reads as foreground: a cold start in the
+ * background must not take that for one, or it would open the node there.
+ */
+const inFront = (state: string | null | undefined) => state === "active" || state === "inactive";
+const outOfBackground = () =>
+  new Promise<void>((resolve) => {
+    if (inFront(AppState.currentState)) return resolve();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (!inFront(state)) return;
+      subscription.remove();
+      resolve();
+    });
+  });
+
+/** The follower's view of the native Mesh module. */
+export const liveMeshNative: MeshNative = {
+  start: () => NoliMesh.start(),
+  forget: (instanceId) => NoliMesh.forget(instanceId),
+  onPairedMachines: (listener) =>
+    NoliMesh.subscribe((snapshot) =>
+      listener(
+        snapshot.status.servers.map((server) => ({
+          instanceId: server.instance_id,
+          name: server.name,
+        })),
+      ),
+    ),
+  bind: (instanceId) => NoliMeshMachines.bind(instanceId),
+  setForwarding: (instanceId, forwarding) => NoliMeshMachines.setForwarding(instanceId, forwarding),
+  lifecycle: () => outOfBackground().then(() => NoliMeshMachines.lifecycle()),
+  onLifecycle: (listener) => NoliMeshMachines.onLifecycle(listener),
+  onMachineChanged: (listener) => NoliMeshMachines.onMachineChanged(listener),
+  waitReady: (instanceId, timeoutMs) => NoliMeshMachines.waitReady(instanceId, timeoutMs),
+  session: (instanceId, body) =>
+    NoliMeshMachines.exchange(instanceId, { method: "POST", path: SESSION_PATH, body }),
+  descriptor: (instanceId) =>
+    NoliMeshMachines.exchange(instanceId, { method: "GET", path: DESCRIPTOR_PATH }),
+};

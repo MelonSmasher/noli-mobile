@@ -5,31 +5,40 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import Constants from "expo-constants";
 import { AppState } from "react-native";
 
 import { mobileApplicationActiveWakeup } from "../app-state-wakeups";
+import * as Follower from "./follower";
+import { liveMeshNative } from "./native-live";
+import * as Store from "./store";
 
 /**
  * Where Noli Mesh plugs into the connection platform (section 5.2 of .noli-port/PORT-PLAN.md). The
- * Mesh route follower replaces this module and `./machines.ts`, keeping their exports. Each
- * emission here is the whole set of paired machines' `mesh:<instanceId>` registrations; until then
- * the app registers none. To share state, `layer` and `layerLifecycle` can both use one layer.
+ * source stays empty: the follower (`layerLifecycle`) applies every complete snapshot to the
+ * registry itself, so one writer orders them and it can act on each once it is installed.
  */
 export const layer = Layer.succeed(
   PlatformConnectionSource.PlatformConnectionSource,
   PlatformConnectionSource.PlatformConnectionSource.of({ registrations: Stream.empty }),
 );
 
-/**
- * The follower's own work once the environment registry exists, such as compatibility after a
- * fresh session and suspension across background and resume (section 5.2). Nothing until then.
- */
-export const layerLifecycle: Layer.Layer<never> = Layer.empty;
+const layerStore = Layer.effect(Follower.MeshMachineStoreService, Store.make());
+
+/** The Mesh route follower, once the environment registry exists. */
+export const layerLifecycle = Layer.effect(
+  Follower.MeshFollowerService,
+  Follower.make({ clientVersion: Constants.expoConfig?.version ?? "0.0.0" }),
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(layerStore, Layer.succeed(Follower.MeshNativeClient, liveMeshNative)),
+  ),
+);
 
 /**
  * Every wakeup client-runtime acts on: network path changes, and the app's return to the
- * foreground. The follower drives the second from the native resume events once each listener is
- * bound again; until then it comes from AppState, as upstream's did.
+ * foreground. A Mesh registration stays suspended until the follower's fresh session after the
+ * native resume, so an AppState wakeup before that reaches no Mesh machine.
  */
 export const connectionWakeups = (
   networkPathChanges: Stream.Stream<Wakeups.ConnectionWakeup>,
