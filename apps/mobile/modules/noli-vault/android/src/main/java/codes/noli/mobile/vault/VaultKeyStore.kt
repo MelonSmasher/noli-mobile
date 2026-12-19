@@ -201,15 +201,24 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun classifyKeystoreCode(error: AndroidKeyStoreException): Int =
+    classifyKeystoreCode(error.numericErrorCode, error.isTransientFailure, error.requiresUserAuthentication())
+
+/** [classifyKeystoreFailure] for a Keystore code (API 33+), apart so tests can give it any code. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun classifyKeystoreCode(
+    code: Int,
+    transient: Boolean,
+    requiresUserAuthentication: Boolean,
+): Int =
     when {
-        error.requiresUserAuthentication() ||
-            error.numericErrorCode == AndroidKeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED ||
-            error.numericErrorCode == AndroidKeyStoreException.ERROR_KEYSTORE_UNINITIALIZED -> KeystoreVaultKeyStore.LOCKED
+        requiresUserAuthentication ||
+            code == AndroidKeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED ||
+            code == AndroidKeyStoreException.ERROR_KEYSTORE_UNINITIALIZED -> KeystoreVaultKeyStore.LOCKED
 
-        error.isTransientFailure -> KeystoreVaultKeyStore.UNAVAILABLE
+        transient -> KeystoreVaultKeyStore.UNAVAILABLE
 
-        error.numericErrorCode == AndroidKeyStoreException.ERROR_KEY_DOES_NOT_EXIST ||
-            error.numericErrorCode == AndroidKeyStoreException.ERROR_KEY_CORRUPTED -> KeystoreVaultKeyStore.MISSING
+        code == AndroidKeyStoreException.ERROR_KEY_DOES_NOT_EXIST ||
+            code == AndroidKeyStoreException.ERROR_KEY_CORRUPTED -> KeystoreVaultKeyStore.MISSING
 
         else -> KeystoreVaultKeyStore.UNAVAILABLE
     }

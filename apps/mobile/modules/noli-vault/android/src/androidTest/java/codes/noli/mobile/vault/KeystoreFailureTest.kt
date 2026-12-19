@@ -1,5 +1,7 @@
 package codes.noli.mobile.vault
 
+import android.os.Build
+import android.security.KeyStoreException
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +32,21 @@ class KeystoreFailureTest {
             KeystoreVaultKeyStore.UNAVAILABLE,
             classifyKeystoreFailure(UnrecoverableKeyException("Failed to obtain information about key")),
         )
+    }
+
+    @Test
+    fun theKeystoreCodeDecidesFromApi33() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        fun code(code: Int, transient: Boolean = false, auth: Boolean = false) = classifyKeystoreCode(code, transient, auth)
+        assertEquals(KeystoreVaultKeyStore.MISSING, code(KeyStoreException.ERROR_KEY_DOES_NOT_EXIST))
+        assertEquals(KeystoreVaultKeyStore.MISSING, code(KeyStoreException.ERROR_KEY_CORRUPTED))
+        assertEquals(KeystoreVaultKeyStore.LOCKED, code(KeyStoreException.ERROR_KEYSTORE_UNINITIALIZED))
+        assertEquals(KeystoreVaultKeyStore.LOCKED, code(KeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED))
+        assertEquals(KeystoreVaultKeyStore.LOCKED, code(KeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR, auth = true))
+        // A transient failure never erases, whatever its code.
+        assertEquals(KeystoreVaultKeyStore.UNAVAILABLE, code(KeyStoreException.ERROR_KEY_CORRUPTED, transient = true))
+        assertEquals(KeystoreVaultKeyStore.UNAVAILABLE, code(KeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR))
+        assertEquals(KeystoreVaultKeyStore.UNAVAILABLE, code(KeyStoreException.ERROR_PERMISSION_DENIED))
     }
 
     @Test
