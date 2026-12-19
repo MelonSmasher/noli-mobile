@@ -7,7 +7,6 @@ import {
 import { createNativeReviewDiffStyle } from "../../review/nativeReviewDiffAdapter";
 import { createNativeSourceStyle } from "../../files/nativeSourceFileAdapter";
 import { useAppearancePreferences } from "./AppearancePreferencesProvider";
-import { CHROME_FONT_FAMILIES } from "../../../lib/fontNames";
 
 export function useAppearanceCodeSurface(): {
   readonly codeSurface: ResolvedMobileCodeSurface;
@@ -34,13 +33,12 @@ export function useAppearanceCodeSurface(): {
   );
   const nativeReviewDiffStyle = useMemo(
     () =>
-      // A diff's file headers (path, counts, status) are chrome.
       createNativeReviewDiffStyle(codeSurface, appearance.codeWordBreak, {
         code: monoFontFamily,
-        ui: CHROME_FONT_FAMILIES.regular,
-        uiBold: CHROME_FONT_FAMILIES.bold,
+        ui: uiFontFamily,
+        uiBold: uiBoldFontFamily,
       }),
-    [appearance.codeWordBreak, codeSurface, monoFontFamily],
+    [appearance.codeWordBreak, codeSurface, monoFontFamily, uiBoldFontFamily, uiFontFamily],
   );
 
   return {
