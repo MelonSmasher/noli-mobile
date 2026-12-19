@@ -10,15 +10,14 @@ import {
   type MeshMachineStore,
   MeshMachineStoreError,
   MeshMachinesDocument,
+  readMachinesDocument,
 } from "./machines-document";
 
 export const MESH_MACHINES_KEY = "noli.mesh-machines.v1";
-/** Where a record this build cannot read is kept, so a later build can still recover it. */
+/** Where a record this build cannot read whole is kept, as it was, so a later build can recover it. */
 export const UNREADABLE_MESH_MACHINES_KEY = "noli.mesh-machines.v1.unreadable";
 
-const DocumentJson = Schema.fromJsonString(MeshMachinesDocument);
-const decodeDocument = Schema.decodeEffect(DocumentJson);
-const encodeDocument = Schema.encodeEffect(DocumentJson);
+const encodeDocument = Schema.encodeEffect(Schema.fromJsonString(MeshMachinesDocument));
 
 export const make = Effect.fn("mobile.mesh.makeMachineStore")(function* () {
   const storage = yield* MobileSecureStorage.MobileSecureStorage;
@@ -31,26 +30,16 @@ export const make = Effect.fn("mobile.mesh.makeMachineStore")(function* () {
     const cached = yield* Ref.get(state);
     if (Option.isSome(cached)) return cached.value;
     const raw = yield* storage.getItem(MESH_MACHINES_KEY).pipe(Effect.mapError(fail("load")));
-    const document =
-      raw === null || raw.trim() === ""
-        ? EMPTY_MESH_MACHINES
-        : yield* decodeDocument(raw).pipe(
-            // A record this build cannot read is set aside, not deleted: the paired machines come
-            // back from status, and the switches and retired bindings stay recoverable.
-            Effect.catch((error) =>
-              Effect.logWarning("Setting aside an unreadable list of Mesh machines", error).pipe(
-                Effect.andThen(
-                  storage
-                    .setItem(UNREADABLE_MESH_MACHINES_KEY, raw)
-                    .pipe(Effect.mapError(fail("save"))),
-                ),
-                Effect.andThen(
-                  storage.removeItem(MESH_MACHINES_KEY).pipe(Effect.mapError(fail("delete"))),
-                ),
-                Effect.as(EMPTY_MESH_MACHINES),
-              ),
-            ),
-          );
+    if (raw === null || raw.trim() === "") {
+      yield* Ref.set(state, Option.some(EMPTY_MESH_MACHINES));
+      return EMPTY_MESH_MACHINES;
+    }
+    const { document, whole } = readMachinesDocument(raw);
+    if (!whole) {
+      // Kept as it was, apart, before anything is saved over it; what still reads is used.
+      yield* Effect.logWarning("Part of the stored list of Mesh machines could not be read");
+      yield* storage.setItem(UNREADABLE_MESH_MACHINES_KEY, raw).pipe(Effect.mapError(fail("save")));
+    }
     yield* Ref.set(state, Option.some(document));
     return document;
   });
