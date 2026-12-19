@@ -195,21 +195,21 @@ Noli's own table cannot run on the app:
 
 Before Noli #320, `check-identity.ts` also resolved its root from its own location, listed that repository's tracked files and scanned only the server and desktop builds. So the fix started in Noli.
 
-- **Noli-side change (S), done in Noli #320** (on Noli `staging`; the submodule pins `59dd804`, which also carries #321): `rebrand.ts` and `check-identity.ts` take a table module and a root. `rebrand.ts` also takes an optional tools root, and looks for `gt` under it before `apps/web/`. Noli's own runs keep their table.
+- **Noli-side change (S), done in Noli #320** (on Noli `staging`; the submodule pins `59dd804`, which also carries #321): `rebrand.ts` and `check-identity.ts` take a table module and a root. `rebrand.ts` also takes an optional tools root, and looks for `gt` at `<tools root>/node_modules/.bin/gt`, then at `<tools root>/apps/web/node_modules/.bin/gt`. Noli's own runs keep their table.
 - **This repository's table** is `scripts/lib/rebrand-table-mobile.ts`. It reuses Noli's ordered text rules (`CONTENT_RULES`, `SEQUENCE_SAFE_RULES`, `PROTECTED_TEXT`), so the names stay identical.
 - It brings its own:
   - removed and kept paths;
-  - catalog list (`apps/mobile/src/i18n/translations`);
+  - an empty catalog list, so a rename with it never re-keys in the upstream tree (the catalogs, `apps/mobile/src/i18n/translations`, are re-keyed here);
   - bundle-id rule;
   - built roots: the JS bundle, Info.plist and other plists, AndroidManifest and string resources.
 - The upstream sync in section 11 uses the same table.
 - **Tools.**
   - `rebrand.ts` takes a table module (`--table`) and a tools root (`--tools-root`); `check-identity.ts` takes a table and a root.
-  - **A tools root does not make `gt` read Noli's packages** (corrected after Noli #320). `rebrand.ts` runs `gt generate` in the tree it renames, scanning that tree's own `packages/`, which are upstream's renamed copies. So the import (`scripts/import-upstream-mobile.ts`) gives the rename no catalogs (an empty `I18N_APPS`) and re-keys them in this repository with its own step, below. The tools root here only supplies the formatter.
-  - **Extraction.** The rename runs on a whole upstream tree, and only `apps/mobile/` and its patches are copied into this repository. Nothing else from that tree lands here.
+  - **A tools root does not make `gt` read Noli's packages** (corrected after Noli #320). `rebrand.ts` runs `gt generate` in the tree it renames, scanning that tree's own `packages/`, which are upstream's renamed copies. So the mobile table gives the rename no catalogs (an empty `I18N_APPS`), and the import (`scripts/import-upstream-mobile.ts`) re-keys them in this repository with its own step, below. The tools root here only supplies the formatter.
+  - **Extraction.** The rename runs on a whole upstream tree. Only `apps/mobile/`, its patches, the licence config with its notices (`third-party-licenses.config.json`, `third-party-licenses/`) and, with `--seed-lockfile`, the lockfile are copied into this repository. Nothing else from that tree lands here.
   - **Re-keying.** The GT catalogs are re-keyed in this repository, not in the upstream tree. There, through the `packages` symlink, `gt` reads Noli's client-runtime and shared. In the upstream tree it read upstream's renamed copies instead: S1 counted 132 stale messages and 19 of Noli's missing.
   - **Licence files.** `KEPT_PATHS` keeps `LICENSE` files from moving, so a module's licence would stay in its old `t3-*` folder while the renamed config points at `noli-*`. A kept licence follows its renamed folder.
-  - **Notices and vendored code.** Of licence and notice files, Noli's `KEPT_PATHS` keep only those named `LICENSE*` and `NOTICE*` (they also keep patches, tarballs and Noli's own tools). The mobile table also keeps `THIRD_PARTY_NOTICES.md` (the terminal module's and the fonts') and every module's `Vendor/` byte for byte. The rename once changed a `t3` macro parameter in vendored C, which then failed to compile.
+  - **Notices and vendored code.** Of licence and notice files, Noli's `KEPT_PATHS` keep only those named `LICENSE*` and `NOTICE*` and the `third-party-licenses/` folder (they also keep patches, tarballs and Noli's own tools). The mobile table also keeps `THIRD_PARTY_NOTICES.md` (the terminal module's and the fonts') and every module's `Vendor/` byte for byte. The rename once changed a `t3` macro parameter in vendored C, which then failed to compile.
   - **Bootstrap.** The rename moves files (`noli:scripts/rebrand.ts:284-297`), so the full pass never re-runs on its own output. The bare pass (`--bare`, or any run before this repository is installed) gives the rename no tools root, so nothing is formatted or re-keyed, and it alone takes `--seed-lockfile`:
     1. Run the bare pass on a fresh upstream tree, and stage its output here.
     2. Install this repository.
@@ -236,7 +236,7 @@ The mobile table:
 - **The preview tunnel's `t3lo.test`.** The rule ships now so the identity check passes. The length test waits until the tunnel returns.
   - It is a stand-in for `localhost` and must stay exactly 9 bytes, because the tunnel swaps it inside plain-HTTP byte streams (defined in `t3:apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:355`, used in `T3SocksListener.swift`).
   - The rule `t3(?=[a-z])` (`noli:scripts/lib/rebrand-table.ts:532`) would make it `nolilo.test`, 11 bytes.
-  - Map it with an ordered rule, `t3lo\.test` → `noli.test` (9 bytes), placed ahead of that rule. `PROTECTED_TEXT` would leave it unrenamed (`rebrand.ts:43-54`), and the identity check would fail.
+  - Map it with an ordered rule, `t3lo\.test` → `noli.test` (9 bytes), placed ahead of that rule. `PROTECTED_TEXT` would leave it unrenamed (`noli:scripts/rebrand.ts:50-64`), and the identity check would fail.
 - **Native names change in lockstep.** `t3-terminal`'s JNI symbols (`Java_expo_modules_t3terminal_GhosttyBridge_*`) must rename together with its Kotlin package, and its `"T3VT"` magic comment goes too (`t3:apps/mobile/modules/t3-terminal/android/src/main/cpp/t3_terminal_jni.cpp:13`). The first native Android build in M1a checks that it still links.
 - **Never copy upstream's `.env.example`.** It carries T3's production Clerk key and `relay.t3.codes`.
 - **Identity check.** Noli's `check-identity.ts`, given the mobile table and this repository's root, runs over the tree and the built artifacts.

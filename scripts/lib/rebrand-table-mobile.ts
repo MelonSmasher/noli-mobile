@@ -256,9 +256,9 @@ export const EXTRA_RULES: ReadonlyArray<Noli.ContentRule> = [
   },
 ];
 
-export const I18N_APPS: ReadonlyArray<{ readonly dir: string; readonly catalogs: string }> = [
-  { dir: "apps/mobile", catalogs: "apps/mobile/src/i18n/translations" },
-];
+// None: a rename in the upstream tree would re-key against upstream's renamed packages. The
+// catalogs are renamed as text and re-keyed in this repository (import-upstream-mobile.ts, step 3).
+export const I18N_APPS: ReadonlyArray<{ readonly dir: string; readonly catalogs: string }> = [];
 
 /**
  * What `check-identity --built` scans: the JavaScript bundles Metro writes before Hermes compiles
