@@ -113,7 +113,7 @@ function LocalSettingsRouteScreen() {
   const { savedConnectionsById } = useSavedRemoteConnections();
   return (
     <SettingsList
-      connections={[environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length)]}
+      connections={[environmentsRow(gt`Noli Mesh`, Object.keys(savedConnectionsById).length)]}
     />
   );
 }

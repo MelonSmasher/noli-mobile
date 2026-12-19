@@ -169,7 +169,7 @@ const { title: _compactBrandTitle, ...compactBrandHeaderOptions } = getCompactBr
 // route options stay plain objects because registerPresentedRoutes reads them at load.
 const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   Settings: msg("Settings"),
-  SettingsEnvironments: msg("Environments"),
+  SettingsEnvironments: msg("Noli Mesh"),
   SettingsEnvironmentDetail: msg("Environment"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
@@ -214,7 +214,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   AddProject: msg("Add project"),
   ThreadFiles: msg("Files"),
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
-  Connections: msg("Environments"),
+  Connections: msg("Noli Mesh"),
 };
 
 // Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the
@@ -239,9 +239,10 @@ const SETTINGS_SCREENS = {
       ...(Platform.OS === "android" ? { animation: "none" as const } : {}),
     },
   }),
+  // Settings › Connections › Noli Mesh; the route keeps upstream's name.
   SettingsEnvironments: createNativeStackScreen({
     screen: SettingsEnvironmentsRouteScreen,
-    linking: "settings/environments",
+    linking: { path: "settings/noli-mesh", alias: ["settings/environments"] },
     options: settingsPage(),
   }),
   SettingsEnvironmentDetail: createNativeStackScreen({

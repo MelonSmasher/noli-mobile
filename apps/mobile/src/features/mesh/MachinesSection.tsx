@@ -1,0 +1,283 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@noli/contracts";
+import { useNavigation } from "@react-navigation/native";
+import { useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
+import { View } from "react-native";
+
+import { type NodeStatus, NoliMesh } from "../../../modules/noli-mesh";
+import { Button } from "../../components/ui/Button";
+import { ListActionRow } from "../../components/ui/ListActionRow";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { Notice } from "../../components/ui/Notice";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { environmentCatalog } from "../../connection/catalog";
+import {
+  confirmForgetMachine,
+  forgetMachine,
+  handOverMachine,
+  pendingMachinesAtom,
+  retryMachine,
+  retryPairedMachine,
+  setMachineEnabled,
+} from "../../connection/mesh/machines";
+import type { MessageResolver } from "../../i18n/messages";
+import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { useWorkspaceEnvironments } from "../../state/workspace";
+import { environmentStatusText } from "../connection/environmentStatusText";
+import { openAddMachine } from "../connection/openAddMachine";
+import { SettingsSection } from "../settings/components/SettingsSection";
+import {
+  confirmForgetUnregistered,
+  confirmHandOver,
+  confirmRetiredAcknowledged,
+} from "./confirmations";
+import { type MeshCommands, settled } from "./hooks";
+import {
+  canHandOver,
+  machineDescription,
+  type MeshMachineRow,
+  meshMachines,
+  type RetiredRow,
+} from "./machine-list";
+
+function connectionText(
+  summary: ConnectedEnvironmentSummary | undefined,
+  resolve: MessageResolver,
+): string | null {
+  if (summary === undefined) return null;
+  return environmentStatusText(
+    {
+      phase: summary.connectionState,
+      error: summary.connectionError,
+      ...(summary.i18nConnectionError === undefined
+        ? {}
+        : { i18nError: summary.i18nConnectionError }),
+      traceId: summary.connectionErrorTraceId,
+    },
+    resolve,
+  );
+}
+
+/** Every Mesh machine's environment, for what a reset of this phone's identity deletes. */
+export function useMeshEnvironmentIds(status: NodeStatus | null): readonly EnvironmentId[] {
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pending = useAtomValue(pendingMachinesAtom);
+  return meshMachines({ status, entries: catalog.entries, pending }).environmentIds;
+}
+
+function MachineRow(props: {
+  readonly row: MeshMachineRow;
+  readonly summary: ConnectedEnvironmentSummary | undefined;
+  readonly commands: MeshCommands;
+  readonly showDetails: boolean;
+  readonly onForgotten: (message: string) => void;
+}) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const navigation = useNavigation();
+  const { row, commands } = props;
+  const state = row.state;
+  const forget = useAtomCommand(forgetMachine, "mesh forget");
+  const retry = useAtomCommand(retryMachine, "mesh retry");
+  const retryPaired = useAtomCommand(retryPairedMachine, "mesh retry paired machine");
+  const setEnabled = useAtomCommand(setMachineEnabled, "mesh machine switch");
+  const handOver = useAtomCommand(handOverMachine, "mesh hand over");
+  const busy = commands.busy !== null;
+
+  const forgetRow = () => {
+    if (state.kind === "registered") {
+      void confirmForgetMachine(
+        { environmentId: state.environmentId, label: row.name },
+        () =>
+          void commands.run("forget", async () => {
+            const outcome = await settled(forget(state.environmentId));
+            props.onForgotten(
+              outcome === "takenOver"
+                ? gt`${{ machine: row.name }} took its environment back meanwhile, so nothing was deleted.`
+                : gt`${{ machine: row.name }} was forgotten.`,
+            );
+          }),
+      );
+      return;
+    }
+    confirmForgetUnregistered(
+      row.name,
+      () =>
+        void commands.run("forget", async () => {
+          await NoliMesh.forget(row.instanceId);
+          props.onForgotten(gt`${{ machine: row.name }} was forgotten.`);
+        }),
+    );
+  };
+
+  const buttons: Array<{ key: string; label: string; tone?: "danger"; onPress: () => void }> = [];
+  if (state.kind === "registered" && state.enabled && row.paired !== false) {
+    buttons.push({
+      key: "retry",
+      label: gt`Retry`,
+      onPress: () => void commands.run("retry", () => settled(retry(state.environmentId))),
+    });
+  }
+  if (state.kind === "registered" && props.showDetails) {
+    buttons.push({
+      key: "details",
+      label: gt`Details`,
+      onPress: () =>
+        navigation.navigate("SettingsEnvironmentDetail", { environmentId: state.environmentId }),
+    });
+  }
+  if (state.kind === "denied") {
+    buttons.push({
+      key: "retry",
+      label: gt`Retry`,
+      onPress: () => void commands.run("retry", () => settled(retryPaired(row.instanceId))),
+    });
+  }
+  if (state.kind === "waiting" && state.holder !== null && canHandOver(state)) {
+    const holder = state.holder.label;
+    buttons.push({
+      key: "handOver",
+      label: gt`Use the older record's data`,
+      onPress: () =>
+        confirmHandOver(
+          row.name,
+          holder,
+          () => void commands.run("handOver", () => settled(handOver(row.instanceId))),
+        ),
+    });
+  }
+  buttons.push({ key: "forget", label: gt`Forget`, tone: "danger", onPress: forgetRow });
+
+  return (
+    <ListRowLayout
+      icon="desktopcomputer"
+      label={row.name}
+      description={machineDescription(row, connectionText(props.summary, resolve), resolve)}
+      meta={
+        <View className="flex-row flex-wrap gap-2 pt-1">
+          {buttons.map((button) => (
+            <Button
+              key={button.key}
+              size="compact"
+              tone={button.tone ?? "secondary"}
+              label={button.label}
+              accessibilityLabel={`${button.label}, ${row.name}`}
+              disabled={busy}
+              onPress={button.onPress}
+            />
+          ))}
+        </View>
+      }
+      accessory={
+        state.kind === "registered" ? (
+          <ThemedSwitch
+            accessibilityLabel={gt`Connect to ${{ machine: row.name }}`}
+            disabled={busy}
+            value={state.enabled}
+            onValueChange={(enabled) =>
+              void commands.run("switch", () =>
+                settled(setEnabled({ environmentId: state.environmentId, enabled })),
+              )
+            }
+          />
+        ) : undefined
+      }
+    />
+  );
+}
+
+function RetiredSection(props: {
+  readonly retired: readonly RetiredRow[];
+  readonly commands: MeshCommands;
+  readonly onForgotten: (message: string) => void;
+}) {
+  const gt = useGT();
+  const forget = useAtomCommand(forgetMachine, "mesh forget retired environment");
+  if (props.retired.length === 0) return null;
+  return (
+    <SettingsSection
+      title={gt`Reset machines`}
+      footer={gt`This phone keeps what it cached from a machine's earlier environment until you let it go.`}
+    >
+      {props.retired.map((retired) => (
+        <ListActionRow
+          key={retired.environmentId}
+          icon="exclamationmark.triangle"
+          label={gt`${{ machine: retired.machineName }} was reset`}
+          description={gt`Delete what this phone kept from before`}
+          loading={props.commands.busy === "forget"}
+          disabled={props.commands.busy !== null}
+          onPress={() =>
+            void confirmRetiredAcknowledged(
+              retired,
+              () =>
+                void props.commands.run("forget", async () => {
+                  const outcome = await settled(forget(retired.environmentId));
+                  props.onForgotten(
+                    outcome === "takenOver"
+                      ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
+                      : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+                  );
+                }),
+            )
+          }
+        />
+      ))}
+    </SettingsSection>
+  );
+}
+
+/**
+ * The paired machines with their presence, connection, switch, Retry and Forget; those waiting
+ * for a registration; the environments of machines that were reset; and Pair another.
+ */
+export function MachinesSection(props: {
+  readonly status: NodeStatus | null;
+  readonly commands: MeshCommands;
+  /** Settings links each machine to its page; a sheet over the workspace does not. */
+  readonly showDetails?: boolean;
+}) {
+  const gt = useGT();
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pending = useAtomValue(pendingMachinesAtom);
+  const environments = useWorkspaceEnvironments();
+  const [notice, setNotice] = useState<string | null>(null);
+  const list = meshMachines({ status: props.status, entries: catalog.entries, pending });
+  const summaries = new Map(
+    environments.map((environment) => [environment.environmentId, environment]),
+  );
+  return (
+    <View className="gap-6">
+      {notice ? <Notice message={notice} onDismiss={() => setNotice(null)} /> : null}
+      <SettingsSection
+        title={gt`Paired machines`}
+        footer={
+          list.machines.length === 0
+            ? gt`No machines are paired with this phone yet.`
+            : gt`Each machine approved this phone in its own Noli app. Forget one to stop trusting it here.`
+        }
+      >
+        {list.machines.map((row) => (
+          <MachineRow
+            key={row.instanceId}
+            row={row}
+            summary={
+              row.state.kind === "registered" ? summaries.get(row.state.environmentId) : undefined
+            }
+            commands={props.commands}
+            showDetails={props.showDetails ?? true}
+            onForgotten={setNotice}
+          />
+        ))}
+        <ListActionRow
+          icon="plus"
+          label={list.machines.length === 0 ? gt`Pair a machine` : gt`Pair another machine`}
+          onPress={openAddMachine}
+        />
+      </SettingsSection>
+      <RetiredSection retired={list.retired} commands={props.commands} onForgotten={setNotice} />
+    </View>
+  );
+}

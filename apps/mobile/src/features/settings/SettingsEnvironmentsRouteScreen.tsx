@@ -1,44 +1,33 @@
-import { T, useGT } from "gt-react-native";
-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId } from "@noli/contracts";
-import { View } from "react-native";
+import { useGT } from "gt-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AppText as Text } from "../../components/ui/AppText";
-
-import { SettingsScreen } from "./components/SettingsScreen";
-import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { openAddMachine } from "../connection/openAddMachine";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
+import { useMeshCommands, useNodeView } from "../mesh/hooks";
+import { IdentitySection, StateResetSection } from "../mesh/IdentitySections";
+import { MachinesSection } from "../mesh/MachinesSection";
+import { NodeSection, ProblemNotice } from "../mesh/NodeSection";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import { SettingsScreen } from "./components/SettingsScreen";
 
+/**
+ * Settings › Connections › Noli Mesh, in place of upstream's Environments page (section 7 of
+ * .noli-port/PORT-PLAN.md): this phone's node, the paired machines, pairing, and the identity.
+ */
 export function SettingsEnvironmentsRouteScreen() {
   const gt = useGT();
-  const {
-    connectedEnvironments,
-    onReconnectEnvironment,
-    onRemoveEnvironmentPress,
-    onSetEnvironmentEnabled,
-    onSetEnvironmentPinned,
-  } = useRemoteConnections();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const pinnedEnvironments = connectedEnvironments.filter((environment) => environment.isPinned);
-  const unpinnedEnvironments = connectedEnvironments.filter((environment) => !environment.isPinned);
   const headerIconColor = useUniwindTheme()["--color-icon"];
-
-  const openEnvironment = (environmentId: EnvironmentId) => {
-    navigation.navigate("SettingsEnvironmentDetail", { environmentId });
-  };
+  const view = useNodeView();
+  const commands = useMeshCommands();
 
   return (
     <SettingsScreen
-      title={gt`Environments`}
+      title={gt`Noli Mesh`}
       actions={[
         {
-          accessibilityLabel: gt`Add environment`,
+          accessibilityLabel: gt`Pair a machine`,
           icon: "plus",
           tintColor: headerIconColor,
           onPress: openAddMachine,
@@ -50,52 +39,14 @@ export function SettingsEnvironmentsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="px-5 pt-4"
-        contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, 18) + 18,
-        }}
+        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {pinnedEnvironments.length > 0 ? (
-          <View collapsable={false} className="mb-5 gap-3">
-            <View className="px-1">
-              <Text className="text-sm font-noli-bold uppercase text-foreground-muted">
-                <T context="section heading for pinned environments">Pinned</T>
-              </Text>
-            </View>
-            <LocalEnvironmentList
-              environments={pinnedEnvironments}
-              expandedId={null}
-              onToggle={openEnvironment}
-              opensDetails
-              onReconnect={onReconnectEnvironment}
-              onRemove={onRemoveEnvironmentPress}
-              onSetEnabled={onSetEnvironmentEnabled}
-              onSetPinned={onSetEnvironmentPinned}
-            />
-          </View>
-        ) : null}
-
-        {unpinnedEnvironments.length > 0 || pinnedEnvironments.length === 0 ? (
-          <View collapsable={false} className={pinnedEnvironments.length > 0 ? "gap-3" : undefined}>
-            {pinnedEnvironments.length > 0 ? (
-              <View className="px-1">
-                <Text className="text-sm font-noli-bold uppercase text-foreground-muted">
-                  <T context="section heading for unpinned environments">Other environments</T>
-                </Text>
-              </View>
-            ) : null}
-            <LocalEnvironmentList
-              environments={unpinnedEnvironments}
-              expandedId={null}
-              onToggle={openEnvironment}
-              opensDetails
-              onReconnect={onReconnectEnvironment}
-              onRemove={onRemoveEnvironmentPress}
-              onSetEnabled={onSetEnvironmentEnabled}
-              onSetPinned={onSetEnvironmentPinned}
-            />
-          </View>
-        ) : null}
+        <ProblemNotice problem={commands.problem} onDismiss={commands.dismiss} />
+        <StateResetSection status={view.status} commands={commands} />
+        <NodeSection view={view} commands={commands} />
+        <MachinesSection status={view.status} commands={commands} />
+        <IdentitySection status={view.status} commands={commands} />
         <PullRequestRoutingSettings />
       </ScrollView>
     </SettingsScreen>
