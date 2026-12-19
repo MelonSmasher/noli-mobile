@@ -14,7 +14,9 @@ import {
 import {
   canCommitPendingModel,
   modelMatchesCatalogQuery,
+  modelPressIsApplied,
   pendingModelAfterPress,
+  planFirstRow,
 } from "./thread-settings-sheet-state";
 
 function modelOption(
@@ -121,5 +123,55 @@ describe("thread settings sheet state", () => {
         },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("pressing the applied model on Auto", () => {
+  it("stages it, so Done leaves Auto even with one model and no options", () => {
+    const applied = modelOption("gpt-5");
+    const pressedIsApplied = modelPressIsApplied({ applied: true, autoPicked: true });
+    expect(pressedIsApplied).toBe(false);
+    expect(pendingModelAfterPress({ current: null, pressed: applied, pressedIsApplied })).toBe(
+      applied,
+    );
+    // Off Auto, pressing the applied model still stages nothing.
+    expect(modelPressIsApplied({ applied: true, autoPicked: false })).toBe(true);
+  });
+});
+
+describe("the sheet's Plan first switch", () => {
+  const claude = { instanceId: ProviderInstanceId.make("claude"), model: "opus" };
+  const gemini = { instanceId: ProviderInstanceId.make("antigravity"), model: "gem" };
+  const choice = {
+    armed: true,
+    allowedOn: (instanceId: ProviderInstanceId) => instanceId === claude.instanceId,
+  };
+  const row = (input: Partial<Parameters<typeof planFirstRow>[0]>) =>
+    planFirstRow({
+      choice,
+      pendingModel: null,
+      selectedModel: claude,
+      autoPicked: false,
+      staged: false,
+      ...input,
+    });
+
+  it("shows the arm for the thread's model, and disables it on one that cannot plan", () => {
+    expect(row({})).toEqual({ armed: true, disabled: false });
+    expect(row({ selectedModel: gemini })).toEqual({ armed: false, disabled: true });
+  });
+
+  it("previews a pressed model's save, which disarms, until the switch is turned on again", () => {
+    expect(row({ pendingModel: claude })).toEqual({ armed: false, disabled: false });
+    expect(row({ pendingModel: claude, staged: true })).toEqual({ armed: true, disabled: false });
+  });
+
+  it("is absent on Auto until a model is pressed, and where no choice is given", () => {
+    expect(row({ autoPicked: true })).toBeNull();
+    expect(row({ autoPicked: true, pendingModel: claude })).toEqual({
+      armed: false,
+      disabled: false,
+    });
+    expect(row({ choice: null })).toBeNull();
   });
 });

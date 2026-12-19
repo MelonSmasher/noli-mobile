@@ -6,6 +6,7 @@ import type { EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@noli/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@noli/client-runtime/providerSkills";
+import { useDraftAutoModel } from "../../state/use-draft-auto-model";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -13,6 +14,7 @@ import { clampFileAttachmentUploadBytes } from "@noli/client-runtime/state/attac
 import { pastedTextDisposition, replaceTextSelection } from "@noli/client-runtime/text-paste";
 import {
   AuthOrchestrationOperateScope,
+  isAutoModelSelection,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type EnvironmentId,
@@ -80,6 +82,7 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@noli/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
+import { canSendPlanFirstOn, usePlanFirstArmed } from "../../state/plan-first-arms";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -304,6 +307,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     text: draftMessage,
     attachments: draftAttachments,
     context: draftContext,
+    modelSelection: draftModelSelection,
   } = useComposerDraft(composerDraftKey);
   const queuedEdit = props.queuedEdit ?? null;
   const queuedEditAttachments =
@@ -342,7 +346,28 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       states: uploadStates,
     });
   const currentModelSelection = props.selectedThread.modelSelection;
+  // A new draft on Auto, or a thread whose first message Auto still holds.
+  const draftOnAuto = useDraftAutoModel(
+    props.isDraft ? (props.draftKey ?? null) : null,
+    props.serverConfig,
+    draftModelSelection,
+  );
+  const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
+  // The chip names Plan first only while the next message would carry it; a queued message
+  // being edited is not the next message.
+  const planFirstArmed =
+    usePlanFirstArmed(
+      props.isDraft
+        ? (props.draftKey ?? null)
+        : composerDraftKey === composerOwnerKey
+          ? composerOwnerKey
+          : null,
+    ) &&
+    !showsAuto &&
+    canSendPlanFirstOn(currentModelSelection.instanceId, props.serverConfig);
+  // On Auto the draft's model is only a fallback the server may not use: it never blocks a send.
   const modelUnavailable =
+    !showsAuto &&
     props.connectionState === "connected" &&
     isModelSelectionUnavailable(
       props.serverConfig,
@@ -425,7 +450,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // Mentions name any model for the agent, so they aren't limited to models this thread can switch to.
   const mentionModelOptions = buildModelOptions(
     props.serverConfig,
-    currentModelSelection,
+    // Auto is no model: it gets no "auto" option of its own.
+    isAutoModelSelection(currentModelSelection) ? null : currentModelSelection,
     undefined,
     props.selectedThread.projectId,
   );
@@ -667,12 +693,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.queueSend(() => setReleasedDictationSend({ draftKey, followUp }));
   };
 
-  const lockedProviderInstanceId = props.canSwitchProvider
-    ? undefined
-    : currentModelSelection.instanceId;
+  // Auto is no provider: on it, any provider's model may be picked.
+  const lockedProviderInstanceId =
+    props.canSwitchProvider || isAutoModelSelection(currentModelSelection)
+      ? undefined
+      : currentModelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfigForCwd(props.serverConfig, props.projectCwd),
-    currentModelSelection,
+    isAutoModelSelection(currentModelSelection) ? null : currentModelSelection,
     lockedProviderInstanceId,
     props.selectedThread.projectId,
   );
@@ -765,6 +793,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         prompt={draftMessage}
         surfaceColor={composerPanel}
         iconOnly={!compactEditor.isExpanded}
+        auto={showsAuto}
+        planFirst={planFirstArmed}
         onPress={openSettings}
       />
     </View>

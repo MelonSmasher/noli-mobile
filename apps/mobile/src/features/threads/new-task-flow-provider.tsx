@@ -13,11 +13,13 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
   EnvironmentId,
   ModelSelection,
+  ProviderInstanceId,
   ProviderOptionSelection,
   RuntimeMode,
   ServerProvider,
 } from "@noli/contracts";
 import {
+  AUTO_MODEL_SELECTION,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -44,6 +46,17 @@ import {
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  armPlanFirst,
+  canSendPlanFirst,
+  canSendPlanFirstOn,
+  disarmPlanFirst,
+  planFirstOffered,
+  readPlanFirstArm,
+  usePlanFirstArmed,
+} from "../../state/plan-first-arms";
+import { setAutoModelChoice } from "../../state/auto-model-picks";
+import { useDraftAutoModel } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
@@ -216,6 +229,21 @@ type NewTaskFlowContextValue = {
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
   ) => void;
+  /**
+   * Auto for this draft, where the machine offers it: it chooses a model and effort for the first
+   * message. `selectedModel` stays the fallback; picking a model or an option leaves Auto.
+   */
+  readonly autoModel: {
+    readonly offered: boolean;
+    readonly picked: boolean;
+    readonly pick: () => void;
+  };
+  /** Plan first for the draft's first message, where its machine can plan; null otherwise. */
+  readonly planFirst: {
+    readonly armed: boolean;
+    readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;
+    readonly onChange: (armed: boolean) => void;
+  } | null;
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
   readonly selectBranch: (branch: VcsRef) => void;
   readonly setStartFromOrigin: (value: boolean) => void;
@@ -527,6 +555,35 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
+  const autoModelOffered = selectedEnvironmentServerConfig?.autoModel === true;
+  const autoModelPicked = useDraftAutoModel(
+    selectedProjectDraftKey,
+    selectedEnvironmentServerConfig,
+    selectedProjectDraft.modelSelection,
+  );
+  const planFirstArmed = usePlanFirstArmed(selectedProjectDraftKey);
+  const prewalkFrom = selectedEnvironmentServerConfig?.settings.accountRouting.prewalk.from;
+  const prewalkProviders = selectedEnvironmentServerConfig?.providers ?? [];
+  const planFirst =
+    selectedProjectDraftKey && selectedModel
+      ? planFirstOffered(selectedModel.instanceId, prewalkFrom, prewalkProviders)
+        ? {
+            armed: planFirstArmed,
+            allowedOn: (instanceId: ProviderInstanceId) =>
+              canSendPlanFirst(instanceId, prewalkFrom, prewalkProviders),
+            onChange: (armed: boolean) =>
+              armed
+                ? armPlanFirst(selectedProjectDraftKey)
+                : disarmPlanFirst(selectedProjectDraftKey),
+          }
+        : null
+      : null;
+  const pickAutoModel = () => {
+    if (!selectedProjectDraftKey) return;
+    setAutoModelChoice(selectedProjectDraftKey, true);
+    // As on the desktop, a thread on Auto does not plan first.
+    disarmPlanFirst(selectedProjectDraftKey);
+  };
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
@@ -544,11 +601,16 @@ export function NewTaskFlowProvider(
     rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
+    setAutoModelChoice(selectedProjectDraftKey, false);
+    // A manual pick wins over Plan first, as on the desktop.
+    disarmPlanFirst(selectedProjectDraftKey);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
       return;
     }
+    // As on the desktop, choosing an option of the model is choosing that model over Auto.
+    setAutoModelChoice(selectedProjectDraftKey, false);
     rememberModelOptions(selectedModel.instanceId, selectedModel.model, options ?? []);
     const nextSelection: ModelSelection = options
       ? { ...selectedModel, options }
@@ -856,6 +918,10 @@ export function NewTaskFlowProvider(
     }
     const workspaceSelection = resolveWorkspaceSelection(draft.workspaceSelection);
     const mode = workspaceSelection.mode;
+    const planFirst =
+      !autoModelPicked &&
+      readPlanFirstArm(selectedProjectDraftKey) !== undefined &&
+      canSendPlanFirstOn(draftModelSelection.instanceId, selectedEnvironmentServerConfig);
     return {
       environmentId: selectedProject.environmentId,
       threadId: ThreadId.make(metadata.threadId),
@@ -864,13 +930,15 @@ export function NewTaskFlowProvider(
       text,
       attachments: draft.attachments,
       context: draft.context,
-      modelSelection: draftModelSelection,
+      // Auto replaces the draft's model only here: its first message, and the thread it creates.
+      modelSelection: autoModelPicked ? AUTO_MODEL_SELECTION : draftModelSelection,
       runtimeMode: resolveNewThreadRuntimeMode(
         draft.runtimeMode,
         defaultRuntimeMode,
         managedPolicy,
       ),
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      ...(planFirst ? { planFirst: true as const } : {}),
       creation: {
         projectId: selectedProject.id,
         projectTitle: selectedProject.title,
@@ -1032,6 +1100,8 @@ export function NewTaskFlowProvider(
     switchEnvironment,
     switchingToEnvironmentId,
     setSelectedModelKey,
+    autoModel: { offered: autoModelOffered, picked: autoModelPicked, pick: pickAutoModel },
+    planFirst,
     setWorkspaceMode,
     selectBranch,
     setStartFromOrigin,

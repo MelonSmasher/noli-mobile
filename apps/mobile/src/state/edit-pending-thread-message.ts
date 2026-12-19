@@ -3,6 +3,7 @@ import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
+import { armPlanFirst } from "./plan-first-arms";
 import {
   confirmThreadOutboxMessageQueued,
   threadOutboxRevision,
@@ -64,6 +65,7 @@ export async function editPendingThreadMessage(message: QueuedThreadMessage): Pr
     await flushComposerDrafts();
     if (!(await removeThreadOutboxMessage(message, revision))) return false;
     rollback = null;
+    if (message.planFirst) armPlanFirst(draftKey);
     return true;
   } finally {
     try {

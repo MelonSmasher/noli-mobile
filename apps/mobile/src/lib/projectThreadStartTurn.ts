@@ -38,6 +38,8 @@ export interface ProjectThreadStartTurnSpec {
   /** Tracked repositories a new worktree takes, by path; absent leaves the choice to the server. */
   readonly worktreeRepositories?: ReadonlyArray<string>;
   readonly worktreeBranchName: string;
+  /** Plan first: the new thread's first turn plans, then another carries the plan out. */
+  readonly planFirst?: true;
 }
 
 export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpec) {
@@ -89,6 +91,7 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
         : {}),
     },
     createdAt: spec.createdAt,
+    ...(spec.planFirst ? { planFirst: true } : {}),
   };
 }
 

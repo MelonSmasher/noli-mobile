@@ -6,6 +6,7 @@ import { useSheetStackOptions } from "../layout/nested-stacks";
 import {
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
+  isAutoModelSelection,
   ProviderInstanceId,
 } from "@noli/contracts";
 import {
@@ -91,7 +92,14 @@ import {
 } from "../../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
-import { selectThreadModel } from "../../state/thread-model-selection";
+import { leavePlanFirstForModelPick, selectThreadModel } from "../../state/thread-model-selection";
+import {
+  armPlanFirst,
+  canSendPlanFirst,
+  disarmPlanFirst,
+  planFirstOffered,
+  usePlanFirstArmed,
+} from "../../state/plan-first-arms";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
@@ -124,9 +132,11 @@ import {
 } from "./thread-settings-options";
 import {
   canCommitPendingModel,
+  modelPressIsApplied,
   favoriteCatalogModels,
   modelFavoriteKey,
   pendingModelAfterPress,
+  planFirstRow,
   providerSectionIsCollapsed,
   visibleCatalogModels,
 } from "./thread-settings-sheet-state";
@@ -269,20 +279,30 @@ function DisclosureRow(props: {
 
 function SwitchRow(props: {
   readonly label: string;
+  readonly detail?: string;
   readonly value: boolean;
+  readonly disabled?: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly isLast?: boolean;
 }) {
   return (
     <View
       className={cn(
-        "min-h-11 flex-row items-center justify-between bg-grouped-card px-4 py-1",
+        "min-h-11 flex-row items-center justify-between gap-3 bg-grouped-card px-4 py-1",
+        props.detail !== undefined && "py-2.5",
         !props.isLast && "border-b border-border-subtle",
       )}
     >
-      <Text className="text-sm font-noli-medium text-foreground">{props.label}</Text>
+      <View className={cn("min-w-0 flex-1 gap-0.5", props.disabled && "opacity-45")}>
+        <Text className="text-sm font-noli-medium text-foreground">{props.label}</Text>
+        {props.detail !== undefined ? (
+          <Text className="text-xs text-foreground-muted">{props.detail}</Text>
+        ) : null}
+      </View>
       <ThemedSwitch
         accessibilityLabel={props.label}
+        accessibilityHint={props.detail}
+        disabled={props.disabled}
         onValueChange={props.onValueChange}
         value={props.value}
       />
@@ -311,6 +331,23 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** Offers Auto above the models (a new thread only, where its machine offers it). */
+  readonly autoModel?: AutoModelChoice;
+  /** Offers Plan first for the next message, where the composer offers it. */
+  readonly planFirst?: PlanFirstChoice;
+  /** A pick for a setting rather than a turn: the model only, with no options or runtime. */
+  readonly modelOnly?: boolean;
+};
+
+/** Auto: it chooses a model and effort for a new thread's first message. */
+type AutoModelChoice = { readonly picked: boolean; readonly onPick: () => void };
+
+/** Plan first: the next message plans in plan mode, then another turn carries the plan out. */
+type PlanFirstChoice = {
+  readonly armed: boolean;
+  /** Whether the next message could plan first on a model of this instance. */
+  readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;
+  readonly onChange: (armed: boolean) => void;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -359,6 +396,12 @@ type ThreadSettingsSessionValue = {
   readonly toggleProvider: (providerKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
   readonly workspaceScan: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null;
+  readonly autoModel: AutoModelChoice | undefined;
+  /** Null where the sheet offers no Plan first: none was given, or Auto holds the model. */
+  readonly planFirst: { readonly armed: boolean; readonly disabled: boolean } | null;
+  readonly setPlanFirst: (armed: boolean) => void;
+  /** A pick for a setting: no runtime row and no catalog management. */
+  readonly modelOnly: boolean;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -532,6 +575,8 @@ function ThreadSettingsSessionProvider(
     () => new Set(),
   );
   const [pendingModel, setPendingModel] = useState<ModelOption | null>(null);
+  // Turned on while a model is pressed, Plan first arms again once that model is saved.
+  const [stagedPlanFirst, setStagedPlanFirst] = useState(false);
   // A staged prompt rewrites the draft text it was made from; if that text changes while the
   // sheet is open (outbox recovery appends a message), the rewrite is dropped, not saved over it.
   const [stagedPrompt, setStagedPrompt] = useState<{
@@ -545,15 +590,18 @@ function ThreadSettingsSessionProvider(
   const isApplied = (option: ModelOption) =>
     option.selection.instanceId === props.selectedModel?.instanceId &&
     option.selection.model === props.selectedModel.model;
+  // On Auto, no model reads as chosen until one is pressed.
   const isDisplayed = (option: ModelOption) =>
-    pendingModel ? option.key === pendingModel.key : isApplied(option);
+    pendingModel ? option.key === pendingModel.key : !props.autoModel?.picked && isApplied(option);
 
-  const displayedDescriptors = pendingModel
-    ? resolveProviderOptionDescriptors({
-        capabilities: pendingModel.capabilities,
-        selections: pendingModel.selection.options,
-      })
-    : props.optionDescriptors;
+  const displayedDescriptors = props.modelOnly
+    ? []
+    : pendingModel
+      ? resolveProviderOptionDescriptors({
+          capabilities: pendingModel.capabilities,
+          selections: pendingModel.selection.options,
+        })
+      : props.optionDescriptors;
   const promptTraits = getPromptControlledTraits(displayedDescriptors, displayedPrompt);
   const appliedModel =
     props.providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ??
@@ -609,6 +657,9 @@ function ThreadSettingsSessionProvider(
       }
       void Haptics.selectionAsync();
       props.onSelectModel(pendingModel);
+      if (stagedPlanFirst && props.planFirst?.allowedOn(pendingModel.selection.instanceId)) {
+        props.planFirst.onChange(true);
+      }
       if (pendingPrompt !== null && pendingPrompt !== props.prompt) {
         props.onPromptChange(pendingPrompt);
       }
@@ -669,17 +720,34 @@ function ThreadSettingsSessionProvider(
 
   const pressModel = (option: ModelOption) => {
     void Haptics.selectionAsync();
-    if (isApplied(option) || option.key !== pendingModel?.key) {
+    const pressedIsApplied = modelPressIsApplied({
+      applied: isApplied(option),
+      autoPicked: props.autoModel?.picked === true,
+    });
+    if (pressedIsApplied || option.key !== pendingModel?.key) {
       setStagedPrompt(null);
+      setStagedPlanFirst(false);
     }
     setPendingModel((current) =>
       pendingModelAfterPress({
         current,
         pressed: option,
-        pressedIsApplied: isApplied(option),
+        pressedIsApplied,
         restoreSelection: props.restoreSelection,
       }),
     );
+  };
+
+  const planFirst = planFirstRow({
+    choice: props.planFirst ?? null,
+    pendingModel: pendingModel?.selection ?? null,
+    selectedModel: props.selectedModel,
+    autoPicked: props.autoModel?.picked === true,
+    staged: stagedPlanFirst,
+  });
+  const setPlanFirst = (armed: boolean) => {
+    if (pendingModel) setStagedPlanFirst(armed);
+    else props.planFirst?.onChange(armed);
   };
 
   const environmentId = props.environmentId;
@@ -727,6 +795,10 @@ function ThreadSettingsSessionProvider(
     toggleProvider,
     toggleFavorite,
     workspaceScan,
+    autoModel: props.autoModel,
+    planFirst,
+    setPlanFirst,
+    modelOnly: props.modelOnly === true,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -811,6 +883,10 @@ type ThreadSettingsCatalogItem =
   | {
       readonly kind: "empty";
       readonly key: "empty";
+    }
+  | {
+      readonly kind: "auto";
+      readonly key: "auto";
     }
   | {
       readonly kind: "options";
@@ -1011,6 +1087,9 @@ function buildThreadSettingsCatalogItems(
         ];
 
   return [
+    ...(session.autoModel !== undefined && isUnfiltered
+      ? [{ kind: "auto" as const, key: "auto" as const }]
+      : []),
     ...favoritesItems,
     ...session.providerGroups.flatMap((group) => {
       if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
@@ -1091,76 +1170,103 @@ function ThreadSettingsOptionsItem(props: {
   const gt = useGT();
   const m = useMessages();
   const session = useThreadSettingsSession();
+  const showsOptions =
+    !session.modelOnly || session.displayedDescriptors.length > 0 || session.planFirst !== null;
 
   return (
     <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
-      <Text className="px-5 pb-2 pt-2 text-sm font-noli-medium text-foreground-muted">
-        <T>Options</T>
-      </Text>
-      <Animated.View
-        className="mx-4 overflow-hidden rounded-2xl bg-grouped-card"
-        layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
-      >
-        {session.displayedDescriptors.map((descriptor) => {
-          if (descriptor.type === "select") {
-            return (
-              <Animated.View
-                key={descriptor.id}
-                entering={
-                  props.animationsReady ? THREAD_SETTINGS_OPTION_ENTER_TRANSITION : undefined
-                }
-                exiting={props.animationsReady ? THREAD_SETTINGS_OPTION_EXIT_TRANSITION : undefined}
-                layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
-              >
-                <DisclosureRow
-                  label={descriptor.label}
-                  value={
-                    session.promptTraits.ultrathinkPromptControlled &&
-                    descriptor.id === session.promptTraits.primarySelectDescriptor?.id
-                      ? "Ultrathink"
-                      : getProviderOptionCurrentLabel(
-                          descriptor,
-                          session.displayedModelSelection,
-                          session.reportedModelSelection,
-                        )
+      {showsOptions ? (
+        <>
+          <Text className="px-5 pb-2 pt-2 text-sm font-noli-medium text-foreground-muted">
+            <T>Options</T>
+          </Text>
+          <Animated.View
+            className="mx-4 overflow-hidden rounded-2xl bg-grouped-card"
+            layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
+          >
+            {session.displayedDescriptors.map((descriptor) => {
+              if (descriptor.type === "select") {
+                return (
+                  <Animated.View
+                    key={descriptor.id}
+                    entering={
+                      props.animationsReady ? THREAD_SETTINGS_OPTION_ENTER_TRANSITION : undefined
+                    }
+                    exiting={
+                      props.animationsReady ? THREAD_SETTINGS_OPTION_EXIT_TRANSITION : undefined
+                    }
+                    layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
+                  >
+                    <DisclosureRow
+                      label={descriptor.label}
+                      value={
+                        session.promptTraits.ultrathinkPromptControlled &&
+                        descriptor.id === session.promptTraits.primarySelectDescriptor?.id
+                          ? "Ultrathink"
+                          : getProviderOptionCurrentLabel(
+                              descriptor,
+                              session.displayedModelSelection,
+                              session.reportedModelSelection,
+                            )
+                      }
+                      onPress={() => props.onOpenSubmenu({ kind: "descriptor", id: descriptor.id })}
+                    />
+                  </Animated.View>
+                );
+              }
+              return (
+                <Animated.View
+                  key={descriptor.id}
+                  entering={
+                    props.animationsReady ? THREAD_SETTINGS_OPTION_ENTER_TRANSITION : undefined
                   }
-                  onPress={() => props.onOpenSubmenu({ kind: "descriptor", id: descriptor.id })}
+                  exiting={
+                    props.animationsReady ? THREAD_SETTINGS_OPTION_EXIT_TRANSITION : undefined
+                  }
+                  layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
+                >
+                  <SwitchRow
+                    label={descriptor.label}
+                    value={descriptor.currentValue ?? false}
+                    onValueChange={(value) => session.applyOptionChange(descriptor.id, value)}
+                  />
+                </Animated.View>
+              );
+            })}
+            {session.planFirst ? (
+              <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+                <SwitchRow
+                  label={gt`Plan first`}
+                  detail={gt`The next message makes a plan in plan mode, then another turn carries it out.`}
+                  value={session.planFirst.armed}
+                  disabled={session.planFirst.disabled}
+                  onValueChange={session.setPlanFirst}
+                  isLast={session.modelOnly}
                 />
               </Animated.View>
-            );
-          }
-          return (
-            <Animated.View
-              key={descriptor.id}
-              entering={props.animationsReady ? THREAD_SETTINGS_OPTION_ENTER_TRANSITION : undefined}
-              exiting={props.animationsReady ? THREAD_SETTINGS_OPTION_EXIT_TRANSITION : undefined}
-              layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}
-            >
-              <SwitchRow
-                label={descriptor.label}
-                value={descriptor.currentValue ?? false}
-                onValueChange={(value) => session.applyOptionChange(descriptor.id, value)}
-              />
-            </Animated.View>
-          );
-        })}
-        <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
-          <DisclosureRow
-            isLast
-            label={gt({ context: "agent permission mode setting" })`Runtime`}
-            value={(() => {
-              const label = session.runtimeModeChoices.find(
-                (choice) => choice.mode === session.runtimeMode,
-              )?.label;
-              return label === undefined ? undefined : m(label);
-            })()}
-            onPress={() => props.onOpenSubmenu({ kind: "runtime" })}
-          />
-        </Animated.View>
-      </Animated.View>
+            ) : null}
+            {!session.modelOnly ? (
+              <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+                <DisclosureRow
+                  isLast
+                  label={gt({ context: "agent permission mode setting" })`Runtime`}
+                  value={(() => {
+                    const label = session.runtimeModeChoices.find(
+                      (choice) => choice.mode === session.runtimeMode,
+                    )?.label;
+                    return label === undefined ? undefined : m(label);
+                  })()}
+                  onPress={() => props.onOpenSubmenu({ kind: "runtime" })}
+                />
+              </Animated.View>
+            ) : null}
+          </Animated.View>
+        </>
+      ) : null}
 
-      {/* Hiding models is a settings write, which a chat-only session can't make. */}
-      {session.canWriteSettings ? (
+      {/* Hiding models is a settings write, which a chat-only session can't make. A setting's
+          pick offers only its own list, so it manages no catalog. */}
+      {session.canWriteSettings && !session.modelOnly ? (
         <>
           <Text className="px-5 pb-2 pt-7 text-sm font-noli-medium text-foreground-muted">
             {gt({ context: "section heading for the model catalog" })`Catalog`}
@@ -1187,6 +1293,7 @@ function ThreadSettingsMainContent(props: {
   const m = useMessages();
   const locale = useLocale();
   const session = useThreadSettingsSession();
+  const presentation = useThreadSettingsPickerPresentation();
   const refreshProvidersCommand = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -1254,6 +1361,24 @@ function ThreadSettingsMainContent(props: {
     }
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
+    }
+    if (item.kind === "auto") {
+      if (session.autoModel === undefined) return null;
+      const auto = session.autoModel;
+      return (
+        <View className="mx-4 mb-4 overflow-hidden rounded-2xl">
+          <ChoiceRow
+            label={gt({ context: "model picker choice where the server chooses the model" })`Auto`}
+            description={gt`Chooses a model and effort for this task`}
+            selected={auto.picked && session.pendingModel === null}
+            onPress={() => {
+              auto.onPick();
+              presentation.onClose();
+            }}
+            isLast
+          />
+        </View>
+      );
     }
     if (item.kind === "empty") {
       return (
@@ -1614,6 +1739,7 @@ export function ExistingThreadSettingsRouteScreen({
   const draftKey = activeComposerDraftKey(threadKey, route.params.draftKey, queuedRunEdit);
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
+  const planFirstArmed = usePlanFirstArmed(threadKey);
   const prompt = useComposerDraft(draftKey).text;
 
   if (!selectedThread) {
@@ -1625,15 +1751,19 @@ export function ExistingThreadSettingsRouteScreen({
     selectedThreadCwd,
   );
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
-  const lockedProviderInstanceId = threadAllowsProviderSwitch({
-    thread: selectedThread,
-    projection: structure?.projection,
-  })
-    ? undefined
-    : modelSelection.instanceId;
+  // Auto still holds the thread's first message: it is no model, and any model may replace it.
+  const onAuto = isAutoModelSelection(modelSelection);
+  const lockedProviderInstanceId =
+    onAuto ||
+    threadAllowsProviderSwitch({
+      thread: selectedThread,
+      projection: structure?.projection,
+    })
+      ? undefined
+      : modelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfig,
-    modelSelection,
+    onAuto ? null : modelSelection,
     lockedProviderInstanceId,
     selectedThread.projectId,
   );
@@ -1645,6 +1775,13 @@ export function ExistingThreadSettingsRouteScreen({
     ) ?? null;
   const updateModelSelection = (selection: ModelSelection) =>
     selectThreadModel(route.params, selection);
+  const prewalkFrom = serverConfig?.settings.accountRouting.prewalk.from;
+  const providers = serverConfig?.providers ?? [];
+  // A queued message being edited is not the next message, and a thread on Auto does not plan.
+  const offersPlanFirst =
+    draftKey === threadKey &&
+    !onAuto &&
+    planFirstOffered(modelSelection.instanceId, prewalkFrom, providers);
 
   return (
     <ThreadSettingsPickerScreen
@@ -1653,8 +1790,19 @@ export function ExistingThreadSettingsRouteScreen({
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
-      providerInstanceId={modelSelection.instanceId}
+      {...(onAuto ? {} : { providerInstanceId: modelSelection.instanceId })}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
+      {...(offersPlanFirst
+        ? {
+            planFirst: {
+              armed: planFirstArmed,
+              allowedOn: (instanceId: ProviderInstanceId) =>
+                canSendPlanFirst(instanceId, prewalkFrom, providers),
+              onChange: (armed: boolean) =>
+                armed ? armPlanFirst(threadKey) : disarmPlanFirst(threadKey),
+            },
+          }
+        : {})}
       providerGroups={groupByProvider(modelOptions)}
       selectedModel={modelSelection}
       prompt={prompt}
@@ -1667,6 +1815,7 @@ export function ExistingThreadSettingsRouteScreen({
         );
         rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
         updateModelSelection(selection);
+        leavePlanFirstForModelPick(route.params, structure?.projection.runs ?? []);
       }}
       restoreSelection={withRememberedModelOptions}
       optionDescriptors={resolveProviderOptionDescriptors({
@@ -1709,6 +1858,10 @@ export function NewTaskThreadSettingsRouteScreen() {
       onUpdateOptionSelections={flow.setSelectedModelOptions}
       runtimeMode={flow.runtimeMode}
       onUpdateRuntimeMode={flow.setRuntimeMode}
+      {...(flow.autoModel.offered
+        ? { autoModel: { picked: flow.autoModel.picked, onPick: flow.autoModel.pick } }
+        : {})}
+      {...(flow.planFirst ? { planFirst: flow.planFirst } : {})}
       onClose={() => navigation.goBack()}
     />
   );
