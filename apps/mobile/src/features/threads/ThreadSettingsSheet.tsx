@@ -725,8 +725,8 @@ function ThreadSettingsSessionProvider(
     });
     if (pressedIsApplied || option.key !== pendingModel?.key) {
       setStagedPrompt(null);
+      setStagedPlanFirst(false);
     }
-    if (pressedIsApplied) setStagedPlanFirst(false);
     setPendingModel((current) =>
       pendingModelAfterPress({
         current,

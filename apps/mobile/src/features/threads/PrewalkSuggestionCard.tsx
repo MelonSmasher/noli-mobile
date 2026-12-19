@@ -59,6 +59,7 @@ export function PrewalkSuggestionCard(props: {
       environmentId: props.threadRef.environmentId,
       input: {
         ...start,
+        creationSource: "mobile",
         runtimeMode,
         interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       },

@@ -2,7 +2,7 @@ import { useComposerAttachmentActions } from "./use-composer-attachment-actions"
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
-import { AuthOrchestrationOperateScope } from "@noli/contracts";
+import { AuthOrchestrationOperateScope, isAutoModelSelection } from "@noli/contracts";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@noli/client-runtime/state/context-window";
@@ -863,8 +863,11 @@ export function useThreadComposerState(input: {
     const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);
     // Read once, so an arm made while this send is in flight belongs to the next message.
     const arm = beforeDispatch === undefined ? readPlanFirstArm(threadKey) : undefined;
+    // A thread Auto still holds does not plan first, as on the desktop.
     const planFirstArm =
-      arm !== undefined && canSendPlanFirstOn(modelSelection.instanceId, serverConfig)
+      arm !== undefined &&
+      !isAutoModelSelection(modelSelection) &&
+      canSendPlanFirstOn(modelSelection.instanceId, serverConfig)
         ? arm
         : undefined;
     // An arm the machine rules out ends here, as on the desktop. Before its config loads, the arm
