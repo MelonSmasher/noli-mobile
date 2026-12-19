@@ -12343,5 +12343,22 @@
   "48ccf4190b671dc7": ["Resets ", ["time"]],
   "d476966d0432c477": ["Reset ", ["time"]],
   "46119b67f9a0235a": ["Resumes ", ["time"]],
-  "80dfbd830cae1af9": "Reset time unavailable; retry manually"
+  "80dfbd830cae1af9": "Reset time unavailable; retry manually",
+  "e7afa80cd7612584": "Docker approval",
+  "b4707ca271ed6492": "Decline",
+  "4222a1f88e11aacb": "Always for this project",
+  "53ba69bbc26f9ad6": "Allow for this thread",
+  "173c8f4c7ea2e6c9": "Always for Docker in this project",
+  "a2bf0a2fd737c8ab": "Answering Docker requests needs terminal access to this machine.",
+  "4ab63dac213f3c11": [
+    "Codex's sandbox blocks Docker. Run",
+    " ",
+    { "i": 1, "v": "v" },
+    " ",
+    "outside it? Noli checks what it sends through this thread's Docker socket, but outside the sandbox it can also write files outside the workspace (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

@@ -2013,6 +2013,7 @@ function ThreadDetailBody(
                             <PendingApprovalCard
                               canOperateThread={props.canOperateThread}
                               approval={props.activePendingApproval}
+                              thread={props.selectedThreadDetailRef}
                               respondingApprovalId={props.respondingApprovalId}
                               onRespond={props.onRespondToApproval}
                             />

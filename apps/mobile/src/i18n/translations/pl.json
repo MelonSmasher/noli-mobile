@@ -13582,5 +13582,20 @@
   "48ccf4190b671dc7": ["Reset o ", ["time"]],
   "d476966d0432c477": ["Reset ", ["time"]],
   "46119b67f9a0235a": ["Wznawia się ", ["time"]],
-  "80dfbd830cae1af9": "Czas resetu niedostępny; ponów ręcznie"
+  "80dfbd830cae1af9": "Czas resetu niedostępny; ponów ręcznie",
+  "e7afa80cd7612584": "Zatwierdzenie Dockera",
+  "b4707ca271ed6492": "Odrzuć",
+  "4222a1f88e11aacb": "Zawsze w tym projekcie",
+  "53ba69bbc26f9ad6": "Zezwól dla tego wątku",
+  "173c8f4c7ea2e6c9": "Zawsze dla Dockera w tym projekcie",
+  "a2bf0a2fd737c8ab": "Odpowiadanie na żądania Dockera wymaga dostępu do terminala na tej maszynie.",
+  "4ab63dac213f3c11": [
+    "Piaskownica Codex blokuje Dockera. Uruchomić ",
+    { "i": 1, "v": "v" },
+    " poza nią? Noli sprawdza, co polecenie wysyła przez gniazdo Dockera tego wątku, ale poza piaskownicą może ono też zapisywać pliki poza obszarem roboczym (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

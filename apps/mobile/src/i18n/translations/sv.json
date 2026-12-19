@@ -12398,5 +12398,20 @@
   "48ccf4190b671dc7": ["Återställs ", ["time"]],
   "d476966d0432c477": ["Återställdes ", ["time"]],
   "46119b67f9a0235a": ["Återupptas ", ["time"]],
-  "80dfbd830cae1af9": "Återställningstiden är inte tillgänglig; försök igen manuellt"
+  "80dfbd830cae1af9": "Återställningstiden är inte tillgänglig; försök igen manuellt",
+  "e7afa80cd7612584": "Godkännande av Docker",
+  "b4707ca271ed6492": "Avböj",
+  "4222a1f88e11aacb": "Alltid för det här projektet",
+  "53ba69bbc26f9ad6": "Tillåt för den här tråden",
+  "173c8f4c7ea2e6c9": "Alltid för Docker i det här projektet",
+  "a2bf0a2fd737c8ab": "Att svara på Docker-begäranden kräver terminalåtkomst till den här datorn.",
+  "4ab63dac213f3c11": [
+    "Codex sandlåda blockerar Docker. Köra ",
+    { "i": 1, "v": "v" },
+    " utanför den? Noli kontrollerar vad den skickar via trådens Docker-socket, men utanför sandlådan kan den också skriva filer utanför arbetsytan (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

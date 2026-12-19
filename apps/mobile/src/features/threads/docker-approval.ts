@@ -1,0 +1,34 @@
+import type { DockerApprovalAnswer, DockerApprovalDetail } from "@noli/contracts";
+import { msg, type Msg } from "gt-react-native";
+
+const ANSWER_ORDER = ["decline", "allowProject", "allowOnce", "allowThread"] as const;
+
+const ANSWER_LABELS = {
+  decline: msg({ context: "verb, response to an approval request" })`Decline`,
+  allowOnce: msg("Allow once"),
+  allowProject: msg("Always for this project"),
+  allowThread: msg("Allow for this thread"),
+  allowProjectCodex: msg("Always for Docker in this project"),
+} as const;
+
+/**
+ * The answers to offer, in the desktop's order: those the approval takes that this session may
+ * give. "Always for this project" names Docker when Codex asks, since it allows any command there.
+ */
+export function dockerApprovalAnswers(
+  detail: Pick<DockerApprovalDetail, "answers" | "source">,
+  permitted: Readonly<Record<DockerApprovalAnswer, boolean>>,
+): ReadonlyArray<{ readonly choice: DockerApprovalAnswer; readonly label: string | Msg }> {
+  return ANSWER_ORDER.filter((choice) => detail.answers.includes(choice) && permitted[choice]).map(
+    (choice) => ({
+      choice,
+      label:
+        choice === "allowProject" && detail.source === "codex"
+          ? ANSWER_LABELS.allowProjectCodex
+          : ANSWER_LABELS[choice],
+    }),
+  );
+}
+
+/** The approval's title, as the desktop's row names it. */
+export const DOCKER_APPROVAL_LABEL = msg("Docker approval");

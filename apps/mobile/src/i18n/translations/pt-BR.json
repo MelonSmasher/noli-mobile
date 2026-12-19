@@ -12498,5 +12498,20 @@
   "48ccf4190b671dc7": ["Renova ", ["time"]],
   "d476966d0432c477": ["Renovado ", ["time"]],
   "46119b67f9a0235a": ["Retoma ", ["time"]],
-  "80dfbd830cae1af9": "Horário de renovação indisponível; tente novamente manualmente"
+  "80dfbd830cae1af9": "Horário de renovação indisponível; tente novamente manualmente",
+  "e7afa80cd7612584": "Aprovação do Docker",
+  "b4707ca271ed6492": "Recusar",
+  "4222a1f88e11aacb": "Sempre neste projeto",
+  "53ba69bbc26f9ad6": "Permitir para este thread",
+  "173c8f4c7ea2e6c9": "Sempre para o Docker neste projeto",
+  "a2bf0a2fd737c8ab": "Responder a pedidos do Docker exige acesso ao terminal desta máquina.",
+  "4ab63dac213f3c11": [
+    "A sandbox do Codex bloqueia o Docker. Executar ",
+    { "i": 1, "v": "v" },
+    " fora dela? O Noli confere o que ele envia pelo socket do Docker desta thread, mas fora da sandbox ele também pode gravar arquivos fora do workspace (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }
