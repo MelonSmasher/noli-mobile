@@ -9,9 +9,17 @@ import "./src/lib/storageBackstop";
 // The storage gate: nothing that reads or writes storage loads before it passes (bootStorage.ts).
 import { bootStorage } from "./src/lib/bootStorage";
 import { whenStorageReady } from "./src/lib/storageGate";
+import { isStorageStuck, subscribeStorageStuck } from "./src/lib/storageStuck";
+import { StorageStuckScreen } from "./src/lib/StorageStuckScreen";
 import { registerRootComponent } from "expo";
 import * as SplashScreen from "expo-splash-screen";
-import { createElement, useEffect, useState, type ComponentType } from "react";
+import {
+  createElement,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+} from "react";
 
 // The splash stays up while the gate holds: a launch while the phone is locked waits there.
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -43,6 +51,11 @@ void startAppLoad();
 
 function LaunchRoot() {
   const [App, setApp] = useState<ComponentType | null>(() => loadedApp);
+  // Storage that stays closed never loads the app: say so on a still screen, over the splash.
+  const stuck = useSyncExternalStore(subscribeStorageStuck, isStorageStuck);
+  useEffect(() => {
+    if (stuck && App === null) void SplashScreen.hideAsync().catch(() => {});
+  }, [stuck, App]);
   useEffect(() => {
     if (App !== null) return;
     let active = true;
@@ -53,7 +66,8 @@ function LaunchRoot() {
       active = false;
     };
   }, [App]);
-  return App === null ? null : createElement(App);
+  if (App !== null) return createElement(App);
+  return stuck ? createElement(StorageStuckScreen) : null;
 }
 
 registerRootComponent(LaunchRoot);

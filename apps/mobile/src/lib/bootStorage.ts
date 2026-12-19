@@ -12,6 +12,7 @@ import {
   type StorageOpening,
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
+import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
 const STORAGE_DIRECTORY = "noli-storage";
@@ -79,6 +80,8 @@ function nativeSteps(): StorageGateSteps<OpenedStorage> {
           ),
         ),
       );
+      // The app never loads: once the alert is gone, the launch root shows the same words, still.
+      markStorageStuck();
     },
     warn: (message, cause) => console.warn(message, cause),
   };

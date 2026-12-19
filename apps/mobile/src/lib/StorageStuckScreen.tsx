@@ -1,0 +1,36 @@
+import { msg } from "gt-react-native";
+import { StyleSheet, Text, useColorScheme, View } from "react-native";
+
+import { m } from "../i18n/messages";
+
+/**
+ * Shown when storage stays closed for this launch: nothing that reads storage has loaded, so this
+ * screen uses plain React Native and the system's colours. It says what the alert said, and stays.
+ */
+export function StorageStuckScreen() {
+  const dark = useColorScheme() === "dark";
+  const colors = dark ? DARK : LIGHT;
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]} testID="storage-stuck">
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.title }]}>
+        {m(msg("Noli can’t open its data"))}
+      </Text>
+      <Text style={[styles.body, { color: colors.body }]}>
+        {m(
+          msg(
+            "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
+          ),
+        )}
+      </Text>
+    </View>
+  );
+}
+
+const LIGHT = { background: "#f4f4f0", title: "#1c1c1e", body: "#5c5c60" };
+const DARK = { background: "#111113", title: "#f2f2f4", body: "#a4a4aa" };
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
+  title: { fontSize: 20, fontWeight: "600", textAlign: "center" },
+  body: { fontSize: 16, lineHeight: 22, textAlign: "center", maxWidth: 420 },
+});
