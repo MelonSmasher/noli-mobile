@@ -46,6 +46,7 @@ import Animated, {
 
 import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 import { setListScrolling } from "../../lib/list-scroll-activity";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { SwipeRowActivationContext, type SwipeRowActivation } from "./swipe-row-activation";
@@ -772,7 +773,7 @@ function SwipeActionButton(props: {
           }
           style={[
             {
-              borderRadius: 999,
+              borderRadius: NOLI_RADIUS.control,
               height: circleSize,
               left: 0,
               position: "absolute",

@@ -13,6 +13,8 @@ const TRACK_WIDTH = THUMB * 2 - 2;
 const TRACK_HEIGHT = THUMB + 4;
 // At least 48 tall to touch, as the platform switches were.
 const HIT_SLOP = { top: 10, bottom: 10, left: 6, right: 6 };
+// A press within this long of the touch ending is that touch's own press.
+const TOUCH_PRESS_WINDOW_MS = 250;
 
 /**
  * Noli's switch is a rocker (noli/docs/internals/11_design-language.md): a square track and a
@@ -32,14 +34,19 @@ export function RockerSwitch(props: ThemedSwitchProps) {
     const next = I18nManager.isRTL ? displacementX < 0 : displacementX > 0;
     if (next !== on) props.onValueChange?.(next);
   });
-  const [{ drag, consumeDrag }] = useState(() => {
-    const shared = { startX: 0, dragged: false };
+  const [{ drag, endTouch, consumeDrag }] = useState(() => {
+    const shared = { startX: 0, dragged: false, releasedAt: -Infinity };
     return {
-      // True once for a press that ends a drag; clearing it lets the next activation count.
+      // Marks the end of a touch; a press straight after it comes from that touch.
+      endTouch: () => {
+        shared.releasedAt = Date.now();
+      },
+      // True for a press that ends a drag. A screen reader's or keyboard's activation follows no
+      // touch, so it always counts.
       consumeDrag: () => {
         const dragged = shared.dragged;
         shared.dragged = false;
-        return dragged;
+        return dragged && Date.now() - shared.releasedAt < TOUCH_PRESS_WINDOW_MS;
       },
       drag: Gesture.Pan()
         .activeOffsetX([-8, 8])
@@ -73,7 +80,10 @@ export function RockerSwitch(props: ThemedSwitchProps) {
         accessibilityState={{ checked: on, disabled: Boolean(props.disabled) }}
         hitSlop={HIT_SLOP}
         onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
+        onPressOut={() => {
+          setPressed(false);
+          endTouch();
+        }}
         testID={props.testID}
         style={props.style}
       >
