@@ -9,10 +9,11 @@ interface NoliStorageModule {
   prepareStorageDirectory(name: string): string;
   /**
    * iOS: excludes Documents and Application Support from backup and gives them file protection
-   * `completeUntilFirstUserAuthentication`. Android excludes every domain through
+   * `completeUntilFirstUserAuthentication`. Throws when a directory is not out of backups, and
+   * returns the file-protection refusals. Android excludes every domain through
    * plugins/withNoBackupStorage.cjs.
    */
-  protectAppDirectories(): void;
+  protectAppDirectories(): string[];
   /** iOS: the file protection class at `uri`, or null where the volume has none. */
   fileProtection(uri: string): string | null;
   /** iOS: whether the file or directory at `uri` is excluded from backup. */

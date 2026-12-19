@@ -8,12 +8,17 @@ import { whenProtectedDataAvailable } from "./protectedData";
 import { protectUntilDone } from "./storageBackstopRetry";
 import { holdStorageUntil } from "./storageProtection";
 
+// Only the backup exclusion holds storage: the file-protection class it also sets is already
+// iOS's default for app data, so a refusal there is logged.
 function protectAppDirectories(): boolean {
   try {
-    noliStorage().protectAppDirectories();
+    const protectionFailures = noliStorage().protectAppDirectories();
+    if (protectionFailures.length > 0) {
+      console.warn("[storage] could not set the directories' file protection", protectionFailures);
+    }
     return true;
   } catch (error) {
-    console.warn("[storage] could not protect the app's directories", error);
+    console.warn("[storage] could not keep the app's directories out of backups", error);
     return false;
   }
 }

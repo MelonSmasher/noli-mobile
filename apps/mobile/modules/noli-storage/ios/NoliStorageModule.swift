@@ -35,10 +35,12 @@ public final class NoliStorageModule: Module {
     /// (section 9.3 of .noli-port/PORT-PLAN.md): Documents and Application Support are excluded
     /// from backup and take `completeUntilFirstUserAuthentication`, the class the vault and the
     /// Mesh state use, so a write while the phone is locked still succeeds. Run on every launch:
-    /// a restore or migration can clear either.
-    Function("protectAppDirectories") { () throws -> Void in
+    /// a restore or migration can clear either. Throws when a directory is not out of backups;
+    /// returns the file-protection refusals, since that class is already iOS's default.
+    Function("protectAppDirectories") { () throws -> [String] in
       // Each directory and each attribute is tried on its own, so one refusal leaves no other undone.
-      var failures: [String] = []
+      var backupFailures: [String] = []
+      var protectionFailures: [String] = []
       for kind in [FileManager.SearchPathDirectory.documentDirectory, .applicationSupportDirectory] {
         do {
           var directory = try FileManager.default.url(
@@ -52,7 +54,7 @@ public final class NoliStorageModule: Module {
             values.isExcludedFromBackup = true
             try directory.setResourceValues(values)
           } catch {
-            failures.append("\(directory.lastPathComponent) backup exclusion: \(error.localizedDescription)")
+            backupFailures.append("\(directory.lastPathComponent) backup exclusion: \(error.localizedDescription)")
           }
           do {
             try FileManager.default.setAttributes(
@@ -60,15 +62,16 @@ public final class NoliStorageModule: Module {
               ofItemAtPath: directory.path
             )
           } catch {
-            failures.append("\(directory.lastPathComponent) file protection: \(error.localizedDescription)")
+            protectionFailures.append("\(directory.lastPathComponent) file protection: \(error.localizedDescription)")
           }
         } catch {
-          failures.append("\(kind): \(error.localizedDescription)")
+          backupFailures.append("\(kind): \(error.localizedDescription)")
         }
       }
-      if !failures.isEmpty {
-        throw DirectoryProtectionError(failures: failures)
+      if !backupFailures.isEmpty {
+        throw DirectoryProtectionError(failures: backupFailures + protectionFailures)
       }
+      return protectionFailures
     }
 
     /// The file protection class of the file or directory at `uri`, or nil where the volume has

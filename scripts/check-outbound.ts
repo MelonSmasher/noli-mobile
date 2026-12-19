@@ -142,25 +142,13 @@ const SOURCE = [...tracked(APP), ...tracked("patches")].filter((file) =>
     file,
   ),
 );
-const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
-  /t3\.codes/i,
-  /axiom\.co\b/i,
-  /u\.expo\.dev/i,
-  // The rename turns every T3 host into a noli.codes one, so the whole domain is denied.
-  /noli\.codes/i,
-  // Any identifier naming a relay, except the MCP app's message relay and plain prose.
-  /\b(?!(?:relay|relays|relayed|relaying|Relay|Relays|Relaying|mcpAppRelayDocument|runRelay|relaySecret)\b)\w*(?:[Rr]elay|RELAY)\w*/,
-  /clerk/i,
-];
 // Exact strings a file may hold although they name a denied host or library. The composer
 // recognises a copied thread link by its prefix and loads nothing; a plugin removing a manifest
 // entry has to name it.
 const RECOGNISE_THREAD_LINK = 'text.contains("https://app.noli.codes/threads/")';
+const COMPOSER_SWIFT = `${APP}/modules/noli-composer-editor/ios/NoliComposerEditorModule.swift`;
 const ALLOWED_STRINGS = new Map<string, ReadonlyArray<string>>([
-  [
-    `${APP}/modules/noli-composer-editor/ios/NoliComposerEditorModule.swift`,
-    [RECOGNISE_THREAD_LINK],
-  ],
+  [COMPOSER_SWIFT, [RECOGNISE_THREAD_LINK]],
   [
     `${APP}/modules/noli-composer-editor/android/src/main/java/expo/modules/nolicomposereditor/NoliComposerEditorModule.kt`,
     [RECOGNISE_THREAD_LINK],
@@ -173,34 +161,68 @@ const ALLOWED_STRINGS = new Map<string, ReadonlyArray<string>>([
 ]);
 const withoutAllowed = (file: string, text: string) =>
   (ALLOWED_STRINGS.get(file) ?? []).reduce((rest, allowed) => rest.replaceAll(allowed, ""), text);
-const COMPOSER_SWIFT = `${APP}/modules/noli-composer-editor/ios/NoliComposerEditorModule.swift`;
-const deniedBy = (patterns: ReadonlyArray<RegExp>, text: string) =>
-  patterns.some((pattern) => pattern.test(text));
 
-// Each pattern set must catch every planted form and pass every allowed one before its search counts.
-const SOURCE_FIXTURES = {
-  denied: [
-    "https://t3.codes",
-    "https://api.axiom.co/v1/traces",
-    "https://u.expo.dev/project",
-    "https://noli.codes",
-    "https://app.noli.codes/pair?host=x",
-    "wss://relay.noli.codes/v1",
-    "managedRelay",
-    "NOLI_RELAY_URL",
-    "relayUrl",
-    "RelayTracing",
-    "clerk.noli.codes",
-    // The thread-link prefix outside the composer's recognition, or loaded in the composer.
-    'fetch("https://app.noli.codes/threads/123")',
-    `${RECOGNISE_THREAD_LINK} && fetch("https://app.noli.codes/threads/1")`,
-    "relayTokenProvider",
-    "registerDeviceWithRelay",
-    "relayManagedEnvironmentIds",
-    "RelayManagedEndpointProviderKind",
-    "AuthRelayWriteScope",
+/** A denied pattern and the forms it alone must catch, so dropping it fails the gate. */
+type Denied = readonly [pattern: RegExp, planted: ReadonlyArray<string>];
+
+// Each pattern must catch its own planted forms, and every pattern must pass the allowed ones,
+// before the search counts.
+function checkPatterns(
+  kind: string,
+  denied: ReadonlyArray<Denied>,
+  allowed: ReadonlyArray<string>,
+  prepare: (text: string) => string = (text) => text,
+): void {
+  for (const [pattern, planted] of denied) {
+    for (const text of planted) {
+      check(pattern.test(prepare(text)), `control: ${pattern} catches ${kind} ${text}`);
+    }
+  }
+  for (const text of allowed) {
+    check(
+      !denied.some(([pattern]) => pattern.test(prepare(text))),
+      `control: the ${kind} patterns pass ${text}`,
+    );
+  }
+}
+
+const SOURCE_DENIED: ReadonlyArray<Denied> = [
+  [/t3\.codes/i, ["https://t3.codes", "https://app.t3.codes/pair"]],
+  [/axiom\.co\b/i, ["https://api.axiom.co/v1/traces"]],
+  [/u\.expo\.dev/i, ["https://u.expo.dev/project"]],
+  // The rename turns every T3 host into a noli.codes one, so the whole domain is denied.
+  [
+    /noli\.codes/i,
+    [
+      "https://noli.codes",
+      "https://app.noli.codes/pair?host=x",
+      "wss://relay.noli.codes/v1",
+      // The thread-link prefix outside the composer's recognition, or loaded in the composer.
+      'fetch("https://app.noli.codes/threads/123")',
+      `${RECOGNISE_THREAD_LINK} && fetch("https://app.noli.codes/threads/1")`,
+    ],
   ],
-  allowed: [
+  // Any identifier naming a relay, except the MCP app's message relay and plain prose.
+  [
+    /\b(?!(?:relay|relays|relayed|relaying|Relay|Relays|Relaying|mcpAppRelayDocument|runRelay|relaySecret)\b)\w*(?:[Rr]elay|RELAY)\w*/,
+    [
+      "managedRelay",
+      "NOLI_RELAY_URL",
+      "relayUrl",
+      "RelayTracing",
+      "relayTokenProvider",
+      "registerDeviceWithRelay",
+      "relayManagedEnvironmentIds",
+      "RelayManagedEndpointProviderKind",
+      "AuthRelayWriteScope",
+    ],
+  ],
+  [/clerk/i, ["useClerk()", "@clerk/clerk-expo", "ClerkProvider"]],
+];
+checkPatterns(
+  "source",
+  SOURCE_DENIED,
+  [
     RECOGNISE_THREAD_LINK,
     "mcpAppRelayDocument",
     "relaySecret",
@@ -208,19 +230,8 @@ const SOURCE_FIXTURES = {
     "the message relay relays what it relayed",
     "DisclosureLayout",
   ],
-};
-for (const text of SOURCE_FIXTURES.denied) {
-  check(
-    deniedBy(SOURCE_PATTERNS, withoutAllowed(COMPOSER_SWIFT, text)),
-    `control: the source patterns catch ${text}`,
-  );
-}
-for (const text of SOURCE_FIXTURES.allowed) {
-  check(
-    !deniedBy(SOURCE_PATTERNS, withoutAllowed(COMPOSER_SWIFT, text)),
-    `control: the source patterns pass ${text}`,
-  );
-}
+  (text) => withoutAllowed(COMPOSER_SWIFT, text),
+);
 
 const sourceText = new Map(SOURCE.map((file) => [file, withoutAllowed(file, read(file))]));
 const sourceHits = (pattern: RegExp) =>
@@ -229,7 +240,7 @@ check(
   sourceHits(/PlatformConnectionSource/).length > 0,
   `control: the source search reads ${SOURCE.length} files and finds a symbol that exists (PlatformConnectionSource)`,
 );
-for (const pattern of SOURCE_PATTERNS) {
+for (const [pattern] of SOURCE_DENIED) {
   const found = sourceHits(pattern);
   check(
     found.length === 0,
@@ -240,7 +251,7 @@ for (const pattern of SOURCE_PATTERNS) {
 // Native build files. The native dependency gate resolves the real graph at promotion; this
 // catches a declaration on every pull request.
 const NATIVE = [...tracked(APP), ...tracked("patches")].filter((file) =>
-  /(?:\.gradle(?:\.kts)?|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins?\/.+\.[cm]?[jt]s|app\.plugin\.[cm]?[jt]s|\.patch)$/.test(
+  /(?:\.gradle(?:\.kts)?|\.toml|\.properties|\.pro|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins?\/.+\.[cm]?[jt]s|app\.plugin\.[cm]?[jt]s|\.patch)$/.test(
     file,
   ),
 );
@@ -250,42 +261,64 @@ check(
   `control: ${NATIVE.length} native build files read, and they name a real dependency (expo-modules-core)`,
 );
 // Gradle coordinates and CocoaPods names alike: com.google.mlkit, GoogleMLKit, MLKitBarcodeScanning.
-const NATIVE_PATTERNS: ReadonlyArray<RegExp> = [
-  /mlkit/i,
-  /firebase/i,
-  /com\.google\.android\.gms|play-services/i,
-  /datatransport/i,
-  /GoogleUtilities|RecaptchaInterop|AppCheck/,
-  /googleServicesFile|google-services/i,
-];
-const NATIVE_FIXTURES = {
-  denied: [
-    'implementation "com.google.mlkit:barcode-scanning:17.3.0"',
-    's.dependency "GoogleMLKit/BarcodeScanning"',
-    "pod 'MLKitBarcodeScanning'",
-    's.dependency "FirebaseMessaging"',
-    'implementation "com.google.firebase:firebase-messaging"',
-    'implementation "com.google.android.gms:play-services-base:18.5.0"',
-    'implementation "com.google.android.datatransport:transport-runtime"',
-    's.dependency "GoogleUtilities/Environment"',
-    's.dependency "FirebaseAppCheckInterop"',
-    "googleServicesFile: './google-services.json'",
+const NATIVE_DENIED: ReadonlyArray<Denied> = [
+  [
+    /mlkit/i,
+    [
+      'implementation "com.google.mlkit:barcode-scanning:17.3.0"',
+      's.dependency "GoogleMLKit/BarcodeScanning"',
+      "pod 'MLKitBarcodeScanning'",
+    ],
   ],
-  allowed: ['s.dependency "ExpoModulesCore"', 'implementation project(":expo-modules-core")'],
-};
-for (const text of NATIVE_FIXTURES.denied) {
-  check(deniedBy(NATIVE_PATTERNS, text), `control: the native patterns catch ${text}`);
-}
-for (const text of NATIVE_FIXTURES.allowed) {
-  check(!deniedBy(NATIVE_PATTERNS, text), `control: the native patterns pass ${text}`);
-}
-for (const pattern of NATIVE_PATTERNS) {
+  [
+    /firebase/i,
+    ['s.dependency "FirebaseMessaging"', 'implementation "com.google.firebase:firebase-messaging"'],
+  ],
+  [
+    /com\.google\.android\.gms|play-services/i,
+    ['implementation "com.google.android.gms:play-services-base:18.5.0"'],
+  ],
+  [/datatransport/i, ['implementation "com.google.android.datatransport:transport-runtime"']],
+  [
+    /GoogleUtilities|RecaptchaInterop|AppCheck/,
+    ['s.dependency "GoogleUtilities/Environment"', 's.dependency "AppCheckCore"'],
+  ],
+  [/googleServicesFile|google-services/i, ["googleServicesFile: './google-services.json'"]],
+];
+checkPatterns("native", NATIVE_DENIED, [
+  's.dependency "ExpoModulesCore"',
+  'implementation project(":expo-modules-core")',
+]);
+for (const [pattern] of NATIVE_DENIED) {
   const found = [...nativeText].filter(([, text]) => pattern.test(text)).map(([file]) => file);
   check(
     found.length === 0,
     `no native build file matches ${pattern}${found.length ? `: ${found.join(", ")}` : ""}`,
   );
 }
+
+// Settings that keep ML Kit and Play services out without declaring anything: expo-camera's
+// barcode scanner off, its document scanner off, and the library built from source, since the
+// prebuilt one brings both scanners' dependencies whatever its settings say.
+const appConfig = read(`${APP}/app.config.ts`);
+const cameraConfig = /"expo-camera",\s*\{([^}]*)\}/.exec(appConfig)?.[1] ?? "";
+check(
+  /\bbarcodeScannerEnabled:\s*false\b/.test(cameraConfig),
+  "expo-camera's plugin keeps barcodeScannerEnabled: false",
+);
+check(
+  appConfig.includes('"./plugins/withoutCameraDocumentScanner.cjs"'),
+  "app.config.ts applies withoutCameraDocumentScanner",
+);
+const autolinking = (
+  JSON.parse(read(`${APP}/package.json`)) as {
+    expo?: { autolinking?: { buildFromSource?: ReadonlyArray<string> } };
+  }
+).expo?.autolinking;
+check(
+  autolinking?.buildFromSource?.includes("expo-camera") === true,
+  "expo-camera is built from source (expo.autolinking.buildFromSource)",
+);
 
 if (failures.length > 0) {
   console.error(`outbound check failed: ${failures.length} problem(s)`);
