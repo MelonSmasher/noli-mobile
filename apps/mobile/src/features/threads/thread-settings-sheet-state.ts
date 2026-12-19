@@ -84,6 +84,17 @@ export function visibleCatalogModels(input: {
   );
 }
 
+/**
+ * Whether pressing a model presses the one already applied (which stages nothing). On Auto, the
+ * applied model is only Auto's fallback: pressing it picks it, which leaves Auto.
+ */
+export function modelPressIsApplied(input: {
+  readonly applied: boolean;
+  readonly autoPicked: boolean;
+}): boolean {
+  return input.applied && !input.autoPicked;
+}
+
 export function pendingModelAfterPress(input: {
   readonly current: ModelOption | null;
   readonly pressed: ModelOption;

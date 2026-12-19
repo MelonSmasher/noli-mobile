@@ -6,7 +6,7 @@ import type { EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@noli/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@noli/client-runtime/providerSkills";
-import { resolveAutoModelPicked, useAutoModelChoice } from "../../state/auto-model-picks";
+import { useDraftAutoModel } from "../../state/use-draft-auto-model";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -306,6 +306,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     text: draftMessage,
     attachments: draftAttachments,
     context: draftContext,
+    modelSelection: draftModelSelection,
   } = useComposerDraft(composerDraftKey);
   const queuedEdit = props.queuedEdit ?? null;
   const queuedEditAttachments =
@@ -670,16 +671,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
 
   // A new draft on Auto, or a thread whose first message Auto still holds.
-  const autoModelChoice = useAutoModelChoice(props.isDraft ? (props.draftKey ?? null) : null);
-  const showsAuto =
-    isAutoModelSelection(currentModelSelection) ||
-    (props.isDraft === true &&
-      resolveAutoModelPicked({
-        offered: props.serverConfig?.autoModel === true,
-        choice: autoModelChoice,
-        forNewThreads:
-          props.serverConfig?.settings.accountRouting?.autoModel?.forNewThreads === true,
-      }));
+  const draftOnAuto = useDraftAutoModel(
+    props.isDraft ? (props.draftKey ?? null) : null,
+    props.serverConfig,
+    draftModelSelection,
+  );
+  const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
   // Auto is no provider: on it, any provider's model may be picked.
   const lockedProviderInstanceId =
     props.canSwitchProvider || isAutoModelSelection(currentModelSelection)

@@ -125,6 +125,7 @@ import {
 } from "./thread-settings-options";
 import {
   canCommitPendingModel,
+  modelPressIsApplied,
   favoriteCatalogModels,
   modelFavoriteKey,
   pendingModelAfterPress,
@@ -677,14 +678,18 @@ function ThreadSettingsSessionProvider(
 
   const pressModel = (option: ModelOption) => {
     void Haptics.selectionAsync();
-    if (isApplied(option) || option.key !== pendingModel?.key) {
+    const pressedIsApplied = modelPressIsApplied({
+      applied: isApplied(option),
+      autoPicked: props.autoModel?.picked === true,
+    });
+    if (pressedIsApplied || option.key !== pendingModel?.key) {
       setStagedPrompt(null);
     }
     setPendingModel((current) =>
       pendingModelAfterPress({
         current,
         pressed: option,
-        pressedIsApplied: isApplied(option),
+        pressedIsApplied,
         restoreSelection: props.restoreSelection,
       }),
     );

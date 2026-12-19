@@ -14,6 +14,7 @@ import {
 import {
   canCommitPendingModel,
   modelMatchesCatalogQuery,
+  modelPressIsApplied,
   pendingModelAfterPress,
 } from "./thread-settings-sheet-state";
 
@@ -121,5 +122,18 @@ describe("thread settings sheet state", () => {
         },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("pressing the applied model on Auto", () => {
+  it("stages it, so Done leaves Auto even with one model and no options", () => {
+    const applied = modelOption("gpt-5");
+    const pressedIsApplied = modelPressIsApplied({ applied: true, autoPicked: true });
+    expect(pressedIsApplied).toBe(false);
+    expect(pendingModelAfterPress({ current: null, pressed: applied, pressedIsApplied })).toBe(
+      applied,
+    );
+    // Off Auto, pressing the applied model still stages nothing.
+    expect(modelPressIsApplied({ applied: true, autoPicked: false })).toBe(true);
   });
 });

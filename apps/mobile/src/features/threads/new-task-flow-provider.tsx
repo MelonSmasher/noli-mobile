@@ -45,11 +45,8 @@ import {
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  resolveAutoModelPicked,
-  setAutoModelChoice,
-  useAutoModelChoice,
-} from "../../state/auto-model-picks";
+import { setAutoModelChoice } from "../../state/auto-model-picks";
+import { useDraftAutoModel } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
@@ -543,13 +540,11 @@ export function NewTaskFlowProvider(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
   const autoModelOffered = selectedEnvironmentServerConfig?.autoModel === true;
-  const autoModelChoice = useAutoModelChoice(selectedProjectDraftKey);
-  const autoModelPicked = resolveAutoModelPicked({
-    offered: autoModelOffered,
-    choice: autoModelChoice,
-    forNewThreads:
-      selectedEnvironmentServerConfig?.settings.accountRouting?.autoModel?.forNewThreads === true,
-  });
+  const autoModelPicked = useDraftAutoModel(
+    selectedProjectDraftKey,
+    selectedEnvironmentServerConfig,
+    selectedProjectDraft.modelSelection,
+  );
   const pickAutoModel = () => {
     if (selectedProjectDraftKey) setAutoModelChoice(selectedProjectDraftKey, true);
   };
