@@ -376,8 +376,9 @@ class NoliMeshRuntimeTest {
     val refusal = BlockingReply().also {
       view.machines.setForwarding(machine, true, it)
     }.rejectionCode()
-    assertEquals(if (started["forwardedDial"] == true) "no_guard" else "unsupported", refusal)
-    assertEquals(NoliMeshNative.headerAbiVersion() >= 2, started["forwardedDial"])
+    assertEquals("no_guard", refusal)
+    assertEquals(true, started["forwardedDial"])
+    assertEquals(2, NoliMeshNative.headerAbiVersion())
     // A connection to a refusing listener is closed at once.
     java.net.Socket("127.0.0.1", port).use { socket ->
       socket.soTimeout = 5_000

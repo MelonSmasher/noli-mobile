@@ -46,16 +46,10 @@ enum MeshCore {
 
     static var linkedAbiVersion: UInt32 { noli_mesh_abi_version() }
 
-    /// Whether this build links `noli_mesh_dial_forwarded` (mobile_c_abi 2).
-    /// `NoliMeshRuntime.podspec` reads the vendored header and sets the flag;
-    /// without it no listener can forward.
-    static var forwardedDialAvailable: Bool {
-        #if NOLI_MESH_FORWARDED_DIAL
-        return true
-        #else
-        return false
-        #endif
-    }
+    /// Whether this build links `noli_mesh_dial_forwarded`: always, since the
+    /// module needs mobile_c_abi 2 (`NoliMeshRuntime.podspec` refuses any other
+    /// header). The transport still asks, so a test dialer can say no.
+    static let forwardedDialAvailable = true
 
     /// Runs `body` with a message buffer and turns a negative status into a `MeshFailure`.
     @discardableResult
@@ -208,7 +202,6 @@ enum MeshCore {
     }
 
     static func dialForwarded(_ handle: UInt64, instanceId: String) throws -> Int32 {
-        #if NOLI_MESH_FORWARDED_DIAL
         var fd: Int32 = -1
         do {
             try call { noli_mesh_dial_forwarded(handle, instanceId, &fd, $0, $1) }
@@ -217,9 +210,6 @@ enum MeshCore {
             throw error
         }
         return try requireDescriptor(fd)
-        #else
-        throw MeshFailure.forwardedDialUnavailable
-        #endif
     }
 
     /// Copies and releases a library-allocated string.

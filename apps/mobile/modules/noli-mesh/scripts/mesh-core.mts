@@ -53,13 +53,24 @@ export interface MeshCoreLock {
 }
 
 /**
- * Reads the fields the download needs. Everything else in the lock is
- * checked by the reference consumer, which rejects any deviation.
+ * The mobile C ABI the module is built for, exactly: it calls the forwarded dial ABI 2 added.
+ * The podspec and the JNI shim refuse any other header too.
+ */
+export const MOBILE_C_ABI = 2;
+
+/**
+ * Reads the fields the download needs, and refuses a lock for another mobile C ABI. Everything
+ * else in the lock is checked by the reference consumer, which rejects any deviation.
  */
 export function readLock(file = LOCK_FILE): MeshCoreLock {
   const parsed = JSON.parse(NodeFS.readFileSync(file, "utf8")) as MeshCoreLock;
   if (typeof parsed.registry !== "string" || typeof parsed.version !== "string") {
     throw new Error(`${file} is not a Mesh Core mobile lock.`);
+  }
+  if (parsed.mobile_c_abi !== MOBILE_C_ABI) {
+    throw new Error(
+      `${file} pins mobile_c_abi ${String(parsed.mobile_c_abi)}; this module needs ${MOBILE_C_ABI}.`,
+    );
   }
   return parsed;
 }
@@ -121,6 +132,7 @@ export interface FetchOptions {
 /** Fetches, verifies and atomically installs one platform's package. Returns the consumer's report. */
 export function fetchPackage(options: FetchOptions): string {
   const lockFile = options.lockFile ?? LOCK_FILE;
+  readLock(lockFile);
   const dest = options.dest ?? vendorPath(options.platform);
   NodeFS.mkdirSync(NodePath.dirname(dest), { recursive: true });
   const result = NodeChildProcess.spawnSync(
@@ -162,9 +174,15 @@ export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.e
   let offline = false;
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index];
-    if (arg === "--from") from = rest[++index];
-    else if (arg === "--cache") cache = rest[++index];
-    else if (arg === "--offline") offline = true;
+    if (arg === "--from" || arg === "--cache") {
+      const value = rest[++index];
+      if (value === undefined || value === "" || value.startsWith("--")) {
+        console.error(`${arg} needs a directory.\n${USAGE}`);
+        return 2;
+      }
+      if (arg === "--from") from = value;
+      else cache = value;
+    } else if (arg === "--offline") offline = true;
     else if (arg === "ios" || arg === "android") platforms.push(arg);
     else {
       console.error(`Unknown argument ${JSON.stringify(arg)}.\n${USAGE}`);

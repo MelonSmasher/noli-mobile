@@ -1,6 +1,6 @@
 /*
  * JNI shim between codes.noli.mobile.mesh.NoliMeshNative and Mesh Core's C
- * ABI (noli_mesh.h, mobile_c_abi 1 and 2). Thin wrappers only: no protocol bytes.
+ * ABI (noli_mesh.h, mobile_c_abi 2). Thin wrappers only: no protocol bytes.
  *
  * Strings cross as UTF-8 byte arrays (JNI's "modified UTF-8" cannot carry
  * supplementary characters or embedded NULs faithfully). Failures throw
@@ -18,6 +18,12 @@
 #include <unistd.h>
 
 #include "noli_mesh.h"
+
+/* The shim calls noli_mesh_dial_forwarded, which mobile_c_abi 2 added, and the
+ * lock pins a release with it: any other header is a stale or foreign package. */
+#if NOLI_MESH_ABI_VERSION != 2
+#error "noli_mesh.h is not mobile_c_abi 2. Run: node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android"
+#endif
 
 #define ERR_LEN 256
 
@@ -301,18 +307,12 @@ JNIEXPORT jint JNICALL Java_codes_noli_mobile_mesh_NoliMeshNative_headerAbiVersi
 	return (jint)NOLI_MESH_ABI_VERSION;
 }
 
-/* noli_mesh_dial_forwarded exists from mobile_c_abi 2. Against an older
- * header the shim says so and every forwarded dial is refused, so no
- * listener can forward. */
+/* Always: the shim needs mobile_c_abi 2, which has noli_mesh_dial_forwarded. */
 JNIEXPORT jboolean JNICALL Java_codes_noli_mobile_mesh_NoliMeshNative_forwardedDialAvailable(JNIEnv *env,
                                                                                             jclass cls) {
 	(void)env;
 	(void)cls;
-#if NOLI_MESH_ABI_VERSION >= 2
 	return JNI_TRUE;
-#else
-	return JNI_FALSE;
-#endif
 }
 
 #define SIMPLE_CALL(java_name, c_call)                                                                   \
@@ -509,12 +509,5 @@ JNIEXPORT jint JNICALL Java_codes_noli_mobile_mesh_NoliMeshNative_dial(JNIEnv *e
 JNIEXPORT jint JNICALL Java_codes_noli_mobile_mesh_NoliMeshNative_dialForwarded(JNIEnv *env, jclass cls,
                                                                               jlong handle, jbyteArray instance_id) {
 	(void)cls;
-#if NOLI_MESH_ABI_VERSION >= 2
 	return dial_with(env, handle, instance_id, noli_mesh_dial_forwarded);
-#else
-	(void)handle;
-	(void)instance_id;
-	throw_mesh(env, NOLI_MESH_E_UNSUPPORTED, "The linked Mesh Core has no forwarded dial.");
-	return -1;
-#endif
 }

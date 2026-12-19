@@ -12,7 +12,7 @@ node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android
 
 This needs `python3`. The package lands in `vendor/mesh-core/<platform>`, which git ignores.
 
-The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Against a package with ABI 1, the module builds and runs, but every listener keeps refusing (`start()` reports `forwardedDial: false`, and `setForwarding(true)` fails `unsupported`).
+The module needs `mobile_c_abi` 2 exactly, for the forwarded dial (`noli_mesh_dial_forwarded`). The lock, `pod install` (from the header), the Android build (the JNI shim) and `ios-tests.sh` each refuse any other, and at launch the node refuses a library whose ABI differs from its header (`abi_mismatch`).
 
 ## What JavaScript gets
 
