@@ -287,6 +287,8 @@ export function resolveSelectableModelSelection(
   selection: ModelSelection | null,
   projectId: ProjectId | null,
 ): ModelSelection | null {
+  // Auto is no model of its own: a draft saved on it falls back to a real one, config or not.
+  if (selection !== null && isAutoModelSelection(selection)) return null;
   if (!selection || !config) {
     return selection;
   }

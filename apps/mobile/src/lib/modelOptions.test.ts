@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  AUTO_MODEL_SELECTION,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderDriverKind,
@@ -211,6 +212,9 @@ describe("mobile model options", () => {
     expect(isModelSelectionUnavailable(config, disabled, null)).toBe(true);
     expect(isModelSelectionUnavailable(config, removed, null)).toBe(false);
     expect(resolveSelectableModelSelection(null, disabled, null)).toBe(disabled);
+    // Auto is no model: a draft saved on it falls back to a real one, even before config loads.
+    expect(resolveSelectableModelSelection(null, AUTO_MODEL_SELECTION, null)).toBeNull();
+    expect(resolveSelectableModelSelection(config, AUTO_MODEL_SELECTION, null)).toBeNull();
   });
 
   it("keeps legacy models out of implicit defaults", () => {
