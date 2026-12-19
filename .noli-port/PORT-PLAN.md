@@ -380,7 +380,7 @@ So no request can reach another app. The lifecycle only has to keep the app work
    2. In-flight waits, exchanges and dials are abandoned. The C ABI has no cancel for `wait_ready` or a dial in progress (`mc:bindings/c/noli_mesh.h:357-366,385`). A result from an older epoch is discarded, and a dial that completes late has its fd closed.
    3. Call `noli_mesh_suspend` within the allowance. The allowance is `old:`'s: iOS min(20 s, remaining − 2 s); Android `ProcessLifecycleOwner` with 5 s.
 
-   JavaScript's AppState handler suspends each Mesh registration (`setPlatformSuspended`), so client-runtime stops retrying against a refusing listener. On Android, Radio can keep the app running in the background.
+   The follower suspends each Mesh registration (`setPlatformSuspended`) when JavaScript hears the native background event, so client-runtime stops retrying against a refusing listener. On Android, Radio can keep the app running in the background.
 2. **On foreground,** driven from the native resume callback, which emits one event per step to JavaScript. Upstream's AppState wakeups (`t3:apps/mobile/src/connection/platform.ts:39-69`) stay, but every Mesh registration is still suspended until its fresh session, so none of them reconnects against a dead listener.
    1. Call `resume`.
    2. **iOS:** cancel every listener and bind it again on the same port, whatever `NWListener` reports. If that port cannot be bound, bind a new one and update the registration while it is still suspended; the suspension survives re-registration.

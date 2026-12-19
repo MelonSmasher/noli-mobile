@@ -128,7 +128,10 @@ export interface MeshFollower {
     | ConnectionPersistenceError
     | ConnectionBlockedError
   >;
-  /** A fresh session for the machine, then a reconnect. */
+  /**
+   * Asks the machine for a fresh session now and tells the registry to reconnect: a suspended
+   * machine connects once that session lets its listener forward.
+   */
   readonly retry: (environmentId: EnvironmentId) => Effect.Effect<void>;
 }
 
@@ -173,6 +176,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const loaded = yield* Deferred.make<void>();
   /** Whether the linked Mesh Core has the forwarded dial, once a started node has said. */
   let forwardedDial: boolean | undefined;
+  /** Whether the stored machines are seeded: a locked phone's cold start reads them again later. */
+  let seeded = false;
 
   const toggle = (ref: Ref.Ref<ReadonlySet<string>>, instanceId: string, member: boolean) =>
     Ref.update(ref, (all) => {
@@ -222,20 +227,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const suspend = (environmentId: EnvironmentId, suspended: boolean) =>
     registry.setPlatformSuspended(environmentId, suspended).pipe(Effect.ignore);
 
-  /** Saved and published in one step that an interruption cannot split. */
+  const saveLock = yield* Semaphore.make(1);
+  /** Saved and published in one step, in order, that an interruption cannot split. */
   const saveDocument = (transform: (current: MeshMachinesDocument) => MeshMachinesDocument) =>
-    store.update(transform).pipe(
-      Effect.tap((next) => Ref.set(document, next)),
-      Effect.uninterruptible,
+    saveLock.withPermits(1)(
+      store.update(transform).pipe(
+        Effect.tap((next) => Ref.set(document, next)),
+        Effect.uninterruptible,
+      ),
     );
 
-  /** The listener refuses and the registration is suspended (offline), whatever it was. */
+  /**
+   * The registration is suspended (offline), then the listener refuses: the entry is never
+   * connectable while its listener refuses.
+   */
   const stopForwarding = Effect.fn("mobile.mesh.stopForwarding")(function* (
     machine: StoredMachine,
   ) {
     yield* toggle(live, machine.instanceId, false);
-    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
     yield* suspend(machine.environmentId, true);
+    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
   });
 
   /** Binds the machine's listener if it has no port; true once it has one. */
@@ -293,10 +304,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     yield* saveDocument((latest) => {
       const previous = latest.machines.find((machine) => machine.instanceId === instanceId);
-      const retired = latest.retired.filter(
-        (binding) =>
-          !(binding.instanceId === instanceId && binding.environmentId === environmentId),
-      );
+      // An environment that comes back (here, or under a machine paired again with a new
+      // identity) is taken over by the live machine: its data stays, and it is never held twice.
+      const retired = latest.retired.filter((binding) => binding.environmentId !== environmentId);
       return {
         machines: [
           ...latest.machines.filter((machine) => machine.instanceId !== instanceId),
@@ -325,10 +335,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     machine: StoredMachine,
     verdict: Verdict,
   ) {
+    // The verdict blocks the entry first, so it is never connectable while its listener refuses.
     yield* toggle(live, machine.instanceId, false);
-    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
     yield* apply;
+    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
     yield* suspend(machine.environmentId, false);
     return { _tag: "settled" } satisfies Step as Step;
   });
@@ -356,7 +367,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const IDLE = new Set(["not_paired", "not_started", "state"]);
 
   /** One turn: ready, bound, a current binding, a fresh session, then forwarding and the end of the suspension. */
-  const turn = Effect.fn("mobile.mesh.turn")(function* (instanceId: string, name: string) {
+  // Untraced, like the registry's own repeated path: a turn runs every refresh, per machine.
+  const turn = Effect.fnUntraced(function* (instanceId: string, name: string) {
     const ready = yield* call(() => native.waitReady(instanceId, 60_000)).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
@@ -369,9 +381,21 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       !(yield* Ref.get(verified)).has(instanceId) ||
       (yield* machineFor(instanceId)) === undefined
     ) {
-      if (!(yield* learn(instanceId, name).pipe(Effect.orElseSucceed(() => false)))) {
-        // No current binding, so no session: a stored machine waits suspended, unless it forwards.
+      const learned = yield* learn(instanceId, name).pipe(
+        Effect.catch((error) =>
+          isNativeCallError(error) ? Effect.succeed(error.code) : Effect.succeed("store"),
+        ),
+      );
+      if (learned !== true) {
+        // No current binding, so no session. The descriptor read fails as a session would: a
+        // machine that refused this phone is denied, one Mesh Core does not reach waits for status.
         const stored = yield* machineFor(instanceId);
+        if (learned === "denied") {
+          if (stored !== undefined) return yield* settle(stored, { _tag: "denied" });
+          return { _tag: "settled" } satisfies Step as Step;
+        }
+        if (learned === "cancelled") return { _tag: "idle" } satisfies Step as Step;
+        if (typeof learned === "string" && IDLE.has(learned)) return yield* idle(instanceId);
         if (stored !== undefined) return yield* offline(stored, true);
         return { _tag: "again", after: "backoff" } satisfies Step as Step;
       }
@@ -442,7 +466,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   /** A machine's loop while the app is in the foreground. */
-  const follow = Effect.fn("mobile.mesh.follow")(function* (instanceId: string, name: string) {
+  // Untraced: it runs for as long as the app is in the foreground.
+  const follow = Effect.fnUntraced(function* (instanceId: string, name: string) {
     let backoffMs = initialBackoffMs;
     while (true) {
       const step = yield* turn(instanceId, name);
@@ -469,7 +494,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // A machine the user switched off is left alone: no sessions, and its listener refuses.
     if ((yield* machineFor(instanceId))?.enabled === false) return;
     yield* toggle(settled, instanceId, false);
-    yield* FiberMap.run(loops, instanceId, follow(instanceId, name));
+    yield* FiberMap.run(
+      loops,
+      instanceId,
+      follow(instanceId, name).pipe(
+        Effect.tapCause((cause) => Effect.logError("A Mesh machine's loop failed", cause)),
+      ),
+    );
   });
 
   const nameOf = Effect.fn("mobile.mesh.nameOf")(function* (instanceId: string) {
@@ -485,6 +516,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     });
 
   const onForeground = Effect.fn("mobile.mesh.onForeground")(function* (event: MeshLifecycle) {
+    if (!seeded) seeded = yield* seed;
     yield* Ref.set(foreground, true);
     yield* Ref.set(settled, new Set());
     yield* Ref.set(verified, new Set());
@@ -534,11 +566,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const onPairedMachines = Effect.fn("mobile.mesh.onPairedMachines")(function* (
     paired: ReadonlyArray<PairedMachine>,
   ) {
+    const before = yield* Ref.get(pairedNames);
     yield* Ref.set(
       pairedNames,
       new Map(paired.map((machine) => [machine.instanceId, machine.name])),
     );
     const present = new Set(paired.map((machine) => machine.instanceId));
+    for (const instanceId of before.keys()) {
+      if (!present.has(instanceId)) yield* FiberMap.remove(loops, instanceId);
+    }
     // A stored machine Mesh Core no longer pairs keeps its binding, suspended, until Forget.
     for (const machine of (yield* Ref.get(document)).machines) {
       if (present.has(machine.instanceId)) continue;
@@ -590,31 +626,47 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
   };
 
-  /** The stored machines; a read that fails is tried again before the follower starts empty. */
+  /** The stored machines, or none if they cannot be read now (a locked phone, say). */
   const readStored = store.read.pipe(
     Effect.retry({ times: 2, schedule: Schedule.exponential("500 millis") }),
+    Effect.asSome,
     Effect.catch((error) =>
       Effect.logWarning("Could not read the stored Mesh machines", error).pipe(
-        Effect.as<MeshMachinesDocument>({ machines: [], retired: [] }),
+        Effect.as(Option.none<MeshMachinesDocument>()),
       ),
     ),
   );
 
+  /** Registers what was stored, suspended, with the user's switch. False if it could not be read. */
+  const seed = Effect.gen(function* () {
+    const stored = yield* readStored;
+    if (Option.isNone(stored)) return false;
+    yield* Ref.set(document, stored.value);
+    for (const machine of stored.value.machines) yield* rebind(machine.instanceId);
+    yield* apply;
+    for (const machine of stored.value.machines) {
+      if (!machine.enabled) {
+        yield* registry.setEnabled(machine.environmentId, false).pipe(Effect.ignore);
+      }
+    }
+    return true;
+  });
+
   const startup = Effect.gen(function* () {
     // Seed first, from what was stored: cached threads show before the node is even open.
-    const stored = yield* readStored;
-    yield* Ref.set(document, stored);
+    seeded = yield* seed;
+    // Commands wait for this: they act on the seeded machines, never on an empty list.
     yield* Deferred.succeed(loaded, undefined);
-    for (const machine of stored.machines) yield* rebind(machine.instanceId);
-    yield* apply;
-    for (const machine of stored.machines) {
-      if (!machine.enabled)
-        yield* registry.setEnabled(machine.environmentId, false).pipe(Effect.ignore);
-    }
     yield* ensureStarted;
-    yield* Stream.runForEach(events, handle).pipe(Effect.forkScoped);
+    yield* Stream.runForEach(events, handle).pipe(
+      Effect.tapCause((cause) => Effect.logError("The Mesh route follower stopped", cause)),
+      Effect.forkScoped,
+    );
   });
-  yield* startup.pipe(Effect.forkScoped);
+  yield* startup.pipe(
+    Effect.tapCause((cause) => Effect.logError("The Mesh route follower did not start", cause)),
+    Effect.forkScoped,
+  );
 
   const byEnvironment = (environmentId: EnvironmentId) =>
     Deferred.await(loaded).pipe(
@@ -640,22 +692,33 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(live, machine.instanceId, false);
     }
     if (machine === undefined && retired === undefined) return;
-    yield* saveDocument((current) => ({
-      machines: current.machines.filter((other) => other.environmentId !== environmentId),
-      retired: current.retired.filter((other) => other.environmentId !== environmentId),
-    }));
+    // Only the record named goes: a machine by its instance, or else the retired binding.
+    yield* saveDocument((current) =>
+      machine !== undefined
+        ? {
+            ...current,
+            machines: current.machines.filter((other) => other.instanceId !== machine.instanceId),
+          }
+        : {
+            ...current,
+            retired: current.retired.filter((other) => other.environmentId !== environmentId),
+          },
+    );
     yield* apply;
   });
 
   const setEnabled: MeshFollower["setEnabled"] = Effect.fn("mobile.mesh.setEnabled")(
     function* (environmentId, enabled) {
       yield* Deferred.await(loaded);
-      yield* saveDocument((current) => ({
-        ...current,
-        machines: current.machines.map((machine) =>
-          machine.environmentId === environmentId ? { ...machine, enabled } : machine,
-        ),
-      }));
+      const before = (yield* byEnvironment(environmentId)).machine;
+      if (before !== undefined && before.enabled !== enabled) {
+        yield* saveDocument((current) => ({
+          ...current,
+          machines: current.machines.map((machine) =>
+            machine.environmentId === environmentId ? { ...machine, enabled } : machine,
+          ),
+        }));
+      }
       const { machine } = yield* byEnvironment(environmentId);
       // Off: the listener refuses and the entry is suspended, so switching it on again connects
       // nothing before a fresh session lets the listener forward.

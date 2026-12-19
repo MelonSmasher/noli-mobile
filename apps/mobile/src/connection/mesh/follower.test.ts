@@ -6,6 +6,7 @@ import {
 } from "@noli/client-runtime/connection";
 import { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
@@ -50,6 +51,8 @@ interface Fake {
 /** A native module the test drives, and every call the follower made, in order. */
 function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   const calls: string[] = [];
+  /** Listeners forwarding now, as the native transport has them. */
+  const forwarding = new Set<string>();
   let lifecycle: ((event: Follower.MeshLifecycle) => void) | undefined;
   let machine: ((event: { instanceId: string; port: number; reason: string }) => void) | undefined;
   let paired: ((machines: ReadonlyArray<{ instanceId: string; name: string }>) => void) | undefined;
@@ -68,9 +71,12 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       return () => (paired = undefined);
     },
     bind: async (instanceId) => ({ port: fake.ports.get(instanceId) ?? 0 }),
-    setForwarding: async (instanceId, forwarding) => {
-      calls.push(`forward ${instanceId.slice(0, 1)} ${forwarding}`);
-      return fake.setForwarding(instanceId, forwarding);
+    setForwarding: async (instanceId, on) => {
+      calls.push(`forward ${instanceId.slice(0, 1)} ${on}`);
+      const result = await fake.setForwarding(instanceId, on);
+      if (on) forwarding.add(instanceId);
+      else forwarding.delete(instanceId);
+      return result;
     },
     lifecycle: async () => ({
       phase: "foreground",
@@ -97,33 +103,89 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     native,
     calls,
     pairedReady,
-    emitLifecycle: (event: Follower.MeshLifecycle) => lifecycle?.(event),
-    emitMachine: (event: { instanceId: string; port: number; reason: string }) => machine?.(event),
-    emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>) =>
-      paired?.(machines),
+    forwarding,
+    // The native module acts first: a background or a failed listener refuses before JavaScript hears.
+    emitLifecycle: (event: Follower.MeshLifecycle) => {
+      if (event.phase === "background") forwarding.clear();
+      lifecycle?.(event);
+    },
+    emitMachine: (event: { instanceId: string; port: number; reason: string }) => {
+      forwarding.delete(event.instanceId);
+      machine?.(event);
+    },
+    emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>) => {
+      for (const instanceId of forwarding) {
+        if (!machines.some((machine) => machine.instanceId === instanceId))
+          forwarding.delete(instanceId);
+      }
+      paired?.(machines);
+    },
   };
 }
 
-/** A registry that records what the follower applied, and each change it waits on. */
-const makeRegistry = Effect.gen(function* () {
-  const snapshots = yield* Queue.unbounded<ReadonlyArray<PlatformConnectionRegistration>>();
-  const changes = yield* Queue.unbounded<string>();
-  const registry = {
-    reconcilePlatform: (registrations: ReadonlyArray<PlatformConnectionRegistration>) =>
-      Queue.offer(snapshots, registrations).pipe(Effect.asVoid),
-    setPlatformSuspended: (environmentId: EnvironmentId, suspended: boolean) =>
-      Queue.offer(changes, `${suspended ? "suspend" : "resume"} ${environmentId}`).pipe(
-        Effect.asVoid,
-      ),
-    setEnabled: (environmentId: EnvironmentId, enabled: boolean) =>
-      Queue.offer(changes, `${enabled ? "enable" : "disable"} ${environmentId}`).pipe(
-        Effect.asVoid,
-      ),
-    retryNow: (environmentId: EnvironmentId) =>
-      Queue.offer(changes, `retry ${environmentId}`).pipe(Effect.asVoid),
-  };
-  return { registry, snapshots, changes };
-});
+/**
+ * A registry that keeps entries as the real one does (`suspended` seeds only a new entry; an entry
+ * left out of a snapshot goes) and checks the follower's promise after every change: no entry is
+ * connectable unless its listener forwards, and a retired binding never is.
+ */
+const makeRegistry = (forwarding: ReadonlySet<string>) =>
+  Effect.gen(function* () {
+    const snapshots = yield* Queue.unbounded<ReadonlyArray<PlatformConnectionRegistration>>();
+    const changes = yield* Queue.unbounded<string>();
+    const violations: string[] = [];
+    const entries = new Map<
+      EnvironmentId,
+      { connectionId: string; suspended: boolean; enabled: boolean; blocked: boolean }
+    >();
+    const check = (environmentId: EnvironmentId) => {
+      const entry = entries.get(environmentId);
+      if (entry === undefined || !entry.enabled || entry.suspended || entry.blocked) return;
+      const instanceId = entry.connectionId.startsWith("mesh:")
+        ? entry.connectionId.slice(5)
+        : null;
+      if (instanceId === null || !forwarding.has(instanceId)) {
+        violations.push(`${entry.connectionId} connectable while its listener refuses`);
+      }
+    };
+    const registry = {
+      reconcilePlatform: (registrations: ReadonlyArray<PlatformConnectionRegistration>) =>
+        Effect.gen(function* () {
+          const seen = new Set<EnvironmentId>();
+          for (const registration of registrations) {
+            if (registration._tag !== "BearerConnectionRegistration") continue;
+            const id = registration.target.environmentId;
+            seen.add(id);
+            const previous = entries.get(id);
+            entries.set(id, {
+              connectionId: registration.target.connectionId,
+              suspended: previous?.suspended ?? registration.suspended === true,
+              enabled: previous?.enabled ?? true,
+              blocked: registration.unsupported !== undefined,
+            });
+          }
+          for (const id of entries.keys()) if (!seen.has(id)) entries.delete(id);
+          for (const id of entries.keys()) check(id);
+          yield* Queue.offer(snapshots, registrations);
+        }),
+      setPlatformSuspended: (environmentId: EnvironmentId, suspended: boolean) =>
+        Effect.gen(function* () {
+          const entry = entries.get(environmentId);
+          if (entry !== undefined) entry.suspended = suspended;
+          check(environmentId);
+          yield* Queue.offer(changes, `${suspended ? "suspend" : "resume"} ${environmentId}`);
+        }),
+      setEnabled: (environmentId: EnvironmentId, enabled: boolean) =>
+        Effect.gen(function* () {
+          const entry = entries.get(environmentId);
+          if (entry !== undefined) entry.enabled = enabled;
+          check(environmentId);
+          yield* Queue.offer(changes, `${enabled ? "enable" : "disable"} ${environmentId}`);
+        }),
+      retryNow: (environmentId: EnvironmentId) =>
+        Queue.offer(changes, `retry ${environmentId}`).pipe(Effect.asVoid),
+    };
+    return { registry, snapshots, changes, violations };
+  });
 
 const memoryStore = (initial: MeshMachinesDocument) => {
   let document = initial;
@@ -155,7 +217,7 @@ const run = <E>(
     Effect.gen(function* () {
       const sessions = yield* Queue.unbounded<string>();
       const driver = makeNative(fake, sessions);
-      const { registry, snapshots, changes } = yield* makeRegistry;
+      const { registry, snapshots, changes, violations } = yield* makeRegistry(driver.forwarding);
       const memory = memoryStore(initial);
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
@@ -167,6 +229,7 @@ const run = <E>(
         ),
       );
       yield* test({ follower, driver, snapshots, changes, sessions, stored: memory.current });
+      expect(violations).toEqual([]);
     }),
   );
 
@@ -380,21 +443,35 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("forgets a machine in Mesh Core first, then drops its registration", () =>
-    run(
-      fake({ session: () => new Promise(() => undefined) }),
+  it.effect("forgets a machine in Mesh Core first, then drops its registration", () => {
+    let finish: () => void = () => undefined;
+    let asked: () => void = () => undefined;
+    const forgotten = new Promise<void>((resolve) => (finish = resolve));
+    const forgetAsked = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        session: () => new Promise(() => undefined),
+        forget: () => {
+          asked();
+          return forgotten;
+        },
+      }),
       stored(),
-      ({ follower, driver, snapshots, stored: current }) =>
+      ({ follower, snapshots, stored: current }) =>
         Effect.gen(function* () {
           yield* Queue.take(snapshots);
-          yield* follower.forget(envA);
-          expect(driver.calls).toContain("forget a");
+          const forgetting = yield* follower.forget(envA).pipe(Effect.forkChild);
+          yield* Effect.promise(() => forgetAsked);
+          // Mesh Core has not finished: the machine and its data are still here.
+          expect(current().machines).toHaveLength(1);
+          finish();
+          yield* Fiber.join(forgetting);
           let latest = yield* Queue.take(snapshots);
           while (machineIn(latest, envA) !== undefined) latest = yield* Queue.take(snapshots);
           expect(current().machines).toEqual([]);
         }),
-    ),
-  );
+    );
+  });
 
   it.effect("keeps a machine Mesh Core could not forget", () =>
     run(
@@ -576,6 +653,70 @@ describe("the Mesh route follower", () => {
           yield* until(changes, `resume ${envA}`);
           expect(driver.calls.slice(callsBefore)).toEqual(["session a", "forward a true"]);
         }),
+      ),
+  );
+
+  it.effect("gives a machine that refused this phone its verdict, even on a descriptor read", () =>
+    run(
+      fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),
+      stored(),
+      ({ driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          let latest = yield* Queue.take(snapshots);
+          while (machineIn(latest, envA)?.unsupported === undefined) {
+            latest = yield* Queue.take(snapshots);
+          }
+          expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
+            /no longer accepts this phone/,
+          );
+          expect(driver.calls).not.toContain("session a");
+        }),
+    ),
+  );
+
+  it.effect("runs no session for a switched-off machine while it follows the others", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === A ? descriptor(envA, "Studio") : descriptor(envB, "Laptop"),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: false },
+          { instanceId: B, environmentId: envB, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          // Both loops would start in the same foreground: B's session proves A's was skipped.
+          yield* until(changes, `resume ${envB}`);
+          expect(driver.calls).not.toContain("session a");
+        }),
+    ),
+  );
+
+  it.effect(
+    "lets a machine paired again under a new identity take over its retired environment",
+    () =>
+      run(
+        fake({ ports: new Map([[B, 50_002]]), descriptor: async () => descriptor(envA, "Studio") }),
+        { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+        ({ driver, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([{ instanceId: B, name: "studio" }]);
+            yield* until(changes, `resume ${envA}`);
+            expect(current()).toEqual({
+              machines: [{ instanceId: B, environmentId: envA, label: "Studio", enabled: true }],
+              retired: [],
+            });
+          }),
       ),
   );
 
