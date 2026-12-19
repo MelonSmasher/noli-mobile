@@ -557,13 +557,54 @@ final class TransportTests: XCTestCase {
         dialer.fail(machineA, with: MeshFailure.denied)
         dialer.releaseHeld(machineA)
         XCTAssertEqual(staleDone.wait(timeout: .now() + 5), .success)
-        XCTAssertEqual(stale.get()?.failureCode, "denied")
+        XCTAssertEqual(stale.get()?.failureCode, "cancelled", "a stale denial is not this machine's word")
         dialer.failForwarded(machineA, with: MeshFailure.denied)
         dialer.releaseForwarded(machineA)
         XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
         XCTAssertEqual(transport.listeners()[0].mode, .forwarding, "stale denials revoke nothing")
         XCTAssertTrue(lock.withLock { events.isEmpty })
         XCTAssertEqual(readToEnd(early).1, .closed)
+    }
+
+    func testNothingGrantsWhileAForgetIsPending() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer, machines: [machineA, machineB])
+        defer { transport.shutdown() }
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        transport.fence(machineA)
+        XCTAssertEqual(transport.listeners().first { $0.instanceId == machineA }?.mode, .refusing)
+        // The forget waits in the queue; the machine, still paired, answers a session with the guard.
+        XCTAssertEqual(exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").failureCode, "cancelled")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
+        XCTAssertEqual(try transport.setForwarding(machineB, true).mode, .forwarding, "only the forgotten machine")
+        // A session asked while it was pending and answered after it ran grants nothing either.
+        dialer.holdNext(machineA)
+        let lateDone = DispatchSemaphore(value: 0)
+        let late = try session(transport, machineA, 1, done: lateDone)
+        XCTAssertTrue(eventually { dialer.waiting == 1 })
+        transport.unfence(machineA)
+        dialer.releaseHeld(machineA)
+        XCTAssertEqual(lateDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(late()?.failureCode, "cancelled")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true))
+        // Only a session asked after it grants again.
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
+    }
+
+    func testAResetFencesEveryMachine() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer, machines: [machineA, machineB])
+        defer { transport.shutdown() }
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        transport.fence(nil)
+        XCTAssertTrue(transport.listeners().allSatisfy { $0.mode == .refusing })
+        XCTAssertEqual(exchange(transport, machineB, "POST", MeshExchangeRequest.sessionPath, "{}").failureCode, "cancelled")
+        transport.unfence(nil)
+        XCTAssertEqual(try exchange(transport, machineB, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineB, true).mode, .forwarding)
     }
 
     func testALateDialFromBeforeAForgetIsNeverAttached() throws {

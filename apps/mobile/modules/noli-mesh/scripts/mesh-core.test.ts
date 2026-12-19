@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -24,13 +16,13 @@ import {
 
 let scratch: string;
 beforeEach(() => {
-  scratch = mkdtempSync(path.join(tmpdir(), "mesh-core-test-"));
+  scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mesh-core-test-"));
 });
-afterEach(() => rmSync(scratch, { recursive: true, force: true }));
+afterEach(() => NodeFS.rmSync(scratch, { recursive: true, force: true }));
 
 describe("the committed lock", () => {
   it("pins one tagged GitHub release with both platforms", () => {
-    const lock = JSON.parse(readFileSync(LOCK_FILE, "utf8"));
+    const lock = JSON.parse(NodeFS.readFileSync(LOCK_FILE, "utf8"));
     expect(lock.tag).toBe(`v${lock.version}`);
     expect(lock.registry).toBe(
       `https://github.com/MelonSmasher/noli-mesh-core/releases/download/v${lock.version}`,
@@ -79,38 +71,38 @@ describe("consumerArgs", () => {
 describe("fetchPackage", () => {
   it("installs nothing when the files differ from the lock (reference consumer)", async () => {
     const lock = readLock();
-    const mirror = path.join(scratch, "mirror");
-    const dest = path.join(scratch, "vendor", "ios");
-    mkdirSync(mirror);
+    const mirror = NodePath.join(scratch, "mirror");
+    const dest = NodePath.join(scratch, "vendor", "ios");
+    NodeFS.mkdirSync(mirror);
     // The pinned sizes with the wrong bytes.
-    writeFileSync(
-      path.join(mirror, lock.platforms.ios.manifest.filename),
+    NodeFS.writeFileSync(
+      NodePath.join(mirror, lock.platforms.ios.manifest.filename),
       Buffer.alloc(lock.platforms.ios.manifest.size, 0x20),
     );
-    writeFileSync(
-      path.join(mirror, lock.platforms.ios.archive.filename),
+    NodeFS.writeFileSync(
+      NodePath.join(mirror, lock.platforms.ios.archive.filename),
       Buffer.alloc(lock.platforms.ios.archive.size),
     );
     expect(() =>
       fetchPackage({
         platform: "ios",
         source: { kind: "mirror", dir: mirror },
-        cache: path.join(scratch, "cache"),
+        cache: NodePath.join(scratch, "cache"),
         dest,
       }),
     ).toThrow(/mobile_consumer/);
-    expect(existsSync(dest)).toBe(false);
+    expect(NodeFS.existsSync(dest)).toBe(false);
   });
 
   it("lets the consumer download the pinned release itself", () => {
-    const python = path.join(scratch, "argv.sh");
-    writeFileSync(python, '#!/bin/sh\nprintf "%s\\n" "$@"\n');
-    chmodSync(python, 0o755);
+    const python = NodePath.join(scratch, "argv.sh");
+    NodeFS.writeFileSync(python, '#!/bin/sh\nprintf "%s\\n" "$@"\n');
+    NodeFS.chmodSync(python, 0o755);
     const report = fetchPackage({
       platform: "ios",
       source: { kind: "registry" },
-      cache: path.join(scratch, "cache"),
-      dest: path.join(scratch, "vendor", "ios"),
+      cache: NodePath.join(scratch, "cache"),
+      dest: NodePath.join(scratch, "vendor", "ios"),
       python,
     });
     const lines = report.split("\n");

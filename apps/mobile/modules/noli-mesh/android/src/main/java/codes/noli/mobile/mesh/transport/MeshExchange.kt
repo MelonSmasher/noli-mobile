@@ -315,6 +315,12 @@ internal class HttpResponseParser(
       return null
     }
     val lines = String(data, headStart, end - headStart, Charsets.ISO_8859_1).split("\r\n")
+    if (hasBareLineBreak(
+        lines.first()
+      )
+    ) {
+      throw MeshFailure.protocol("The answer has no status line.")
+    }
     val parts = lines.first().split(" ", limit = 3)
     val status = parts.getOrNull(1)?.takeIf { it.length == 3 }?.toIntOrNull()
     if (parts.size < 2 || (parts[0] != "HTTP/1.1" && parts[0] != "HTTP/1.0") || status == null ||
@@ -325,9 +331,13 @@ internal class HttpResponseParser(
     var contentLength: Int? = null
     var chunked = false
     for (line in lines.drop(1)) {
+      // A field name is a token right up to its colon: no folded lines, no bare CR or LF and no
+      // space before the colon, any of which another reader could frame another way.
       val colon = line.indexOf(':')
-      if (colon < 0) throw MeshFailure.protocol("The answer has a malformed header.")
-      val name = line.substring(0, colon).trim().lowercase()
+      if (hasBareLineBreak(line) || colon <= 0 || !line.substring(0, colon).all(::isTokenChar)) {
+        throw MeshFailure.protocol("The answer has a malformed header.")
+      }
+      val name = line.substring(0, colon).lowercase()
       val value = line.substring(colon + 1).trim()
       when (name) {
         "content-length" -> {
@@ -422,7 +432,14 @@ internal class HttpResponseParser(
       ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
   }
 
+  private fun hasBareLineBreak(line: String): Boolean = line.any { it == '\r' || it == '\n' }
+
+  /** RFC 9110 `tchar`. */
+  private fun isTokenChar(char: Char): Boolean =
+    char in '0'..'9' || char in 'a'..'z' || char in 'A'..'Z' || char in TOKEN_SYMBOLS
+
   private companion object {
+    const val TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~"
     const val CR: Byte = 13
     const val LF: Byte = 10
     const val INITIAL_CAPACITY = 64 * 1024

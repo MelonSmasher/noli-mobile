@@ -316,7 +316,9 @@ struct HTTPResponseParser {
             return nil
         }
         let lines = Self.latin1(data[headStart..<end]).components(separatedBy: "\r\n")
-        guard let statusLine = lines.first else { throw MeshFailure.protocolError("The answer has no status line.") }
+        guard let statusLine = lines.first, !Self.hasBareLineBreak(statusLine) else {
+            throw MeshFailure.protocolError("The answer has no status line.")
+        }
         let parts = statusLine.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count >= 2, parts[0] == "HTTP/1.1" || parts[0] == "HTTP/1.0", parts[1].count == 3,
               let status = Int(parts[1]), (100...599).contains(status)
@@ -339,10 +341,14 @@ struct HTTPResponseParser {
 
         init<Lines: Sequence>(headers: Lines) throws where Lines.Element == String {
             for line in headers {
-                guard let colon = line.firstIndex(of: ":") else {
+                // A field name is a token right up to its colon: no folded lines, no bare CR or LF
+                // and no space before the colon, any of which another reader could frame another way.
+                guard !HTTPResponseParser.hasBareLineBreak(line), let colon = line.firstIndex(of: ":"),
+                      line[..<colon].unicodeScalars.allSatisfy(HTTPResponseParser.isTokenScalar), colon != line.startIndex
+                else {
                     throw MeshFailure.protocolError("The answer has a malformed header.")
                 }
-                let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                let name = line[..<colon].lowercased()
                 let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                 if name == "content-length" {
                     guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }), let length = Int(value),
@@ -422,6 +428,18 @@ struct HTTPResponseParser {
             throw MeshFailure.protocolError("The answer has a malformed chunk.")
         }
         return size
+    }
+
+    static func hasBareLineBreak(_ line: String) -> Bool {
+        line.unicodeScalars.contains { $0 == "\r" || $0 == "\n" }
+    }
+
+    /// RFC 9110 `tchar`.
+    static func isTokenScalar(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.isASCII else { return false }
+        let value = scalar.value
+        return (48...57).contains(value) || (65...90).contains(value) || (97...122).contains(value) ||
+            "!#$%&'*+-.^_`|~".unicodeScalars.contains(scalar)
     }
 
     private static func isHex(_ byte: UInt8) -> Bool {

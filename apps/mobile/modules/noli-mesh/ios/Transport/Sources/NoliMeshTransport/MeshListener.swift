@@ -55,20 +55,7 @@ final class MeshListener: @unchecked Sendable {
         let settled = DispatchSemaphore(value: 0)
         let outcome = Outcome()
         created.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .ready:
-                outcome.settle(.success(created.port?.rawValue ?? 0), settled)
-            case .failed:
-                // After it was ready, a failure means the listener died while bound.
-                if !outcome.settle(.failure(MeshFailure.bindFailed), settled) { self?.died(created) }
-            case .waiting:
-                // Before ready it cannot start; after ready it is a transient state, not a death.
-                outcome.settle(.failure(MeshFailure.bindFailed), settled)
-            case .cancelled:
-                outcome.settle(.failure(MeshFailure.bindFailed), settled)
-            default:
-                break
-            }
+            self?.changed(created, to: state, outcome: outcome, settled: settled)
         }
         created.newConnectionHandler = { [weak self] connection in
             guard let self else {
@@ -78,19 +65,49 @@ final class MeshListener: @unchecked Sendable {
             self.accept(connection)
         }
         created.start(queue: queue)
-        guard settled.wait(timeout: .now() + Self.bindTimeout) == .success,
-              case .success(let bound)? = outcome.result, bound != 0
-        else {
+        if settled.wait(timeout: .now() + Self.bindTimeout) == .timedOut {
+            // Too late from now on; unless it became ready just now, in which case it is signalled at once.
+            if outcome.claim(.failure(MeshFailure.bindFailed)) {
+                created.newConnectionHandler = nil
+                created.cancel()
+                throw MeshFailure.bindFailed
+            }
+            settled.wait()
+        }
+        guard case .success(let bound)? = outcome.result, bound != 0 else {
             created.newConnectionHandler = nil
             created.cancel()
             throw MeshFailure.bindFailed
         }
+        return bound
+    }
+
+    /// A bound or binding listener's state, on its queue.
+    private func changed(_ created: NWListener, to state: NWListener.State, outcome: Outcome, settled: DispatchSemaphore) {
+        switch state {
+        case .ready:
+            let port = created.port?.rawValue ?? 0
+            guard outcome.claim(.success(port)) else { return }
+            // Installed before the binder wakes: a failure that follows is this listener's death.
+            if port != 0 { install(created, port: port) }
+            settled.signal()
+        case .failed:
+            // After it was ready, a failure means the listener died while bound.
+            if outcome.claim(.failure(MeshFailure.bindFailed)) { settled.signal() } else { died(created) }
+        case .waiting, .cancelled:
+            // Before ready it cannot start; after ready, waiting is transient and cancelled is ours.
+            if outcome.claim(.failure(MeshFailure.bindFailed)) { settled.signal() }
+        default:
+            break
+        }
+    }
+
+    private func install(_ created: NWListener, port: UInt16) {
         lock.withLock {
             listener = created
-            boundPort = bound
-            lastPort = bound
+            boundPort = port
+            lastPort = port
         }
-        return bound
     }
 
     /// The current listener died while bound: it is forgotten and the port
@@ -126,9 +143,8 @@ final class MeshListener: @unchecked Sendable {
         // Already cancelled: no further state arrives, so there is nothing to wait for.
         if case .cancelled = current.state { return }
         let done = DispatchSemaphore(value: 0)
-        let outcome = Outcome()
         current.stateUpdateHandler = { state in
-            if case .cancelled = state { outcome.settle(.success(0), done) }
+            if case .cancelled = state { done.signal() }
         }
         current.newConnectionHandler = nil
         current.cancel()
@@ -166,23 +182,20 @@ final class MeshListener: @unchecked Sendable {
         if let current { died(current) }
     }
 
-    /// A one-shot result for a state handler.
+    /// A one-shot result for a bind, claimed by its state handler or by the binder's timeout.
     private final class Outcome: @unchecked Sendable {
         private let lock = NSLock()
         private var settled: Result<UInt16, MeshFailure>?
 
         var result: Result<UInt16, MeshFailure>? { lock.withLock { settled } }
 
-        /// True if this settled it; false if it was settled already.
-        @discardableResult
-        func settle(_ value: Result<UInt16, MeshFailure>, _ semaphore: DispatchSemaphore) -> Bool {
-            let first: Bool = lock.withLock {
+        /// True if this call decided it; false if it was decided already.
+        func claim(_ value: Result<UInt16, MeshFailure>) -> Bool {
+            lock.withLock {
                 guard settled == nil else { return false }
                 settled = value
                 return true
             }
-            if first { semaphore.signal() }
-            return first
         }
     }
 }

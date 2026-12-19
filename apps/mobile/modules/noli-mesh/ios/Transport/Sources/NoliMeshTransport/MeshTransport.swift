@@ -114,6 +114,10 @@ public final class MeshTransport: @unchecked Sendable {
     private var machines: [String: Machine] = [:]
     private var epoch: UInt64 = 1
     private var foreground = true
+    /// Forgets in progress, by machine, and resets or disconnects in progress (every machine):
+    /// while one is pending, no session answer grants anything.
+    private var fenced: [String: Int] = [:]
+    private var fencedAll = 0
     /// Serialises binds and rebinds, which wait on Network.framework.
     private let bindLock = NSLock()
     /// Tests only: runs after a listener stopped forwarding, before its connections close.
@@ -152,7 +156,7 @@ public final class MeshTransport: @unchecked Sendable {
         return try bindLock.withLock {
             if let existing = lock.withLock({ machines[instanceId] }) {
                 if existing.listener.port == 0 { _ = try existing.listener.restore() }
-                return lock.withLock { info(existing, previousPort: nil) }
+                return try bound(existing)
             }
             let listener = MeshListener(instanceId: instanceId, failed: { [weak self] port in
                 self?.unbound(instanceId, previousPort: port)
@@ -161,11 +165,17 @@ public final class MeshTransport: @unchecked Sendable {
             })
             try listener.bind(port: 0)
             let machine = Machine(instanceId: instanceId, listener: listener)
-            return lock.withLock {
-                machines[instanceId] = machine
-                return info(machine, previousPort: nil)
-            }
+            lock.withLock { machines[instanceId] = machine }
+            return try bound(machine)
         }
+    }
+
+    /// The machine's listener, if it is still bound: one that failed before the machine was listed
+    /// stays listed, refusing and unbound, and the next `bind` binds it again.
+    private func bound(_ machine: Machine) throws -> MeshListenerInfo {
+        let current = lock.withLock { info(machine, previousPort: nil) }
+        guard current.port != 0 else { throw MeshFailure.bindFailed }
+        return current
     }
 
     public func listeners() -> [MeshListenerInfo] {
@@ -236,16 +246,45 @@ public final class MeshTransport: @unchecked Sendable {
     /// listener stays bound and refuses, its connections close, and session
     /// answers still in flight change nothing.
     public func invalidate(_ instanceId: String?) {
+        let closing: [MeshForwarder] = lock.withLock { lapseAll(instanceId) }
+        for forwarder in closing { forwarder.close() }
+    }
+
+    /// A forget of `instanceId`, or a reset or disconnect (nil), is about to be queued: what the
+    /// machines it covers granted lapses now, and until `unfence` no session answer grants again.
+    public func fence(_ instanceId: String?) {
         let closing: [MeshForwarder] = lock.withLock {
-            let affected = instanceId.map { machines[$0].map { [$0] } ?? [] } ?? Array(machines.values)
-            var closing: [MeshForwarder] = []
-            for machine in affected {
-                machine.mode = .refusing
-                closing += lapse(machine)
+            if let instanceId { fenced[instanceId, default: 0] += 1 } else { fencedAll += 1 }
+            return lapseAll(instanceId)
+        }
+        for forwarder in closing { forwarder.close() }
+    }
+
+    /// The fenced operation ran (or failed). In one step, every answer asked while it was pending
+    /// lapses and the fence lifts: only a session asked from now on grants.
+    public func unfence(_ instanceId: String?) {
+        let closing: [MeshForwarder] = lock.withLock {
+            let closing = lapseAll(instanceId)
+            if let instanceId {
+                let left = (fenced[instanceId] ?? 1) - 1
+                fenced[instanceId] = left > 0 ? left : nil
+            } else {
+                fencedAll = max(0, fencedAll - 1)
             }
             return closing
         }
         for forwarder in closing { forwarder.close() }
+    }
+
+    /// Lock held. `instanceId`'s grant lapses (nil: every machine's) and its listener refuses.
+    private func lapseAll(_ instanceId: String?) -> [MeshForwarder] {
+        let affected = instanceId.map { machines[$0].map { [$0] } ?? [] } ?? Array(machines.values)
+        var closing: [MeshForwarder] = []
+        for machine in affected {
+            machine.mode = .refusing
+            closing += lapse(machine)
+        }
+        return closing
     }
 
     /// The app is back. With `rebind`, every listener is cancelled and bound
@@ -500,30 +539,42 @@ public final class MeshTransport: @unchecked Sendable {
             guard epoch == started.epoch else { return .failure(.cancelled) }
             guard let machine = machines[instanceId] else { return result }
             if case .failure(let failure) = result, failure.code == "denied" {
-                // A denial counts for the grants it was asked under, not for any made
-                // after a forget, a reset or another denial.
-                if machine.generation == started.generation { (closing, event) = deny(machine) }
+                // A denial counts for the grants it was asked under. One from before a forget, a
+                // reset or another denial is stale: the caller must not take it as this machine's word.
+                guard machine.generation == started.generation else { return .failure(.cancelled) }
+                (closing, event) = deny(machine)
                 return result
             }
             if case .none = answer { return result }
-            // Older than an answer already applied, asked before a denial or a forget, or
-            // sent before the machine was bound: it changes nothing, and the caller must
-            // not act on what it says either.
-            guard started.sequence > machine.sessionApplied else {
+            guard let applied = apply(answer, to: machine, sequence: started.sequence) else {
                 return result.flatMap { _ in .failure(.cancelled) }
             }
-            machine.sessionApplied = started.sequence
-            if case .granted = answer {
-                machine.guardEpoch = epoch
-            } else {
-                // Whatever the machine granted before no longer counts.
-                (closing, event) = withdrawGuard(machine)
-            }
+            (closing, event) = applied
             return result
         }
         for forwarder in closing { forwarder.close() }
         if let event { onEvent(event) }
         return outcome
+    }
+
+    /// Lock held. Applies a session answer and returns what it closes and announces; nil when it is
+    /// out of date (older than one already applied, asked before a denial, forget or reset, sent before
+    /// the machine was bound, or a grant asked while a forget, reset or disconnect is pending).
+    private func apply(
+        _ answer: SessionAnswer,
+        to machine: Machine,
+        sequence: UInt64
+    ) -> ([MeshForwarder], MeshMachineEvent?)? {
+        let fencedNow = fencedAll > 0 || fenced[machine.instanceId] != nil
+        if case .granted = answer, fencedNow { return nil }
+        guard sequence > machine.sessionApplied else { return nil }
+        machine.sessionApplied = sequence
+        if case .granted = answer {
+            machine.guardEpoch = epoch
+            return ([], nil)
+        }
+        // Whatever the machine granted before no longer counts.
+        return withdrawGuard(machine)
     }
 
     /// Whether a session grant's JSON carries `forwardedGuard: true`, exactly.

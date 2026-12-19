@@ -167,6 +167,12 @@ class ExchangeTest {
       "HTTP/1.2 200 OK\r\nContent-Length: 2\r\n\r\n{}",
       "HTTP/1.10 200 OK\r\nContent-Length: 2\r\n\r\n{}",
       "HTTP/2 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+      // Header lines another reader could frame another way.
+      "HTTP/1.1 200 OK\r\nX: v\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}",
+      "HTTP/1.1 200 OK\r\nContent-Length : 2\r\n\r\n{}",
+      "HTTP/1.1 200 OK\r\nX-A: b\r\n folded: x\r\nContent-Length: 2\r\n\r\n{}",
+      "HTTP/1.1 200 OK\r\n: v\r\nContent-Length: 2\r\n\r\n{}",
+      "HTTP/1.1 200 OK\rX\r\nContent-Length: 2\r\n\r\n{}",
     )) {
       val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
       assertEquals(

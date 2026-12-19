@@ -1,4 +1,4 @@
-import { MeshError, meshCall } from "./errors";
+import { MeshError, isMeshError, meshError, meshCall } from "./errors";
 import { isInstanceId } from "./runtime";
 import { parseU64 } from "./status";
 import type {
@@ -47,15 +47,10 @@ export interface MeshListener {
 }
 
 /**
- * `denied`: the machine refused this phone (revoked there). `guard_lost`:
- * the machine answered `POST /api/mesh/session` with anything but a 200
- * carrying `forwardedGuard: true` (a 403, a 409, a 5xx, a grant without the
- * guard, or an answer too large or malformed to read). The follower decides
- * what to show from that answer, not from this reason. `unbound` (iOS): the
- * listener failed while bound. It refuses, its grant and connections are
- * gone, and `port` is 0: suspend the machine's registration, then `bind`
- * again (on `previousPort` if it is still free) and start over with a fresh
- * session.
+ * `denied`: the machine refused this phone. `guard_lost`: a session answer without `forwardedGuard:
+ * true` (not a 200, no guard, or unreadable); what to show comes from that answer. `unbound` (iOS):
+ * the listener failed and refuses on port 0, its grant and connections gone: suspend the registration,
+ * `bind` again (on `previousPort` if still free) and start over with a fresh session.
  */
 export interface MachineEvent extends MeshListener {
   readonly reason: "denied" | "guard_lost" | "unbound";
@@ -69,29 +64,22 @@ export interface LifecycleEvent {
 }
 
 /**
- * The loopback route to each paired machine (`.noli-port/PORT-PLAN.md`
- * §5.2), as the route follower drives it:
- *
- * - `bind` once per machine and process, before its first session: a
- *   session answer for a machine with no listener grants nothing. The
- *   listener starts refusing and stays bound, so its port never changes
- *   hands while the app runs. A listener whose port reads 0 is unbound:
- *   `bind` it again.
- * - `exchange` the session, update or descriptor over an unforwarded dial.
- * - `setForwarding(true)` only after a fresh session grant: the native
- *   module itself refuses it (`no_guard`) unless this machine answered
- *   `POST /api/mesh/session` with 200 and `forwardedGuard: true` since the
- *   app last came to the foreground, and refuses it in the background
- *   (`background`) and without a forwarded dial (`unsupported`).
- * - `onMachineChanged`: a listener stopped forwarding on its own (`denied`,
- *   `guard_lost`; see `MachineEvent`).
- * - `onLifecycle`: `background` (every listener refuses, work in flight is
- *   abandoned) and `foreground` (the node resumed, listeners rebound and
- *   still refusing). After `foreground`, each machine needs `waitReady`, a
- *   fresh session, then `setForwarding(true)`.
+ * The loopback route to each paired machine, as §5.2's follower drives it: `bind`, a fresh session
+ * over `exchange`, then `setForwarding(true)`. The native module enforces the rules itself: it
+ * refuses forwarding without a fresh guarded grant, in the background, or without a forwarded dial.
  */
 export interface MeshMachines {
+  /**
+   * Once per machine and process, before its first session (an answer for an unbound machine grants
+   * nothing). The listener starts refusing and keeps its port while the app runs. A port of 0 is
+   * unbound: `bind` it again.
+   */
   bind(instanceId: string): Promise<MeshListener>;
+  /**
+   * `true` only after this machine answered `POST /api/mesh/session` with 200 and `forwardedGuard:
+   * true` since the app last came to the foreground (`no_guard`); not in the background
+   * (`background`), without a forwarded dial (`unsupported`) or while unbound (`bind_failed`).
+   */
   setForwarding(instanceId: string, forwarding: boolean): Promise<MeshListener>;
   listeners(): Promise<readonly MeshListener[]>;
   /** Where the app is now: for a JavaScript runtime that starts or reloads late. */
@@ -102,12 +90,21 @@ export interface MeshMachines {
    * (Infinity waits the full 60 s); NaN is `invalid_argument`.
    */
   waitReady(instanceId: string, timeoutMs: number): Promise<void>;
+  /** The session, update or descriptor request, over an unforwarded dial. */
   exchange(instanceId: string, request: ExchangeRequest): Promise<ExchangeResponse>;
-  /** `onError` hears an event the native module sent in a shape this API does not read. */
+  /**
+   * A listener stopped forwarding on its own (see `MachineEvent`). `onError` hears an event the
+   * native module sent in a shape this API does not read.
+   */
   onMachineChanged(
     listener: (event: MachineEvent) => void,
     onError?: (error: MeshError) => void,
   ): () => void;
+  /**
+   * `background`: every listener refuses and work in flight is abandoned. `foreground`: the node
+   * resumed and the listeners were rebound, still refusing; each machine needs `waitReady`, a fresh
+   * session, then `setForwarding(true)`.
+   */
   onLifecycle(
     listener: (event: LifecycleEvent) => void,
     onError?: (error: MeshError) => void,
@@ -132,7 +129,7 @@ function isPort(port: number, options: { allowUnbound: boolean }): boolean {
 /** The listener's base URLs: plain HTTP and WebSocket on loopback, never anything else. */
 export function listenerUrls(port: number): { httpBaseUrl: string; wsBaseUrl: string } {
   if (!isPort(port, { allowUnbound: false })) {
-    throw new MeshError("invalid_argument", `Not a listener port: ${port}.`);
+    throw meshError("invalid_argument", `Not a listener port: ${port}.`);
   }
   return { httpBaseUrl: `http://127.0.0.1:${port}`, wsBaseUrl: `ws://127.0.0.1:${port}` };
 }
@@ -141,23 +138,17 @@ const MODES: readonly ListenerMode[] = ["refusing", "forwarding"];
 
 function listener(value: NativeListener): MeshListener {
   if (!isInstanceId(value.instanceId) || !MODES.includes(value.mode)) {
-    throw new MeshError(
-      "internal",
-      "The native module described a listener this app does not read.",
-    );
+    throw meshError("internal", "The native module described a listener this app does not read.");
   }
   // 0 is an unbound listener, not an error: one failed rebind must not hide the others.
   if (!isPort(value.port, { allowUnbound: true })) {
-    throw new MeshError(
-      "internal",
-      `The native module described a listener on port ${value.port}.`,
-    );
+    throw meshError("internal", `The native module described a listener on port ${value.port}.`);
   }
   if (value.previousPort === undefined) {
     return { instanceId: value.instanceId, port: value.port, mode: value.mode };
   }
   if (!isPort(value.previousPort, { allowUnbound: false })) {
-    throw new MeshError(
+    throw meshError(
       "internal",
       `The native module described a previous port ${value.previousPort}.`,
     );
@@ -172,7 +163,7 @@ function listener(value: NativeListener): MeshListener {
 
 function lifecycleEvent(value: NativeLifecycleEvent): LifecycleEvent {
   if (value.phase !== "background" && value.phase !== "foreground") {
-    throw new MeshError("internal", `Unknown lifecycle phase ${JSON.stringify(value.phase)}.`);
+    throw meshError("internal", `Unknown lifecycle phase ${JSON.stringify(value.phase)}.`);
   }
   return {
     phase: value.phase,
@@ -183,14 +174,14 @@ function lifecycleEvent(value: NativeLifecycleEvent): LifecycleEvent {
 
 function machineEvent(value: NativeMachineEvent): MachineEvent {
   if (value.reason !== "denied" && value.reason !== "guard_lost" && value.reason !== "unbound") {
-    throw new MeshError("internal", `Unknown machine event ${JSON.stringify(value.reason)}.`);
+    throw meshError("internal", `Unknown machine event ${JSON.stringify(value.reason)}.`);
   }
   return { ...listener(value), reason: value.reason };
 }
 
 function requireInstance(instanceId: string): void {
   if (!isInstanceId(instanceId)) {
-    throw new MeshError("invalid_argument", "A paired machine is named by its 64-hex instance id.");
+    throw meshError("invalid_argument", "A paired machine is named by its 64-hex instance id.");
   }
 }
 
@@ -201,7 +192,7 @@ function decode<T>(
   try {
     return read();
   } catch (error) {
-    onError?.(error instanceof MeshError ? error : new MeshError("internal", String(error)));
+    onError?.(isMeshError(error) ? error : meshError("internal", String(error)));
     return undefined;
   }
 }
@@ -221,10 +212,7 @@ export function createMachines(native: MachinesNative): MeshMachines {
       checked(instanceId, () => {
         // NaN would reach the bridge as 0 (no wait at all), so only numbers that say how long.
         if (Number.isNaN(timeoutMs)) {
-          throw new MeshError(
-            "invalid_argument",
-            "A readiness wait needs a timeout in milliseconds.",
-          );
+          throw meshError("invalid_argument", "A readiness wait needs a timeout in milliseconds.");
         }
         return native.waitReady(instanceId, Math.max(0, Math.min(60_000, Math.trunc(timeoutMs))));
       }),

@@ -189,15 +189,21 @@ class MeshForwarder(
     name: String,
     pump: () -> Unit
   ) {
-    Thread({
-      try {
-        pump()
-      } finally {
-        pumpStopped()
-      }
-    }, name).apply {
-      isDaemon = true
-      start()
+    val thread =
+      Thread({
+        try {
+          pump()
+        } finally {
+          pumpStopped()
+        }
+      }, name).apply { isDaemon = true }
+    try {
+      thread.start()
+    } catch (error: OutOfMemoryError) {
+      // No thread for this pump (threads exhausted): the connection closes, and the pump that
+      // never ran counts as stopped, so the last one to stop still releases the stream.
+      close()
+      pumpStopped()
     }
   }
 

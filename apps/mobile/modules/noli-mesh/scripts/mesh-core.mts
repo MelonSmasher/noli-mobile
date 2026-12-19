@@ -1,28 +1,21 @@
+// oxlint-disable effecttsgo/node-builtin-import -- A build-time script that node runs before the native builds.
 /**
- * Mesh Core's mobile packages (the GitHub releases of
- * MelonSmasher/noli-mesh-core) for the noli-mesh module.
- *
+ * Fetches Mesh Core's mobile packages for the noli-mesh module, verified against the lock
+ * (`mesh-core.lock.json`, the trust root) by Mesh Core's own consumer (`vendor/noli-mesh-core/`):
  *   node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch <ios|android>... [--from DIR] [--offline] [--cache DIR]
- *
- * The lock (`mesh-core.lock.json`) is the trust root: it pins the release,
- * its source commit, the `mobile_c_abi`, the target slices and the SHA-256
- * and size of each platform's manifest and archive. Verification and
- * extraction are Mesh Core's reference consumer (`vendor/noli-mesh-core/`,
- * copied from the release the lock pins), so this module applies exactly the
- * published consumer contract: nothing is staged unless every byte matches
- * the lock, and nothing falls back to another version, a source build or
- * `latest`. The package lands in `vendor/mesh-core/<platform>`, a symlink
- * the consumer switches atomically; the podspec and build.gradle read it.
  */
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 
-export const MODULE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const LOCK_FILE = path.join(MODULE_DIR, "mesh-core.lock.json");
-export const CONSUMER = path.join(
+export const MODULE_DIR = NodePath.resolve(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+  "..",
+);
+export const LOCK_FILE = NodePath.join(MODULE_DIR, "mesh-core.lock.json");
+export const CONSUMER = NodePath.join(
   MODULE_DIR,
   "scripts",
   "vendor",
@@ -40,7 +33,7 @@ export const APP_MINIMUM: Readonly<Record<Platform, string>> = { ios: "18.0", an
 
 /** Where the build reads each platform's package. */
 export function vendorPath(platform: Platform, moduleDir = MODULE_DIR): string {
-  return path.join(moduleDir, "vendor", "mesh-core", platform);
+  return NodePath.join(moduleDir, "vendor", "mesh-core", platform);
 }
 
 interface FileRecord {
@@ -64,7 +57,7 @@ export interface MeshCoreLock {
  * checked by the reference consumer, which rejects any deviation.
  */
 export function readLock(file = LOCK_FILE): MeshCoreLock {
-  const parsed = JSON.parse(readFileSync(file, "utf8")) as MeshCoreLock;
+  const parsed = JSON.parse(NodeFS.readFileSync(file, "utf8")) as MeshCoreLock;
   if (typeof parsed.registry !== "string" || typeof parsed.version !== "string") {
     throw new Error(`${file} is not a Mesh Core mobile lock.`);
   }
@@ -81,14 +74,14 @@ export type Source =
   | { readonly kind: "cache" };
 
 export function resolveSource(from: string | undefined, offline: boolean): Source {
-  if (from !== undefined) return { kind: "mirror", dir: path.resolve(from) };
+  if (from !== undefined) return { kind: "mirror", dir: NodePath.resolve(from) };
   if (offline) return { kind: "cache" };
   return { kind: "registry" };
 }
 
 export function defaultCache(env: NodeJS.ProcessEnv): string {
-  const base = env.XDG_CACHE_HOME || path.join(homedir(), ".cache");
-  return path.join(base, "noli-mobile", "mesh-core");
+  const base = env.XDG_CACHE_HOME || NodePath.join(NodeOS.homedir(), ".cache");
+  return NodePath.join(base, "noli-mobile", "mesh-core");
 }
 
 /** The reference consumer's command line for one fetch. */
@@ -129,8 +122,8 @@ export interface FetchOptions {
 export function fetchPackage(options: FetchOptions): string {
   const lockFile = options.lockFile ?? LOCK_FILE;
   const dest = options.dest ?? vendorPath(options.platform);
-  mkdirSync(path.dirname(dest), { recursive: true });
-  const result = spawnSync(
+  NodeFS.mkdirSync(NodePath.dirname(dest), { recursive: true });
+  const result = NodeChildProcess.spawnSync(
     options.python ?? "python3",
     consumerArgs({
       lockFile,
@@ -197,7 +190,8 @@ export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.e
 // Run as a script (paths compared through symlinks, such as macOS's /tmp).
 if (
   process.argv[1] !== undefined &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+  NodeFS.realpathSync(process.argv[1]) ===
+    NodeFS.realpathSync(NodeURL.fileURLToPath(import.meta.url))
 ) {
   process.exitCode = main(process.argv.slice(2));
 }

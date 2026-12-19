@@ -236,11 +236,18 @@ class NoliMeshRuntime internal constructor(
         null
       }
 
-    fun disconnect(reply: Reply) =
-      command(reply) {
+    /**
+     * Every machine's grant lapses from before the disconnect is queued until
+     * after it ran: after the node comes back, each machine needs a fresh
+     * session before it forwards again.
+     */
+    fun disconnect(reply: Reply) {
+      transport.fence(null)
+      command(reply, after = { transport.unfence(null) }) {
         NoliMeshNative.disconnect(requireHandle())
         null
       }
+    }
 
     /**
      * Resolves `{seq, json}` with the first snapshot newer than [afterSeq]
@@ -319,20 +326,28 @@ class NoliMeshRuntime internal constructor(
       synchronized(lock) { if (!destroyed) lifecycleListeners[this] = listener }
     }
 
+    /** Runs [body] on the worker; [after] runs once it ran or was refused, before the reply. */
     private fun command(
       reply: Reply,
+      after: () -> Unit = {},
       body: () -> Any?
     ) {
-      if (synchronized(lock) {
-          destroyed
-        }
-      ) {
+      if (synchronized(lock) { destroyed }) {
+        after()
         return reply.reject(CANCELLED, "the module was destroyed")
       }
-      if (!submit {
-          deliver(reply, body)
+      val submitted =
+        submit {
+          deliver(reply) {
+            try {
+              body()
+            } finally {
+              after()
+            }
+          }
         }
-      ) {
+      if (!submitted) {
+        after()
         reply.reject(CANCELLED, "the mesh runtime is closed")
       }
     }
@@ -387,16 +402,10 @@ class NoliMeshRuntime internal constructor(
         reply: Reply
       ) {
         val valid = MeshInstance.isValid(instanceId)
-        if (valid) transport.invalidate(instanceId)
-        command(reply) {
-          try {
-            NoliMeshNative.forget(requireHandle(), instanceId.utf8())
-            null
-          } finally {
-            // Again once it ran: a grant a session answered while it waited in
-            // the queue was for the pairing it removed.
-            if (valid) transport.invalidate(instanceId)
-          }
+        if (valid) transport.fence(instanceId)
+        command(reply, after = { if (valid) transport.unfence(instanceId) }) {
+          NoliMeshNative.forget(requireHandle(), instanceId.utf8())
+          null
         }
       }
 
@@ -407,15 +416,10 @@ class NoliMeshRuntime internal constructor(
        * afterwards, also when the reset fails part way.
        */
       fun reset(reply: Reply) {
-        transport.invalidate(null)
-        command(reply) {
-          try {
-            NoliMeshNative.reset(requireHandle())
-            null
-          } finally {
-            // Again once it ran: a grant answered while it waited in the queue was for the old identity.
-            transport.invalidate(null)
-          }
+        transport.fence(null)
+        command(reply, after = { transport.unfence(null) }) {
+          NoliMeshNative.reset(requireHandle())
+          null
         }
       }
 

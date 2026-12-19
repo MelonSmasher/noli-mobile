@@ -560,7 +560,11 @@ class TransportTest {
       dialer.fail(MACHINE_A, MeshFailure.denied())
       dialer.releaseHeld(MACHINE_A)
       assertTrue(staleDone.await(5, TimeUnit.SECONDS))
-      assertEquals("denied", stale.get()?.failureCode)
+      assertEquals(
+        "a stale denial is not this machine's word",
+        "cancelled",
+        stale.get()?.failureCode
+      )
       dialer.failForwarded(MACHINE_A, MeshFailure.denied())
       dialer.releaseForwarded(MACHINE_A)
       assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
@@ -572,6 +576,74 @@ class TransportTest {
       assertTrue(events.isEmpty())
       assertNotNull(early.readToEnd())
     }
+  }
+
+  @Test fun nothingGrantsWhileAForgetIsPending() {
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer, listOf(MACHINE_A, MACHINE_B)))
+    dialer.serve = { answer(it, grantResponse(true)) }
+    transport.fence(MACHINE_A)
+    assertEquals(
+      MeshListenerMode.REFUSING,
+      transport.listeners().first {
+        it.instanceId == MACHINE_A
+      }.mode
+    )
+    // The forget waits in the queue; the machine, still paired, answers a session with the guard.
+    assertEquals(
+      "cancelled",
+      transport.exchangeNow(MACHINE_A, "POST", MeshExchangeRequest.SESSION_PATH, "{}").failureCode,
+    )
+    assertEquals("no_guard", runCatching { transport.setForwarding(MACHINE_A, true) }.failureCode)
+    assertEquals(
+      "only the forgotten machine",
+      MeshListenerMode.FORWARDING,
+      transport.setForwarding(MACHINE_B, true).mode,
+    )
+    // A session asked while it was pending and answered after it ran grants nothing either.
+    dialer.holdNext(MACHINE_A)
+    val lateDone = CountDownLatch(1)
+    val late = session(transport, 1, lateDone)
+    assertTrue(eventually { dialer.waiting.get() == 1 })
+    transport.unfence(MACHINE_A)
+    dialer.releaseHeld(MACHINE_A)
+    assertTrue(lateDone.await(5, TimeUnit.SECONDS))
+    assertEquals("cancelled", late.get()?.failureCode)
+    assertEquals("no_guard", runCatching { transport.setForwarding(MACHINE_A, true) }.failureCode)
+    // Only a session asked after it grants again.
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_A,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status,
+    )
+    assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_A, true).mode)
+  }
+
+  @Test fun aResetFencesEveryMachine() {
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer, listOf(MACHINE_A, MACHINE_B)))
+    dialer.serve = { answer(it, grantResponse(true)) }
+    transport.fence(null)
+    assertTrue(transport.listeners().all { it.mode == MeshListenerMode.REFUSING })
+    assertEquals(
+      "cancelled",
+      transport.exchangeNow(MACHINE_B, "POST", MeshExchangeRequest.SESSION_PATH, "{}").failureCode,
+    )
+    transport.unfence(null)
+    assertEquals(
+      200,
+      transport.exchangeNow(
+        MACHINE_B,
+        "POST",
+        MeshExchangeRequest.SESSION_PATH,
+        "{}"
+      ).getOrThrow().status,
+    )
+    assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_B, true).mode)
   }
 
   @Test fun aLateDialFromBeforeAForgetIsNeverAttached() {

@@ -1,4 +1,4 @@
-import { MeshError, meshCall, toMeshError } from "./errors";
+import { MeshError, meshError, meshCall, toMeshError } from "./errors";
 import { type NodeStatus, type StatusSnapshot, compareU64, parseStatus, parseU64 } from "./status";
 import type { NativeDiagnostics, NativeStartInfo, NoliMeshNativeModule } from "./types";
 
@@ -144,7 +144,7 @@ export function createRuntimeClient(
     forget: (instanceId) => {
       if (!isInstanceId(instanceId)) {
         return Promise.reject(
-          new MeshError("invalid_argument", "A machine is forgotten by its 64-hex instance id."),
+          meshError("invalid_argument", "A machine is forgotten by its 64-hex instance id."),
         );
       }
       return meshCall(() => native.forget(instanceId));

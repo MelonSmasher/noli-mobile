@@ -183,7 +183,13 @@ final class MeshRuntime: @unchecked Sendable {
 
     func enable() async throws { try await command(MeshCore.enable) }
     func login() async throws { try await command(MeshCore.login) }
-    func disconnect() async throws { try await command(MeshCore.disconnect) }
+    /// Every machine's grant lapses from before the disconnect is queued until after it ran: after
+    /// the node comes back, each machine needs a fresh session before it forwards again.
+    func disconnect() async throws {
+        transport.fence(nil)
+        defer { transport.unfence(nil) }
+        try await command(MeshCore.disconnect)
+    }
 
     // Discovery and pairing (outgoing comparison pairing, noli_mesh.h).
     func discover() async throws { try await command(MeshCore.discover) }

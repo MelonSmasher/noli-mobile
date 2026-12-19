@@ -106,6 +106,13 @@ class MeshTransport(
   private var epoch = 1L
   private var foreground = true
 
+  /**
+   * Forgets in progress, by machine, and resets or disconnects in progress
+   * (every machine): while one is pending, no session answer grants anything.
+   */
+  private val fenced = HashMap<String, Int>()
+  private var fencedAll = 0
+
   /** Serialises binds and rebinds. */
   private val bindLock = Any()
 
@@ -157,16 +164,52 @@ class MeshTransport(
    * in flight change nothing.
    */
   fun invalidate(instanceId: String?) {
-    val closing =
-      synchronized(lock) {
-        val affected =
-          if (instanceId == null) machines.values.toList() else listOfNotNull(machines[instanceId])
-        affected.flatMap { machine ->
-          machine.mode = MeshListenerMode.REFUSING
-          lapse(machine)
-        }
+    synchronized(lock) { lapseAll(instanceId) }.forEach { it.close() }
+  }
+
+  /**
+   * A forget of [instanceId], or a reset or disconnect (null), is about to be
+   * queued: what the machines it covers granted lapses now, and until
+   * [unfence] no session answer grants again.
+   */
+  fun fence(instanceId: String?) {
+    synchronized(lock) {
+      if (instanceId == null) fencedAll += 1 else fenced[instanceId] = (fenced[instanceId] ?: 0) + 1
+      lapseAll(instanceId)
+    }.forEach { it.close() }
+  }
+
+  /**
+   * The fenced operation ran (or failed). In one step, every answer asked
+   * while it was pending lapses and the fence lifts: only a session asked
+   * from now on grants.
+   */
+  fun unfence(instanceId: String?) {
+    synchronized(lock) {
+      val closing = lapseAll(instanceId)
+      if (instanceId == null) {
+        fencedAll = maxOf(0, fencedAll - 1)
+      } else {
+        val left = (fenced[instanceId] ?: 1) - 1
+        if (left > 0) fenced[instanceId] = left else fenced.remove(instanceId)
       }
-    closing.forEach { it.close() }
+      closing
+    }.forEach { it.close() }
+  }
+
+  /** Lock held. [instanceId]'s grant lapses (null: every machine's) and its listener refuses. */
+  private fun lapseAll(instanceId: String?): List<MeshForwarder> {
+    val affected = if (instanceId ==
+      null
+    ) {
+      machines.values.toList()
+    } else {
+      listOfNotNull(machines[instanceId])
+    }
+    return affected.flatMap { machine ->
+      machine.mode = MeshListenerMode.REFUSING
+      lapse(machine)
+    }
   }
 
   /** Switches a bound listener. Forwarding is refused unless every rule holds; refusing always succeeds. */
@@ -503,12 +546,21 @@ class MeshTransport(
         if (epoch != started.epoch) return@synchronized Result.failure(MeshFailure.cancelled())
         val machine = machines[instanceId] ?: return@synchronized result
         if ((result.exceptionOrNull() as? MeshFailure)?.code == MeshFailure.DENIED) {
-          // A denial counts for the grants it was asked under, not for any made
-          // after a forget, a reset or another denial.
-          if (machine.generation == started.generation) changed = deny(machine)
+          // A denial counts for the grants it was asked under. One from before a forget, a reset
+          // or another denial is stale: the caller must not take it as this machine's word.
+          if (machine.generation !=
+            started.generation
+          ) {
+            return@synchronized Result.failure(MeshFailure.cancelled())
+          }
+          changed = deny(machine)
           return@synchronized result
         }
         if (answer == SessionAnswer.NONE) return@synchronized result
+        // Asked while a forget, reset or disconnect was pending: it grants nothing.
+        if (answer == SessionAnswer.GRANTED && (fencedAll > 0 || fenced.containsKey(instanceId))) {
+          return@synchronized Result.failure(MeshFailure.cancelled())
+        }
         // Older than an answer already applied, asked before a denial or a forget,
         // or sent before the machine was bound: it changes nothing, and the caller
         // must not act on what it says either.

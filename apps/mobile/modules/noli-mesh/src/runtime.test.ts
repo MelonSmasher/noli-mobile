@@ -29,7 +29,17 @@ interface Pending {
 function fakeNative() {
   const pending: Pending[] = [];
   const calls: string[] = [];
+  const waiters: Array<{ readonly ready: () => boolean; readonly resolve: () => void }> = [];
   let started = false;
+  /** Settles once `ready` holds, checked as each status call arrives. */
+  const when = (ready: () => boolean) =>
+    ready() ? Promise.resolve() : new Promise<void>((resolve) => waiters.push({ ready, resolve }));
+  const arrived = () => {
+    for (const waiter of waiters.filter((candidate) => candidate.ready())) {
+      waiters.splice(waiters.indexOf(waiter), 1);
+      waiter.resolve();
+    }
+  };
   const native: RuntimeNative = {
     start: vi.fn(async () => {
       const opened = !started;
@@ -58,27 +68,26 @@ function fakeNative() {
     nextStatus: (after: string) => {
       calls.push(after);
       if (!started) {
+        arrived();
         return Promise.reject(Object.assign(new Error("not started"), { code: "not_started" }));
       }
       const { promise, resolve, reject } = Promise.withResolvers<NativeStatusSnapshot>();
       pending.push({ after, resolve, reject });
+      arrived();
       return promise;
     },
   };
+  /** A status call is waiting (a retry after a failure comes after the client's pause). */
+  const waiting = () => when(() => pending.length > 0);
+  /** Answers the waiting call, then waits until the client, having handled it, asks again. */
   const answer = async (seq: string, state: string) => {
-    // A retry after a failure waits for a timer first.
-    for (let turn = 0; turn < 10 && pending.length === 0; turn++) {
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
-    const next = pending.shift();
-    if (!next) throw new Error("no status call is waiting");
-    next.resolve({ seq, json: status(state) });
-    await flush();
+    await waiting();
+    const asked = calls.length;
+    pending.shift()!.resolve({ seq, json: status(state) });
+    await when(() => calls.length > asked);
   };
-  return { native, pending, calls, answer };
+  return { native, pending, calls, waiting, answer };
 }
-
-const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 describe("createRuntimeClient", () => {
   it("keeps one status call outstanding however many screens subscribe", async () => {
@@ -89,7 +98,7 @@ describe("createRuntimeClient", () => {
     const second: StatusSnapshot[] = [];
     client.subscribe((snapshot) => first.push(snapshot));
     client.subscribe((snapshot) => second.push(snapshot));
-    await flush();
+    await fake.waiting();
     expect(fake.pending).toHaveLength(1);
 
     await fake.answer("1", "disabled");
@@ -105,7 +114,6 @@ describe("createRuntimeClient", () => {
     await client.start();
     const seen: string[] = [];
     client.subscribe((snapshot) => seen.push(snapshot.seq));
-    await flush();
     await fake.answer("9007199254740993", "starting");
     await fake.answer("18446744073709551615", "needs_login");
     expect(seen).toEqual(["9007199254740993", "18446744073709551615"]);
@@ -118,7 +126,6 @@ describe("createRuntimeClient", () => {
     await client.start();
     const seen: string[] = [];
     client.subscribe((snapshot) => seen.push(snapshot.seq));
-    await flush();
     await fake.answer("9007199254740993", "starting");
     await fake.answer("9007199254740992", "online"); // would compare equal as doubles
     await fake.answer("9007199254740993", "online");
@@ -135,12 +142,10 @@ describe("createRuntimeClient", () => {
       (snapshot) => states.push(snapshot.status.state),
       (error) => errors.push(error.code),
     );
-    await flush();
-    expect(errors).toEqual(["not_started"]);
+    await expect.poll(() => errors).toEqual(["not_started"]);
     expect(fake.pending).toHaveLength(0);
 
     await client.start();
-    await flush();
     await fake.answer("1", "disabled");
     expect(states).toEqual(["disabled"]);
   });
@@ -150,11 +155,12 @@ describe("createRuntimeClient", () => {
     const client = createRuntimeClient(fake.native);
     await client.start();
     const unsubscribe = client.subscribe(() => undefined);
-    await flush();
+    await fake.waiting();
     unsubscribe();
-    await fake.answer("1", "disabled");
+    fake.pending.shift()!.resolve({ seq: "1", json: status("disabled") });
+    await expect.poll(() => client.latest()?.seq).toBe("1");
     expect(fake.pending).toHaveLength(0);
-    expect(client.latest()?.seq).toBe("1");
+    expect(fake.calls).toEqual(["0"]);
   });
 
   it("rejects commands with typed mesh errors", async () => {
@@ -174,9 +180,8 @@ describe("createRuntimeClient", () => {
       (snapshot) => states.push(snapshot.status.state),
       (error) => errors.push(error.code),
     );
-    await flush();
-    fake.pending.shift()?.resolve({ seq: "1", json: status("rebooting") });
-    await flush();
+    await fake.waiting();
+    fake.pending.shift()!.resolve({ seq: "1", json: status("rebooting") });
     await fake.answer("2", "online");
     expect(errors).toEqual(["internal"]);
     expect(states).toEqual(["online"]);
