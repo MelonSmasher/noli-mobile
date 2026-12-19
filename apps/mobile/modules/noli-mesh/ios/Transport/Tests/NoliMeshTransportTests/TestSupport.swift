@@ -160,7 +160,8 @@ func anyInterfaceListener() throws -> (fd: Int32, port: UInt16) {
     var size = socklen_t(MemoryLayout<sockaddr_in>.size)
     let bound = withUnsafeMutablePointer(to: &address) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
-            bind(fd, pointer, size) == 0 && listen(fd, 4) == 0 && getsockname(fd, pointer, &size) == 0
+            // A backlog for every interface: connections are never accepted, only queued.
+            bind(fd, pointer, size) == 0 && listen(fd, SOMAXCONN) == 0 && getsockname(fd, pointer, &size) == 0
         }
     }
     guard bound else {
