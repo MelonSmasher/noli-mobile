@@ -6,7 +6,7 @@ export type { FormFieldProps, FormSectionProps } from "./FormSection.types";
 
 export function FormSection(props: FormSectionProps) {
   return (
-    <View className="gap-3 rounded-2xl bg-card p-4">
+    <View className="gap-3 rounded-xl bg-card p-4">
       <Text className="text-base font-noli-medium text-foreground">{props.title}</Text>
       {props.children}
     </View>

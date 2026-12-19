@@ -1099,7 +1099,7 @@ function UserMessageMedia(props: {
   ];
   return collage ? (
     <View
-      className="overflow-hidden rounded-2xl bg-border"
+      className="overflow-hidden rounded-xl bg-border"
       style={{ width: 320, maxWidth: "100%", alignSelf: "flex-end", gap: StyleSheet.hairlineWidth }}
     >
       {media.length === 3 ? (
@@ -1125,7 +1125,7 @@ function UserMessageMedia(props: {
             </View>
           ))
       )}
-      <View pointerEvents="none" className="absolute inset-0 rounded-2xl border border-border" />
+      <View pointerEvents="none" className="absolute inset-0 rounded-xl border border-border" />
     </View>
   ) : (
     <View className="items-end gap-2">
@@ -1133,14 +1133,11 @@ function UserMessageMedia(props: {
         <View
           // oxlint-disable-next-line react/no-array-index-key -- delivery re-ids attachments; a new key would remount the media
           key={index}
-          className="overflow-hidden rounded-2xl"
+          className="overflow-hidden rounded-xl"
           style={{ width: item.image ? undefined : 320, maxWidth: "100%" }}
         >
           {item.content}
-          <View
-            pointerEvents="none"
-            className="absolute inset-0 rounded-2xl border border-border"
-          />
+          <View pointerEvents="none" className="absolute inset-0 rounded-xl border border-border" />
         </View>
       ))}
     </View>
@@ -1242,7 +1239,7 @@ function UserMessageVideo(props: {
       source={source}
       thumbnailKey={JSON.stringify(["user-message-video", props.messageId, props.index])}
       onPlaybackStart={props.onPlaybackStart}
-      borderRadius={20}
+      borderRadius={NOLI_RADIUS.card}
     />
   );
 }
@@ -1262,7 +1259,7 @@ function MessageAttachmentList(props: {
         attachmentId={attachment.id}
         name={attachment.name}
         mimeType={attachment.mimeType}
-        className="mt-1.5 aspect-[1.3] w-full rounded-2xl bg-subtle-strong"
+        className="mt-1.5 aspect-[1.3] w-full rounded-xl bg-subtle-strong"
         onPressPreview={props.onPressPreview}
       />
     ) : isFileAttachment(attachment) ? (
@@ -1850,7 +1847,7 @@ function ThreadAutomationMessageRow(props: {
   return (
     <View className="mb-2 items-end">
       <View
-        className="min-w-0 rounded-2xl"
+        className="min-w-0 rounded-xl"
         style={{
           backgroundColor: props.bubbleColor,
           maxWidth: props.bubbleMaxWidth,
@@ -2066,7 +2063,7 @@ function RunFoldButton({
         >
           {(["40%", "60%", "33%"] as const).map((width) => (
             <View key={width} className="flex-row items-center gap-2">
-              <View className="size-3 rounded bg-subtle-strong" />
+              <View className="size-3 rounded-sm bg-subtle-strong" />
               <View className="h-2.5 rounded-full bg-subtle-strong" style={{ width }} />
             </View>
           ))}
@@ -2564,7 +2561,7 @@ function renderFeedEntry(
           ) : null}
           {hasBubble ? (
             <View
-              className="min-w-0 rounded-2xl"
+              className="min-w-0 rounded-xl"
               style={{
                 backgroundColor: userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
@@ -2604,7 +2601,7 @@ function renderFeedEntry(
                         attachmentId={attachment.uploadedAttachmentId}
                         name={attachment.name}
                         mimeType={attachment.mimeType}
-                        className="h-[140px] w-[180px] rounded-2xl"
+                        className="h-[140px] w-[180px] rounded-xl"
                         onPressPreview={props.onPressPreview}
                       />
                     ) : attachment.type === "image" ? (
@@ -2626,7 +2623,7 @@ function renderFeedEntry(
                       >
                         <Image
                           source={{ uri: attachment.previewUri }}
-                          style={{ width: 180, height: 140, borderRadius: NOLI_RADIUS.floating }}
+                          style={{ width: 180, height: 140, borderRadius: NOLI_RADIUS.card }}
                         />
                       </Pressable>
                     ) : (
@@ -2648,8 +2645,8 @@ function renderFeedEntry(
                             mimeType={attachment.mimeType}
                             className={
                               inlineAttachmentIds.size
-                                ? "h-24 w-24 rounded-2xl bg-user-bubble-foreground/15"
-                                : "aspect-[1.3] w-full rounded-2xl bg-user-bubble-foreground/15"
+                                ? "h-24 w-24 rounded-xl bg-user-bubble-foreground/15"
+                                : "aspect-[1.3] w-full rounded-xl bg-user-bubble-foreground/15"
                             }
                             onPressPreview={props.onPressPreview}
                           />

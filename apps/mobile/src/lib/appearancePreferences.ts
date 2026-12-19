@@ -1,4 +1,4 @@
-import { CHROME_TEXT_MIN_SIZE, MOBILE_CODE_SURFACE, MOBILE_TYPOGRAPHY } from "./typography";
+import { MOBILE_CODE_SURFACE, MOBILE_TYPOGRAPHY, chromeTextFloor } from "./typography";
 import {
   DEFAULT_TERMINAL_FONT_SIZE,
   MAX_TERMINAL_FONT_SIZE,
@@ -176,14 +176,17 @@ const TEXT_SCALE_VARIABLE_ROLES = {
   "--text-3xl": MOBILE_TYPOGRAPHY.display,
 } as const;
 
-/** Chrome text (JetBrains Mono) scales with the rest but never sets below 10. */
+/** Chrome text (JetBrains Mono) scales with the rest but never renders below 10. */
 const CHROME_TEXT_SCALE_VARIABLE_ROLES = {
   "--text-chrome-xs": MOBILE_TYPOGRAPHY.micro,
   "--text-chrome-sm": MOBILE_TYPOGRAPHY.caption,
   "--text-chrome": MOBILE_TYPOGRAPHY.label,
 } as const;
 
-export function resolveTextScaleVariables(baseFontSize: number): Record<string, number> {
+export function resolveTextScaleVariables(
+  baseFontSize: number,
+  fontScale = 1,
+): Record<string, number> {
   const scale = normalizeBaseFontSize(baseFontSize) / DEFAULT_BASE_FONT_SIZE;
   const variables: Record<string, number> = {};
 
@@ -192,7 +195,7 @@ export function resolveTextScaleVariables(baseFontSize: number): Record<string, 
     variables[`${name}--line-height`] = scaledTypographyLineHeight(role, baseFontSize);
   }
   for (const [name, role] of Object.entries(CHROME_TEXT_SCALE_VARIABLE_ROLES)) {
-    const fontSize = Math.max(CHROME_TEXT_MIN_SIZE, Math.round(role.fontSize * scale));
+    const fontSize = Math.max(chromeTextFloor(fontScale), Math.round(role.fontSize * scale));
     variables[name] = fontSize;
     variables[`${name}--line-height`] = Math.max(
       Math.round(fontSize * (role.lineHeight / role.fontSize)),

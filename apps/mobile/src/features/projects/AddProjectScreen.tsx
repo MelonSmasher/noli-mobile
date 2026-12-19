@@ -187,8 +187,8 @@ function SectionTitle(props: { readonly children: string }) {
     <Text
       className={
         Platform.OS === "android"
-          ? "px-4 text-sm font-noli-medium text-primary-text"
-          : "px-1 text-2xs font-noli-bold tracking-[0.7px] uppercase text-foreground-muted"
+          ? "px-4 font-chrome-medium text-chrome text-primary-text"
+          : "px-1 font-chrome-bold text-chrome-sm tracking-[0.7px] uppercase text-foreground-muted"
       }
     >
       {props.children}
@@ -219,17 +219,7 @@ function AddProjectShell(props: { readonly children: ReactNode; readonly title: 
 }
 
 function ListSection(props: { readonly children: ReactNode }) {
-  return (
-    <View
-      className={
-        Platform.OS === "android"
-          ? "overflow-hidden rounded-2xl bg-grouped-card"
-          : "overflow-hidden rounded-2xl bg-grouped-card"
-      }
-    >
-      {props.children}
-    </View>
-  );
+  return <View className="overflow-hidden rounded-xl bg-grouped-card">{props.children}</View>;
 }
 
 function EnvironmentOptionRow(
@@ -347,7 +337,7 @@ function ProjectPathInput(props: {
   return (
     <TextInput
       accessibilityLabel={gt`Folder path`}
-      className="rounded-2xl px-4 py-0 text-base leading-snug"
+      className="rounded-sm px-4 py-0 text-base leading-snug"
       value={props.value}
       onChangeText={(text) => props.onChangeText(resolvePastedPath(props.value, text))}
       autoCapitalize="none"
@@ -1075,7 +1065,7 @@ export function AddProjectRepositoryScreen(props: {
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-2xl px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-12 rounded-sm px-4 py-0 text-base leading-snug"
             value={repositoryInput}
             onChangeText={changeRepositoryInput}
             autoCapitalize="none"
@@ -1374,7 +1364,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-2xl px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-12 rounded-sm px-4 py-0 text-base leading-snug"
             value={name}
             onChangeText={setName}
             autoCorrect={false}
@@ -1787,7 +1777,7 @@ export function AddProjectDestinationScreen(props: {
     <AddProjectShell title={gt`Clone destination`}>
       {error ? <ErrorBanner message={error} /> : null}
       {repositoryTitle ? (
-        <View className="rounded-2xl bg-grouped-card px-4 py-3">
+        <View className="rounded-xl bg-grouped-card px-4 py-3">
           <Text className="text-base font-noli-bold">{repositoryTitle}</Text>
           <Text className="mt-0.5 text-xs text-foreground-muted" numberOfLines={2}>
             {remoteUrl}

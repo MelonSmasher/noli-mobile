@@ -64,7 +64,7 @@ export function PullRequestOverviewLoading({
                 : "accent-icon-muted"
           }
         >
-          <View className="h-3 w-16 rounded bg-subtle-strong" />
+          <View className="h-3 w-16 rounded-sm bg-subtle-strong" />
         </PullRequestCardRow>
         <PullRequestCardRow
           compact
@@ -72,7 +72,7 @@ export function PullRequestOverviewLoading({
           icon={review?.icon ?? "bubble.left"}
           tint={review?.tint}
         >
-          <View className="h-3 w-20 rounded bg-subtle-strong" />
+          <View className="h-3 w-20 rounded-sm bg-subtle-strong" />
         </PullRequestCardRow>
         <PullRequestCardRow
           compact
@@ -110,9 +110,9 @@ export function PullRequestOverviewLoading({
           <T>Description</T>
         </PullRequestSectionHeading>
         <View className="gap-3 py-1">
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-3/4 rounded bg-subtle-strong" />
+          <View className="h-4 w-full rounded-sm bg-subtle-strong" />
+          <View className="h-4 w-full rounded-sm bg-subtle-strong" />
+          <View className="h-4 w-3/4 rounded-sm bg-subtle-strong" />
         </View>
       </View>
     </View>

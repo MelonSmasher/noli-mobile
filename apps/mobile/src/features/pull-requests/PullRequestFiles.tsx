@@ -228,12 +228,12 @@ function FileRowSkeleton(props: { readonly index: number }) {
       <View className="size-5 rounded-md bg-subtle-strong" />
       <View className="flex-1 gap-2">
         <View
-          className="h-3.5 rounded bg-subtle-strong"
+          className="h-3.5 rounded-sm bg-subtle-strong"
           style={{ width: props.index % 2 ? "65%" : "80%" }}
         />
-        <View className="h-2.5 w-2/5 rounded bg-subtle-strong" />
+        <View className="h-2.5 w-2/5 rounded-sm bg-subtle-strong" />
       </View>
-      <View className="h-3 w-7 rounded bg-subtle-strong" />
+      <View className="h-3 w-7 rounded-sm bg-subtle-strong" />
     </View>
   );
 }
@@ -398,7 +398,7 @@ export function usePullRequestFilesSection(params: PullRequestParams) {
                   )}`}
                 </Text>
               ) : (
-                <View className="h-2.5 w-28 rounded bg-subtle-strong" />
+                <View className="h-2.5 w-28 rounded-sm bg-subtle-strong" />
               )}
             </View>
             {expected?.additions !== undefined && expected.deletions !== undefined ? (

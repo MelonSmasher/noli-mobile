@@ -529,7 +529,7 @@ function QueueAttachmentThumbnails(props: {
         />
       ))}
       {overflow > 0 ? (
-        <View className="h-6 min-w-6 items-center justify-center rounded bg-subtle px-1">
+        <View className="h-6 min-w-6 items-center justify-center rounded-sm bg-subtle px-1">
           <Text className="text-2xs tabular-nums text-foreground-muted">
             {shown.length === 0 ? `${overflow}` : `+${overflow}`}
           </Text>
@@ -584,7 +584,7 @@ function QueueAttachmentThumbnail(props: {
       className="active:opacity-70"
     >
       {url === null ? (
-        <View className="h-6 w-6 rounded bg-subtle" />
+        <View className="h-6 w-6 rounded-sm bg-subtle" />
       ) : (
         <Image
           source={assetImageSource(props.environmentId, resource, url)}

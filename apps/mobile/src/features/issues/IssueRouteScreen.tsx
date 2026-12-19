@@ -493,9 +493,9 @@ function IssueLoadingBody() {
           <T>Description</T>
         </PullRequestSectionHeading>
         <View className="gap-3 py-1">
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-full rounded bg-subtle-strong" />
-          <View className="h-4 w-3/4 rounded bg-subtle-strong" />
+          <View className="h-4 w-full rounded-sm bg-subtle-strong" />
+          <View className="h-4 w-full rounded-sm bg-subtle-strong" />
+          <View className="h-4 w-3/4 rounded-sm bg-subtle-strong" />
         </View>
       </View>
       <View className="gap-3">

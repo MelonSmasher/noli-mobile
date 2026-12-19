@@ -32,6 +32,7 @@ import {
   retryComposerAttachmentUpload,
   useComposerAttachmentUploadState,
 } from "../state/composer-attachment-uploads";
+import { NOLI_RADIUS } from "../lib/designLanguage";
 
 export interface ComposerAttachmentStripProps {
   readonly environmentId?: EnvironmentId;
@@ -298,7 +299,7 @@ export function ComposerAttachmentStrip(props: ComposerAttachmentStripProps) {
   const gt = useGT();
   const gallery = composerImageGallery(props.attachments);
   const size = props.imageSize ?? 72;
-  const radius = props.imageBorderRadius ?? 16;
+  const radius = props.imageBorderRadius ?? NOLI_RADIUS.card;
   const removeButtonPlacement = props.removeButtonPlacement ?? "overlay";
   const removeButtonGutter = removeButtonPlacement === "gutter" ? 10 : 0;
 
@@ -337,7 +338,7 @@ export function ComposerAttachmentStrip(props: ComposerAttachmentStripProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={gt`Remove ${{ name: attachment.name }}`}
-                className="absolute h-[22px] w-[22px] items-center justify-center rounded-xl bg-black/55"
+                className="absolute h-[22px] w-[22px] items-center justify-center rounded-full bg-black/55"
                 style={{
                   top: removeButtonPlacement === "gutter" ? 0 : 4,
                   right: removeButtonPlacement === "gutter" ? 0 : 4,

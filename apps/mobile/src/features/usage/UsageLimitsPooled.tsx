@@ -370,7 +370,7 @@ function PoolWindowRow({
                   </Text>
                 </View>
                 {inlineReset && (resetsIn || credits) ? (
-                  <View className="shrink-0 flex-row items-center gap-1 rounded bg-grouped-card/85 px-1.5 py-0.5">
+                  <View className="shrink-0 flex-row items-center gap-1 rounded-sm bg-grouped-card/85 px-1.5 py-0.5">
                     {resetsIn ? (
                       <>
                         <SymbolView
@@ -579,7 +579,7 @@ export function UsageLimitsSection({
         </Text>
       ) : null}
       {quotaSources.map((source) => (
-        <View key={source.key} className="gap-3 rounded-2xl bg-grouped-card p-4">
+        <View key={source.key} className="gap-3 rounded-xl bg-grouped-card p-4">
           <Text className="text-base font-noli-medium text-foreground">{source.label}</Text>
           {source.quotaAccounts?.map((account) => (
             <View key={account.id} className="gap-1">
@@ -646,7 +646,7 @@ export function UsageLimitsSection({
         return (
           <View
             key={pool.driver}
-            className="gap-4 rounded-2xl border-continuous bg-grouped-card p-4"
+            className="gap-4 rounded-xl border-continuous bg-grouped-card p-4"
           >
             {inlineHeading ? null : heading}
             {rows.map(({ window, details }) => (
@@ -791,7 +791,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 </Text>
               ) : null}
             </View>
-            <View className="gap-3 rounded-2xl border-continuous bg-grouped-card p-4">
+            <View className="gap-3 rounded-xl border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-noli-medium text-foreground">{window.label}</Text>
               <Text className="text-3xl font-noli-bold tabular-nums text-foreground">
                 {showUsed ? (
@@ -838,7 +838,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 </Text>
               ) : null}
             </View>
-            <View className="gap-2 rounded-2xl border-continuous bg-grouped-card p-4">
+            <View className="gap-2 rounded-xl border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-noli-medium text-foreground">
                 {account.environments.length
                   ? gt({ context: "heading for environments signed in to the account" })`Signed in`
@@ -855,7 +855,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               )}
             </View>
             {account.redeem && account.limits.resetCredits ? (
-              <View className="gap-3 rounded-2xl border-continuous bg-grouped-card p-4">
+              <View className="gap-3 rounded-xl border-continuous bg-grouped-card p-4">
                 <Text className="text-sm font-noli-medium text-foreground">
                   <T>Reset credits</T>
                 </Text>

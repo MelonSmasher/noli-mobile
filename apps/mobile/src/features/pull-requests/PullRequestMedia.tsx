@@ -149,7 +149,7 @@ export function PullRequestMedia(props: {
           sourceIdentifier={props.url}
           thumbnailSource={visible ? media.uri : null}
           actionsSource={{ ...videoActionsSource, sourceIdentifier: props.url }}
-          style={{ width: 176, height: 112, borderRadius: NOLI_RADIUS.floating }}
+          style={{ width: 176, height: 112, borderRadius: NOLI_RADIUS.card }}
           onPress={() => setVideo(videoPreviewSource)}
         />
       ) : (

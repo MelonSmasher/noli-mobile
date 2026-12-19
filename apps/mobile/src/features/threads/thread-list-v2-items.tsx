@@ -123,7 +123,6 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@noli/client-runtime/thread-row-layout";
-import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -288,7 +287,7 @@ export function ThreadRowStatus(props: {
         />
         <Text
           className={cn(
-            "text-xs font-noli-bold",
+            "font-chrome-bold text-chrome-sm",
             selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
           )}
         >
@@ -311,7 +310,7 @@ export function ThreadRowStatus(props: {
       />
       <Text
         className={cn(
-          "text-xs font-noli-bold",
+          "font-chrome-bold text-chrome-sm",
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
         )}
       >
@@ -919,7 +918,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             />
             <Text
               className={cn(
-                "text-xs font-noli-bold",
+                "font-chrome-bold text-chrome-sm",
                 selected
                   ? selectedThreadRowColors.foregroundClassName
                   : "text-adaptive-amber-700-300",
@@ -2013,7 +2012,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         style={{
           width: 22,
           height: 22,
-          borderRadius: NOLI_RADIUS.card,
+          borderRadius: 11,
           borderWidth: 1.75,
         }}
       >

@@ -19,6 +19,7 @@ import {
 import type { ReviewInlineComment } from "./reviewCommentSelection";
 import { msg } from "gt-react-native";
 import { m } from "../../i18n/messages";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT = 4;
 const NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE = 0.45;
@@ -131,7 +132,7 @@ export function createNativeReviewDiffStyle(
     fileHeaderHeight: 56,
     fileHeaderHorizontalMargin: 8,
     fileHeaderVerticalMargin: 6,
-    fileHeaderCornerRadius: 10,
+    fileHeaderCornerRadius: NOLI_RADIUS.card,
     fileHeaderHorizontalPadding: 10,
     fileHeaderPathRightPadding: 118,
     fileHeaderCountColumnWidth: 38,

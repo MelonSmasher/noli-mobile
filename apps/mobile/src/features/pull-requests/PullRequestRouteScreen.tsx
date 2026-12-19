@@ -260,7 +260,7 @@ function PullRequestIdentity(props: {
             )}`}
           </Text>
         ) : (
-          <View className="h-3 w-12 rounded bg-subtle-strong" />
+          <View className="h-3 w-12 rounded-sm bg-subtle-strong" />
         )}
       </View>
       <Text selectable className="text-xl font-noli-bold leading-7">

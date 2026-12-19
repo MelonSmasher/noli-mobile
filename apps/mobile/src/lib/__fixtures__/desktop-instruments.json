@@ -1,0 +1,65 @@
+{
+  "source": "themeSignalVariables in noli/apps/web/src/themePalette.ts at Noli staging 425b9e687, for every built-in theme and appearance. Never regenerated to make a test pass.",
+  "themes": {
+    "evergruv light": {
+      "litInk": "#637100",
+      "litForeground": "#000000",
+      "focus": "#849700"
+    },
+    "evergruv dark": {
+      "litInk": "#d8a657",
+      "litForeground": "#141617",
+      "focus": "#d8a657"
+    },
+    "noli-chat light": {
+      "litInk": "#ca0669",
+      "litForeground": "oklch(1 0 0)",
+      "focus": "#db2777"
+    },
+    "noli-chat dark": {
+      "litInk": "#ea5785",
+      "litForeground": "oklch(0.901233 0.057189 343.694)",
+      "focus": "#db2777"
+    },
+    "grove light": {
+      "litInk": "#16794d",
+      "litForeground": "oklch(0.990339 0.008411 325.64)",
+      "focus": "#1b7d50"
+    },
+    "grove dark": {
+      "litInk": "#69d69a",
+      "litForeground": "oklch(0.222003 0.03479 328.979)",
+      "focus": "#69d69a"
+    },
+    "ocean light": {
+      "litInk": "#226eab",
+      "litForeground": "oklch(0.990339 0.008411 325.64)",
+      "focus": "#2672af"
+    },
+    "ocean dark": {
+      "litInk": "#70b9ee",
+      "litForeground": "oklch(0.222003 0.03479 328.979)",
+      "focus": "#70b9ee"
+    },
+    "ember light": {
+      "litInk": "#aa5126",
+      "litForeground": "oklch(0.990339 0.008411 325.64)",
+      "focus": "#ae552a"
+    },
+    "ember dark": {
+      "litInk": "#f09a64",
+      "litForeground": "oklch(0.222003 0.03479 328.979)",
+      "focus": "#f09a64"
+    },
+    "iris light": {
+      "litInk": "#7253b9",
+      "litForeground": "oklch(0.990339 0.008411 325.64)",
+      "focus": "#7253b9"
+    },
+    "iris dark": {
+      "litInk": "#9d7df2",
+      "litForeground": "oklch(0.222003 0.03479 328.979)",
+      "focus": "#9d7df2"
+    }
+  }
+}

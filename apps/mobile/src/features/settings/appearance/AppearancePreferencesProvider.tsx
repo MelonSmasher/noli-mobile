@@ -1,5 +1,5 @@
 import { createContext, startTransition, use, useMemo, type ReactNode } from "react";
-import { Appearance, Platform, useColorScheme } from "react-native";
+import { Appearance, Dimensions, Platform, useColorScheme, type ScaledSize } from "react-native";
 
 import { manufacturer } from "expo-device";
 import {
@@ -102,9 +102,19 @@ export function resolveThemeAppearance(stored: Preferences | null): MobileThemeA
   return Appearance.getColorScheme() === "dark" ? "dark" : "light";
 }
 
-function runtimeStateFor(stored: Preferences | null): MobileThemeRuntimeState {
+/** The OS text scale, kept current while the app runs. */
+const fontScaleAtom = Atom.make((get) => {
+  const subscription = Dimensions.addEventListener("change", (event: { window: ScaledSize }) => {
+    get.setSelf(event.window.fontScale);
+  });
+  get.addFinalizer(() => subscription.remove());
+  return Dimensions.get("window").fontScale;
+});
+
+function runtimeStateFor(stored: Preferences | null, fontScale: number): MobileThemeRuntimeState {
   return {
     baseFontSize: resolveAppearancePreferences(stored).baseFontSize,
+    fontScale,
     fontId: resolveMobileFontId(stored?.fontId),
     monoFontId: resolveMobileMonoFontId(stored?.monoFontId),
     themeMode: normalizeMobileThemeMode(stored?.themeMode),
@@ -113,11 +123,12 @@ function runtimeStateFor(stored: Preferences | null): MobileThemeRuntimeState {
 }
 
 const themeRuntimeStateAtom = Atom.make((get) =>
-  runtimeStateFor(storedPreferencesOf(get(mobilePreferencesAtom))),
+  runtimeStateFor(storedPreferencesOf(get(mobilePreferencesAtom)), get(fontScaleAtom)),
 ).pipe(
   Atom.withEquality(
     (left: MobileThemeRuntimeState, right: MobileThemeRuntimeState) =>
       left.baseFontSize === right.baseFontSize &&
+      left.fontScale === right.fontScale &&
       left.fontId === right.fontId &&
       left.monoFontId === right.monoFontId &&
       left.themeMode === right.themeMode &&

@@ -232,7 +232,7 @@ private struct ReviewDiffNativeStyle: Equatable {
       fileHeaderHeight: metric(payload?.fileHeaderHeight, fallback: 54),
       fileHeaderHorizontalMargin: metric(payload?.fileHeaderHorizontalMargin, fallback: 8),
       fileHeaderVerticalMargin: metric(payload?.fileHeaderVerticalMargin, fallback: 6),
-      fileHeaderCornerRadius: metric(payload?.fileHeaderCornerRadius, fallback: 10),
+      fileHeaderCornerRadius: metric(payload?.fileHeaderCornerRadius, fallback: 3),
       fileHeaderHorizontalPadding: metric(payload?.fileHeaderHorizontalPadding, fallback: 12),
       fileHeaderPathRightPadding: metric(payload?.fileHeaderPathRightPadding, fallback: 128),
       fileHeaderCountColumnWidth: metric(payload?.fileHeaderCountColumnWidth, fallback: 42),
@@ -2295,7 +2295,7 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
     let isCollapsed = collapsedCommentIds.contains(row.id)
     let cardInset = CGFloat(8)
     let cardRect = rect.insetBy(dx: cardInset, dy: 5)
-    let cardPath = UIBezierPath(roundedRect: cardRect, cornerRadius: 10)
+    let cardPath = UIBezierPath(roundedRect: cardRect, cornerRadius: 3)
     theme.headerBackground.setFill()
     cardPath.fill()
     theme.border.withAlphaComponent(0.85).setStroke()
@@ -2423,7 +2423,7 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
 
   private func drawFileIcon(rect: CGRect, changeType: String?) {
     let color = fileStatusColor(changeType)
-    let outerPath = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+    let outerPath = UIBezierPath(roundedRect: rect, cornerRadius: 2)
     color.setStroke()
     outerPath.lineWidth = 2
     outerPath.stroke()
@@ -2495,7 +2495,7 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
   }
 
   private func drawViewedCheckbox(rect: CGRect, checked: Bool) {
-    let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+    let path = UIBezierPath(roundedRect: rect, cornerRadius: 2)
     if checked {
       theme.hunkText.setFill()
       path.fill()
@@ -2762,7 +2762,7 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
           width: max(2, CGFloat(end - start) * codeCharacterWidth),
           height: highlightHeight
         )
-        UIBezierPath(roundedRect: highlightRect, cornerRadius: 3).fill()
+        UIBezierPath(roundedRect: highlightRect, cornerRadius: 2).fill()
       }
     }
   }

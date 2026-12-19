@@ -101,7 +101,7 @@ export function ScrollComposeButton(props: {
           top: 0,
           bottom: 0,
           width: props.expanded ? buttonWidth * scale : fabSize,
-          borderRadius: NOLI_RADIUS.floating * scale,
+          borderRadius: NOLI_RADIUS.floating,
           overflow: "hidden",
         }}
       />

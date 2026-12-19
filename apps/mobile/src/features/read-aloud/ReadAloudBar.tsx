@@ -25,7 +25,6 @@ import { alertReadAloudError } from "./ReadAloudButton";
 import { useReadAloudSettings } from "./useReadAloudSettings";
 import { readAloudController } from "./playback";
 import { getReadAloudAway, scrollToReadAloud, subscribeReadAloudAway } from "./readAloudFollow";
-import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 // The same meter as web's player: newest level on the right, bars resting at a fifth.
 const WAVEFORM_BAR_COUNT = 24;
@@ -34,11 +33,7 @@ const WAVEFORM_REST_SCALE = 0.2;
 const WAVEFORM_TIMING = { duration: 100, easing: Easing.out(Easing.quad) };
 const WAVEFORM_BAR_IDS = Array.from({ length: WAVEFORM_BAR_COUNT }, (_, index) => String(index));
 const SILENT_LEVELS: ReadonlyArray<number> = Array<number>(WAVEFORM_BAR_COUNT).fill(0);
-const BAR_SHAPE = {
-  borderRadius: NOLI_RADIUS.floating,
-  borderCurve: "circular",
-  overflow: "hidden",
-} as const;
+const BAR_SHAPE = { borderRadius: 22, borderCurve: "circular", overflow: "hidden" } as const;
 
 /**
  * Controls for the reply read aloud in this thread, above its composer while it is read: its

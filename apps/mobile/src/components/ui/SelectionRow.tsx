@@ -94,8 +94,8 @@ export function SelectionRow(props: {
     <View
       className={cn(
         "overflow-hidden",
-        props.isFirst && (Platform.OS === "android" ? "rounded-t-2xl" : "rounded-t-2xl"),
-        props.isLast && (Platform.OS === "android" ? "rounded-b-2xl" : "rounded-b-2xl"),
+        props.isFirst && "rounded-t-xl",
+        props.isLast && "rounded-b-xl",
       )}
     >
       {row}

@@ -10,12 +10,12 @@ export const THREAD_LIST_V2_FOLDER_ROW_CONTENT_CLASS_NAME = "pl-[37px] pr-3";
 export const THREAD_LIST_V2_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME = "pl-[30px] pr-3";
 export const THREAD_LIST_V2_ROW_DIVIDERS = false;
 export const THREAD_LIST_V2_SIDEBAR_ROW_STYLE = {
-  borderRadius: NOLI_RADIUS.floating,
+  borderRadius: NOLI_RADIUS.card,
   paddingHorizontal: 12,
   paddingVertical: 10,
 } satisfies ViewStyle;
 export const THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE = {
-  borderRadius: NOLI_RADIUS.floating,
+  borderRadius: NOLI_RADIUS.card,
   overflow: "hidden",
   marginHorizontal: 8,
   marginVertical: 2,

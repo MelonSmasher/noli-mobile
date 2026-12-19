@@ -5,6 +5,7 @@ import { MOBILE_CODE_SURFACE } from "../../lib/typography";
 
 import type { ReviewRenderableLineRow } from "./reviewModel";
 import type { ReviewHighlightedToken } from "./reviewHighlightedToken.types";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const REVIEW_DIFF_LINE_HEIGHT = MOBILE_CODE_SURFACE.rowHeight;
 
@@ -121,7 +122,7 @@ export function DiffTokenText(props: {
                   token.diffHighlight && props.change
                     ? diffHighlightColor(props.change)
                     : undefined,
-                borderRadius: token.diffHighlight ? 4 : undefined,
+                borderRadius: token.diffHighlight ? NOLI_RADIUS.control : undefined,
               }}
             >
               {token.content.length > 0 ? renderVisibleWhitespace(token.content) : " "}

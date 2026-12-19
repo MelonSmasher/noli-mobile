@@ -27,4 +27,4 @@ export function GuestBubbleTint() {
 
 /** A pending guest bubble has a dashed edge and no fill. */
 export const GUEST_PENDING_BUBBLE_CLASS_NAME =
-  "min-w-0 rounded-2xl border border-dashed border-adaptive-fuchsia-500-a50-300-a40 bg-transparent px-3.5 py-2.5";
+  "min-w-0 rounded-xl border border-dashed border-adaptive-fuchsia-500-a50-300-a40 bg-transparent px-3.5 py-2.5";
