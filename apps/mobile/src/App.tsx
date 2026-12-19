@@ -97,6 +97,7 @@ import {
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { perfProbe } from "./features/development/perf-probe-hooks";
+import { useFirstRunLaunch } from "./features/first-run/useFirstRunLaunch";
 
 import "../global.css";
 
@@ -285,6 +286,7 @@ export default function App() {
 function AppContent() {
   const { themeAppearance } = useAppearancePreferences();
   const navigationTheme = useMobileNavigationTheme();
+  const firstRunPending = useFirstRunLaunch();
 
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- matches the Android navigation bar to the app theme, as StatusBar does for the status bar
   useEffect(() => {
@@ -296,7 +298,7 @@ function AppContent() {
 
   return (
     <>
-      <SplashScreenCoordinator />
+      <SplashScreenCoordinator welcomePending={firstRunPending} />
       <QuickActionsLanguage />
       <GestureHandlerRootView
         className="flex-1"

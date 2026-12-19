@@ -81,6 +81,7 @@ import {
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { MeshPairingRouteScreen } from "./features/mesh/MeshPairingRouteScreen";
+import { FirstRunRouteScreen } from "./features/first-run/FirstRunRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import {
   AddProjectLocalRoute,
@@ -219,6 +220,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
   Connections: msg("Noli Mesh"),
   MeshPairing: msg("Pair a machine"),
+  FirstRun: msg("Welcome"),
 };
 
 // Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the
@@ -839,6 +841,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ConnectionsRouteScreen,
       linking: "connections",
       options: sheetRoute({ detent: 0.55, maxDetent: 0.7, android: "card" }),
+    }),
+    // The first run opens over Home on a fresh install (features/first-run/useFirstRunLaunch.ts).
+    FirstRun: createNativeStackScreen({
+      screen: FirstRunRouteScreen,
+      options: { ...immersiveRoute({ fullWidth: true }), animation: "none" },
     }),
     MeshPairing: createNativeStackScreen({
       screen: MeshPairingRouteScreen,
