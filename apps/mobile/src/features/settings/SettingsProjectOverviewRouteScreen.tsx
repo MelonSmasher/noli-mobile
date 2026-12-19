@@ -420,11 +420,6 @@ function ProjectOverviewContent(props: {
               >
                 {environment?.label ?? gt`Environment`}
               </Text>
-              {environment?.displayUrl ? (
-                <Text className="text-sm leading-normal text-foreground-muted">
-                  {environment.displayUrl}
-                </Text>
-              ) : null}
               <Text className="text-sm leading-normal text-foreground-muted" selectable>
                 {member.workspaceRoot}
               </Text>

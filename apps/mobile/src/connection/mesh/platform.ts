@@ -13,7 +13,7 @@ import { mobileApplicationActiveWakeup } from "../app-state-wakeups";
  * Where Noli Mesh plugs into the connection platform (section 5.2 of .noli-port/PORT-PLAN.md). The
  * Mesh route follower replaces this module and `./machines.ts`, keeping their exports. Each
  * emission here is the whole set of paired machines' `mesh:<instanceId>` registrations; until then
- * the app registers none.
+ * the app registers none. To share state, `layer` and `layerLifecycle` can both use one layer.
  */
 export const layer = Layer.succeed(
   PlatformConnectionSource.PlatformConnectionSource,
