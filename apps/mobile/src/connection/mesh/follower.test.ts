@@ -79,6 +79,8 @@ interface Fake {
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
   pairedNow?: ReadonlyArray<string>;
+  /** What the node reports as paired at each of its next reads, in turn. */
+  pairedSequence?: Array<ReadonlyArray<string>>;
   /** Awaited inside the identity reset, before it commits. */
   duringReset?: () => Promise<void>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
@@ -223,7 +225,8 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push("acknowledge");
     },
     // The node's own view: what was last emitted, unless the test says otherwise.
-    paired: async () => fake.pairedNow ?? (paired === null ? [] : [...paired]),
+    paired: async () =>
+      fake.pairedSequence?.shift() ?? fake.pairedNow ?? (paired === null ? [] : [...paired]),
   };
   return {
     native,
@@ -3832,6 +3835,9 @@ describe("the Mesh route follower", () => {
             { instanceId: B, name: "studio" },
           ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          // A's next refresh answers after B's claim: two machines answering at once.
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `resume ${envA}`);
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
             .pipe(Effect.flip);
@@ -4035,7 +4041,7 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("hands nothing over from a machine that answered earlier this foreground", () => {
+  it.effect("hands nothing over from a machine that answered after the claim was made", () => {
     let readsOfA = 0;
     let sessionsOfA = 0;
     return run(
@@ -4192,6 +4198,8 @@ describe("the Mesh route follower", () => {
     "keeps a machine's answer even when the environment it reports is held by another",
     () => {
       let readsOfA = 0;
+      let answeredAgain: () => void = () => undefined;
+      const secondRead = new Promise<void>((resolve) => (answeredAgain = resolve));
       return run(
         fake({
           ports: new Map([
@@ -4199,16 +4207,17 @@ describe("the Mesh route follower", () => {
             [B, 50_002],
             [C, 50_003],
           ]),
-          // A answers once, reporting C's environment (so it is claimed), then is unreachable.
+          // A answers twice, reporting C's environment (so it is claimed), then is unreachable.
           waitReady: (instanceId) =>
-            instanceId === A && readsOfA >= 1
+            instanceId === A && readsOfA >= 2
               ? Promise.reject(nativeFailure("unavailable"))
               : Promise.resolve(),
           descriptor: (instanceId) => {
             if (instanceId === B) return Promise.resolve(descriptor(envA, "Studio"));
             if (instanceId === C) return Promise.resolve(descriptor(envC, "Laptop"));
             readsOfA += 1;
-            return readsOfA === 1
+            if (readsOfA === 2) answeredAgain();
+            return readsOfA <= 2
               ? Promise.resolve(descriptor(envC, "Studio"))
               : Promise.reject(nativeFailure("unavailable"));
           },
@@ -4229,10 +4238,10 @@ describe("the Mesh route follower", () => {
               { instanceId: B, name: "studio" },
               { instanceId: C, name: "laptop" },
             ]);
-            yield* pendingWhen(
-              follower,
-              (all) => all.get(B)?.holder !== undefined && all.get(A) !== undefined,
-            );
+            yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+            // A answers again after B's claim, though what it reports is held by C.
+            yield* follower.retryMachine(A);
+            yield* Effect.promise(() => secondRead);
             const failed = yield* follower
               .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
               .pipe(Effect.flip);
@@ -4246,4 +4255,98 @@ describe("the Mesh route follower", () => {
       );
     },
   );
+
+  it.effect("hands over from an older machine that answered only before its claim was made", () => {
+    let reinstalled = false;
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // A works, then is reinstalled under a new key: its old pin never answers again.
+        waitReady: (instanceId) =>
+          instanceId === A && reinstalled
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A && reinstalled
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        session: (instanceId) =>
+          instanceId === A && reinstalled
+            ? Promise.reject(nativeFailure("unavailable"))
+            : instanceId === A
+              ? Promise.resolve(guardedGrant)
+              : new Promise(() => undefined),
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          reinstalled = true;
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          expect(current().machines.map((machine) => machine.instanceId)).toEqual([B]);
+        }),
+    );
+  });
+
+  it.effect("moves other machines waiting on the environment to its new holder", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+          [C, 50_003],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        session: () => new Promise(() => undefined),
+      }),
+      stored(),
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: B, name: "studio" },
+            { instanceId: C, name: "studio" },
+          ]);
+          yield* pendingWhen(
+            follower,
+            (all) => all.get(B)?.holder !== undefined && all.get(C)?.holder !== undefined,
+          );
+          yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          yield* pendingWhen(follower, (all) => all.get(C)?.holder?.instanceId === B);
+        }),
+    ),
+  );
+
+  it.effect("keeps a machine whose pairing came back while a state reset was acknowledged", () => {
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({
+        // Unpaired when the reset was counted, paired again by the time the machines are stopped.
+        pairedSequence: [[], [A]],
+        cleaned,
+      }),
+      stored(),
+      ({ follower, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
+          expect(current().machines).toEqual(stored().machines);
+          expect(cleaned.has(envA)).toBe(false);
+        }),
+    );
+  });
 });

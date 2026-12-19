@@ -192,6 +192,12 @@ export function machineDescription(
         state.enabled
           ? connection
           : resolve(msg({ context: "a machine switched off on this phone" })`Off`),
+        // Paired still (a reinstalled machine's old pin stays), it can be handed over all the same.
+        row.claimant === undefined
+          ? null
+          : resolve(
+              msg`${{ machine: row.claimant }} reports the same environment and can use what this phone keeps of it, if it is the same machine.`,
+            ),
       );
     case "denied":
       return join(presence, resolve(msg("This machine no longer accepts this phone.")));

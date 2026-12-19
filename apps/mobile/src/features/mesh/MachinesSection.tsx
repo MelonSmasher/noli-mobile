@@ -218,22 +218,25 @@ function RetiredSection(props: {
           loading={props.commands.busy === "forget"}
           disabled={props.commands.busy !== null}
           onPress={() =>
-            void confirmRetiredAcknowledged(
-              retired,
-              () =>
-                void props.commands.run("forget", async () => {
-                  const outcome = await settled(
-                    forget({
-                      instanceId: retired.instanceId,
-                      environmentId: retired.environmentId,
-                    }),
-                  );
-                  props.onForgotten(
-                    outcome === "takenOver"
-                      ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
-                      : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
-                  );
-                }),
+            // Counted inside a command: a second tap while it counts opens no second dialog.
+            void props.commands.run("forget", () =>
+              confirmRetiredAcknowledged(
+                retired,
+                () =>
+                  void props.commands.run("forget", async () => {
+                    const outcome = await settled(
+                      forget({
+                        instanceId: retired.instanceId,
+                        environmentId: retired.environmentId,
+                      }),
+                    );
+                    props.onForgotten(
+                      outcome === "takenOver"
+                        ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
+                        : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+                    );
+                  }),
+              ),
             )
           }
         />

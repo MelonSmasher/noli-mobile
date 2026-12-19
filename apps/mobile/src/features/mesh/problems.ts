@@ -72,6 +72,7 @@ function titleOf(action: MeshAction, resolve: MessageResolver): string {
 export function problemCode(error: unknown): string | null {
   if (typeof error !== "object" || error === null) return null;
   if ("_tag" in error && error._tag === "MeshTargetsChangedError") return "targets_changed";
+  if ("_tag" in error && error._tag === "PlatformEnvironmentRemovalError") return "removal";
   if ("code" in error && typeof error.code === "string") return error.code;
   if ("reason" in error && typeof error.reason === "string") return error.reason;
   return null;
@@ -110,6 +111,13 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
           ? resolve(msg("This machine can't be paired right now. Look for machines again."))
           : resolve(msg("Noli Mesh can't do that right now."));
     case "unavailable":
+      if (action === "handOver") {
+        return resolve(
+          msg(
+            "The older record's machine could not be asked whether it is still there, so nothing was handed over. Try again in a moment.",
+          ),
+        );
+      }
       return action === "pair"
         ? resolve(
             msg(
@@ -131,6 +139,14 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       );
     case "not_waiting":
       return resolve(msg("This machine no longer waits for the older record's data."));
+    case "background":
+      return resolve(msg("The app left the foreground, so nothing was done. Try again."));
+    case "removal":
+      return resolve(
+        msg(
+          "This phone couldn't finish deleting yet. It tries again, at the latest when the app next starts.",
+        ),
+      );
     case "targets_changed":
       return resolve(
         msg("What this would delete changed since you were asked, so nothing was done. Try again."),
