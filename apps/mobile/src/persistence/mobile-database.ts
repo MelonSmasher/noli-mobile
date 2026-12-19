@@ -7,7 +7,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_NAME = "noli-client.db";
+import { storageGate } from "../lib/storageGate";
+
 const DATABASE_SCHEMA_VERSION = 2;
 
 export const ClientCacheKind = Schema.Literals([
@@ -120,22 +121,23 @@ export class MobileDatabase extends Context.Service<
   }
 >()("@noli/mobile/persistence/mobile-database/MobileDatabase") {}
 
-// Synchronous in Metro/Hermes so native SQLite open starts before App's UI module graph evaluates;
-// kept lazy inside a function so Node tests importing this module never load expo-sqlite.
-function openSqliteDatabase(): Promise<SQLiteDatabase> {
-  try {
-    const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
-    return SQLite.openDatabaseAsync(DATABASE_NAME);
-  } catch {
-    return import("expo-sqlite").then((SQLite) => SQLite.openDatabaseAsync(DATABASE_NAME));
-  }
+/**
+ * The client database is the storage gate's (bootStorage.ts): SQLCipher, keyed by noli-vault, in
+ * the no-backup directory. The gate holds the connection for the life of the process, so a runtime
+ * rebuilt by Fast Refresh reuses it and this service never closes it.
+ */
+function gateDatabase(): Promise<SQLiteDatabase> {
+  return storageGate.whenStorageOpened().then((storage) => storage.database);
 }
 
 type DatabaseReady =
   | { readonly _tag: "Success"; readonly database: SQLiteDatabase }
   | { readonly _tag: "Failure"; readonly error: MobileDatabaseError };
 
-const makeLazy = Effect.gen(function* () {
+const makeLazyWith = Effect.fn("MobileDatabase.makeLazy")(function* (
+  openSqliteDatabase: () => Promise<SQLiteDatabase>,
+  options: { readonly closeOnRelease: boolean },
+) {
   let closed = false;
   let openedDatabase: SQLiteDatabase | null = null;
 
@@ -147,7 +149,7 @@ const makeLazy = Effect.gen(function* () {
       return { _tag: "Failure", error: databaseError("open")(cause) };
     }
     if (closed) {
-      await database.closeAsync().catch(() => undefined);
+      if (options.closeOnRelease) await database.closeAsync().catch(() => undefined);
       return { _tag: "Failure", error: databaseError("close")(new Error("Database closed.")) };
     }
     openedDatabase = database;
@@ -192,7 +194,7 @@ const makeLazy = Effect.gen(function* () {
       closed = true;
       const ready = await readyPromise;
       const handle = openedDatabase ?? (ready._tag === "Success" ? ready.database : null);
-      if (handle !== null) {
+      if (handle !== null && options.closeOnRelease) {
         await handle.closeAsync().catch(() => undefined);
       }
     }),
@@ -364,13 +366,15 @@ const makeLazy = Effect.gen(function* () {
   };
 });
 
-export const make = makeLazy.pipe(
-  Effect.flatMap(({ readyPromise, service }) =>
-    Effect.promise(() => readyPromise).pipe(Effect.as(service)),
-  ),
-);
+/** The service over `open`'s database, which it closes when released. Tests open their own. */
+export const makeWith = (open: () => Promise<SQLiteDatabase>) =>
+  makeLazyWith(open, { closeOnRelease: true }).pipe(
+    Effect.flatMap(({ readyPromise, service }) =>
+      Effect.promise(() => readyPromise).pipe(Effect.as(service)),
+    ),
+  );
 
 export const layer = Layer.effect(
   MobileDatabase,
-  makeLazy.pipe(Effect.map(({ service }) => service)),
+  makeLazyWith(gateDatabase, { closeOnRelease: false }).pipe(Effect.map(({ service }) => service)),
 );

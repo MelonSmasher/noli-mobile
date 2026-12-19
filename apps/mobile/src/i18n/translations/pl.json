@@ -6475,6 +6475,8 @@
   "6d25f6996ff2f18f": ["Wysyłka '", ["name"], "' nie powiodła się."],
   "a62be71183d9bef2": "Noli nie może otworzyć swoich danych",
   "18f2d5782f83692d": "Noli nie zdołał dokończyć przygotowania pamięci, więc nie otworzy jeszcze zapisanych danych. Zamknij Noli i otwórz go ponownie.",
+  "2a136f47aec961eb": "Noli zaczął od nowa na tym telefonie",
+  "4cbf67f82848c614": "Noli nie mógł odczytać danych zapisanych na tym telefonie, więc je usunął i zaczął od nowa. Twoje czaty wrócą z maszyn, gdy ponownie się połączą.",
   "35325225704f953e": "Ponów albo usuń załącznik, którego wysyłka się nie powiodła",
   "730db67b8fa5c1ac": [["label"], " · niedostępne"],
   "79da500ca91c35a5": ["Usuń elementy kontekstu, aż będzie ich co najwyżej ", ["max"], "."],
@@ -7263,6 +7265,8 @@
     " i jego wątki zapisane w pamięci podręcznej na tym urządzeniu. Wyłącz go zamiast tego, aby pozostał zapisany."
   ],
   "795f6b613f378165": "Usuń",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Zarchiwizowane wątki",
   "a1cf50ddc345b7f3": "Przeszukaj zarchiwizowane wątki",
   "8483b7ab8af1d10a": "Opcje zarchiwizowanego wątku",

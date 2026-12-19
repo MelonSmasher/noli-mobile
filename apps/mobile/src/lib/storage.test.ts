@@ -80,10 +80,6 @@ vi.mock("expo-secure-store", () => ({
   setItemAsync: mocks.setItemAsync,
 }));
 
-vi.mock("expo-sqlite", () => ({
-  openDatabaseAsync: vi.fn(() => Promise.resolve(mocks.database)),
-}));
-
 vi.mock("expo-crypto", () => ({
   getRandomBytes: vi.fn(() => new Uint8Array(16)),
 }));
@@ -105,7 +101,7 @@ vi.mock("react-native", () => ({
 import { loadPreferences, savePreferencesPatch } from "../persistence/imperative";
 import { openStorageGateForTests } from "./storageGate.test-support";
 
-void openStorageGateForTests();
+void openStorageGateForTests(mocks.database);
 
 describe("mobile connection storage", () => {
   beforeEach(() => {

@@ -3,11 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { vi } from "vite-plus/test";
 
-const openDatabaseAsync = vi.hoisted(() => vi.fn());
-
-vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
-
 import * as MobileDatabase from "./mobile-database";
+
+const openDatabaseAsync = vi.fn();
 
 describe("offline pull request cache", () => {
   const environmentId = "cached-environment" as import("@noli/contracts").EnvironmentId;
@@ -41,7 +39,7 @@ describe("offline pull request cache", () => {
   it.effect("restores saved records and clears them with the environment", () =>
     Effect.gen(function* () {
       yield* Effect.promise(sqliteDatabase);
-      const database = yield* MobileDatabase.make;
+      const database = yield* MobileDatabase.makeWith(openDatabaseAsync);
       yield* database.saveCache(environmentId, "pull-request", "v1:list", 1, '{"entries":[]}');
       yield* database.saveCache(otherEnvironment, "pull-request", "v1:list", 1, "other");
       expect(yield* database.loadCache(environmentId, "pull-request", "v1:list")).toEqual(
@@ -62,7 +60,7 @@ describe("offline pull request cache", () => {
     () =>
       Effect.gen(function* () {
         const sqlite = yield* Effect.promise(sqliteDatabase);
-        const database = yield* MobileDatabase.make;
+        const database = yield* MobileDatabase.makeWith(openDatabaseAsync);
         const now = 1_700_000_000_000;
         using _now = vi.spyOn(Date, "now").mockReturnValue(now);
 
@@ -172,11 +170,11 @@ describe("offline pull request cache", () => {
       };
       openDatabaseAsync.mockResolvedValueOnce(database).mockResolvedValueOnce(database);
 
-      const first = yield* MobileDatabase.make;
+      const first = yield* MobileDatabase.makeWith(openDatabaseAsync);
       yield* first.saveCache(environmentId, "shell", "snapshot", 1, '{"ok":true}');
       expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
 
-      const reopened = yield* MobileDatabase.make;
+      const reopened = yield* MobileDatabase.makeWith(openDatabaseAsync);
       expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
       expect(yield* reopened.loadCache(environmentId, "shell", "snapshot")).toEqual(
         Option.some('{"ok":true}'),

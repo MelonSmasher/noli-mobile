@@ -5835,6 +5835,8 @@
   "6d25f6996ff2f18f": ["Échec de l’envoi de « ", ["name"], " »."],
   "a62be71183d9bef2": "Noli ne peut pas ouvrir ses données",
   "18f2d5782f83692d": "Noli n’a pas pu terminer de préparer son stockage, il n’ouvrira donc pas encore vos données enregistrées. Fermez Noli et rouvrez-le.",
+  "2a136f47aec961eb": "Noli est reparti de zéro sur ce téléphone",
+  "4cbf67f82848c614": "Noli n’a pas pu lire les données enregistrées sur ce téléphone, il les a donc effacées et est reparti de zéro. Vos conversations reviennent de vos machines à mesure qu’elles se reconnectent.",
   "35325225704f953e": "Réessayez ou supprimez la pièce jointe en échec",
   "730db67b8fa5c1ac": [["label"], " · indisponible"],
   "79da500ca91c35a5": [
@@ -6433,6 +6435,8 @@
     " et ses fils en cache sur cet appareil. Éteignez-le plutôt pour le garder enregistré."
   ],
   "795f6b613f378165": "Supprimer",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Fils archivés",
   "a1cf50ddc345b7f3": "Rechercher dans les fils archivés",
   "8483b7ab8af1d10a": "Options des fils archivés",

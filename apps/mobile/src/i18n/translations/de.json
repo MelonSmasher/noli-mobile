@@ -5862,6 +5862,8 @@
   "6d25f6996ff2f18f": ["Hochladen von '", ["name"], "' fehlgeschlagen."],
   "a62be71183d9bef2": "Noli kann seine Daten nicht öffnen",
   "18f2d5782f83692d": "Noli konnte seinen Speicher nicht fertig vorbereiten und öffnet deine gespeicherten Daten deshalb noch nicht. Schließe Noli und öffne es erneut.",
+  "2a136f47aec961eb": "Noli hat auf diesem Telefon neu angefangen",
+  "4cbf67f82848c614": "Noli konnte die auf diesem Telefon gespeicherten Daten nicht lesen, hat sie deshalb gelöscht und neu angefangen. Deine Chats kommen von deinen Maschinen zurück, sobald sie sich wieder verbinden.",
   "35325225704f953e": "Fehlgeschlagenen Anhang erneut versuchen oder entfernen",
   "730db67b8fa5c1ac": [["label"], " · nicht verfügbar"],
   "79da500ca91c35a5": ["Entferne Kontextelemente, bis es höchstens ", ["max"], " sind."],
@@ -6455,6 +6457,8 @@
     " und seine zwischengespeicherten Threads auf diesem Gerät vergessen. Schalte es stattdessen aus, um es gespeichert zu lassen."
   ],
   "795f6b613f378165": "Entfernen",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Archivierte Threads",
   "a1cf50ddc345b7f3": "Archivierte Threads durchsuchen",
   "8483b7ab8af1d10a": "Optionen für archivierte Threads",

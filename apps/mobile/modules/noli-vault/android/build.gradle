@@ -1,0 +1,47 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.noli.mobile'
+version = '0.1.0'
+
+// The cache vault: Keystore-wrapped cache keys, the SQLCipher
+// keying extension for expo-sqlite's database (common/noli_vault_sqlite.c,
+// bound to libexpo-sqlite.so at run time) and sealed attachment files.
+def vaultAbis = ['arm64-v8a', 'x86_64']
+
+android {
+  namespace 'codes.noli.mobile.vault'
+  if (rootProject.ext.has('ndkVersion')) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    ndk {
+      abiFilters(*vaultAbis)
+    }
+    externalNativeBuild {
+      cmake {
+        abiFilters(*vaultAbis)
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+    }
+  }
+}
+
+dependencies {
+  // The instrumentation tests key real databases: they need expo-sqlite's
+  // SQLCipher build (expo.sqlite.useSQLCipher=true, set by app.config.ts).
+  androidTestImplementation project(':expo-sqlite')
+  androidTestImplementation 'androidx.test:core:1.6.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
