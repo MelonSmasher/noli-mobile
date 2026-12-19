@@ -15,6 +15,7 @@ import {
   pairingStep,
   requestIdOf,
   type PairingFlowStep,
+  type PairingOutcome,
 } from "./pairing";
 import { ComparePanel, EndedPanel } from "./PairingPanels";
 
@@ -37,6 +38,11 @@ export interface PairingFlowProps {
    * this is set.
    */
   readonly onScanCode?: () => void;
+  /**
+   * Replaces what the ended panel's "Done" does, which is going back to the machine list: called
+   * with how the pairing ended, and `back` to go back to the list after all.
+   */
+  readonly onEndedDone?: (outcome: PairingOutcome, back: () => void) => void;
 }
 
 /**
@@ -45,7 +51,7 @@ export interface PairingFlowProps {
  * of its own: the pairing sheet and the first-run frame each put it in theirs, as a run of
  * sections for a scroll view. Removing it cancels the pairings it left unfinished.
  */
-export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
+export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: PairingFlowProps) {
   const gt = useGT();
   const view = useNodeView();
   const commands = useMeshCommands();
@@ -84,7 +90,8 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
     return () => ownership.leave();
   }, [ownership]);
 
-  const dismiss = (requestId: string) => setDismissed(new Set([...dismissed, requestId]));
+  const dismiss = (requestId: string) =>
+    setDismissed((current) => new Set([...current, requestId]));
   const pair = (peerId: string) =>
     void commands.run("pair", async () => {
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
@@ -118,7 +125,10 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
             dismiss(step.outcome.pairing.request_id);
             pair(peerId);
           }}
-          onDismiss={dismiss}
+          onDismiss={(requestId) => {
+            if (onEndedDone === undefined) return dismiss(requestId);
+            onEndedDone(step.outcome, () => dismiss(requestId));
+          }}
         />
       ) : null}
       {step.step === "done" ? (
