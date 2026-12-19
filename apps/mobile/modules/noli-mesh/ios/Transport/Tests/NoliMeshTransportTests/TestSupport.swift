@@ -126,7 +126,6 @@ func noSigPipe(_ fd: Int32) {
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
 }
 
-/// A blocking TCP client on 127.0.0.1 with receive and send timeouts.
 /// This host's IPv4 addresses on interfaces that are up and not loopback.
 func nonLoopbackIPv4Addresses() -> [String] {
     var first: UnsafeMutablePointer<ifaddrs>?
@@ -165,8 +164,9 @@ func anyInterfaceListener() throws -> (fd: Int32, port: UInt16) {
         }
     }
     guard bound else {
+        let code = errno
         close(fd)
-        throw POSIXError(.EADDRNOTAVAIL)
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EADDRNOTAVAIL)
     }
     return (fd, UInt16(bigEndian: address.sin_port))
 }
@@ -197,6 +197,7 @@ func accepts(_ host: String, _ port: UInt16) -> Bool {
     return getsockopt(fd, SOL_SOCKET, SO_ERROR, &failure, &size) == 0 && failure == 0
 }
 
+/// A blocking TCP client on 127.0.0.1 with receive and send timeouts.
 func connectLoopback(_ port: UInt16, timeout seconds: Int = 5) throws -> Int32 {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else { throw POSIXError(.EIO) }

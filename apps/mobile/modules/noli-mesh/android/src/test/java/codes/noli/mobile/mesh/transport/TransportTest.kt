@@ -66,10 +66,14 @@ class TransportTest {
     org.junit.Assume.assumeTrue("no interface other than loopback to try", addresses.isNotEmpty())
     // The positive control: a listener on every interface must be reachable through an address
     // before that address's refusal proves anything. Its backlog holds a connection per address.
-    java.net.ServerSocket(0, 128).use { control ->
+    java.net.ServerSocket(
+      0,
+      128,
+      java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
+    ).use { control ->
       val reachable = addresses.filter { reaches(it, control.localPort) }
       org.junit.Assume.assumeTrue(
-        "a listener on every interface wasn't reachable through $addresses either",
+        "a listener on every interface wasn't reachable through $addresses either (no route)",
         reachable.isNotEmpty(),
       )
       for (address in reachable) assertFalse("reachable on $address", reaches(address, port))
