@@ -183,6 +183,14 @@ export const pendingMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(pendingMachinesResultAtom), () => EMPTY_PENDING),
 ).pipe(Atom.withLabel("mesh-pending-machines"));
 
+/**
+ * Whether this phone has a paired machine (`MeshFollower.hasMachines`), read when first used: the
+ * first-run frame's launch gate. Read-only: it reads the stored machines and never opens the node.
+ */
+export const meshHasMachinesAtom = connectionAtomRuntime
+  .atom(MeshFollowerService.pipe(Effect.flatMap((follower) => follower.hasMachines)))
+  .pipe(Atom.withLabel("mesh-has-machines"));
+
 /** Asks before Forget, saying first how many unsent drafts and outbox items it deletes. */
 export async function confirmForgetMachine(
   machine: { readonly environmentId: EnvironmentId; readonly label: string },

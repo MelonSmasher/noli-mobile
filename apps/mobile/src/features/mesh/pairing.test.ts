@@ -3,7 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import {
   countdown,
+  flowStepOf,
+  nodeReady,
   pairingOutcomes,
+  pairingOwnership,
   pairingStep,
   pickerList,
   requestIdOf,
@@ -181,5 +184,103 @@ describe("the pairing flow", () => {
     expect(step(complete, { started: ["r1"], confirmed: "r1" })).toBe("done");
     const failed = pairingOutcomes([pairing({ request_id: "r1", state: "error" })], NONE);
     expect(step(failed, { started: ["r1"], confirmed: "r1" })).toBe("ended");
+  });
+});
+
+describe("the node before picking a machine", () => {
+  it("is ready only once it is online", () => {
+    expect(nodeReady({ stage: { kind: "online", warning: null } })).toBe(true);
+    expect(nodeReady({ stage: { kind: "online", warning: "no IPv4" } })).toBe(true);
+    for (const stage of [
+      { kind: "starting" },
+      { kind: "off" },
+      { kind: "signIn", authUrl: null },
+      { kind: "approval" },
+      { kind: "suspended" },
+      { kind: "networkUnavailable" },
+      { kind: "failed", detail: null },
+    ] satisfies NodeStage[]) {
+      expect(nodeReady({ stage })).toBe(false);
+    }
+  });
+});
+
+describe("the pairings a flow owns", () => {
+  const owner = () => {
+    const cancelled: string[] = [];
+    return { cancelled, ownership: pairingOwnership((requestId) => cancelled.push(requestId)) };
+  };
+
+  it("cancels its unfinished pairings when it goes, and nothing before", () => {
+    const { cancelled, ownership } = owner();
+    expect(ownership.started("r1")).toBe(true);
+    expect(ownership.started("r2")).toBe(true);
+    expect(cancelled).toEqual([]);
+    ownership.leave();
+    expect(cancelled).toEqual(["r1", "r2"]);
+  });
+
+  it("leaves a pairing whose confirm is out", () => {
+    const { cancelled, ownership } = owner();
+    ownership.started("r1");
+    ownership.started("r2");
+    ownership.confirming("r2", true);
+    ownership.leave();
+    expect(cancelled).toEqual(["r1"]);
+  });
+
+  it("cancels a pairing whose confirm failed, whether it went before or after", () => {
+    const before = owner();
+    before.ownership.started("r1");
+    before.ownership.confirming("r1", true);
+    before.ownership.confirming("r1", false);
+    expect(before.cancelled).toEqual([]);
+    before.ownership.leave();
+    expect(before.cancelled).toEqual(["r1"]);
+
+    const after = owner();
+    after.ownership.started("r1");
+    after.ownership.confirming("r1", true);
+    after.ownership.leave();
+    expect(after.cancelled).toEqual([]);
+    after.ownership.confirming("r1", false);
+    expect(after.cancelled).toEqual(["r1"]);
+  });
+
+  it("keeps the newer confirm when an older one fails", () => {
+    const { cancelled, ownership } = owner();
+    ownership.started("r1");
+    ownership.started("r2");
+    ownership.confirming("r1", true);
+    ownership.confirming("r2", true);
+    ownership.confirming("r1", false);
+    ownership.leave();
+    expect(cancelled).toEqual(["r1"]);
+  });
+
+  it("cancels a pairing that started after it went, and does not keep it", () => {
+    const { cancelled, ownership } = owner();
+    ownership.leave();
+    expect(ownership.started("r1")).toBe(false);
+    expect(cancelled).toEqual(["r1"]);
+  });
+});
+
+describe("the step a frame follows", () => {
+  it("splits comparing by the machine's answer: approve while pending, confirm once approved", () => {
+    expect(flowStepOf({ step: "compare", pairing: pairing({ state: "pending" }) })).toBe("approve");
+    expect(flowStepOf({ step: "compare", pairing: pairing({ state: "approved" }) })).toBe(
+      "confirm",
+    );
+  });
+
+  it("reports every other step as it is", () => {
+    expect(flowStepOf({ step: "node" })).toBe("node");
+    expect(flowStepOf({ step: "pick" })).toBe("pick");
+    const complete = pairing({ state: "complete" });
+    expect(flowStepOf({ step: "done", pairing: complete })).toBe("done");
+    expect(flowStepOf({ step: "ended", outcome: { kind: "paired", pairing: complete } })).toBe(
+      "ended",
+    );
   });
 });

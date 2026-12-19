@@ -148,6 +148,14 @@ export function pickerList(status: NodeStatus): PickerList {
 }
 
 /**
+ * Whether this phone's node is far enough along to pick a machine: online. Until then the pairing
+ * flow shows the node, and a frame around it can keep the node's own step on screen.
+ */
+export function nodeReady(view: { readonly stage: NodeStage }): boolean {
+  return view.stage.kind === "online";
+}
+
+/**
  * Where the pairing flow is. Until the node is online it shows the node's stage; then the machine
  * list, or one pairing from comparison to its end. Only pairings this flow started (`started`) show
  * how they ended, and once the one it confirmed completes, the flow is done.
@@ -172,8 +180,71 @@ export function pairingStep(input: {
   // A pairing under way stays on screen whatever the node does meanwhile.
   const active = input.outcomes.find((outcome) => outcome.kind === "active");
   if (active !== undefined) return { step: "compare", pairing: active.pairing };
-  if (input.stage.kind !== "online") return { step: "node" };
+  if (!nodeReady(input)) return { step: "node" };
   const ended = input.outcomes.find((outcome) => input.started.has(outcome.pairing.request_id));
   if (ended !== undefined) return { step: "ended", outcome: ended };
   return { step: "pick" };
+}
+
+/**
+ * The step the pairing flow reports to a frame around it: section 7's steps, with comparing split
+ * by the machine's answer. `approve` waits for the machine to approve this phone (the pairing is
+ * `pending`); `confirm` waits for the user to compare the emoji and confirm (it is `approved`),
+ * and stays until Mesh Core reports the pairing complete.
+ */
+export type PairingFlowStep = "node" | "pick" | "approve" | "confirm" | "ended" | "done";
+
+export function flowStepOf(step: PairingStep): PairingFlowStep {
+  if (step.step !== "compare") return step.step;
+  return step.pairing.state === "approved" ? "confirm" : "approve";
+}
+
+/**
+ * The pairings one pairing flow started, and which of them leaving it cancels. A pairing left open
+ * would hold its machine's approval prompt until it expires, however the flow was left (close,
+ * back, swipe), so leaving cancels each one except the one whose confirm is out.
+ */
+export interface PairingOwnership {
+  /**
+   * Keeps a pairing this flow started, and says whether it was kept. One that started after the
+   * flow went is cancelled at once: nobody is left to compare it.
+   */
+  readonly started: (requestId: string) => boolean;
+  /**
+   * Marked before the confirm is sent (`sent`): leaving while it is out must not cancel it. A
+   * confirm that failed is unmarked, and cancelled if the flow has gone meanwhile.
+   */
+  readonly confirming: (requestId: string, sent: boolean) => void;
+  /** The flow went: cancels its unfinished pairings. */
+  readonly leave: () => void;
+}
+
+export function pairingOwnership(cancel: (requestId: string) => void): PairingOwnership {
+  const requests = new Set<string>();
+  let confirmed: string | null = null;
+  let gone = false;
+  return {
+    started: (requestId) => {
+      if (gone) {
+        cancel(requestId);
+        return false;
+      }
+      requests.add(requestId);
+      return true;
+    },
+    confirming: (requestId, sent) => {
+      if (sent) {
+        confirmed = requestId;
+        return;
+      }
+      if (confirmed === requestId) confirmed = null;
+      if (gone) cancel(requestId);
+    },
+    leave: () => {
+      gone = true;
+      for (const requestId of requests) {
+        if (requestId !== confirmed) cancel(requestId);
+      }
+    },
+  };
 }
