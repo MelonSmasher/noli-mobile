@@ -420,19 +420,19 @@ const run = <E>(
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const sessions = yield* Queue.unbounded<string>();
-      const reads = yield* Queue.unbounded<boolean>();
-      const saves = yield* Queue.unbounded<MeshMachinesDocument>();
-      const driver = makeNative(fake, sessions);
-      const memory = memoryStore(initial, fake, reads, saves);
-      const { registry, snapshots, installs, changes, violations } = yield* makeRegistry(
-        memory.current,
-        driver.forwarding,
-        driver.refusing,
-        fake,
-      );
+  Effect.gen(function* () {
+    const sessions = yield* Queue.unbounded<string>();
+    const reads = yield* Queue.unbounded<boolean>();
+    const saves = yield* Queue.unbounded<MeshMachinesDocument>();
+    const driver = makeNative(fake, sessions);
+    const memory = memoryStore(initial, fake, reads, saves);
+    const { registry, snapshots, installs, changes, violations } = yield* makeRegistry(
+      memory.current,
+      driver.forwarding,
+      driver.refusing,
+      fake,
+    );
+    yield* Effect.gen(function* () {
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -454,8 +454,10 @@ const run = <E>(
         installs,
       });
       expect(violations).toEqual([]);
-    }),
-  );
+    }).pipe(Effect.scoped);
+    // Once the follower is gone, no listener forwards.
+    expect([...driver.forwarding]).toEqual([]);
+  });
 
 /** Retries a millisecond apart, on the real clock: the test waits on events, never on time. */
 const quickBackoff = { initialBackoff: "1 millis", maxBackoff: "4 millis" } as const;
@@ -2656,4 +2658,147 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "stops a machine whose turn a Retry gives up, so the answer it waited for is moot",
+    () => {
+      let sessionsAsked = 0;
+      let answer: (value: ExchangeAnswer) => void = () => undefined;
+      return run(
+        fake({
+          session: () => {
+            sessionsAsked += 1;
+            if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
+            // The refresh is still out when Retry comes; the session that replaces it fails.
+            if (sessionsAsked === 2)
+              return new Promise<ExchangeAnswer>((resolve) => (answer = resolve));
+            return Promise.reject(nativeFailure("unavailable"));
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes, sessions }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Queue.take(sessions);
+            yield* TestClock.adjust("20 seconds");
+            yield* Queue.take(sessions);
+            yield* follower.retry(envA);
+            yield* until(changes, `suspend ${envA}`);
+            yield* Queue.take(sessions);
+            // The abandoned refresh is answered late: a grant with no shared version.
+            answer({
+              status: 200,
+              body: JSON.stringify({
+                bearerToken: "t",
+                protocolVersions: [9],
+                forwardedGuard: true,
+              }),
+            });
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            expect(driver.forwarding.has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
+  it.live("keeps a retired environment reserved while its removal has not gone through", () => {
+    let asked: () => void = () => undefined;
+    const claimRead = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async (instanceId) => {
+          if (instanceId === B) asked();
+          return descriptor(envA, "Studio");
+        },
+        session: () => new Promise(() => undefined),
+        // The registry keeps the forgotten binding through every try.
+        keptRemovals: 100,
+      }),
+      { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          const failed = yield* follower.forget(envA).pipe(Effect.flip);
+          expect(failed).toMatchObject({
+            _tag: "PlatformEnvironmentRemovalError",
+          });
+          // B, paired now, reports that environment: it waits, not taking A's data.
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* Effect.promise(() => claimRead);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(current().machines).toEqual([]);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.effect(
+    "switches the machine that took a retired environment over while the switch saved",
+    () => {
+      let saving: () => void = () => undefined;
+      let finish: () => void = () => undefined;
+      const savingStarted = new Promise<void>((resolve) => (saving = resolve));
+      const saved = new Promise<void>((resolve) => (finish = resolve));
+      let first = true;
+      return run(
+        fake({
+          ports: new Map([[B, 50_002]]),
+          descriptor: async () => descriptor(envA, "Studio"),
+          session: () => new Promise(() => undefined),
+          // The takeover's save is held; the switch-off's waits behind it.
+          beforeSave: () => {
+            if (!first) return Promise.resolve();
+            first = false;
+            saving();
+            return saved;
+          },
+        }),
+        { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+        ({ follower, driver, stored: current }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([{ instanceId: B, name: "studio" }]);
+            yield* Effect.promise(() => savingStarted);
+            const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            finish();
+            yield* Fiber.join(switching);
+            expect(current().machines).toEqual([
+              { instanceId: B, environmentId: envA, label: "Studio", enabled: false },
+            ]);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "leaves nothing forwarding once it is gone, though a forward was still being asked",
+    () => {
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let asked: () => void = () => undefined;
+      const forwardAsked = new Promise<void>((resolve) => (asked = resolve));
+      return run(
+        fake({
+          setForwarding: async (_instanceId, on) => {
+            if (!on) return;
+            asked();
+            await released;
+          },
+        }),
+        stored(),
+        () =>
+          Effect.gen(function* () {
+            // The test ends, and the follower with it, while its forward is still being asked;
+            // that forward lands on the way out. `run` checks nothing forwards afterwards.
+            yield* Effect.promise(() => forwardAsked);
+            release();
+          }),
+      );
+    },
+  );
 });

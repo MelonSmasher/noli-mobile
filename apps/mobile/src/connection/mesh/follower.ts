@@ -228,14 +228,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** How often each machine's forwarding was stopped: a turn that forwards checks none came between. */
   const stops = new Map<string, number>();
   const loops = yield* FiberMap.make<string>();
+  /** Forwards asked of the native module and not yet answered: shutdown waits for them. */
+  const forwardsAsked = new Set<Promise<unknown>>();
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
   const scope = yield* Effect.scope;
-  // The follower going away leaves no listener forwarding behind it.
+  // The follower going away leaves no listener forwarding behind it: its loops end, the forwards
+  // they had asked land, then every listener it knows of is told to refuse.
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
-      for (const instanceId of yield* Ref.get(live)) {
+      yield* FiberMap.clear(loops);
+      yield* Effect.promise(() => Promise.allSettled(forwardsAsked));
+      const known = new Set([
+        ...(yield* Ref.get(document)).machines.map((machine) => machine.instanceId),
+        ...(yield* Ref.get(pairedNames)).keys(),
+        ...(yield* Ref.get(routes)).keys(),
+      ]);
+      for (const instanceId of known) {
         yield* call(() => native.setForwarding(instanceId, false)).pipe(Effect.ignore);
       }
     }),
@@ -388,12 +398,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * connectable while its listener refuses.
    */
   const stopForwarding = (machine: StoredMachine) =>
-    // One step: an interruption never leaves it marked stopped while its listener still forwards.
-    markStopped(machine).pipe(
-      Effect.andThen(
-        call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore),
+    // One step, under the machine's lock: an interruption never leaves it marked stopped while
+    // its listener still forwards, and a turn ending its suspension never lands in between.
+    exclusive(machine.instanceId)(
+      markStopped(machine).pipe(
+        Effect.andThen(
+          call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore),
+        ),
+        Effect.uninterruptible,
       ),
-      Effect.uninterruptible,
     );
 
   /** Counted, no longer live, and suspended; the listener is left as it is. */
@@ -728,7 +741,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
     const stopsBefore = stops.get(instanceId) ?? 0;
-    const forwarding = yield* call(() => native.setForwarding(instanceId, true)).pipe(
+    const forwarding = yield* call(() => {
+      const asked = native.setForwarding(instanceId, true);
+      forwardsAsked.add(asked);
+      void asked.finally(() => forwardsAsked.delete(asked)).catch(() => undefined);
+      return asked;
+    }).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
     );
@@ -831,6 +849,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
 
   const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
+    // A turn under way is given up stopped (suspended and refusing): the answer it was waiting
+    // for, a grant with no shared version or a new token, say, is never read.
+    const machine = yield* machineFor(instanceId);
+    if (turning.has(instanceId) && machine !== undefined) yield* stopForwarding(machine);
     // A loop already running ends first: two turns never run for one machine. A forward it had
     // asked may still land natively; the entry stays suspended until the next turn resumes it.
     yield* FiberMap.remove(loops, instanceId);
@@ -1051,6 +1073,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // A status means the node is open, even one that would not start before (Settings may have
     // repaired it since): what it can do is learned now, not at the next foreground.
     if (forwardedDial === undefined) {
+      if (!(yield* Ref.get(foreground))) return;
       startFailure = undefined;
       yield* Effect.forkIn(ensureStarted.pipe(Effect.andThen(followAll)), scope);
       return;
@@ -1244,6 +1267,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         removed = retired.length !== latest.retired.length;
         return removed ? { ...latest, retired } : latest;
       }).pipe(
+        // Only a save that failed gives the reservation back; a removal that failed keeps it.
+        Effect.tapError(() => Effect.sync(() => removing.delete(environmentId))),
         Effect.andThen(
           Effect.suspend(() => {
             if (removed) return applyRemoved(environmentId);
@@ -1251,7 +1276,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             return Effect.void;
           }),
         ),
-        Effect.tapError(() => Effect.sync(() => removing.delete(environmentId))),
         Effect.uninterruptible,
       );
       yield* releaseClaims;
@@ -1328,12 +1352,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           (binding) => binding.environmentId === environmentId,
         );
         if (!retired) return yield* registry.setEnabled(environmentId, enabled);
-        yield* saveDocument((current) => ({
-          ...current,
-          retired: current.retired.map((binding) =>
-            binding.environmentId === environmentId ? { ...binding, enabled } : binding,
-          ),
-        }));
+        // Checked again in the save: a machine may have taken it over meanwhile, and then the
+        // switch is that machine's.
+        let taken = false;
+        yield* saveDocument((current) => {
+          taken = !current.retired.some((binding) => binding.environmentId === environmentId);
+          if (taken) return current;
+          return {
+            ...current,
+            retired: current.retired.map((binding) =>
+              binding.environmentId === environmentId ? { ...binding, enabled } : binding,
+            ),
+          };
+        });
+        if (taken) return yield* setEnabled(environmentId, enabled);
         if (!enabled) return yield* switchOffInRegistry(environmentId);
         pendingOff.delete(environmentId);
         return yield* registry.setEnabled(environmentId, true);

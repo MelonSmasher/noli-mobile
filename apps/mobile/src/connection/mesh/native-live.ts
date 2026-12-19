@@ -9,25 +9,19 @@ import {
 import type { MeshNative } from "./follower";
 
 /**
- * Settles once the app is active or inactive (in front). Until the module observes the app (at its
- * first start or bind), its lifecycle reads as foreground: a cold start in the background must not
- * take that for one, or it would open the node there. An early `unknown` settles after a moment.
+ * Settles once the app is active or inactive (in front), and only then. Until the module observes
+ * the app (at its first start or bind), its lifecycle reads as foreground: a cold start in the
+ * background must not take that for one, or it would open the node there.
  */
 const inFront = (state: string | null | undefined) => state === "active" || state === "inactive";
 const outOfBackground = () =>
   new Promise<void>((resolve) => {
     if (inFront(AppState.currentState)) return resolve();
-    const done = () => {
-      clearTimeout(unknown);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (!inFront(state)) return;
       subscription.remove();
       resolve();
-    };
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (inFront(state)) done();
     });
-    const unknown = setTimeout(() => {
-      if (AppState.currentState !== "background") done();
-    }, 2_000);
   });
 
 /** The follower's view of the native Mesh module. */
