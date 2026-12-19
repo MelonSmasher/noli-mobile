@@ -28,6 +28,7 @@ import { SliderRow } from "../../components/ui/SliderRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
+import { BrandCatalogSection } from "./BrandCatalogSection";
 
 const CHOICES = [
   { value: "overview", label: "Overview" },
@@ -92,11 +93,13 @@ export function ComponentCatalogScreen() {
             { value: "controls", label: "Controls" },
             { value: "forms", label: "Forms" },
             { value: "feedback", label: "Feedback" },
+            { value: "brand", label: "Brand" },
           ]}
           selected={page}
           onSelect={setPage}
           size="compact"
         />
+        {page === "brand" ? <BrandCatalogSection /> : null}
         {page === "controls" ? (
           <>
             <View className="gap-3">

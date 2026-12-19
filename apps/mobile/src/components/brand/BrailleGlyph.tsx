@@ -1,0 +1,128 @@
+import {
+  BRAILLE_CELL,
+  BRAILLE_DOTS,
+  ICON_DOT_RADIUS,
+  brailleDots,
+} from "@noli/shared/brand/braille";
+import { IDLE_PAIR } from "@noli/shared/brand/glyphs";
+import Animated, { useAnimatedProps } from "react-native-reanimated";
+import Svg, { Circle, G } from "react-native-svg";
+import { useResolveClassNames } from "uniwind";
+
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { useMotif } from "./useMotif";
+
+const AnimatedG = Animated.createAnimatedComponent(G);
+
+/** A tint class (`accent-*` as SymbolView takes it, or `text-*`) as a colour. */
+export function useGlyphColor(tintColorClassName: string | undefined): string | undefined {
+  const style = useResolveClassNames(tintColorClassName ?? "") as {
+    readonly accentColor?: string;
+    readonly color?: string;
+  };
+  return style.accentColor ?? style.color;
+}
+
+export interface BrailleGlyphProps {
+  /** One Unicode braille pattern (U+2800-U+28FF), drawn as dots, never from a font. */
+  readonly pattern: string;
+  /** Height in points; the cell is 10×18, so the width follows. */
+  readonly size?: number;
+  readonly tintColorClassName?: string;
+  readonly color?: string;
+  /** Draw the cell's other dots faintly (decoration only). */
+  readonly unlit?: boolean;
+  /** The static glow under lit dots for unread or held states, scaled by the theme's glow. */
+  readonly halo?: boolean;
+  /** Pulse on the attention clock while on screen (approval, a question). */
+  readonly held?: boolean;
+}
+
+/**
+ * One braille pattern as dots in the lit colour (noli/docs/internals/11_design-language.md,
+ * principle 1). The glyph is decoration for screen readers: its parent names the state.
+ */
+export function BrailleGlyph(props: BrailleGlyphProps) {
+  const { themeVariables } = useAppearancePreferences();
+  const tint = useGlyphColor(props.tintColorClassName);
+  const color = props.color ?? tint ?? themeVariables["--color-instrument-lit"];
+  const height = props.size ?? BRAILLE_CELL.height;
+  const lit = brailleDots(props.pattern);
+  const litDots = new Set(lit.map(({ dot }) => dot));
+  const { animate, clock } = useMotif(Boolean(props.held));
+  const heldProps = useAnimatedProps(() => ({ opacity: animate ? clock.held.value : 1 }));
+  const glow = Number(themeVariables["--glow"] ?? 0);
+  return (
+    <Svg
+      width={(height * BRAILLE_CELL.width) / BRAILLE_CELL.height}
+      height={height}
+      viewBox={BRAILLE_CELL.viewBox}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {props.unlit
+        ? BRAILLE_DOTS.filter(({ dot }) => !litDots.has(dot)).map(({ dot, cx, cy }) => (
+            <Circle
+              key={`u${dot}`}
+              cx={cx}
+              cy={cy}
+              r={ICON_DOT_RADIUS}
+              fill={themeVariables["--color-instrument-unlit"]}
+            />
+          ))
+        : null}
+      <AnimatedG animatedProps={heldProps}>
+        {props.halo && glow > 0
+          ? lit.map(({ dot, cx, cy }) => (
+              <Circle
+                key={`h${dot}`}
+                cx={cx}
+                cy={cy}
+                r={ICON_DOT_RADIUS * 1.9}
+                fill={color}
+                opacity={glow * 0.3}
+              />
+            ))
+          : null}
+        {lit.map(({ dot, cx, cy }) => (
+          <Circle key={dot} cx={cx} cy={cy} r={ICON_DOT_RADIUS} fill={color} />
+        ))}
+      </AnimatedG>
+    </Svg>
+  );
+}
+
+/** At rest: the wordmark's two trail dots, the far one smaller and dimmer. */
+export function IdlePair(props: {
+  readonly size?: number;
+  readonly tintColorClassName?: string;
+  readonly color?: string;
+}) {
+  const { themeVariables } = useAppearancePreferences();
+  const tint = useGlyphColor(props.tintColorClassName);
+  const color = props.color ?? tint ?? themeVariables["--color-instrument-dim"];
+  const height = props.size ?? BRAILLE_CELL.height;
+  return (
+    <Svg
+      width={(height * BRAILLE_CELL.width) / BRAILLE_CELL.height}
+      height={height}
+      viewBox={BRAILLE_CELL.viewBox}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {IDLE_PAIR.map(({ dot, opacity, scale }) => {
+        const { cx, cy } = BRAILLE_DOTS.find((entry) => entry.dot === dot)!;
+        return (
+          <Circle
+            key={dot}
+            cx={cx}
+            cy={cy}
+            r={ICON_DOT_RADIUS * scale}
+            opacity={opacity}
+            fill={color}
+          />
+        );
+      })}
+    </Svg>
+  );
+}

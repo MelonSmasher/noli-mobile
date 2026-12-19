@@ -1,0 +1,74 @@
+import { BRAILLE_CELL, BRAILLE_DOTS } from "@noli/shared/brand/braille";
+import Animated, { useAnimatedProps } from "react-native-reanimated";
+import Svg, { Circle } from "react-native-svg";
+
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { useGlyphColor } from "./BrailleGlyph";
+import { SPINNER_DOT_OPACITY } from "./motion";
+import { useMotif } from "./useMotif";
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/**
+ * Noli's trail spinner for work: a head dot walks the cell's eight dots with two fading dots
+ * behind, swapped a frame at a time on the shared clock. `running` slows it to one cycle a second.
+ * Off screen or under reduced motion it holds its first frame.
+ */
+export function BrailleSpinner(props: {
+  readonly size?: number;
+  readonly running?: boolean;
+  readonly tintColorClassName?: string;
+  readonly color?: string;
+}) {
+  const { themeVariables } = useAppearancePreferences();
+  const tint = useGlyphColor(props.tintColorClassName);
+  const color = props.color ?? tint ?? themeVariables["--color-instrument-lit"];
+  const height = props.size ?? BRAILLE_CELL.height;
+  return (
+    <Svg
+      width={(height * BRAILLE_CELL.width) / BRAILLE_CELL.height}
+      height={height}
+      viewBox={BRAILLE_CELL.viewBox}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {BRAILLE_DOTS.map(({ dot, cx, cy, r }) => (
+        <SpinnerDot
+          key={dot}
+          dot={dot}
+          cx={cx}
+          cy={cy}
+          r={r}
+          color={color}
+          running={props.running}
+        />
+      ))}
+    </Svg>
+  );
+}
+
+function SpinnerDot(props: {
+  readonly dot: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly r: number;
+  readonly color: string;
+  readonly running?: boolean;
+}) {
+  const { animate, clock } = useMotif();
+  const dot = props.dot;
+  const running = Boolean(props.running);
+  const animatedProps = useAnimatedProps(() => {
+    const frame = animate ? (running ? clock.runningSpinner.value : clock.spinner.value) : 0;
+    return { opacity: SPINNER_DOT_OPACITY[frame]?.[dot] ?? 0 };
+  });
+  return (
+    <AnimatedCircle
+      cx={props.cx}
+      cy={props.cy}
+      r={props.r}
+      fill={props.color}
+      animatedProps={animatedProps}
+    />
+  );
+}
