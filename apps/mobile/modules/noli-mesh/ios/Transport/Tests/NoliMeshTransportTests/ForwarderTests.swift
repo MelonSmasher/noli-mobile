@@ -255,7 +255,8 @@ final class ForwarderTests: XCTestCase {
         let client = try connectLoopback(transport.listeners()[0].port)
         defer { close(client) }
         writeAll(client, [1])
-        XCTAssertTrue(eventually { transport.inFlight(machineA) == 1 })
+        // The dial has begun (it waits at the gate) before the app goes to the background.
+        XCTAssertTrue(eventually { dialer.waiting == 1 })
         transport.enterBackground()
         dialer.release(machineA)
         wait(for: [peerEnded], timeout: 5)

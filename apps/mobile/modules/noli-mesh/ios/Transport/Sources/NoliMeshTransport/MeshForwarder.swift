@@ -117,7 +117,7 @@ public final class MeshForwarder: @unchecked Sendable {
                 content: Data(reply.utf8),
                 contentContext: .finalMessage,
                 isComplete: true,
-                completion: .contentProcessed { _ in self.close() }
+                completion: .contentProcessed { _ in self.drainThenClose() }
             )
         }
     }
@@ -213,6 +213,27 @@ public final class MeshForwarder: @unchecked Sendable {
         stateLock.withLock { fdClosedFlag = true }
     }
 
+    /// After the 403: read what the client sent until it closes, briefly, so
+    /// closing with its request unread does not reset the connection and
+    /// discard the answer before the client read it.
+    private func drainThenClose() {
+        queue.asyncAfter(deadline: .now() + Self.drainLimit) { [weak self] in self?.close() }
+        drain()
+    }
+
+    private func drain() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: Self.chunk) { [weak self] _, _, isComplete, error in
+            guard let self, !self.closed else { return }
+            if isComplete || error != nil {
+                self.close()
+            } else {
+                self.drain()
+            }
+        }
+    }
+
+    static let drainLimit: DispatchTimeInterval = .milliseconds(500)
+
     /// fd → TCP: one chunk in flight at a time.
     private func readMesh() {
         guard !closing, fd >= 0 else { return }
@@ -240,6 +261,11 @@ public final class MeshForwarder: @unchecked Sendable {
     /// The Mesh stream ended: everything read so far was sent, so TCP gets its FIN, then both close.
     private func meshEnded() {
         closing = true
+        // A stream at its end stays readable: stop watching it while the FIN goes out.
+        if !readSuspended {
+            readSource?.suspend()
+            readSuspended = true
+        }
         connection.send(
             content: nil,
             contentContext: .finalMessage,

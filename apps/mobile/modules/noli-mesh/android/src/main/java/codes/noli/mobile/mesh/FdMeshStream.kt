@@ -53,21 +53,27 @@ internal class FdMeshStream(
     }
   }
 
+  // Shutdown and close take one lock: a shutdown never reaches the number
+  // after close released it (and another open may have reused it).
   override fun shutdown() {
-    if (released.get() || !shut.compareAndSet(false, true)) return
-    try {
-      Os.shutdown(descriptor, OsConstants.SHUT_RDWR)
-    } catch (ignored: ErrnoException) {
-      // Already disconnected.
+    synchronized(this) {
+      if (released.get() || !shut.compareAndSet(false, true)) return
+      try {
+        Os.shutdown(descriptor, OsConstants.SHUT_RDWR)
+      } catch (ignored: ErrnoException) {
+        // Already disconnected.
+      }
     }
   }
 
   override fun close() {
-    if (!released.compareAndSet(false, true)) return
-    try {
-      owner.close()
-    } catch (ignored: IOException) {
-      // Released either way.
+    synchronized(this) {
+      if (!released.compareAndSet(false, true)) return
+      try {
+        owner.close()
+      } catch (ignored: IOException) {
+        // Released either way.
+      }
     }
   }
 }

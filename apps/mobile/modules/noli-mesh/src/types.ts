@@ -72,10 +72,11 @@ export interface NativeListener {
 /**
  * A listener that stopped forwarding on its own: `denied` (the machine
  * refused this phone), or `guard_lost` (a session answer came back without
- * the forwarded guard).
+ * the forwarded guard), or `rebound` (the listener died while bound and was
+ * bound again on another port, `previousPort`).
  */
 export interface NativeMachineEvent extends NativeListener {
-  readonly reason: "denied" | "guard_lost";
+  readonly reason: "denied" | "guard_lost" | "rebound";
 }
 
 /**

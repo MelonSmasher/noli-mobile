@@ -1,6 +1,7 @@
 package codes.noli.mobile.mesh.transport
 
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -521,6 +522,26 @@ class TransportTest {
     assertEquals(2, listeners.size)
   }
 
+  @Test fun aReplayedStartMovesNothing() {
+    // A foreground for a transport that never left it (a lifecycle replaying its
+    // start) commits nothing: no epoch move, no lost grant, nothing abandoned.
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer))
+    val epoch = transport.currentEpoch
+    assertNull(transport.enterForeground(rebind = false, requestedAt = epoch))
+    assertEquals(epoch, transport.currentEpoch)
+    assertEquals(MeshListenerMode.FORWARDING, transport.listeners().first().mode)
+    dialer.serve = { peer ->
+      peer.read(1)
+      peer.write(byteArrayOf(2))
+      peer.close()
+    }
+    connectLoopback(transport.listeners().first().port).use { client ->
+      client.getOutputStream().write(1)
+      assertArrayEquals("it still forwards", byteArrayOf(2), client.readToEnd())
+    }
+  }
+
   @Test fun oneSlowMachineNeverHoldsUpAnother() {
     val dialer = FakeDialer()
     val transport = track(forwardingTransport(dialer, machines = listOf(MACHINE_A, MACHINE_B)))
@@ -606,12 +627,14 @@ class TransportTest {
   @Test fun rebindKeepsThePortOrReportsTheMove() {
     val transport = track(MeshTransport(FakeDialer()) {})
     val port = transport.bind(MACHINE_A).port
+    transport.enterBackground()
     val (_, same) = transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch)!!
     assertEquals(port, same.first().port)
     assertNull(same.first().previousPort)
     // Something else takes the port in the moment the listener is closed.
     transport.listenerForTests(MACHINE_A)!!.cancel()
     java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+      transport.enterBackground()
       val (_, moved) = transport.enterForeground(
         rebind = true,
         requestedAt = transport.currentEpoch

@@ -17,14 +17,17 @@ final class MeshListener: @unchecked Sendable {
     let instanceId: String
     private let queue: DispatchQueue
     private let accept: (NWConnection) -> Void
+    /// The bound listener failed after it was ready (on its queue).
+    private let failed: () -> Void
     private let lock = NSLock()
     private var listener: NWListener?
     private var boundPort: UInt16 = 0
 
-    init(instanceId: String, accept: @escaping (NWConnection) -> Void) {
+    init(instanceId: String, failed: @escaping () -> Void = {}, accept: @escaping (NWConnection) -> Void) {
         self.instanceId = instanceId
         self.queue = DispatchQueue(label: "codes.noli.mobile.mesh.listener")
         self.accept = accept
+        self.failed = failed
     }
 
     var port: UInt16 { lock.withLock { boundPort } }
@@ -46,12 +49,13 @@ final class MeshListener: @unchecked Sendable {
         }
         let settled = DispatchSemaphore(value: 0)
         let outcome = Outcome()
-        created.stateUpdateHandler = { state in
+        created.stateUpdateHandler = { [weak self] state in
             switch state {
             case .ready:
                 outcome.settle(.success(created.port?.rawValue ?? 0), settled)
             case .failed, .waiting:
-                outcome.settle(.failure(MeshFailure.bindFailed), settled)
+                // After it was ready, a failure means the listener died while bound.
+                if !outcome.settle(.failure(MeshFailure.bindFailed), settled) { self?.failed() }
             case .cancelled:
                 outcome.settle(.failure(MeshFailure.bindFailed), settled)
             default:
@@ -117,13 +121,16 @@ final class MeshListener: @unchecked Sendable {
         private let lock = NSLock()
         private(set) var result: Result<UInt16, MeshFailure>?
 
-        func settle(_ value: Result<UInt16, MeshFailure>, _ semaphore: DispatchSemaphore) {
+        /// True if this settled it; false if it was settled already.
+        @discardableResult
+        func settle(_ value: Result<UInt16, MeshFailure>, _ semaphore: DispatchSemaphore) -> Bool {
             let first: Bool = lock.withLock {
                 guard result == nil else { return false }
                 result = value
                 return true
             }
             if first { semaphore.signal() }
+            return first
         }
     }
 }

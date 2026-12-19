@@ -50,10 +50,12 @@ export interface MeshListener {
  * the machine answered `POST /api/mesh/session` with anything but a 200
  * carrying `forwardedGuard: true` (a 403, a 409, a 5xx, or a grant without
  * the guard). The follower decides what to show from that answer's status,
- * not from this reason.
+ * not from this reason. `rebound` (iOS): the listener died while bound and
+ * was bound again on another port; `previousPort` is the one it left, and
+ * the registration must move to `port`.
  */
 export interface MachineEvent extends MeshListener {
-  readonly reason: "denied" | "guard_lost";
+  readonly reason: "denied" | "guard_lost" | "rebound";
 }
 
 export interface LifecycleEvent {
@@ -163,7 +165,7 @@ function lifecycleEvent(value: NativeLifecycleEvent): LifecycleEvent {
 }
 
 function machineEvent(value: NativeMachineEvent): MachineEvent {
-  if (value.reason !== "denied" && value.reason !== "guard_lost") {
+  if (value.reason !== "denied" && value.reason !== "guard_lost" && value.reason !== "rebound") {
     throw new MeshError("internal", `Unknown machine event ${JSON.stringify(value.reason)}.`);
   }
   return { ...listener(value), reason: value.reason };

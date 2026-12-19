@@ -401,6 +401,53 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(snapshot.listeners.count, 2)
     }
 
+    func testAReplayedStartMovesNothing() throws {
+        // A foreground for a transport that never left it (a lifecycle replaying its
+        // start) commits nothing: no epoch move, no lost grant, nothing abandoned.
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let epoch = transport.currentEpoch
+        XCTAssertNil(transport.enterForeground(rebind: false, requestedAt: epoch))
+        XCTAssertEqual(transport.currentEpoch, epoch)
+        XCTAssertEqual(transport.listeners()[0].mode, .forwarding)
+        dialer.serve = { dial in
+            _ = readBytes(dial.peer, count: 1)
+            writeAll(dial.peer, [2])
+            close(dial.peer)
+        }
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertEqual(readToEnd(client).0, [2], "it still forwards")
+    }
+
+    func testAListenerThatDiesWhileBoundIsBoundAgain() throws {
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = MeshTransport(dialer: FakeDialer()) { event in lock.withLock { events.append(event) } }
+        defer { transport.shutdown() }
+        let port = try transport.bind(machineA).port
+        // Dies with its port free: bound again on the same port, nothing to tell.
+        transport.machineListenerForTests(machineA)?.cancel()
+        transport.failListenerForTests(machineA)
+        XCTAssertEqual(transport.listeners()[0].port, port)
+        XCTAssertTrue(lock.withLock { events.isEmpty })
+        // Dies while something else took the port: a new one, and the follower hears where it went.
+        transport.machineListenerForTests(machineA)?.cancel()
+        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
+        XCTAssertEqual(try squatter.bind(port: port), port)
+        defer { squatter.cancel() }
+        transport.failListenerForTests(machineA)
+        let moved = transport.listeners()[0]
+        XCTAssertNotEqual(moved.port, port)
+        XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["rebound"])
+        XCTAssertEqual(lock.withLock { events.first?.listener.previousPort }, port)
+        let refused = try connectLoopback(moved.port)
+        XCTAssertEqual(readToEnd(refused).1, .closed)
+        close(refused)
+    }
+
     func testOneSlowMachineNeverHoldsUpAnother() throws {
         let dialer = FakeDialer()
         let transport = try forwardingTransport(dialer, machines: [machineA, machineB])

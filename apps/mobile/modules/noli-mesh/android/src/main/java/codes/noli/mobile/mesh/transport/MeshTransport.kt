@@ -231,7 +231,7 @@ class MeshTransport(
     rebind: Boolean,
     requestedAt: Long
   ): Pair<Long, List<MeshListenerInfo>>? {
-    if (currentEpoch != requestedAt) return null
+    if (synchronized(lock) { epoch != requestedAt || foreground }) return null
     val moved = HashMap<String, Int>()
     if (rebind) {
       synchronized(bindLock) {
@@ -248,7 +248,9 @@ class MeshTransport(
       }
     }
     return synchronized(lock) {
-      if (epoch != requestedAt) return@synchronized null
+      // Stale, or the transport never left the foreground (a replayed start):
+      // nothing to commit, and nothing in flight is abandoned.
+      if (epoch != requestedAt || foreground) return@synchronized null
       epoch += 1
       foreground = true
       epoch to
@@ -475,6 +477,8 @@ class MeshTransport(
     started: Long
   ) {
     val dialer = dialerRef.get() ?: return forwarder.close()
+    // Nothing is dialled for a connection that closed, or after a background, while it waited for a lane.
+    if (forwarder.isClosed || currentEpoch != started) return forwarder.close()
     val dialled = runCatching { dialer.dial(instanceId, forwarded = true) }.mapFailure()
     dialled.onSuccess { stream ->
       val current = synchronized(lock) {

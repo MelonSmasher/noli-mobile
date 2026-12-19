@@ -26,4 +26,5 @@ xcodebuild test \
   -scheme NoliMeshRuntimeTests \
   -destination "id=$udid" \
   -derivedDataPath build \
+  -collect-test-diagnostics never \
   "$@"

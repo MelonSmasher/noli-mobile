@@ -81,11 +81,31 @@ class MeshForwarder(
           flush()
         }
         socket.shutdownOutput()
+        drain()
       } catch (ignored: IOException) {
         // The opener went away; nothing to tell.
       }
     }
     close()
+  }
+
+  /**
+   * After the 403: reads what the client sent until it closes, briefly, so
+   * closing with its request unread does not reset the connection and
+   * discard the answer before the client read it.
+   */
+  private fun drain() {
+    socket.soTimeout = DRAIN_MS
+    val input = socket.getInputStream()
+    val buffer = ByteArray(CHUNK)
+    val deadline = System.nanoTime() + DRAIN_MS * 1_000_000L
+    try {
+      while (System.nanoTime() < deadline && input.read(buffer) >= 0) {
+        // Discarded.
+      }
+    } catch (ignored: java.net.SocketTimeoutException) {
+      // It kept the connection open: close it anyway.
+    }
   }
 
   /** Ends both sides at once; safe from any thread and more than once. */
@@ -192,6 +212,7 @@ class MeshForwarder(
 
   private companion object {
     const val CHUNK = 32 * 1024
+    const val DRAIN_MS = 500
 
     /** Stands for "no stream attached yet" in [close]. */
     val NO_STREAM: MeshStream =

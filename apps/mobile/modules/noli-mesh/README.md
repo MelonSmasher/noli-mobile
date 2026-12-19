@@ -24,7 +24,7 @@ The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Ag
     - the app is in the foreground;
     - the linked Mesh Core has the forwarded dial;
     - since the app last came to the foreground, the machine answered `POST /api/mesh/session` with 200 and `forwardedGuard: true`.
-  - `onMachineChanged` reports a listener that stopped forwarding on its own: the machine denied this phone (`denied`), or answered a session without the guard (`guard_lost`).
+  - `onMachineChanged` reports what the transport did on its own: the machine denied this phone (`denied`), it answered a session without the guard (`guard_lost`), or, on iOS, a listener that died while bound was bound again on another port (`rebound`, with `previousPort`).
   - `onLifecycle` reports two phases:
     - `background`: every listener refuses, its connections close, and work in flight is abandoned;
     - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`.

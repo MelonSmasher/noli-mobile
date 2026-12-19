@@ -32,6 +32,10 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
 
     var dials: [Dial] { lock.withLock { recorded } }
 
+    /// Dials waiting at a `hold` gate right now: the dial has begun.
+    private var waitingCount = 0
+    var waiting: Int { lock.withLock { waitingCount } }
+
     /// Makes `instanceId`'s next dials wait until `release(instanceId)`.
     func hold(_ instanceId: String) {
         lock.withLock { gates[instanceId] = DispatchSemaphore(value: 0) }
@@ -62,7 +66,11 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
     func dial(instanceId: String, forwarded: Bool) throws -> Int32 {
         if forwarded, let gate = lock.withLock({ forwardedGates[instanceId] }) { gate.wait() }
         if forwarded, let failure = lock.withLock({ forwardedFailures[instanceId] }) { throw failure }
-        if let gate = lock.withLock({ gates[instanceId] }) { gate.wait() }
+        if let gate = lock.withLock({ gates[instanceId] }) {
+            lock.withLock { waitingCount += 1 }
+            gate.wait()
+            lock.withLock { waitingCount -= 1 }
+        }
         if let failure = lock.withLock({ failures[instanceId] }) { throw failure }
         var ends: [Int32] = [0, 0]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else {

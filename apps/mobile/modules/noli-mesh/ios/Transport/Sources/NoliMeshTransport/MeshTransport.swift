@@ -41,6 +41,8 @@ public struct MeshMachineEvent: Equatable, Sendable {
     public let listener: MeshListenerInfo
     /// `denied`: the machine refused this phone (revoked there).
     /// `guard_lost`: a session answer came back without the forwarded guard.
+    /// `rebound`: the listener died while bound and was bound again on
+    /// another port (`listener.previousPort` is the one it left).
     public let reason: String
 }
 
@@ -141,9 +143,12 @@ public final class MeshTransport: @unchecked Sendable {
                 if existing.listener.port == 0 { try existing.listener.bind(port: 0) }
                 return lock.withLock { info(existing, previousPort: nil) }
             }
-            let listener = MeshListener(instanceId: instanceId) { [weak self] connection in
+            let listener = MeshListener(instanceId: instanceId, failed: { [weak self] in
+                // Off the listener's queue: the rebind waits for the new listener's own state there.
+                DispatchQueue.global(qos: .userInitiated).async { self?.recover(instanceId) }
+            }, accept: { [weak self] connection in
                 self?.accepted(connection, by: instanceId)
-            }
+            })
             try listener.bind(port: 0)
             let machine = Machine(instanceId: instanceId, listener: listener)
             return lock.withLock {
@@ -244,7 +249,7 @@ public final class MeshTransport: @unchecked Sendable {
     /// epoch and the listeners, each with its previous port when it moved,
     /// or nil when the transition was stale.
     public func enterForeground(rebind: Bool, requestedAt: UInt64) -> (epoch: UInt64, listeners: [MeshListenerInfo])? {
-        guard currentEpoch == requestedAt else { return nil }
+        guard lock.withLock({ epoch == requestedAt && !foreground }) else { return nil }
         var moved: [String: UInt16] = [:]
         if rebind {
             bindLock.withLock {
@@ -257,7 +262,9 @@ public final class MeshTransport: @unchecked Sendable {
             }
         }
         return lock.withLock {
-            guard epoch == requestedAt else { return nil }
+            // Stale, or the transport never left the foreground (a replayed start):
+            // nothing to commit, and nothing in flight is abandoned.
+            guard epoch == requestedAt, !foreground else { return nil }
             epoch += 1
             foreground = true
             let listeners = machines.values
@@ -265,6 +272,23 @@ public final class MeshTransport: @unchecked Sendable {
                 .sorted { $0.instanceId < $1.instanceId }
             return (epoch, listeners)
         }
+    }
+
+    /// A listener died while bound: bind it again, on its port if it can be.
+    /// If the port moved, the follower hears `rebound` with the port it left.
+    private func recover(_ instanceId: String) {
+        let event: MeshMachineEvent? = bindLock.withLock {
+            guard let machine = lock.withLock({ machines[instanceId] }) else { return nil }
+            let previous = machine.listener.port
+            let now = (try? machine.listener.rebind()) ?? 0
+            guard now != previous else { return nil }
+            return lock.withLock { MeshMachineEvent(listener: info(machine, previousPort: previous), reason: "rebound") }
+        }
+        if let event { onEvent(event) }
+    }
+
+    func failListenerForTests(_ instanceId: String) {
+        recover(instanceId)
     }
 
     // MARK: - Calls on a machine's lane
@@ -476,6 +500,8 @@ public final class MeshTransport: @unchecked Sendable {
 
     private func dialForwarded(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64) {
         guard let dialer else { return forwarder.close() }
+        // Nothing is dialled for a connection that closed, or after a background, while it waited for a lane.
+        guard !forwarder.isClosed, currentEpoch == started else { return forwarder.close() }
         let dialled: Result<MeshDescriptor, MeshFailure> = Result {
             MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: true))
         }.mapError(Self.failure)

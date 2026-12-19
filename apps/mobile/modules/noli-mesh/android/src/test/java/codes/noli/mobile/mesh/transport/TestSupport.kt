@@ -128,6 +128,9 @@ class FakeDialer : MeshDialer {
 
   val dials: List<Peer> get() = synchronized(lock) { recorded.toList() }
 
+  /** Dials waiting at a [hold] gate right now: the dial has begun. */
+  val waiting = AtomicInteger(0)
+
   fun hold(instanceId: String) = synchronized(lock) { gates[instanceId] = Semaphore(0) }
 
   fun release(
@@ -171,7 +174,11 @@ class FakeDialer : MeshDialer {
       synchronized(lock) { forwardedGates[instanceId] }?.acquire()
       synchronized(lock) { forwardedFailures[instanceId] }?.let { throw it }
     }
-    synchronized(lock) { gates[instanceId] }?.acquire()
+    synchronized(lock) { gates[instanceId] }?.let { gate ->
+      waiting.incrementAndGet()
+      gate.acquire()
+      waiting.decrementAndGet()
+    }
     synchronized(lock) { failures[instanceId] }?.let { throw it }
     val (mine, theirs) = streamPair()
     val stream = ChannelStream(mine)

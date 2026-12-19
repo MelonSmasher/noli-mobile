@@ -249,7 +249,8 @@ class ForwarderTest {
     }
     connectLoopback(port(transport)).use { client ->
       client.getOutputStream().write(1)
-      assertTrue(eventually { transport.inFlight(MACHINE_A) == 1 })
+      // The dial has begun (it waits at the gate) before the app goes to the background.
+      assertTrue(eventually { dialer.waiting.get() == 1 })
       transport.enterBackground()
       dialer.release(MACHINE_A)
       assertTrue(ended.await(5, TimeUnit.SECONDS))
