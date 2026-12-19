@@ -227,6 +227,17 @@ describe("a draft's incoming share and its route", () => {
     ).toBe(true);
   });
 
+  it("holds the route for a running import even when server config drops meanwhile", () => {
+    expect(
+      incomingShareHoldsRoute({
+        transferPending: false,
+        phase: "attaching",
+        hasTarget: false,
+        importing: true,
+      }),
+    ).toBe(true);
+  });
+
   it("lets the user leave when there is nothing to import into, keeping the share", () => {
     // No project chosen, or no machine to choose one on: Back must work.
     expect(incomingShareHoldsRoute({ ...pending, hasTarget: false, importing: false })).toBe(false);

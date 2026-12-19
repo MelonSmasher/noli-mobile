@@ -35,12 +35,10 @@ export function incomingShareHoldsRoute(state: {
   /** An import into this draft is running. */
   readonly importing: boolean;
 }): boolean {
-  return (
-    state.transferPending &&
-    state.phase !== "failed" &&
-    state.phase !== "cancelling" &&
-    (state.hasTarget || state.importing)
-  );
+  if (state.phase === "failed" || state.phase === "cancelling") return false;
+  // A running import holds the route on its own: losing server config mid-import ends the
+  // transfer's pending state while the import keeps writing the draft.
+  return state.importing || (state.transferPending && state.hasTarget);
 }
 
 export type ShareImportEvent =
