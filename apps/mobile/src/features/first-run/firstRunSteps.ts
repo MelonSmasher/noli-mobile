@@ -1,6 +1,6 @@
 import type { Pairing } from "../../../modules/noli-mesh";
 import type { MeshMachineRow } from "../mesh/machine-list";
-import { pairingOutcomes, type PairingFlowStep } from "../mesh/pairing";
+import { pairingOutcomes, type PairingFlowStep, type PairingOutcome } from "../mesh/pairing";
 
 /** The first run's steps, in the order of section 7 of .noli-port/PORT-PLAN.md. */
 export const FIRST_RUN_STEPS = [
@@ -62,4 +62,9 @@ export function pairedDuringFirstRun(pairings: readonly Pairing[], machines: num
  */
 export function pairedMachineCount(rows: readonly MeshMachineRow[], servers: number): number {
   return rows.filter((row) => row.state.kind !== "denied").length + servers;
+}
+
+/** Where the ended panel's Done goes in the first run: on to Chats once paired, else back to the list. */
+export function endedDoneGoes(outcome: PairingOutcome): "chats" | "machines" {
+  return outcome.kind === "paired" ? "chats" : "machines";
 }

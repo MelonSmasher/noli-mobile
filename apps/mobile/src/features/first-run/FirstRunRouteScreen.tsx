@@ -16,6 +16,7 @@ import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { FirstRunWelcome } from "./FirstRunWelcome";
 import {
+  endedDoneGoes,
   FIRST_RUN_STEPS,
   pairedDuringFirstRun,
   railIndex,
@@ -26,7 +27,7 @@ import {
 import { useMeshStatus } from "../../../modules/noli-mesh";
 import { meshMachines } from "../mesh/machine-list";
 import { PairingFlow } from "../mesh/PairingFlow";
-import type { PairingFlowStep } from "../mesh/pairing";
+import type { PairingFlowStep, PairingOutcome } from "../mesh/pairing";
 import { StepRail, useStepLabels } from "./StepRail";
 
 /**
@@ -103,13 +104,17 @@ export function FirstRunRouteScreen() {
   });
   // Read without opening the node: on Welcome, Get started is still the consent to join.
   const status = useMeshStatus()?.status ?? null;
-  const pairedAnyway = pairedDuringFirstRun(
-    status?.pairings ?? [],
-    pairedMachineCount(
-      meshMachines({ status, entries: catalog.entries, pending }).machines,
-      status?.servers.length ?? 0,
-    ),
-  );
+  // The flow says when its pairing ended paired (a confirm whose call failed but that completed).
+  const [flowEndedPaired, setFlowEndedPaired] = useState(false);
+  const pairedAnyway =
+    flowEndedPaired ||
+    pairedDuringFirstRun(
+      status?.pairings ?? [],
+      pairedMachineCount(
+        meshMachines({ status, entries: catalog.entries, pending }).machines,
+        status?.servers.length ?? 0,
+      ),
+    );
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run: it is marked done once and offers the way on
   useEffect(() => {
     if (pairedAnyway) markPaired();
@@ -142,6 +147,7 @@ export function FirstRunRouteScreen() {
             rail={rail}
             onRail={setRail}
             paired={paired}
+            onEndedPaired={setFlowEndedPaired}
             onFinish={() => void finish()}
           />
         </ScrollView>
@@ -166,27 +172,37 @@ function FirstRunPairing(props: {
   readonly rail: number;
   readonly onRail: (update: (previous: number) => number) => void;
   readonly paired: boolean;
+  readonly onEndedPaired: (endedPaired: boolean) => void;
   readonly onFinish: () => void;
 }) {
   const gt = useGT();
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState<PairingOutcome | null>(null);
+  const endedPaired = ended?.kind === "paired";
 
   return (
     <>
       <StepHeading
         step={props.paired ? undefined : FIRST_RUN_STEPS[props.rail]}
         index={props.rail}
-        ended={ended}
+        ended={ended !== null}
         paired={props.paired}
       />
       <PairingFlow
-        onStep={(next: PairingFlowStep) => {
-          setEnded(next === "ended");
+        onStep={(next: PairingFlowStep, outcome?: PairingOutcome) => {
+          const nextEnded = next === "ended" ? (outcome ?? null) : null;
+          setEnded(nextEnded);
+          props.onEndedPaired(nextEnded?.kind === "paired");
           props.onRail((previous) => railIndex(next, previous));
         }}
         onDone={props.onFinish}
+        // The ended panel's Done goes on to Chats once paired, and back to the machine list
+        // otherwise, as it does in the sheet.
+        onEndedDone={(outcome, back) =>
+          endedDoneGoes(outcome) === "chats" ? props.onFinish() : back()
+        }
       />
-      {props.paired ? (
+      {/* The paired panel's own Done finishes; this is the way on when the flow shows none. */}
+      {props.paired && !endedPaired ? (
         <Button label={gt`Continue to Chats`} tone="primary" fullWidth onPress={props.onFinish} />
       ) : null}
     </>
