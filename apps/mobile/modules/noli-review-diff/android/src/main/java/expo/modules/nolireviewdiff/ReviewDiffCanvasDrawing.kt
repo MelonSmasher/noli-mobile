@@ -118,7 +118,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     borderPaint.style = Paint.Style.STROKE
     borderPaint.color = color
     borderPaint.strokeWidth = 2f * density
-    canvas.drawRoundRect(rect, 6f * density, 6f * density, borderPaint)
+    canvas.drawRoundRect(rect, 2f * density, 2f * density, borderPaint)
 
     if (changeType == "rename-pure" || changeType == "rename-changed" || changeType == "renamed") {
       drawRenameChevronIcon(canvas, rect, color)
@@ -132,12 +132,12 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
   fun drawViewedCheckbox(canvas: Canvas, rect: RectF, checked: Boolean) {
     if (checked) {
       backgroundPaint.color = theme.hunkText
-      canvas.drawRoundRect(rect, 6f * density, 6f * density, backgroundPaint)
+      canvas.drawRoundRect(rect, 2f * density, 2f * density, backgroundPaint)
     }
     borderPaint.style = Paint.Style.STROKE
     borderPaint.color = if (checked) theme.hunkText else theme.mutedText
     borderPaint.strokeWidth = 1.8f * density
-    canvas.drawRoundRect(rect, 6f * density, 6f * density, borderPaint)
+    canvas.drawRoundRect(rect, 2f * density, 2f * density, borderPaint)
     if (checked) {
       borderPaint.color = theme.background
       borderPaint.strokeWidth = 2f * density
@@ -471,8 +471,8 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
           val rightX = max(lefts[index] + 2f * density, edge(right))
           canvas.drawRoundRect(
             RectF(lefts[index], lineTop, rightX, lineTop + highlightHeight),
-            3f * density,
-            3f * density,
+            2f * density,
+            2f * density,
             backgroundPaint,
           )
         }

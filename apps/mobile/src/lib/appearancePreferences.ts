@@ -181,6 +181,7 @@ const CHROME_TEXT_SCALE_VARIABLE_ROLES = {
   "--text-chrome-xs": MOBILE_TYPOGRAPHY.micro,
   "--text-chrome-sm": MOBILE_TYPOGRAPHY.caption,
   "--text-chrome": MOBILE_TYPOGRAPHY.label,
+  "--text-chrome-lg": MOBILE_TYPOGRAPHY.footnote,
 } as const;
 
 export function resolveTextScaleVariables(

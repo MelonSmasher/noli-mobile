@@ -4,7 +4,12 @@ import { MIN_BASE_FONT_SIZE, resolveTextScaleVariables } from "./appearancePrefe
 import { cn } from "./cn";
 import { CHROME_TEXT_MIN_SIZE, chromeTextFloor } from "./typography";
 
-const CHROME_VARIABLES = ["--text-chrome-xs", "--text-chrome-sm", "--text-chrome"] as const;
+const CHROME_VARIABLES = [
+  "--text-chrome-xs",
+  "--text-chrome-sm",
+  "--text-chrome",
+  "--text-chrome-lg",
+] as const;
 
 describe("chrome text", () => {
   it("never asks for less than 10 at the smallest text size", () => {

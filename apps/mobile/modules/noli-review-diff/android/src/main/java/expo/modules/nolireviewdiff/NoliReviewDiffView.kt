@@ -1262,11 +1262,11 @@ private class DiffCanvasView(context: Context) : View(context) {
       bottom - 5f * density,
     )
     backgroundPaint.color = theme.headerBackground
-    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, backgroundPaint)
+    canvas.drawRoundRect(cardRect, 3f * density, 3f * density, backgroundPaint)
     borderPaint.style = Paint.Style.STROKE
     borderPaint.color = withAlpha(theme.border, 217)
     borderPaint.strokeWidth = density
-    canvas.drawRoundRect(cardRect, 10f * density, 10f * density, borderPaint)
+    canvas.drawRoundRect(cardRect, 3f * density, 3f * density, borderPaint)
     borderPaint.style = Paint.Style.FILL
 
     val collapsed = collapsedCommentIds.contains(row.id)

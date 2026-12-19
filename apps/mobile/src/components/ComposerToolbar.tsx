@@ -100,7 +100,7 @@ export function ComposerInlineControl(props: {
             <Text
               className={cn(
                 props.size === "large"
-                  ? "font-chrome-medium text-sm"
+                  ? "font-chrome-medium text-chrome-lg"
                   : "font-chrome-medium text-chrome",
                 props.tone === "warning"
                   ? "text-warning-foreground"

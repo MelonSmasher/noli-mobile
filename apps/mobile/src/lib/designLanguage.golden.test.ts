@@ -1,3 +1,4 @@
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { BUILT_IN_THEME_IDS, BUILT_IN_THEMES } from "@noli/shared/themePalettes";
@@ -160,6 +161,14 @@ describe("instruments against the desktop", () => {
 });
 
 describe("instrument tokens in every built-in theme", () => {
+  it("was taken from the desktop solver the submodule pins", () => {
+    // A bump that changes the solver must refresh the fixture, as its source explains.
+    const solver = read("../../../../noli/apps/web/src/themePalette.ts");
+    expect(NodeCrypto.createHash("sha256").update(solver).digest("hex")).toBe(
+      desktopInstruments.solverSha256,
+    );
+  });
+
   it("has the desktop's inks for every built-in theme and appearance", () => {
     expect(Object.keys(desktopInstruments.themes).sort()).toEqual(
       BUILT_IN_THEME_IDS.flatMap((id) => APPEARANCES.map((mode) => `${id} ${mode}`)).sort(),

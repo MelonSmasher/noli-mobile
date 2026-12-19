@@ -35,6 +35,8 @@
   --text-chrome-sm--line-height: 16px;
   --text-chrome: 13px;
   --text-chrome--line-height: 17px;
+  --text-chrome-lg: 14px;
+  --text-chrome-lg--line-height: 19px;
 
   /* Keep this scale aligned with src/lib/typography.ts for native style props. */
   --text-3xs: 11px;

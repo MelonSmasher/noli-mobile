@@ -57,7 +57,7 @@ export const CopyTextButton = memo(function CopyTextButton(props: {
         height: props.buttonSize ?? 30,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: NOLI_RADIUS.card,
+        borderRadius: NOLI_RADIUS.control,
         borderWidth: props.borderColor ? 1 : 0,
         borderColor: props.borderColor,
         backgroundColor: props.backgroundColor,

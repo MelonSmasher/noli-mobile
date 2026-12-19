@@ -58,7 +58,7 @@ function MenuIcon(props: {
 export function MenuPopupItems(
   props: Pick<MenuPopupProps, "menuWidth" | "actions" | "title" | "parent" | "onPress" | "onBack">,
 ) {
-  const { appearance, themeVariables: colors } = useAppearancePreferences();
+  const { appearance, themeVariables: colors, fontFamilies } = useAppearancePreferences();
   const { scale, menuItemHeight } = useAndroidControlSizing();
   const body = resolveScaledTextRole("body", appearance.baseFontSize);
   const caption = resolveScaledTextRole("caption", appearance.baseFontSize);
@@ -109,7 +109,7 @@ export function MenuPopupItems(
           <DropdownMenuItem.Text>
             <Column>
               <Text
-                style={{ typography: "bodyLarge", ...body }}
+                style={{ typography: "bodyLarge", ...body, fontFamily: fontFamilies.regular }}
                 maxLines={action.title.includes("…") ? 1 : undefined}
                 overflow={action.title.includes("…") ? "ellipsis" : undefined}
                 color={

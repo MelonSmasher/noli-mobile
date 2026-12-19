@@ -333,7 +333,7 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
                 style={{
                   left,
                   width: menuWidth,
-                  borderRadius: NOLI_RADIUS.control,
+                  borderRadius: NOLI_RADIUS.floating,
                   ...verticalPlacement,
                 }}
               >

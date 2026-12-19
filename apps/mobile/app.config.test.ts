@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
+import * as NodeURL from "node:url";
 import { EVERGRUV_THEME } from "@noli/shared/themePalettes";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
@@ -105,4 +106,27 @@ it("registers every face the app asks for, under the name the face carries", asy
   expect(css).toContain(`--font-chrome: "${CHROME_FONT_FAMILIES.regular}";`);
   expect(css).toContain(`--noli-font-chrome-medium: "${CHROME_FONT_FAMILIES.medium}";`);
   expect(css).toContain(`--noli-font-chrome-bold: "${CHROME_FONT_FAMILIES.bold}";`);
+});
+
+it("names Android font resources in the native styles as expo-font registers them", () => {
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  // expo-font's own naming; its package exports do not list the plugin's helpers.
+  const utils = new URL(
+    "plugin/build/utils.js",
+    NodeURL.pathToFileURL(require.resolve("expo-font/package.json")),
+  );
+  const { toValidAndroidResourceName } = require(NodeURL.fileURLToPath(utils)) as {
+    toValidAndroidResourceName: (value: string) => string;
+  };
+  const registered = new Set(
+    [...Object.values(INTER_FONT_FAMILIES), ...Object.values(CHROME_FONT_FAMILIES)].map(
+      (family) => `xml_${toValidAndroidResourceName(family)}`,
+    ),
+  );
+  for (const plugin of ["withAndroidModernAlertDialog.cjs", "withAndroidModernPopupMenu.cjs"]) {
+    const source = NodeFS.readFileSync(new URL(`./plugins/${plugin}`, import.meta.url), "utf8");
+    const used = [...source.matchAll(/@font\/([a-z0-9_]+)/g)].map((match) => match[1]);
+    expect(used.length, plugin).toBeGreaterThan(0);
+    for (const name of used) expect(registered, `${plugin}: ${name}`).toContain(name);
+  }
 });

@@ -22,7 +22,7 @@ export function GuestMessageName(props: { readonly name: string }) {
  * which every theme gets without a per-theme token.
  */
 export function GuestBubbleTint() {
-  return <View pointerEvents="none" className="absolute inset-0 rounded-2xl bg-fuchsia-500/14" />;
+  return <View pointerEvents="none" className="absolute inset-0 rounded-xl bg-fuchsia-500/14" />;
 }
 
 /** A pending guest bubble has a dashed edge and no fill. */
