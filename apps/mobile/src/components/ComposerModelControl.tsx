@@ -4,6 +4,7 @@ import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
 } from "@noli/client-runtime/model-traits";
+import { View } from "react-native";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
@@ -23,6 +24,8 @@ export function ComposerModelControl(props: {
   readonly iconOnly?: boolean;
   /** Auto chooses the model: the chip says so, with no model or effort of its own. */
   readonly auto?: boolean;
+  /** The next message plans first; the chip names it after the effort, as on the desktop. */
+  readonly planFirst?: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -50,7 +53,7 @@ export function ComposerModelControl(props: {
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
+  const traitsSummary = props.provider
     ? buildTraitsTriggerDisplay(
         {
           descriptors,
@@ -62,6 +65,9 @@ export function ComposerModelControl(props: {
         m,
       ).label
     : "";
+  const summary = [traitsSummary, props.planFirst ? gt`Plan first` : null]
+    .filter(Boolean)
+    .join(", ");
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const providerNameLabel = badge
@@ -73,6 +79,20 @@ export function ComposerModelControl(props: {
       })
     : null;
   const shortLabel = props.modelOption?.shortName ?? label;
+  const suffixLine = providerNameLabel
+    ? `${shortLabel}${summary ? ` · ${summary}` : ""}`
+    : summary || null;
+  const suffixText =
+    suffixLine === null ? null : (
+      <Text
+        className={
+          props.size === "large" ? "text-sm text-foreground-muted" : "text-xs text-foreground-muted"
+        }
+        numberOfLines={1}
+      >
+        {suffixLine}
+      </Text>
+    );
   return (
     <ComposerInlineControl
       accessibilityLabel={[
@@ -110,30 +130,19 @@ export function ComposerModelControl(props: {
       iconOnly={props.iconOnly}
       suffixWidth={providerNameLabel ? 96 : undefined}
       suffix={
-        providerNameLabel ? (
-          <Text
-            className={
-              props.size === "large"
-                ? "text-sm text-foreground-muted"
-                : "text-xs text-foreground-muted"
-            }
-            numberOfLines={1}
-          >
-            {shortLabel}
-            {summary ? ` · ${summary}` : ""}
-          </Text>
-        ) : summary ? (
-          <Text
-            className={
-              props.size === "large"
-                ? "text-sm text-foreground-muted"
-                : "text-xs text-foreground-muted"
-            }
-            numberOfLines={1}
-          >
-            {summary}
-          </Text>
-        ) : undefined
+        suffixText === null ? undefined : props.planFirst ? (
+          // The mark leads, so a cut-off line still shows the next message plans first.
+          <View className="min-w-0 flex-row items-center gap-1">
+            <SymbolView
+              name="checklist"
+              size={props.size === "large" ? 14 : 12}
+              tintColorClassName="accent-icon"
+            />
+            <View className="min-w-0 shrink">{suffixText}</View>
+          </View>
+        ) : (
+          suffixText
+        )
       }
       maxWidth="100%"
       onPress={props.onPress}

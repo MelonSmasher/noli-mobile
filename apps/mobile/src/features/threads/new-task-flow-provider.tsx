@@ -13,6 +13,7 @@ import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
   EnvironmentId,
   ModelSelection,
+  ProviderInstanceId,
   ProviderOptionSelection,
   RuntimeMode,
   ServerProvider,
@@ -45,6 +46,15 @@ import {
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  armPlanFirst,
+  canSendPlanFirst,
+  canSendPlanFirstOn,
+  disarmPlanFirst,
+  planFirstOffered,
+  readPlanFirstArm,
+  usePlanFirstArmed,
+} from "../../state/plan-first-arms";
 import { setAutoModelChoice } from "../../state/auto-model-picks";
 import { useDraftAutoModel } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
@@ -228,6 +238,12 @@ type NewTaskFlowContextValue = {
     readonly picked: boolean;
     readonly pick: () => void;
   };
+  /** Plan first for the draft's first message, where its machine can plan; null otherwise. */
+  readonly planFirst: {
+    readonly armed: boolean;
+    readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;
+    readonly onChange: (armed: boolean) => void;
+  } | null;
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
   readonly selectBranch: (branch: VcsRef) => void;
   readonly setStartFromOrigin: (value: boolean) => void;
@@ -545,8 +561,28 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig,
     selectedProjectDraft.modelSelection,
   );
+  const planFirstArmed = usePlanFirstArmed(selectedProjectDraftKey);
+  const prewalkFrom = selectedEnvironmentServerConfig?.settings.accountRouting.prewalk.from;
+  const prewalkProviders = selectedEnvironmentServerConfig?.providers ?? [];
+  const planFirst =
+    selectedProjectDraftKey && selectedModel
+      ? planFirstOffered(selectedModel.instanceId, prewalkFrom, prewalkProviders)
+        ? {
+            armed: planFirstArmed,
+            allowedOn: (instanceId: ProviderInstanceId) =>
+              canSendPlanFirst(instanceId, prewalkFrom, prewalkProviders),
+            onChange: (armed: boolean) =>
+              armed
+                ? armPlanFirst(selectedProjectDraftKey)
+                : disarmPlanFirst(selectedProjectDraftKey),
+          }
+        : null
+      : null;
   const pickAutoModel = () => {
-    if (selectedProjectDraftKey) setAutoModelChoice(selectedProjectDraftKey, true);
+    if (!selectedProjectDraftKey) return;
+    setAutoModelChoice(selectedProjectDraftKey, true);
+    // As on the desktop, a thread on Auto does not plan first.
+    disarmPlanFirst(selectedProjectDraftKey);
   };
   const setSelectedModelKey = (
     key: string | null,
@@ -566,6 +602,8 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
     setAutoModelChoice(selectedProjectDraftKey, false);
+    // A manual pick wins over Plan first, as on the desktop.
+    disarmPlanFirst(selectedProjectDraftKey);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -880,6 +918,10 @@ export function NewTaskFlowProvider(
     }
     const workspaceSelection = resolveWorkspaceSelection(draft.workspaceSelection);
     const mode = workspaceSelection.mode;
+    const planFirst =
+      !autoModelPicked &&
+      readPlanFirstArm(selectedProjectDraftKey) !== undefined &&
+      canSendPlanFirstOn(draftModelSelection.instanceId, selectedEnvironmentServerConfig);
     return {
       environmentId: selectedProject.environmentId,
       threadId: ThreadId.make(metadata.threadId),
@@ -896,6 +938,7 @@ export function NewTaskFlowProvider(
         managedPolicy,
       ),
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      ...(planFirst ? { planFirst: true as const } : {}),
       creation: {
         projectId: selectedProject.id,
         projectTitle: selectedProject.title,
@@ -1058,6 +1101,7 @@ export function NewTaskFlowProvider(
     switchingToEnvironmentId,
     setSelectedModelKey,
     autoModel: { offered: autoModelOffered, picked: autoModelPicked, pick: pickAutoModel },
+    planFirst,
     setWorkspaceMode,
     selectBranch,
     setStartFromOrigin,

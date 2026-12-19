@@ -2,7 +2,7 @@ import { useComposerAttachmentActions } from "./use-composer-attachment-actions"
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
-import { AuthOrchestrationOperateScope } from "@noli/contracts";
+import { AuthOrchestrationOperateScope, isAutoModelSelection } from "@noli/contracts";
 import { readEnvironmentScope } from "./session";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@noli/client-runtime/state/context-window";
@@ -81,6 +81,12 @@ import {
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
+import {
+  armPlanFirst,
+  canSendPlanFirstOn,
+  disarmPlanFirst,
+  readPlanFirstArm,
+} from "./plan-first-arms";
 import { appAtomRegistry } from "./atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
@@ -855,6 +861,19 @@ export function useThreadComposerState(input: {
 
     // A redirect belongs to the approval it answers; the armed session waits for the next message.
     const freshContext = beforeDispatch === undefined && isFreshSessionPending(threadKey);
+    // Read once, so an arm made while this send is in flight belongs to the next message.
+    const arm = beforeDispatch === undefined ? readPlanFirstArm(threadKey) : undefined;
+    // A thread Auto still holds does not plan first, as on the desktop.
+    const planFirstArm =
+      arm !== undefined &&
+      !isAutoModelSelection(modelSelection) &&
+      canSendPlanFirstOn(modelSelection.instanceId, serverConfig)
+        ? arm
+        : undefined;
+    // An arm the machine rules out ends here, as on the desktop. Before its config loads, the arm
+    // waits for a later message, as the chip shows it off meanwhile.
+    if (arm !== undefined && planFirstArm === undefined && serverConfig != null)
+      disarmPlanFirst(threadKey, arm);
     const metadata = makeQueuedMessageMetadata();
     // A fresh session drops the context a compaction would summarize. Only a send the notice
     // announced compacts, since the notice's minute clock can trail the exact deadline.
@@ -884,10 +903,12 @@ export function useThreadComposerState(input: {
           ? {}
           : { dispatchMode: followUpDispatchMode }),
       ...(freshContext ? { freshContext: true } : {}),
+      ...(planFirstArm === undefined ? {} : { planFirst: true as const }),
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
     if (freshContext) setFreshSessionPending(threadKey, false);
+    if (planFirstArm !== undefined) disarmPlanFirst(threadKey, planFirstArm);
     enqueuePromise.then(
       () => {
         setKeepFullHistory(threadKey, false);
@@ -902,6 +923,8 @@ export function useThreadComposerState(input: {
         });
         appendComposerDraftAttachments(threadKey, attachments, { restore: true });
         if (freshContext) setFreshSessionPending(threadKey, true);
+        if (planFirstArm !== undefined && readPlanFirstArm(threadKey) === undefined)
+          armPlanFirst(threadKey, planFirstArm);
         setThreadComposerError(
           threadKey,
           errorDisplayMessage(error, m) ?? m(msg("Failed to save the queued message.")),

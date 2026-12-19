@@ -72,6 +72,7 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   dispatchMode: Schema.optional(Schema.Literals(["auto", "queue", "steer", "restart"])),
   compactBeforeSend: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
+  planFirst: Schema.optional(Schema.Literal(true)),
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
   creation: Schema.optional(QueuedThreadCreationSchema),
@@ -114,6 +115,8 @@ export interface QueuedThreadMessage {
   readonly compactBeforeSend?: boolean;
   /** Starts a new provider session (`/clear`). */
   readonly freshContext?: boolean;
+  /** Plan first: the turn plans in plan mode, then another carries the plan out (Noli's prewalk). */
+  readonly planFirst?: true;
   readonly creation?: QueuedThreadCreation;
   readonly createdAt: string;
 }

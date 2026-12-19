@@ -5,14 +5,17 @@ import {
   isAutoModelSelection,
   type EnvironmentId,
   type ModelSelection,
+  type OrchestrationV2Run,
   type ThreadId,
 } from "@noli/contracts";
+import { openPrewalkRun } from "@noli/shared/orchestrationV2ThreadError";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
 import * as Dialog from "../components/ui/Dialog";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
+import { disarmPlanFirst } from "./plan-first-arms";
 import { activeComposerDraftKey, getQueuedRunEdit, isQueuedRunEditSaving } from "./queued-run-edit";
 import { readEnvironmentScope } from "./session";
 import { environmentThreadShells, threadEnvironment } from "./threads";
@@ -72,4 +75,35 @@ export function selectThreadModel(
       );
     }
   });
+}
+
+/**
+ * A model the user picks wins over Plan first, as on the desktop: it disarms the thread's next
+ * turn and ends a plan whose implementation has not started.
+ */
+export function leavePlanFirstForModelPick(
+  ref: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly draftKey?: string;
+  },
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): void {
+  const threadKey = scopedThreadKey(ref.environmentId, ref.threadId);
+  // A pick for a queued message being edited is that message's, not the thread's next turn.
+  if (
+    activeComposerDraftKey(threadKey, ref.draftKey ?? threadKey, getQueuedRunEdit(threadKey)) !==
+    threadKey
+  )
+    return;
+  disarmPlanFirst(threadKey);
+  const run = openPrewalkRun(runs);
+  if (run === undefined || !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope))
+    return;
+  void runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.cancelPrewalk,
+    { environmentId: ref.environmentId, input: { threadId: ref.threadId, runId: run.id } },
+    { label: "cancel prewalk", reportFailure: true, reportDefect: true },
+  );
 }
