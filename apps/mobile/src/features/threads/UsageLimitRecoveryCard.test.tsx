@@ -1,9 +1,5 @@
 import type { EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
 import type { EnvironmentId } from "@noli/contracts";
-import {
-  CHATGPT_USAGE_LIMIT_CODE,
-  CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
-} from "@noli/shared/usageLimits";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -55,17 +51,14 @@ function failedThread(
 }
 
 describe("UsageLimitRecoveryCard", () => {
-  // Older servers report ChatGPT sharing limits as provider errors and may store a reset.
   it.each([
-    [CHATGPT_USAGE_LIMIT_CODE, "usage_limit", null, ["Manage usage"]],
-    [CHATGPT_WORKSPACE_USAGE_LIMIT_CODE, "usage_limit", null, ["Copy request for admin"]],
+    [null, "did not report a reset time", []],
     [
-      CHATGPT_USAGE_LIMIT_CODE,
-      "usage_limit",
       new Date(DAY_MS).toISOString(),
-      ["Manage usage", "Resume at reset", "Snooze until reset"],
+      "Usage limit reached. Resets",
+      ["Resume at reset", "Snooze until reset"],
     ],
-  ])("shows one ChatGPT notice for %s (%s, reset %s)", (code, errorClass, resetAt, actions) => {
+  ])("shows the provider's limit for a reset at %s", (resetAt, text, actions) => {
     using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
     vi.useFakeTimers({ now: 0 });
     const container = document.createElement("div");
@@ -74,13 +67,12 @@ describe("UsageLimitRecoveryCard", () => {
     act(() =>
       root.render(
         <UsageLimitRecoveryCard
-          thread={failedThread(resetAt, code, errorClass)}
+          thread={failedThread(resetAt)}
           environmentId={"env-1" as EnvironmentId}
         />,
       ),
     );
-    expect(container.textContent).toContain("ChatGPT usage limit reached");
-    expect(container.textContent).not.toContain("did not report a reset time");
+    expect(container.textContent).toContain(text);
     expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual(
       actions,
     );

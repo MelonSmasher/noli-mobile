@@ -3,7 +3,6 @@ import { EnvironmentId, ThreadId } from "@noli/contracts";
 import { type ReactNode } from "react";
 import { View } from "react-native";
 
-import { LocalPreviewScreen } from "../browser/LocalPreviewRouteScreen";
 import { DevicePreviewScreen } from "../devices/DevicePreviewRouteScreen";
 import {
   WorkspaceContentWidthContext,
@@ -55,21 +54,7 @@ export function ThreadInspectorPreview(props: {
   return (
     <ThreadInspectorNavigationContext value={props.onOpen}>
       <InspectorContentScope>
-        {target.type === "localPreview" && target.url ? (
-          <LocalPreviewScreen
-            key={`${target.environmentId}:${target.url}`}
-            environmentId={EnvironmentId.make(target.environmentId)}
-            url={target.url}
-            onClose={props.onClose}
-            onMaximize={(url) => {
-              props.onOpen({ ...target, url });
-              navigation.navigate("ThreadLocalPreview", {
-                environmentId: target.environmentId,
-                url,
-              });
-            }}
-          />
-        ) : target.type === "linkedThread" && target.linked ? (
+        {target.type === "linkedThread" && target.linked ? (
           <LinkedThread
             key={`${target.linked.viaEnvironmentId}:${target.environmentId}:${target.threadId}`}
             thread={target}

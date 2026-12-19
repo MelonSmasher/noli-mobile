@@ -1684,7 +1684,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },
           thread.title,
-          undefined,
           m,
         );
         void copyThreadReference(target).then((didCopy) => {
@@ -1693,12 +1692,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
-      }
-      if (nativeEvent.event === "share-guest") {
-        navigation.navigate("ThreadGuestShare", {
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        });
       }
       if (nativeEvent.event === "move-workspace") {
         navigation.navigate("ThreadWorkspace", {

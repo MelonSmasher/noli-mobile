@@ -1,4 +1,5 @@
 import { isDraftThreadRoute } from "./thread-route-state";
+import { openAddMachine } from "../connection/openAddMachine";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
@@ -480,7 +481,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       onPress={() =>
                         catalogState.hasReadyEnvironment
                           ? navigation.dispatch(StackActions.push("AddProject"))
-                          : navigation.navigate("ConnectionsNew")
+                          : openAddMachine()
                       }
                     />
                   </View>
@@ -496,11 +497,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 </>
               ) : !catalogState.hasReadyEnvironment ? (
                 <View className="mt-1">
-                  <Button
-                    label={gt`Add environment`}
-                    tone="primary"
-                    onPress={() => navigation.navigate("ConnectionsNew")}
-                  />
+                  <Button label={gt`Add environment`} tone="primary" onPress={openAddMachine} />
                 </View>
               ) : (
                 <>

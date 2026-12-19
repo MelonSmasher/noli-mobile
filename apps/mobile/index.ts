@@ -1,20 +1,13 @@
 // Must stay first: the render counter and behavior probe wrap the DevTools hook before any React commit.
 import "./src/features/development/render-counter-entry";
 import "./src/features/development/behavior-probe-entry";
-// Crash reporting loads preferences, which can load GT and capture Hermes's Intl constructors.
+// Before anything that can load GT and capture Hermes's Intl constructors.
 import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
-// Record errors thrown while the rest of the app loads.
-import "./src/features/observability/observe";
 // Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
 import { createElement, useEffect, useState, type ComponentType } from "react";
-import { LogBox } from "react-native";
-
-if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
-  LogBox.ignoreAllLogs();
-}
 
 let loadedApp: ComponentType | null = null;
 let loadAppPromise: Promise<ComponentType> | null = null;

@@ -17,8 +17,7 @@ function environment(
   return {
     environmentId: ENVIRONMENT_ID,
     label: "Julius's MacBook Pro",
-    displayUrl: "https://environment.example.test",
-    relayManaged: false,
+    displayUrl: "http://127.0.0.1:4321",
     pinned: false,
     entry: {
       target: new BearerConnectionTarget({
@@ -31,8 +30,8 @@ function environment(
           connectionId,
           environmentId: ENVIRONMENT_ID,
           label: "Julius's MacBook Pro",
-          httpBaseUrl: "https://environment.example.test",
-          wsBaseUrl: "wss://environment.example.test",
+          httpBaseUrl: "http://127.0.0.1:4321",
+          wsBaseUrl: "ws://127.0.0.1:4321",
         }),
       ),
       enabled: true,

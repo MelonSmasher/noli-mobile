@@ -21,7 +21,9 @@ import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { VideoAttachmentTile } from "../../components/VideoAttachmentTile";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
 import { ThreadMarkdownImageView } from "../threads/ThreadMarkdownImage";
+import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import {
   FilePreviewModal,
   type FilePreviewSource,
@@ -69,12 +71,16 @@ export function PullRequestMedia(props: {
   const [video, setVideo] = useState<VideoPreviewSource | null>(null);
   const [knownKind, setKnownKind] = useState<"image" | "video" | null>(null);
   const kind = props.kind === "unknown" ? knownKind : props.kind;
-  const detected = useAtomValue(pullRequestMediaKind(kind === null ? media.uri : null));
+  // Media the paired machine does not proxy would come from the forge's host: it stays a link.
+  const thirdParty = media.uri !== null && isThirdPartyMediaUrl(media.uri);
+  const detected = useAtomValue(
+    pullRequestMediaKind(kind === null && !thirdParty ? media.uri : null),
+  );
   const detectedKind = detected._tag === "Success" ? detected.value : null;
   if (kind === null && detectedKind !== null) setKnownKind(detectedKind);
   const name =
     props.caption || mediaReferenceFileName({ kind: "url", url: props.url }) || gt`Attachment`;
-  if (kind === null) {
+  if (kind === null || thirdParty) {
     return (
       <Pressable
         accessibilityRole="link"
@@ -171,6 +177,9 @@ export function PullRequestImageAttachment(props: {
   const media = usePullRequestMediaUrl(props.url);
   const gt = useGT();
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
+  if (media.uri !== null && isThirdPartyMediaUrl(media.uri)) {
+    return <ThirdPartyImageLink uri={media.uri} alt={props.caption} />;
+  }
   return (
     <>
       <Pressable

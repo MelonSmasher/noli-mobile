@@ -1,21 +1,13 @@
-import { errorDisplayMessage } from "@noli/client-runtime/errors";
-import { msg, T, useGT, useMessages } from "gt-react-native";
-import * as Dialog from "../../components/ui/Dialog";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasSavedBearerRoute, hostFreezeNotice } from "@noli/client-runtime/connection";
-import type { AtomCommandResult } from "@noli/client-runtime/state/runtime";
 import { type EnvironmentId, resolveEnvironmentMachineKind } from "@noli/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
-import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { m as resolveMessage } from "../../i18n/messages";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
-import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
@@ -23,7 +15,6 @@ import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-typ
 import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
-import { ConnectionFormField } from "./ConnectionFormField";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
@@ -57,21 +48,9 @@ export function ConnectionEnvironmentRow(props: {
   readonly onRemove: (environmentId: EnvironmentId) => void;
   readonly onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
   readonly onSetPinned?: (environmentId: EnvironmentId, pinned: boolean) => void;
-  readonly draftUrl?: string | undefined;
-  readonly onDraftUrlChange?: (environmentId: EnvironmentId, url: string | undefined) => void;
-  readonly onUpdate: (
-    environmentId: EnvironmentId,
-    updates: { readonly displayUrl: string },
-  ) => Promise<AtomCommandResult<unknown, unknown>>;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const [localUrl, setLocalUrl] = useState(props.environment.displayUrl);
-  const url = props.draftUrl ?? localUrl;
-  const setUrl = (nextUrl: string) => {
-    setLocalUrl(nextUrl);
-    props.onDraftUrlChange?.(props.environment.environmentId, nextUrl);
-  };
   const serverConfig = useAtomValue(
     serverEnvironment.configValueAtom(props.environment.environmentId),
   );
@@ -95,26 +74,6 @@ export function ConnectionEnvironmentRow(props: {
     enabled &&
     (props.environment.connectionState === "connecting" ||
       props.environment.connectionState === "reconnecting");
-  const handleSave = async () => {
-    const trimmedUrl = url.trim();
-    const result = await props.onUpdate(props.environment.environmentId, {
-      displayUrl: trimmedUrl,
-    });
-    if (AsyncResult.isSuccess(result)) {
-      setLocalUrl(trimmedUrl);
-      props.onDraftUrlChange?.(props.environment.environmentId, undefined);
-      props.onToggle();
-      return;
-    }
-    const error = Cause.squash(result.cause);
-    Dialog.alert(
-      gt`Could not update environment`,
-      error instanceof Error
-        ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
-        : gt`The environment could not be updated.`,
-    );
-  };
-
   const toggleLabel = props.opensDetails
     ? gt`Manage ${{ environment: props.environment.environmentLabel }}`
     : props.expanded
@@ -148,11 +107,6 @@ export function ConnectionEnvironmentRow(props: {
               {props.environment.environmentLabel}
             </Text>
           </View>
-          {!props.environment.isRelayManaged && props.environment.displayUrl.trim() ? (
-            <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {props.environment.displayUrl}
-            </Text>
-          ) : null}
           {diagnosis ? (
             <>
               <Text className="text-xs text-danger-foreground">{diagnosis.headline}</Text>
@@ -259,36 +213,13 @@ export function ConnectionEnvironmentRow(props: {
               diagnosis={diagnosis}
             />
           ) : null}
-          {props.environment.isRelayManaged ? (
-            <Text className="text-sm text-foreground-muted">
-              {gt`Managed by ${{ product: "Noli Connect" }}. Tunnel details update automatically.`}
-            </Text>
-          ) : (
-            <ConnectionFormField
-              label="URL"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              placeholder="192.168.1.100:8080"
-              value={url}
-              onChangeText={setUrl}
-            />
-          )}
+          {/* Noli Mesh routes every machine; its address on the phone is a loopback port. */}
+          <Text className="text-sm text-foreground-muted">
+            {gt`Reached through ${{ product: "Noli Mesh" }}. Its route updates automatically.`}
+          </Text>
 
           {Platform.OS === "android" ? (
             <View className="flex-row items-center justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
-                <View className="flex-1">
-                  <Button
-                    label={gt`Save`}
-                    tone="primary"
-                    fullWidth
-                    onPress={() => {
-                      void handleSave();
-                    }}
-                  />
-                </View>
-              )}
               <IconButton
                 accessibilityLabel={gt`Reconnect environment`}
                 icon="arrow.clockwise"
@@ -305,23 +236,6 @@ export function ConnectionEnvironmentRow(props: {
             </View>
           ) : (
             <View className="flex-row justify-end gap-2">
-              {props.environment.isRelayManaged ? null : (
-                <Pressable
-                  className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
-                  onPress={handleSave}
-                >
-                  <SymbolView
-                    name="checkmark"
-                    size={13}
-                    tintColorClassName="accent-primary-foreground"
-                    type="monochrome"
-                  />
-                  <Text className="text-xs font-noli-bold tracking-[0.8px] uppercase text-primary-foreground">
-                    <T>Save</T>
-                  </Text>
-                </Pressable>
-              )}
-
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={gt`Reconnect environment`}

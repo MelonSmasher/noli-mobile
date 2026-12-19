@@ -22,6 +22,8 @@ import { useAssetUrlState } from "../../state/assets";
 import { WorkspaceMutationIdContext } from "./workspaceMutationIdContext";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { assetImageCacheKey } from "../../lib/assetImageSource";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
+import { isThirdPartyMediaUrl, withoutThirdPartySvgReferences } from "../../lib/thirdPartyMedia";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import {
   decodeDataUriComponent,
@@ -82,7 +84,7 @@ const svgDocumentAtom = Atom.family((uri: string) =>
       try: async (signal): Promise<SvgDocument> => {
         const xml = await readSvgXml(uri, signal);
         signal.throwIfAborted();
-        const ast = parse(xml);
+        const ast = parse(xml, withoutThirdPartySvgReferences);
         if (!ast) throw new Error("SVG has no root element");
         return { ast, size: resolveSvgImageSize(ast.props) };
       },
@@ -93,7 +95,7 @@ const svgDocumentAtom = Atom.family((uri: string) =>
 
 const noSvgDocumentAtom = Atom.make(AsyncResult.initial<SvgDocument, SvgLoadError>());
 
-export function ThreadMarkdownImageView(props: {
+type ThreadMarkdownImageViewProps = {
   readonly uri: string | null;
   readonly sourceKey: string;
   readonly sourceIdentifier?: string;
@@ -105,7 +107,17 @@ export function ThreadMarkdownImageView(props: {
   readonly format?: "svg";
   readonly actionsSource?: MediaActionsSource;
   readonly onPressPreview: (source: FilePreviewSource) => void;
-}) {
+};
+
+export function ThreadMarkdownImageView(props: ThreadMarkdownImageViewProps) {
+  return props.uri !== null && isThirdPartyMediaUrl(props.uri) ? (
+    <ThirdPartyImageLink uri={props.uri} alt={props.alt} />
+  ) : (
+    <LoadedMarkdownImageView {...props} />
+  );
+}
+
+function LoadedMarkdownImageView(props: ThreadMarkdownImageViewProps) {
   const gt = useGT();
   const withGallery = useFilePreviewGallery();
   const localSourceIdentifier = useId();

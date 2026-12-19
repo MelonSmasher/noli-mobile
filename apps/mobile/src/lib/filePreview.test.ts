@@ -163,7 +163,7 @@ vi.mock("../state/assets", () => ({
     const url = await audio.refresh();
     return url === null ? null : { url };
   },
-  useAssetUrlState: () => ({ _tag: "Success", url: "https://example.com/clip.mp4" }),
+  useAssetUrlState: () => ({ _tag: "Success", url: "http://127.0.0.1:4321/clip.mp4" }),
   assetEnvironment: {},
 }));
 vi.mock("../features/threads/ThreadMarkdownVideo", async (importOriginal) => {
@@ -190,7 +190,7 @@ vi.mock("../state/projects", () => ({
 vi.mock("../state/server", () => ({ serverEnvironment: {} }));
 vi.mock("../state/session", () => ({
   readEnvironmentScope: () => true,
-  usePreparedConnection: () => ({ _tag: "Some", value: { httpBaseUrl: "https://example.com" } }),
+  usePreparedConnection: () => ({ _tag: "Some", value: { httpBaseUrl: "http://127.0.0.1:4321" } }),
 }));
 vi.mock("../state/atom-registry", () => ({ appAtomRegistry: {} }));
 vi.mock("../state/threads", () => ({ environmentThreadShells: {}, threadEnvironment: {} }));
@@ -449,12 +449,12 @@ describe("ThreadInlineFilePreview playback", () => {
     root = createRoot(container);
     const openViewer = () =>
       root!.render(
-        createElement(AudioFilePreview, { uri: "https://example.com/sound.mp3", onRetry() {} }),
+        createElement(AudioFilePreview, { uri: "http://127.0.0.1:4321/sound.mp3", onRetry() {} }),
       );
     await act(async () =>
       root!.render(
         createElement(ThreadInlineFilePreview, {
-          source: { kind: "document", name: "sound.mp3", uri: "https://example.com/sound.mp3" },
+          source: { kind: "document", name: "sound.mp3", uri: "http://127.0.0.1:4321/sound.mp3" },
           onOpen: openViewer,
         }),
       ),
@@ -499,7 +499,7 @@ describe("ThreadInlineFilePreview playback", () => {
     await act(async () =>
       root!.render(
         createElement(MediaVideoPlayer, {
-          uri: "https://example.com/clip.mp4",
+          uri: "http://127.0.0.1:4321/clip.mp4",
           name: "clip.mp4",
           thumbnailKey: "clip",
           expanded: true,
@@ -541,7 +541,11 @@ describe("ThreadInlineFilePreview playback", () => {
             ThreadMediaVisibleContext,
             { value: visible },
             createElement(ThreadInlineFilePreview, {
-              source: { kind: "document", name: "sound.mp3", uri: "https://example.com/sound.mp3" },
+              source: {
+                kind: "document",
+                name: "sound.mp3",
+                uri: "http://127.0.0.1:4321/sound.mp3",
+              },
               onOpen() {},
             }),
           ),
@@ -583,7 +587,7 @@ describe("ThreadInlineFilePreview playback", () => {
 describe("PDF preview detection", () => {
   it.each([
     [{ name: "download", mimeType: "APPLICATION/PDF; charset=binary" }, true],
-    [{ name: "https://example.com/report.pdf?signature=abc#page=2" }, true],
+    [{ name: "http://127.0.0.1:4321/report.pdf?signature=abc#page=2" }, true],
   ])("classifies %j as %s", (file, expected) => {
     expect(isPdfFile(file)).toBe(expected);
   });

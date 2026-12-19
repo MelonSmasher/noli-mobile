@@ -1,7 +1,6 @@
 import {
   AssetSourceControlMediaUrlValidationError,
   AssetWorkspaceAssetNotFoundError,
-  SOURCE_CONTROL_MEDIA_ASSET,
 } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { msg, useGT } from "gt-react-native";
@@ -16,6 +15,7 @@ import {
 } from "../../lib/attachmentDownload";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { m } from "../../i18n/messages";
+import { isThirdPartyMediaUrl, thirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import { refreshAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,
@@ -26,6 +26,7 @@ import {
 import { FilePreviewGallery } from "./FilePreviewGallery";
 import type { MediaActionsSource } from "../../lib/mediaActionsSource";
 import type {
+  FilePreviewImage,
   FilePreviewItem,
   FilePreviewModalProps,
   FilePreviewSource,
@@ -52,6 +53,11 @@ const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 const isUnproxiedMediaError = Schema.is(AssetSourceControlMediaUrlValidationError);
 
 function remotePreviewFailureMessage(error: unknown): string {
+  if (isUnproxiedMediaError(error)) {
+    return m(
+      msg("This machine does not fetch media from that host. Open its link in your browser."),
+    );
+  }
   if (!isAssetNotFoundError(error)) {
     return m(
       msg("Reconnect to this environment and try again. The file may have been moved or deleted."),
@@ -70,7 +76,17 @@ async function resolvePreviewUri(
   item: FilePreviewItem,
   signal: AbortSignal,
 ): Promise<ResolvedPreviewUri | null> {
-  if ("uri" in item) return { uri: item.uri };
+  if ("uri" in item) {
+    const host = thirdPartyMediaUrl(item.uri)?.hostname;
+    // Nothing from a third-party host loads in the app (section 10.1 of .noli-port/PORT-PLAN.md).
+    if (host !== undefined) {
+      throw new PreviewResolutionError({
+        cause: new Error("Third-party media does not load in the app."),
+        fallbackMessage: m(msg`This file is on ${{ host }}. Open its link in your browser.`),
+      });
+    }
+    return { uri: item.uri };
+  }
   if ("attachment" in item) {
     return loadLocalAttachmentPreview(item.attachment, signal).catch((error: unknown) => {
       throw new PreviewResolutionError({
@@ -86,17 +102,26 @@ async function resolvePreviewUri(
       return value;
     })
     .catch((error: unknown) => {
-      // The server cannot fetch this host (an older release, or the host turned off), so the
-      // inline image loaded it directly; the preview does the same.
-      if (item.resource._tag === SOURCE_CONTROL_MEDIA_ASSET && isUnproxiedMediaError(error)) {
-        return item.resource.url;
-      }
+      // Media the paired machine will not fetch is not loaded from its host either.
       throw new PreviewResolutionError({
         cause: error,
         fallbackMessage: remotePreviewFailureMessage(error),
       });
     });
   return { uri: url + (item.srcFragment ?? "") };
+}
+
+/** A third-party URL goes through resolution, which refuses it, so the viewer never gets it. */
+function loadsDirectly(item: FilePreviewItem): item is Extract<FilePreviewItem, { uri: string }> {
+  return "uri" in item && !isThirdPartyMediaUrl(item.uri);
+}
+
+function withoutThirdPartyUri(item: FilePreviewItem): FilePreviewImage {
+  if ("uri" in item && isThirdPartyMediaUrl(item.uri)) {
+    const { uri: _thirdParty, ...metadata } = item;
+    return metadata;
+  }
+  return item;
 }
 
 // Shares from the unresolved item so remote URLs refresh and draft files take their own lease.
@@ -128,7 +153,7 @@ function ResolvedFilePreview(
   const selectedIndex = items.findIndex((item) => filePreviewKey(item) === selectedKey);
   // Undefined while resolving, null once it cannot be.
   const [uris, setUris] = useState<readonly (string | null | undefined)[]>(() =>
-    items.map((item) => ("uri" in item ? item.uri : undefined)),
+    items.map((item) => (loadsDirectly(item) ? item.uri : undefined)),
   );
   const onResolutionError = useEffectEvent((error: PreviewResolutionError) => {
     if (props.onOpenError) props.onOpenError(error.cause);
@@ -143,7 +168,7 @@ function ResolvedFilePreview(
     const settle = (index: number, uri: string | null) =>
       setUris((current) => current.map((value, at) => (at === index ? uri : value)));
     items.forEach((item, index) => {
-      if ("uri" in item) return;
+      if (loadsDirectly(item)) return;
       void resolvePreviewUri(item, controller.signal).then(
         (resolved) => {
           if (controller.signal.aborted) return resolved?.dispose?.();
@@ -174,7 +199,7 @@ function ResolvedFilePreview(
     const images = items.map((item, index) => {
       const uri = uris[index];
       return {
-        ...item,
+        ...withoutThirdPartyUri(item),
         name: filePreviewName(item),
         sourceIdentifier: filePreviewSourceIdentifier(item),
         ...(uri ? { uri } : uri === null ? { failed: true } : {}),

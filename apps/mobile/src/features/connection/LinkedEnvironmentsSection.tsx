@@ -69,7 +69,7 @@ export function LinkedEnvironmentsSection(props: {
           const health = peerLinkHealth(link, now);
           const status =
             health.kind === "expired"
-              ? gt`Expired. Link it again with a new pairing code.`
+              ? gt`Expired. Link it again over Noli Mesh.`
               : health.kind === "unreachable"
                 ? (health.detail ?? gt`Not answering right now.`)
                 : health.kind === "failing"

@@ -1,6 +1,7 @@
 import type { ContextChipIconRef } from "./composerChipPresentation";
 import { CONTEXT_CHIP_ICON_SOURCES, PROVIDER_CHIP_ICONS } from "./contextChipIcons.generated";
 import { markdownFileIconSource, markdownIconAssetUri } from "./markdownFileIcons";
+import { isThirdPartyMediaUrl } from "./thirdPartyMedia";
 
 export function contextChipIconSource(icon: ContextChipIconRef) {
   return icon.kind === "chip"
@@ -12,9 +13,10 @@ export function contextChipIconUri(icon: ContextChipIconRef): string | null {
   return markdownIconAssetUri(contextChipIconSource(icon)) ?? null;
 }
 
-// ACP registry icons are SVG, which native chips cannot decode.
+// ACP registry icons are SVG, which native chips cannot decode. A third-party host's image would
+// be a request from the phone (section 10.1 of .noli-port/PORT-PLAN.md), so only inline ones load.
 const isRasterIconUrl = (url: string | undefined): url is string =>
-  url !== undefined && url !== "" && !/\.svg(?:$|[?#])/iu.test(url);
+  url !== undefined && url !== "" && !/\.svg(?:$|[?#])/iu.test(url) && !isThirdPartyMediaUrl(url);
 
 /** A provider's own raster image, else its bundled logo, else a generic glyph; colored logos carry an accent. */
 export function modelChipIcon(model: {

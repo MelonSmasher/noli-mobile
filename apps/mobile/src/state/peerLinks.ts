@@ -16,9 +16,7 @@ import {
   environmentIdentitiesAtom,
   environmentPresentations,
 } from "./presentation";
-import { relayEnvironmentDiscovery } from "./relay";
 import { useEnvironmentQuery } from "./query";
-import { useAtomCommand } from "./use-atom-command";
 
 export const peerLinkEnvironment = createPeerLinkEnvironmentAtoms(connectionAtomRuntime);
 
@@ -91,25 +89,11 @@ export function useLinkedEnvironments(
 }
 
 /**
- * The user's other machines, for picking one to link `environmentId` to,
- * including those only on their Noli Connect account. Reads that environment's
- * links only while `enabled`, since listing them asks every linked machine
- * whether it answers.
+ * The paired servers `environmentId` could link to, over Noli Mesh. Reads its links only while
+ * `enabled`, since listing them asks every linked machine whether it answers.
  */
 export function useLinkableMachines(environmentId: EnvironmentId, enabled: boolean) {
   const { environments } = useEnvironments();
-  const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
-  const refreshDiscovery = useAtomCommand(relayEnvironmentDiscovery.refresh, {
-    reportFailure: false,
-  });
-  // Connect hosts are listed only once something asked for them, so ask on open.
-  const discoverIfUnasked = useEffectEvent(() => {
-    if (discovery.environments.size === 0 && !discovery.refreshing) void refreshDiscovery();
-  });
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- discovery follows the picker's visibility, which a card's mount or a dialog's open sets
-  useEffect(() => {
-    if (enabled) discoverIfUnasked();
-  }, [enabled]);
   const links = useEnvironmentQuery(
     enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
   );
@@ -117,6 +101,5 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
     environments,
     threadEnvironmentId: environmentId,
     links: links.data?.links ?? [],
-    connect: discovery.environments,
   });
 }

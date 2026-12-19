@@ -1,6 +1,7 @@
 import { settlePromise } from "@noli/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@noli/contracts";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";
+import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import { getBrowseDirectoryPath } from "@noli/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@noli/shared/markdownFrontmatter";
 import { useGT } from "gt-react-native";
@@ -19,6 +20,7 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
 import {
   ThreadMarkdownImage,
   ThreadMarkdownImageView,
@@ -116,6 +118,9 @@ export function FileMarkdownPreview(props: {
     resolveWorkspaceFilePath(props.cwd, props.relativePath),
   );
   const renderImage: MarkdownImageRenderer = (image) => {
+    if (isThirdPartyMediaUrl(image.href)) {
+      return <ThirdPartyImageLink uri={image.href} alt={image.alt} />;
+    }
     const media = resolveMobileMarkdownMediaSource(image.href, {
       threadId: props.threadId ?? undefined,
       workspaceRoot: markdownDirectory,

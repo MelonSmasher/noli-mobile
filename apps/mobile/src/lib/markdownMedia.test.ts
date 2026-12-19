@@ -12,7 +12,7 @@ const input = {
 
 describe("resolveMarkdownMediaPreview", () => {
   it("provides extensionless image actions only for image embeds", () => {
-    const href = "https://cdn.example.com/render?id=42";
+    const href = "http://127.0.0.1:4321/render?id=42";
     expect(resolveMarkdownMediaPreview(href, input)).toBeNull();
     expect(resolveMarkdownMediaPreview(href, { ...input, imageEmbed: true })).toMatchObject({
       kind: "image",
@@ -33,21 +33,21 @@ describe("resolveMarkdownMediaPreview", () => {
     for (const href of ["./image.png", "./clip.mp4", "./report.pdf", "./sound.mp3"]) {
       expect(resolveMarkdownMediaPreview(href, captured)).toBeNull();
     }
-    expect(resolveMarkdownMediaPreview("https://cdn.example.com/report.pdf", captured)?.kind).toBe(
+    expect(resolveMarkdownMediaPreview("http://127.0.0.1:4321/report.pdf", captured)?.kind).toBe(
       "pdf",
     );
   });
 
-  it.each(["https://docs.example.com/guide.html"])(
-    "keeps ordinary remote links in the browser: %s",
-    (href) => {
-      expect(resolveMarkdownMediaPreview(href, input)).toBeNull();
-      expect(resolveMarkdownMediaPreview(href, { ...input, imageEmbed: true })).toMatchObject({
-        kind: "image",
-        source: { uri: href.startsWith("//") ? `https:${href}` : href },
-      });
-    },
-  );
+  it.each([
+    "https://docs.example.com/guide.html",
+    "https://cdn.example.com/render?id=42",
+    "//cdn.example.com/clip.mp4",
+    "https://cdn.example.com/report.pdf",
+    "<https://cdn.example.com/logo.svg>",
+  ])("leaves third-party media to the browser: %s", (href) => {
+    expect(resolveMarkdownMediaPreview(href, input)).toBeNull();
+    expect(resolveMarkdownMediaPreview(href, { ...input, imageEmbed: true })).toBeNull();
+  });
 
   it.each(["javascript:report.csv"])("rejects blocked document links and embeds: %s", (href) => {
     expect(resolveMarkdownMediaPreview(href, input)).toBeNull();

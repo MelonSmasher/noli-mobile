@@ -1,51 +1,36 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  ANOTHER_ADDRESS,
   type LinkableMachine,
   linkDestination,
-  type LinkPairing,
-  type LinkPairingInput,
-  linkPairing,
-  staleLinkChoices,
-  linkPairingNotice,
   linkRequestAnswerInput,
   linkRequestDefaultAccess,
   linkRequestDisplay,
   linkRequestFailureMessage,
   linkRequestInitialMachine,
   type LinkRequestItem,
-  linkRequestTarget,
+  offersMeshLinks,
   rankMachinesByHint,
 } from "@noli/client-runtime/link-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
-import {
-  AuthAccessWriteScope,
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-  type OrchestrationV2ProjectedTurnItem,
+import type {
+  AuthMcpClientAccess,
+  EnvironmentId,
+  OrchestrationV2ProjectedTurnItem,
 } from "@noli/contracts";
-import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
-import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
+import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import type { MessageResolver } from "../../i18n/messages";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
-import { mintPairingCodeOn } from "../../state/peerPairingCode";
-import {
-  useEnvironmentScope,
-  useEnvironmentScopeDenied,
-  usePreparedConnection,
-} from "../../state/session";
-import { useRetryEnvironment } from "../connection/useRetryEnvironment";
+import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "../settings/components/SettingsSection";
@@ -78,9 +63,9 @@ const picksMachine = (item: LinkRequestItem) =>
   item.environmentId === undefined && item.url === undefined;
 
 /**
- * Feed card for a link an agent asked the user to make. The user picks the
- * access in a sheet; the pairing code lives only in that sheet's state and
- * the RPC payload, and is never logged, alerted, or persisted.
+ * Feed card for a link an agent asked the user to make: the user picks one of their paired servers
+ * and what agents here may do there, or declines. Linking goes over Noli Mesh, so nothing else is
+ * asked.
  */
 export function LinkRequestCard(props: {
   readonly environmentId: EnvironmentId;
@@ -130,6 +115,9 @@ function PendingLinkRequest(props: {
   const canAnswer = useAtomValue(
     peerLinkEnvironment.answerRequest.permissionAtom(props.environmentId),
   );
+  const { presentation } = useEnvironmentPresentation(props.environmentId);
+  const meshLinks = offersMeshLinks(presentation?.serverConfig);
+  const machineName = presentation?.entry.target.label ?? gt`that machine`;
   const decline = async () => {
     const input = linkRequestAnswerInput(item, { type: "decline" });
     if (input === null) return;
@@ -164,15 +152,24 @@ function PendingLinkRequest(props: {
           {error}
         </Text>
       ) : null}
+      {canAnswer && !meshLinks ? (
+        <Text className="font-sans text-xs text-foreground-muted">
+          <T>
+            Update <Var>{machineName}</Var> to link a machine over Noli Mesh.
+          </T>
+        </Text>
+      ) : null}
       {canAnswer ? (
         <>
-          <Button
-            label={picksMachine(item) ? gt`Choose machine…` : gt`Review link…`}
-            disabled={declining}
-            onPress={() => setOpen(true)}
-            tone="primary"
-            fullWidth
-          />
+          {meshLinks ? (
+            <Button
+              label={picksMachine(item) ? gt`Choose machine…` : gt`Review link…`}
+              disabled={declining}
+              onPress={() => setOpen(true)}
+              tone="primary"
+              fullWidth
+            />
+          ) : null}
           <View className="flex-row justify-end">
             <Pressable
               accessibilityRole="button"
@@ -190,10 +187,12 @@ function PendingLinkRequest(props: {
         </>
       ) : (
         <Text className="font-sans text-xs text-foreground-muted">
-          <T>Only a session that manages access here can answer this.</T>
+          <T>
+            Answer this on <Var>{machineName}</Var>: only a session on that machine can link it.
+          </T>
         </Text>
       )}
-      {open ? (
+      {open && meshLinks ? (
         <LinkRequestSheet
           environmentId={props.environmentId}
           item={item}
@@ -213,109 +212,43 @@ function LinkRequestSheet(props: {
   const m = useMessages();
   const { item } = props;
   const insets = useSafeAreaInsets();
-  const pickMachine = picksMachine(item);
   const listed = useLinkableMachines(props.environmentId, true);
   const machines = useMemo(() => rankMachinesByHint(listed, item.hint), [listed, item.hint]);
   const [choice, setChoice] = useState<string | null>(null);
-  const [address, setAddress] = useState(item.url ?? "");
   const [access, setAccess] = useState<AuthMcpClientAccess>(() => linkRequestDefaultAccess(item));
-  // Kept with the target it was pasted for, so it never goes to another machine or address.
-  const [pasted, setPasted] = useState({ key: "", code: "" });
-  // The target the user chose to paste a code for while this app could not create one.
-  const [manualFor, setManualFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mintFailed, setMintFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
   // Submit then a tap can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
   const answer = useAtomCommand(peerLinkEnvironment.answerRequest, {
     label: "answer link request",
-    // The failure cause holds the request, and with it the code; keep it out of the console.
     reportFailure: false,
     reportDefect: false,
   });
   const selected = choice ?? linkRequestInitialMachine(item, machines);
-  const target = linkRequestTarget(item, machines, selected, m);
-  const targetName =
-    target.kind === "machine"
-      ? target.label
-      : item.url === undefined
-        ? null
-        : linkDestination(item.url);
-  const targetId = target.kind === "machine" ? target.environmentId : null;
-  const prepared = usePreparedConnection(targetId);
-  const mayMint = useEnvironmentScope(targetId, AuthAccessWriteScope);
-  const mintDenied = useEnvironmentScopeDenied(targetId, AuthAccessWriteScope);
-  const needsAddress =
-    target.kind === "address" || (target.kind === "machine" && target.urls.length === 0);
-  const machine = machines.find((candidate) => candidate.environmentId === targetId);
-  const targetKey = `${targetId ?? target.kind}\n${needsAddress ? address.trim() : ""}`;
-  const pairingCode = pasted.key === targetKey ? pasted.code : "";
-  const failedHere = targetId !== null && mintFailed.has(targetId);
-  const pairingInput = {
-    machine,
-    needsAddress,
-    prepared: Option.isSome(prepared),
-    access: mayMint ? "granted" : mintDenied ? "denied" : "pending",
-    mintFailed: failedHere,
-    pasted: pairingCode.trim().length > 0,
-    pasteChosen: manualFor === targetKey,
-  } satisfies LinkPairingInput;
-  const pairing = linkPairing(pairingInput);
-  // Dropped during render, keyed off the machine's own state rather than the form shown.
-  const stale = staleLinkChoices(pairingInput);
-  if (stale.mintFailed) {
-    setMintFailed((failed) => new Set([...failed].filter((id) => id !== targetId)));
-    setError(null);
-  }
-  if (stale.pasteChosen) setManualFor(null);
-  const canMint = pairing.kind === "mint";
-  const waiting = pairing.kind === "checking" || pairing.kind === "unavailable" ? pairing : null;
-  const useExisting = target.kind === "machine" && target.linked;
-  const ready =
-    target.kind !== "none" &&
-    (useExisting ||
-      ((!needsAddress || address.trim().length > 0) && (canMint || pairingCode.trim().length > 0)));
-
-  const prepareAnswer = async () => {
-    if (target.kind === "none") return null;
-    if (target.kind === "machine" && target.linked) {
-      return linkRequestAnswerInput(item, {
-        type: "use-existing",
-        environmentId: target.environmentId,
-      });
-    }
-    let code = pairingCode;
-    if (canMint && targetId !== null) {
-      const minted = await mintPairingCodeOn(targetId, access);
-      if (Result.isFailure(minted)) {
-        setMintFailed((failed) => new Set(failed).add(targetId));
-        setError(linkRequestFailureMessage(minted.failure, m));
-        return null;
-      }
-      code = minted.success;
-    }
-    return linkRequestAnswerInput(item, {
-      type: "link",
-      target: target.kind === "machine" && target.urls.length > 0 ? target : { url: address },
-      access,
-      pairingCode: code,
-    });
-  };
+  // Paired servers are linked over Noli Mesh at their mesh:// address, so no code is asked.
+  const target = machines.find((machine) => machine.environmentId === selected);
+  const useExisting = target?.linked === true;
 
   const submit = async () => {
-    if (inFlight.current || target.kind === "none") return;
+    if (inFlight.current || target === undefined) return;
+    const input = linkRequestAnswerInput(
+      item,
+      useExisting
+        ? { type: "use-existing", environmentId: target.environmentId }
+        : { type: "link", target, access },
+    );
+    if (input === null) {
+      setError(gt`Could not answer the request. Try again.`);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError(null);
-    const input = await prepareAnswer();
-    const result =
-      input === null ? null : await answer({ environmentId: props.environmentId, input });
+    const result = await answer({ environmentId: props.environmentId, input });
     inFlight.current = false;
     setBusy(false);
-    if (result === null) return;
     if (result._tag === "Success") {
-      setPasted({ key: "", code: "" });
       props.onClose();
     } else if (!isAtomCommandInterrupted(result)) {
       setError(linkRequestFailureMessage(squashAtomCommandFailure(result), m));
@@ -324,7 +257,7 @@ function LinkRequestSheet(props: {
 
   return (
     <Sheet
-      title={pickMachine || targetName === null ? gt`Link a machine` : gt`Link ${{ targetName }}`}
+      title={target === undefined ? gt`Link a machine` : gt`Link ${{ targetName: target.label }}`}
       onClose={props.onClose}
       // An answer that lands after a close would still link, and would close a reopened sheet.
       dismissDisabled={busy}
@@ -337,139 +270,36 @@ function LinkRequestSheet(props: {
         contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="gap-1">
-          <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            <T>
-              Agents here can then launch, message and wait on threads there. It appears under
-              Authorized clients in that machine's Sharing & access, where it can be revoked.
-            </T>
-          </Text>
-          {item.url !== undefined && target.kind === "machine" ? (
-            <Text className="font-sans text-xs text-foreground-muted" numberOfLines={1}>
-              {item.url}
-            </Text>
-          ) : null}
-        </View>
-        {needsAddress && !useExisting && address.trim() ? (
-          <View
-            accessibilityRole="alert"
-            className="gap-1 rounded-xl border border-warning-border bg-warning p-3"
-          >
-            <Text className="font-noli-bold text-sm text-warning-foreground">
-              <T>Check this address</T>
-            </Text>
-            <Text className="font-sans text-xs leading-snug text-warning-foreground">
-              <T>
-                This app cannot confirm it is one of your machines. The pairing code you paste is
-                sent there.
-              </T>
-            </Text>
-            <Text selectable className="font-sans text-xs leading-snug text-warning-foreground">
-              {linkDestination(address)}
-            </Text>
-          </View>
-        ) : null}
-        {pickMachine ? (
-          <SettingsSection title={gt`Machine`}>
-            {machines.map((machine, index) => (
-              <MachineRow
-                key={machine.environmentId}
-                machine={machine}
-                selected={selected === machine.environmentId}
-                separated={index > 0}
-                disabled={busy}
-                onPress={() => {
-                  setChoice(machine.environmentId);
-                  setError(null);
-                }}
-              />
-            ))}
-            <SettingsChoiceRow
-              label={gt`Another address…`}
-              description={gt`Link a machine this app does not know, by its https or Tailscale address.`}
-              selected={selected === ANOTHER_ADDRESS}
-              separated={machines.length > 0}
+        <Text className="font-sans text-sm leading-5 text-foreground-muted">
+          <T>
+            Agents here can then launch, message and wait on threads there. It appears under
+            Authorized clients in that machine's Sharing & access, where it can be revoked.
+          </T>
+        </Text>
+        <SettingsSection title={gt`Machine`}>
+          {machines.map((machine, index) => (
+            <MachineRow
+              key={machine.environmentId}
+              machine={machine}
+              selected={selected === machine.environmentId}
+              separated={index > 0}
               disabled={busy}
               onPress={() => {
-                setChoice(ANOTHER_ADDRESS);
+                setChoice(machine.environmentId);
                 setError(null);
               }}
             />
-          </SettingsSection>
-        ) : null}
-        {needsAddress && item.url === undefined ? (
-          <View className="gap-2">
-            <TextInput
-              accessibilityLabel={gt`Address`}
-              placeholder="https://machine.tailnet.ts.net"
-              value={address}
-              onChangeText={setAddress}
-              editable={!busy}
-              autoCorrect={false}
-              autoCapitalize="none"
-              keyboardType="url"
-              spellCheck={false}
-            />
-            {target.kind === "machine" ? (
-              <Text className="font-sans text-xs text-foreground-muted">
-                <T>
-                  This app has no address for <Var>{target.label}</Var> that another machine can
-                  reach. Enter its https or Tailscale address.
-                </T>
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+          ))}
+        </SettingsSection>
         {useExisting ? (
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
             <T>
-              This environment is already linked to <Var>{targetName}</Var>. The agent can use that
-              link as it is; change its access in Settings → Environments.
+              This environment is already linked to <Var>{target.label}</Var>. The agent can use
+              that link as it is; change its access in Settings → Environments.
             </T>
           </Text>
-        ) : target.kind === "none" ? null : (
+        ) : target === undefined ? null : (
           <>
-            {canMint ? null : waiting !== null && machine !== undefined ? (
-              <LinkPairingWait
-                machine={machine}
-                pairing={waiting}
-                disabled={busy}
-                onUseCode={() => setManualFor(targetKey)}
-              />
-            ) : (
-              <View className="gap-2">
-                <TextInput
-                  accessibilityLabel={gt`Pairing code`}
-                  placeholder={gt`Paste the code`}
-                  value={pairingCode}
-                  onChangeText={(code) => setPasted({ key: targetKey, code })}
-                  editable={!busy}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  autoComplete="one-time-code"
-                  textContentType="oneTimeCode"
-                  spellCheck={false}
-                />
-                {pairing.kind === "manual" && pairing.denied ? (
-                  <Text className="font-sans text-xs text-foreground-muted">
-                    {gt`Your session on ${{ targetName }} cannot create pairing codes.`}
-                  </Text>
-                ) : null}
-                <Text className="font-sans text-xs text-foreground-muted">
-                  {targetName === null ? (
-                    <T>
-                      Create a link on a machine: Settings → Sharing & access → Authorized clients →
-                      Create link, then paste its code here.
-                    </T>
-                  ) : (
-                    <T>
-                      Create a link on <Var>{targetName}</Var>: Settings → Sharing & access →
-                      Authorized clients → Create link, then paste its code here.
-                    </T>
-                  )}
-                </Text>
-              </View>
-            )}
             <SettingsSection title={gt`What agents here may do there`}>
               {LINK_ACCESS_CHOICES.map((choice, index) => (
                 <SettingsChoiceRow
@@ -508,7 +338,7 @@ function LinkRequestSheet(props: {
                 ? gt`Use this link`
                 : gt({ context: "verb, confirms linking the machine" })`Link`
           }
-          disabled={busy || !ready}
+          disabled={busy || target === undefined}
           onPress={() => void submit()}
           tone="primary"
           fullWidth
@@ -522,75 +352,6 @@ function LinkRequestSheet(props: {
         />
       </ScrollView>
     </Sheet>
-  );
-}
-
-/**
- * Shown in place of the pairing code field while this app cannot create the code on a saved
- * machine yet. Reconnect uses the same action as the machine's own connection controls.
- */
-function LinkPairingWait(props: {
-  readonly machine: LinkableMachine;
-  readonly pairing: Extract<LinkPairing, { kind: "checking" | "unavailable" }>;
-  readonly disabled: boolean;
-  readonly onUseCode: () => void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const retry = useRetryEnvironment();
-  const notice = linkPairingNotice(props.pairing, props.machine, m);
-  const disabledTarget =
-    props.pairing.kind === "unavailable" && props.pairing.reason === "disabled";
-  return (
-    <View className="gap-2">
-      <View
-        accessibilityLiveRegion="polite"
-        className={
-          props.pairing.kind === "unavailable"
-            ? "gap-1 rounded-xl border border-warning-border bg-warning p-3"
-            : "gap-1 rounded-xl border border-border p-3"
-        }
-      >
-        <Text
-          className={
-            props.pairing.kind === "unavailable"
-              ? "font-noli-bold text-sm text-warning-foreground"
-              : "font-noli-bold text-sm text-foreground"
-          }
-        >
-          {notice.title}
-        </Text>
-        {notice.detail === null ? null : (
-          <Text
-            className={
-              props.pairing.kind === "unavailable"
-                ? "font-sans text-xs leading-snug text-warning-foreground"
-                : "font-sans text-xs leading-snug text-foreground-muted"
-            }
-          >
-            {notice.detail}
-          </Text>
-        )}
-      </View>
-      {notice.reconnect ? (
-        <Button
-          label={
-            disabledTarget ? gt({ context: "switch an environment on" })`Turn on` : gt`Reconnect`
-          }
-          tone="secondary"
-          disabled={props.disabled}
-          onPress={() => void retry(props.machine.environmentId)}
-          fullWidth
-        />
-      ) : null}
-      <Button
-        label={gt`Use a pairing code instead`}
-        tone="text"
-        disabled={props.disabled}
-        onPress={props.onUseCode}
-        fullWidth
-      />
-    </View>
   );
 }
 

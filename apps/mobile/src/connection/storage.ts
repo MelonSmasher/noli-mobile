@@ -1,5 +1,4 @@
 import {
-  putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   forgetRemovedConnectionsInCatalog,
   removeConnectionFromCatalog,
@@ -11,8 +10,8 @@ import {
   Persistence,
   ThreadTriageOutboxStore,
 } from "@noli/client-runtime/platform";
-import { TokenStore } from "@noli/client-runtime/authorization";
 import {
+  type ConnectionCredential,
   ConnectionTransientError,
   CredentialStore,
   ProfileStore,
@@ -137,59 +136,20 @@ export const layer = Layer.effectContext(
           ),
         })),
     });
+    // Every credential here is a Noli Mesh bearer, which stays in memory only: each launch gets a
+    // fresh grant (sections 5.2 and 5.6 of .noli-port/PORT-PLAN.md), so none is ever written.
+    const bearers = new Map<string, ConnectionCredential>();
     const credentialStore = CredentialStore.make({
-      get: (connectionId) =>
-        catalog.read.pipe(
-          Effect.map((document) =>
-            Option.fromUndefinedOr(
-              document.credentials.find((entry) => entry.connectionId === connectionId)?.credential,
-            ),
-          ),
-        ),
+      get: (connectionId) => Effect.sync(() => Option.fromUndefinedOr(bearers.get(connectionId))),
       put: (connectionId, credential) =>
-        catalog.update((document) => ({
-          ...document,
-          credentials: replaceCatalogValue(document.credentials, (value) => value.connectionId, {
-            connectionId,
-            credential,
-          }),
-        })),
-      remove: (connectionId) =>
-        catalog.update((document) => ({
-          ...document,
-          credentials: removeCatalogValue(
-            document.credentials,
-            (value) => value.connectionId,
-            connectionId,
-          ),
-        })),
-    });
-    const remoteTokenStore = TokenStore.make({
-      get: (environmentId) =>
-        catalog.read.pipe(
-          Effect.map((document) =>
-            Option.fromUndefinedOr(
-              document.remoteDpopTokens.find((token) => token.environmentId === environmentId),
-            ),
-          ),
-        ),
-      put: (token) => catalog.update((document) => putRemoteDpopTokenInCatalog(document, token)),
-      remove: (environmentId) =>
-        catalog.update((document) => ({
-          ...document,
-          remoteDpopTokens: removeCatalogValue(
-            document.remoteDpopTokens,
-            (value) => value.environmentId,
-            environmentId,
-          ),
-        })),
+        Effect.sync(() => void bearers.set(connectionId, credential)),
+      remove: (connectionId) => Effect.sync(() => void bearers.delete(connectionId)),
     });
     return Context.make(Persistence.ConnectionTargetStore, targetStore).pipe(
       Context.add(PullRequestRoutingPermissions, githubRoutingPermissions),
       Context.add(Persistence.ConnectionRegistrationStore, registrationStore),
       Context.add(ProfileStore.ConnectionProfileStore, profileStore),
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
-      Context.add(TokenStore.RemoteDpopAccessTokenStore, remoteTokenStore),
       Context.add(ThreadTriageOutboxStore, mobileThreadTriageOutboxStore),
     );
   }),

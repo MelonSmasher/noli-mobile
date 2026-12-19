@@ -13,10 +13,8 @@ import * as Semaphore from "effect/Semaphore";
 
 import { m } from "../i18n/messages";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
-import { migrateLegacyConnectionCatalog } from "./migration";
 
 export const CONNECTION_CATALOG_KEY = "noli.connection-catalog.v1";
-export const LEGACY_CONNECTIONS_KEY = "noli.connections";
 
 const CATALOG_ERROR_MESSAGES = {
   decode: ({ cause }: { cause: string }) =>
@@ -29,8 +27,6 @@ const CATALOG_ERROR_MESSAGES = {
     msg`Could not save the local connection catalog: ${{ cause }}`,
   delete: ({ cause }: { cause: string }) =>
     msg`Could not delete the local connection catalog: ${{ cause }}`,
-  migrate: ({ cause }: { cause: string }) =>
-    msg`Could not migrate the local connection catalog: ${{ cause }}`,
 };
 
 function catalogError(operation: keyof typeof CATALOG_ERROR_MESSAGES, cause: unknown) {
@@ -58,6 +54,14 @@ const encodeCatalog = Effect.fn("mobile.connectionStorage.encodeCatalog")(functi
   );
 });
 
+/**
+ * Every bearer is a Noli Mesh grant held in memory only (sections 5.2 and 5.6 of
+ * .noli-port/PORT-PLAN.md), so the catalog never stores one, and drops any an earlier build stored.
+ */
+function withoutCredentials(catalog: ConnectionCatalogDocumentType): ConnectionCatalogDocumentType {
+  return catalog.credentials.length === 0 ? catalog : { ...catalog, credentials: [] };
+}
+
 interface CatalogStore {
   readonly read: Effect.Effect<ConnectionCatalogDocumentType, ConnectionTransientError>;
   readonly update: (
@@ -76,27 +80,6 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
   const state = yield* Ref.make<Option.Option<ConnectionCatalogDocumentType>>(Option.none());
   const lock = yield* Semaphore.make(1);
 
-  const loadLegacyCatalog = Effect.fn("mobile.connectionStorage.loadLegacyCatalog")(function* () {
-    const legacyRaw = yield* getItem(LEGACY_CONNECTIONS_KEY);
-    const catalog =
-      legacyRaw === null || legacyRaw.trim() === ""
-        ? EMPTY_CONNECTION_CATALOG_DOCUMENT
-        : yield* migrateLegacyConnectionCatalog(legacyRaw).pipe(
-            Effect.mapError((cause) => catalogError("migrate", cause)),
-            Effect.catch((error) =>
-              Effect.logWarning("Discarding corrupt legacy mobile connections", error).pipe(
-                Effect.as(EMPTY_CONNECTION_CATALOG_DOCUMENT),
-              ),
-            ),
-          );
-    if (legacyRaw !== null && legacyRaw.trim() !== "") {
-      const encoded = yield* encodeCatalog(catalog);
-      yield* setItem(CONNECTION_CATALOG_KEY, encoded);
-      yield* deleteItem(LEGACY_CONNECTIONS_KEY);
-    }
-    return catalog;
-  });
-
   const loadUnlocked = Effect.fn("mobile.connectionStorage.loadCatalog")(function* () {
     const cached = yield* Ref.get(state);
     if (Option.isSome(cached)) {
@@ -105,16 +88,20 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
     const raw = yield* getItem(CONNECTION_CATALOG_KEY);
     let catalog: ConnectionCatalogDocumentType;
     if (raw !== null && raw.trim() !== "") {
-      catalog = yield* decodeCatalog(raw).pipe(
+      const decoded = yield* decodeCatalog(raw).pipe(
         Effect.catch((error) =>
           Effect.logWarning("Discarding corrupt mobile connection catalog", error).pipe(
             Effect.andThen(deleteItem(CONNECTION_CATALOG_KEY)),
-            Effect.andThen(loadLegacyCatalog()),
+            Effect.as(EMPTY_CONNECTION_CATALOG_DOCUMENT),
           ),
         ),
       );
+      catalog = withoutCredentials(decoded);
+      if (catalog !== decoded)
+        yield* setItem(CONNECTION_CATALOG_KEY, yield* encodeCatalog(catalog));
     } else {
-      catalog = yield* loadLegacyCatalog();
+      // Nothing carries over from an earlier install (decision O10 in .noli-port/PORT-PLAN.md).
+      catalog = EMPTY_CONNECTION_CATALOG_DOCUMENT;
     }
     yield* Ref.set(state, Option.some(catalog));
     return catalog;
@@ -125,7 +112,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
     function* (transform) {
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          const next = transform(yield* loadUnlocked());
+          const next = withoutCredentials(transform(yield* loadUnlocked()));
           const encoded = yield* encodeCatalog(next);
           yield* setItem(CONNECTION_CATALOG_KEY, encoded);
           yield* Ref.set(state, Option.some(next));

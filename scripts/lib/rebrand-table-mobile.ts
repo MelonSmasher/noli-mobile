@@ -1,15 +1,7 @@
 /**
- * The mobile table for Noli's rename (`noli/scripts/rebrand.ts --table`, section 4.2 of
- * .noli-port/PORT-PLAN.md). It renames upstream T3 Code's `apps/mobile` with Noli's own ordered
- * text rules, so every name stays identical to the desktop's, and differs only where the phone
- * needs it:
- * - `apps/mobile/` and upstream's mobile patches are kept, and the paths section 3.3 drops are
- *   removed instead;
- * - its extra rules, which see upstream's text before the shared rules do, keep the phone's store
- *   identity and the preview tunnel's 9-byte stand-in host, remove T3's account fields, and drop
- *   the dependencies of what section 3.3 removes, so a bare pass installs;
- * - the catalogs re-keyed are the mobile app's;
- * - the built artifacts the identity check scans are the phone's.
+ * The mobile table for Noli's rename (section 4.2 of .noli-port/PORT-PLAN.md): Noli's own text
+ * rules, so names match the desktop's, with the phone's own removed and kept paths, catalogs,
+ * built artifacts, and extra rules for its store identity and T3's account fields.
  */
 import * as Noli from "../../noli/scripts/lib/rebrand-table.ts";
 
@@ -30,16 +22,27 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/connection/connectDeviceApproval.test.ts",
   "src/features/connection/connectDeviceApproval.ts",
   "src/features/settings/SettingsAuthRouteScreen.tsx",
+  // Upstream's hosted GitHub app sign-in, which Noli removed.
+  "src/features/projects/suggestAppAccess.ts",
+  "src/features/pull-requests/SourceControlAppAccessNotice.tsx",
+  "src/features/settings/components/SourceControlSignInSection.tsx",
   // Direct host-and-code pairing and the Connect-or-pair welcome; Noli Mesh pairing replaces
   // them (O2, O6).
   "src/connection/onboarding.ts",
   "src/features/connection/WelcomeRouteScreen.tsx",
+  "src/features/connection/linkedEnvironmentPrefill.ts",
+  // Peer links by pairing code; Noli links paired servers over Mesh, with no code.
+  "src/features/connection/LinkSeveralEnvironments.tsx",
+  "src/state/peerPairingCode.ts",
   "src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "src/features/connection/ConnectionsNewRouteScreen.tsx",
   "src/features/connection/devAutoConnect.test.ts",
   "src/features/connection/devAutoConnect.ts",
   "src/features/connection/pairing.test.ts",
   "src/features/connection/pairing.ts",
+  // Upstream's import of its own earlier connection list: nothing carries over from 0.1.x (O10).
+  "src/connection/migration.test.ts",
+  "src/connection/migration.ts",
   // Learned routes, and the split of local from cloud environments: Noli removed direct
   // endpoints and the relay, so nothing is learned and nothing is in the cloud.
   "src/features/settings/EnvironmentRoutesSection.tsx",
@@ -55,11 +58,30 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.tsx",
   "src/features/threads/useCanShareWithGuest.ts",
+  "src/features/threads/ComposerFeedback.tsx",
+  "src/features/threads/ChatGptSharingStatus.tsx",
   // Cloud voice destinations (section 3.3).
   "src/features/settings/CloudVoiceSection.tsx",
+  // Google's ML Kit speech engine on Android (section 10.1); recordings still decode for a machine.
+  ...[
+    "main/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriber.kt",
+    "main/java/expo/modules/t3voicetranscription/LivePcmCapture.kt",
+    "main/java/expo/modules/t3voicetranscription/LiveVoiceRecorder.kt",
+    "main/java/expo/modules/t3voicetranscription/PcmOutput.kt",
+    "main/java/expo/modules/t3voicetranscription/PcmPipe.kt",
+    "main/java/expo/modules/t3voicetranscription/VoiceTranscriptionFailure.kt",
+    "test/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriberTest.kt",
+    "test/java/expo/modules/t3voicetranscription/LivePcmCaptureTest.kt",
+    "test/java/expo/modules/t3voicetranscription/LiveVoiceRecorderTest.kt",
+    "test/java/expo/modules/t3voicetranscription/PcmReplayTest.kt",
+  ].map((path) => `modules/t3-voice-transcription/android/src/${path}`),
+  "src/native/voiceRecorder.android.ts",
+  "src/native/voiceTranscription.android.test.ts",
+  "src/native/voiceTranscription.android.ts",
   // Push, Live Activities and widgets (O8).
   "src/features/agent-awareness/",
   "src/features/settings/SettingsNotificationsRouteScreen.tsx",
+  "src/features/settings/SettingsRouteScreen.logic.ts",
   "src/widgets/",
   "modules/t3-agent-notifications/",
   "modules/t3-subscription-widget/",
@@ -70,6 +92,12 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   // OTA updates, crash reports, traces and sourcemap uploads (O3).
   "src/features/updates/",
   "src/features/observability/",
+  // Legal pages on upstream's site in a WebView; About links this repository's own instead.
+  "src/features/settings/SettingsLegalRouteScreen.tsx",
+  "src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx",
+  "src/features/settings/lib/legal-document-url.test.ts",
+  // Diagnostics held only the OTA crash log, the crash-report opt-in and the traces switch.
+  "src/features/diagnostics/",
   "scripts/sourcemap-upload.mts",
   "scripts/upload-sourcemaps.mts",
   // EAS cloud builds and project: this repository builds with xcodebuild and Gradle.

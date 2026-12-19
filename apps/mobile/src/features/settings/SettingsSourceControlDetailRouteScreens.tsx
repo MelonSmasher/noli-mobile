@@ -37,7 +37,6 @@ import {
   SourceControlHostFieldsForm,
   SourceControlTokenForm,
 } from "./components/SourceControlProvidersSection";
-import { AppSignInRow } from "./components/SourceControlSignInSection";
 import type { SettingsTarget } from "./settings-environment-filter";
 
 /** The environment a detail page edits, once it is connected, and whether this session may. */
@@ -97,7 +96,6 @@ export function SettingsSourceControlProviderRouteScreen({
   const canUpdate = useAtomValue(serverEnvironment.updateSettings.permissionAtom(environmentId));
   const item = discovery.data?.sourceControlProviders.find((entry) => entry.kind === kind);
   const credentials = definition?.credentials;
-  const appSignIn = item?.appSignIn === true ? credentials?.appSignIn : undefined;
   const disabled = !canWrite || !canUpdate;
   return (
     <DetailPage
@@ -117,20 +115,6 @@ export function SettingsSourceControlProviderRouteScreen({
                 .join(" · ")}
             </Text>
           ) : null}
-          {appSignIn ? (
-            <SettingsSection
-              title={gt({ context: "settings section title" })`Sign in`}
-              footer={gt`A far higher API rate limit than a personal token or CLI login.`}
-            >
-              <AppSignInRow
-                environment={environment}
-                label={appSignIn.appName}
-                definition={definition}
-                appSignIn={appSignIn}
-                disabled={disabled}
-              />
-            </SettingsSection>
-          ) : null}
           {!credentials && definition.settings ? (
             <SettingsSection title={gt`Credentials`}>
               <SourceControlHostFieldsForm
@@ -143,13 +127,7 @@ export function SettingsSourceControlProviderRouteScreen({
             </SettingsSection>
           ) : null}
           {credentials ? (
-            <SettingsSection
-              title={
-                appSignIn
-                  ? gt`Or use your own credentials`
-                  : gt({ context: "access token field" })`Token`
-              }
-            >
+            <SettingsSection title={gt({ context: "access token field" })`Token`}>
               <SourceControlTokenForm
                 environment={environment}
                 definition={definition}

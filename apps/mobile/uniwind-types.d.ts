@@ -6,6 +6,8 @@ declare module "uniwind" {
     themes: readonly [
       "light",
       "dark",
+      "evergruv-light",
+      "evergruv-dark",
       "noli-chat-light",
       "noli-chat-dark",
       "grove-light",

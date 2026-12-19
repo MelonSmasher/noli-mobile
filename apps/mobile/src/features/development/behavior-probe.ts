@@ -342,11 +342,11 @@ Object.assign(globalThis, {
       const { appAtomRegistry } = require("../../state/atom-registry") as {
         appAtomRegistry: unknown;
       };
-      const { environmentCatalog } = require("../../connection/catalog") as {
-        environmentCatalog: { remove: unknown };
+      const { forgetMachine } = require("../../connection/mesh/machines") as {
+        forgetMachine: unknown;
       };
       for (const id of ids)
-        await runAtomCommand(appAtomRegistry, environmentCatalog.remove, id, {
+        await runAtomCommand(appAtomRegistry, forgetMachine, id, {
           label: "behavior probe",
         });
       return true;

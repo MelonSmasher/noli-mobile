@@ -12,7 +12,7 @@ export function createVoiceRecordingPermission(onBackground: () => void) {
   return {
     requestPermission: async () => {
       if (Platform.OS !== "android") return requestRecordingPermissionsAsync();
-      // Android's permission activity backgrounds the app; resume before preparing Google's model.
+      // Android's permission activity backgrounds the app; resume before recording starts.
       requesting = true;
       try {
         const permission = await requestRecordingPermissionsAsync();

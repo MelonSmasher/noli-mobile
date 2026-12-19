@@ -28,6 +28,7 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { markdownImageSources } from "../../lib/markdownImageSources";
+import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import { markdownReferenceDefinitions } from "../../lib/markdownDocument";
 import { FilePreviewGallery, useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { pullRequestImageSource } from "./pullRequestMediaSource";
@@ -139,7 +140,9 @@ export function PullRequestMarkdown(props: {
         /^https?:\/\//i.test(uri) &&
         videoMimeType({ name: uri.split(/[?#]/)[0] ?? uri, mimeType: "" }) === null,
     )
-    .map((uri) => pullRequestImageSource(uri, mediaContext));
+    .map((uri) => pullRequestImageSource(uri, mediaContext))
+    // Without a machine to fetch it, an image would load from its host.
+    .filter((item) => !("uri" in item && isThirdPartyMediaUrl(item.uri)));
   const segmentProps = {
     gallery,
     lineBreaks: props.lineBreaks,
