@@ -67,6 +67,21 @@ describe("redirects", () => {
     );
   });
 
+  it("refuses an answer a native client fetched off Open VSX by following a redirect itself", async () => {
+    const { network } = web(await nightPages());
+    const followed = {
+      ...network.platform,
+      fetch: async (url: string, init: Parameters<typeof network.platform.fetch>[1]) => ({
+        ...(await network.platform.fetch(url, init)),
+        url: `${EVIL}/package.vsix`,
+        redirected: true,
+      }),
+    };
+    await expect(installTheme(createOpenVsxIo(followed).host, listing)).rejects.toMatchObject({
+      code: "destination",
+    });
+  });
+
   it("does not follow a search request redirected off Open VSX", async () => {
     const { network, io, offHost } = web({
       search: redirect(`${EVIL}/search`),

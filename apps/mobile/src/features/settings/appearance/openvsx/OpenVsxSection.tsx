@@ -182,7 +182,9 @@ function ListingRow(props: {
           accessibilityLabel={
             current
               ? gt`${{ theme: listing.name }} is installed`
-              : gt`Install ${{ theme: listing.name }}`
+              : props.installedVersion
+                ? gt`Update ${{ theme: listing.name }}`
+                : gt`Install ${{ theme: listing.name }}`
           }
           size="compact"
           tone={current ? "secondary" : "primary"}

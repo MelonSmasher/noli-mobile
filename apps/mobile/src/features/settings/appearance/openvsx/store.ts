@@ -63,9 +63,10 @@ function validColors(value: unknown): value is Record<string, string> {
   if (!isRecord(value) || (!value["editor.background"] && !value["editorPane.background"])) {
     return false;
   }
+  // A key this version doesn't read is ignored (a later list may be shorter), never fatal.
   return Object.entries(value).every(
     ([key, colour]) =>
-      USED_COLOR_KEYS.has(key) && typeof colour === "string" && parseColor(colour) !== null,
+      !USED_COLOR_KEYS.has(key) || (typeof colour === "string" && parseColor(colour) !== null),
   );
 }
 

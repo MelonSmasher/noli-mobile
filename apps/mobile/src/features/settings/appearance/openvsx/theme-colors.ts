@@ -382,6 +382,9 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   const warning = status(derived.warning, "editorWarning.foreground");
   const errorFamily = statusFamily(canvas, error, error);
   const warningFamily = statusFamily(canvas, warning, warning);
+  const accentSurface =
+    solid(canvas, "list.activeSelectionBackground", "list.hoverBackground") ??
+    rgbOf(derived.accentSurface);
   const pick = (base: Rgb, fallback: string, ...keys: string[]) => {
     const color = solid(base, ...keys);
     return color ? hex(color) : fallback;
@@ -415,11 +418,12 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     warning: warningFamily.color,
     warningForeground: warningFamily.foreground,
     warningSurface: warningFamily.surface,
-    accentSurface: pick(
-      canvas,
-      derived.accentSurface,
-      "list.activeSelectionBackground",
-      "list.hoverBackground",
+    accentSurface: hex(accentSurface),
+    accentSurfaceForeground: readableOn(
+      accentSurface,
+      derived.accentSurfaceForeground,
+      "list.activeSelectionForeground",
+      "list.hoverForeground",
     ),
     codeBackground: pick(canvas, derived.codeBackground, "textCodeBlock.background"),
     searchMatchBackground: hex(searchMatch),

@@ -18,6 +18,9 @@ const ICON_TIMEOUT_MS = 10_000;
 /** The part of a platform response the IO reads: a fetch `Response` has it. */
 export interface PlatformResponse extends OpenVsxResponse {
   readonly status: number;
+  /** Where the answer came from, and whether the client followed a redirect itself. */
+  readonly url?: string;
+  readonly redirected?: boolean;
 }
 
 /** What the IO needs from the platform (`expo/fetch`, expo-crypto, timers); tests inject a fake. */
@@ -66,6 +69,16 @@ async function discard(body: OpenVsxBody | null) {
  * `Location` is followed here only when it is https on an Open VSX host, at most MAX_REDIRECTS
  * times. Any other redirect comes back as it came: a 3xx is not `ok`, so nothing off-host is asked.
  */
+function answeredFrom(url: string | undefined, target: URL): boolean {
+  if (!url) return true;
+  try {
+    const answered = new URL(url);
+    return answered.host === target.host && onHost(answered, REDIRECT_HOSTS);
+  } catch {
+    return false;
+  }
+}
+
 export async function openVsxFetch(
   platform: OpenVsxPlatform,
   url: string,
@@ -81,6 +94,11 @@ export async function openVsxFetch(
       redirect: "manual",
       credentials: "omit",
     });
+    // A backstop should a native client ever follow a redirect despite `manual`.
+    if (response.redirected === true || !answeredFrom(response.url, target)) {
+      await discard(response.body);
+      throw new OpenVsxError({ code: "destination", detail: response.url ?? "redirected" });
+    }
     if (response.status < 300 || response.status > 399) return response;
     const location = response.headers.get("location");
     let next: URL | null = null;

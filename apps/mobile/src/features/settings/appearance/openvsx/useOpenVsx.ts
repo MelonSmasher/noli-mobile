@@ -198,7 +198,9 @@ export function useThemeInstaller(): ThemeInstaller {
       {
         signal: controller.signal,
         onProgress: (received, total) => {
-          if (!controller.signal.aborted) setInstalling({ id: listing.id, received, total });
+          if (!controller.signal.aborted && request.current === controller) {
+            setInstalling({ id: listing.id, received, total });
+          }
         },
       },
       (theme) => savePreferences({ transform: (latest) => installThemePatch(latest, theme) }),

@@ -45,10 +45,6 @@ const CORRUPTIONS: [string, (theme: Json) => void][] = [
   ["a duplicate label", (t) => void (t.variants[1].label = t.variants[0].label)],
   ["an empty label", (t) => void (t.variants[0].label = "")],
   ["a non-colour value", (t) => void (t.variants[0].colors.focusBorder = "red")],
-  [
-    "a key the app does not read",
-    (t) => void (t.variants[0].colors["editor.lineHighlightBackground"] = "#000000"),
-  ],
   ["no editor background", (t) => delete t.variants[0].colors["editor.background"]],
   [
     "41 variants",
@@ -83,6 +79,12 @@ describe("installed theme records", () => {
     expect(installed.appearanceOf(LATTE_ID)).toBe("light");
     expect(installed.paletteOf(DRACULA_ID)).toEqual(installedPalette(DRACULA.variants[0]!));
     expect(installed.appearanceOf(installedVariantId(DRACULA.id, "Missing"))).toBeNull();
+  });
+
+  it("keeps a theme with a colour key this version does not read", () => {
+    const theme = JSON.parse(JSON.stringify(DRACULA));
+    theme.variants[0].colors["editor.lineHighlightBackground"] = "#000000";
+    expect(validTheme(theme)).toBe(true);
   });
 
   it("drops invalid and repeated themes and keeps the valid ones", () => {
