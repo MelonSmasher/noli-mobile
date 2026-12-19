@@ -55,7 +55,7 @@ export function FirstRunRouteScreen() {
   const close = () =>
     navigation.dispatch(
       navigation.canGoBack()
-        ? { ...CommonActions.goBack(), source: route.key }
+        ? { ...CommonActions.goBack(), source: route.key, target: navigation.getState()?.key }
         : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
     );
   // "Get started" is the consent to join: the node starts (section 7, step 2), through the
@@ -70,8 +70,11 @@ export function FirstRunRouteScreen() {
   };
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
   // launch in that window must not open the first run again.
+  // One write: a run marked done when its machine showed up reuses that save.
+  const completion = useRef<Promise<unknown> | null>(null);
+  const markDone = () => (completion.current ??= save({ firstRunCompleted: true }));
   const finish = async () => {
-    await save({ firstRunCompleted: true });
+    await markDone();
     close();
   };
   useHardwareBack(true, () => {
@@ -85,7 +88,9 @@ export function FirstRunRouteScreen() {
     if (pairedSeen.current) return;
     pairedSeen.current = true;
     setPaired(true);
-    void save({ firstRunCompleted: true });
+    void markDone();
+    // In pairing the step heading says so; on Welcome only the button would change.
+    if (!pairing) announce(gt`Paired. Continue to Chats.`);
   });
   const listed =
     meshMachines({ status: null, entries: catalog.entries, pending }).machines.length > 0;
@@ -183,6 +188,15 @@ function FirstRunPairing(props: {
   );
 }
 
+/** Says something to a screen reader, queued on iOS so a screen change doesn't drop it. */
+function announce(text: string) {
+  if (Platform.OS === "ios") {
+    AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true });
+  } else {
+    AccessibilityInfo.announceForAccessibility(text);
+  }
+}
+
 function StepHeading(props: {
   readonly step: FirstRunStep | undefined;
   readonly index: number;
@@ -204,13 +218,7 @@ function StepHeading(props: {
   // The desktop moves focus to each step's heading; a phone's screen reader hears it instead.
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces each new step, and the way on once paired, to a screen reader
   useEffect(() => {
-    if (spoken === null) return;
-    // Queued on iOS, so the change from Welcome to pairing doesn't drop it.
-    if (Platform.OS === "ios") {
-      AccessibilityInfo.announceForAccessibilityWithOptions(spoken, { queue: true });
-    } else {
-      AccessibilityInfo.announceForAccessibility(spoken);
-    }
+    if (spoken !== null) announce(spoken);
   }, [spoken]);
   if (props.step === undefined) return null;
   const detail: Partial<Record<FirstRunStep, string>> = {
