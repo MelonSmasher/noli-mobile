@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { meshHasMachinesAtom } from "../../connection/mesh/machines";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
@@ -32,6 +32,8 @@ export function useFirstRunLaunch(): boolean {
   });
   const machinesUnreadable = AsyncResult.isFailure(hasMachines) ? hasMachines.cause : null;
   const decided = useRef(false);
+  // Until the first run is on screen, the splash stays, so Home never shows under it first.
+  const [routed, setRouted] = useState(false);
 
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- chooses the first route once, as upstream's welcome did, even when loading outlasts the native splash
   useLayoutEffect(() => {
@@ -47,8 +49,9 @@ export function useFirstRunLaunch(): boolean {
       if (launchShowsHomeOnly(rootNavigationRef.getRootState()?.routes)) {
         rootNavigationRef.navigate("FirstRun");
       }
+      setRouted(true);
     });
   }, [decision, machinesUnreadable, save]);
 
-  return decision === "waiting";
+  return decision === "waiting" || (decision === "show" && !routed);
 }

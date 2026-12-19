@@ -7,12 +7,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { turnOnMesh } from "../../connection/mesh/machines";
+import { useAtomValue } from "@effect/atom-react";
+import { environmentCatalog } from "../../connection/catalog";
+import { pendingMachinesAtom, turnOnMesh } from "../../connection/mesh/machines";
 import { useHardwareBack } from "../../lib/backHandler";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { FirstRunWelcome } from "./FirstRunWelcome";
-import { endedPaired, FIRST_RUN_STEPS, railIndex, type FirstRunStep } from "./firstRunSteps";
+import {
+  FIRST_RUN_STEPS,
+  pairedDuringFirstRun,
+  railIndex,
+  type FirstRunStep,
+} from "./firstRunSteps";
 import { useNodeView } from "../mesh/hooks";
 import { PairingFlow } from "../mesh/PairingFlow";
 import type { PairingFlowStep } from "../mesh/pairing";
@@ -86,12 +93,17 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
   const gt = useGT();
   const view = useNodeView();
   const [rail, setRail] = useState(1);
-  const [step, setStep] = useState<PairingFlowStep | null>(null);
   const [paired, setPaired] = useState(false);
   const pairedSeen = useRef(false);
-  const pairedAnyway = endedPaired(step, view.status?.pairings ?? []);
+  // The machine list Settings shows, so a pairing completed after Back left its flow counts too.
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pending = useAtomValue(pendingMachinesAtom);
+  const pairedAnyway = pairedDuringFirstRun(
+    view.status?.pairings ?? [],
+    catalog.entries.size + pending.size,
+  );
 
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a pairing that completed though its confirm call failed ends the first run too: it is marked done once and offers the way on
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run too: it is marked done once and offers the way on
   useEffect(() => {
     if (!pairedAnyway || pairedSeen.current) return;
     pairedSeen.current = true;
@@ -104,10 +116,7 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
       <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
       <StepHeading step={paired ? undefined : FIRST_RUN_STEPS[rail]} />
       <PairingFlow
-        onStep={(next: PairingFlowStep) => {
-          setStep(next);
-          setRail((previous) => railIndex(next, previous));
-        }}
+        onStep={(next: PairingFlowStep) => setRail((previous) => railIndex(next, previous))}
         onDone={props.onFinish}
       />
       {paired ? (

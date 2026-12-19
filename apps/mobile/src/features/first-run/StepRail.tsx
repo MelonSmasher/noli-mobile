@@ -20,8 +20,9 @@ export function useStepLabels(): Readonly<Record<FirstRunStep, string>> {
 
 /**
  * The first run's progress, drawn as the desktop's step rail (FirstRunSteps.tsx): numbered square
- * keys joined by a rule, the current one lit and named, the ones behind it ticked. A phone is
- * narrow, so only the current step shows its name, as the desktop does below its `sm` width.
+ * keys joined by a rule, the current one lit, the ones behind it ticked. The desktop names only the
+ * current step below its `sm` width; a phone names it in the heading under the rail instead, so
+ * the rail fits the narrowest screen at any text size.
  */
 export function StepRail(props: { readonly index: number }) {
   const gt = useGT();
@@ -30,6 +31,8 @@ export function StepRail(props: { readonly index: number }) {
   return (
     <View
       accessible
+      // Read as one line by screen readers, but no stop for a hardware keyboard's focus.
+      focusable={false}
       accessibilityRole="text"
       accessibilityLabel={
         current
@@ -40,36 +43,29 @@ export function StepRail(props: { readonly index: number }) {
     >
       {FIRST_RUN_STEPS.map((step, i) => (
         <Fragment key={step}>
-          {i > 0 ? <View className="h-px min-w-2 flex-1 bg-border" /> : null}
-          <View className="flex-row items-center gap-1.5">
-            <View
+          {i > 0 ? <View className="h-px flex-1 bg-border" /> : null}
+          <View
+            className={cn(
+              "size-6 items-center justify-center rounded-sm border",
+              i === props.index
+                ? "border-primary bg-primary"
+                : i < props.index
+                  ? "border-success"
+                  : "border-border",
+            )}
+          >
+            <Text
               className={cn(
-                "size-6 items-center justify-center rounded-sm border",
+                "font-chrome-medium text-chrome-xs",
                 i === props.index
-                  ? "border-primary bg-primary"
+                  ? "text-primary-foreground"
                   : i < props.index
-                    ? "border-success"
-                    : "border-border",
+                    ? "text-success"
+                    : "text-foreground-muted",
               )}
             >
-              <Text
-                className={cn(
-                  "font-chrome-medium text-chrome-xs",
-                  i === props.index
-                    ? "text-primary-foreground"
-                    : i < props.index
-                      ? "text-success"
-                      : "text-foreground-muted",
-                )}
-              >
-                {i < props.index ? "✓" : String(i + 1)}
-              </Text>
-            </View>
-            {i === props.index ? (
-              <Text className="font-chrome-medium text-chrome-xs text-foreground" numberOfLines={1}>
-                {labels[step]}
-              </Text>
-            ) : null}
+              {i < props.index ? "✓" : String(i + 1)}
+            </Text>
           </View>
         </Fragment>
       ))}

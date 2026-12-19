@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { NoliDotMark } from "../../components/brand/NoliDotMark";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -9,8 +9,12 @@ import { Button } from "../../components/ui/Button";
 export function FirstRunWelcome(props: { readonly onStart: () => void }) {
   const gt = useGT();
   return (
-    <View className="flex-1 justify-between gap-8">
-      <View className="flex-1 items-center justify-center gap-6">
+    <ScrollView
+      className="flex-1"
+      contentContainerClassName="grow justify-between gap-8"
+      showsVerticalScrollIndicator={false}
+    >
+      <View className="flex-1 items-center justify-center gap-6 pt-6">
         <NoliDotMark height={56} />
         <View className="items-center gap-3">
           <Text
@@ -25,6 +29,6 @@ export function FirstRunWelcome(props: { readonly onStart: () => void }) {
         </View>
       </View>
       <Button label={gt`Get started`} tone="primary" fullWidth onPress={props.onStart} />
-    </View>
+    </ScrollView>
   );
 }

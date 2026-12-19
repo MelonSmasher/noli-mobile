@@ -38,12 +38,14 @@ export function railIndex(step: PairingFlowStep | "welcome", previous: number): 
 }
 
 /**
- * A pairing whose confirm call failed can still complete: the flow then ends on it, showing it
- * paired, without `onDone`. The first run counts that as done rather than leave the user in it.
+ * Whether a machine got paired while the first run was open, however its flow ended. The first run
+ * opens only with none paired, so any is this run's: a pairing whose confirm call failed but that
+ * completed anyway (the flow then ends showing it paired, without `onDone`), or one confirmed just
+ * before Back left the flow. The first run then counts as done rather than leave the user in it.
  */
-export function endedPaired(step: PairingFlowStep | null, pairings: readonly Pairing[]): boolean {
+export function pairedDuringFirstRun(pairings: readonly Pairing[], machines: number): boolean {
   return (
-    step === "ended" &&
+    machines > 0 ||
     pairingOutcomes(pairings, new Set()).some((outcome) => outcome.kind === "paired")
   );
 }
