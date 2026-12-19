@@ -1,12 +1,27 @@
 import { requireNativeModule } from "expo";
 
+/** What `runLegacyWipe` did: ran the 0.1.x wipe now, or found that an earlier launch had. */
+export type LegacyWipeOutcome = "wiped" | "already-done";
+
 interface NoliStorageModule {
+  /** `protectedDataAvailable`: the device was unlocked, so what it protects can be read now. */
+  addListener(event: "protectedDataAvailable", listener: () => void): { remove(): void };
   /**
-   * iOS: creates the directory under Application Support, excludes it from
-   * backup and returns its file URL. (Android excludes its directory through
-   * the manifest rules of plugins/withNoBackupStorage.cjs.)
+   * Creates the backup-excluded directory `name` and returns its file URL: under Application
+   * Support on iOS (excluded from backup here), under `noBackupFilesDir` on Android.
    */
   prepareStorageDirectory(name: string): string;
+  /**
+   * Whether protected data can be read now. iOS: false before the first unlock and while the
+   * device is locked. Android: whether credential-encrypted storage is unlocked.
+   */
+  isProtectedDataAvailable(): Promise<boolean>;
+  /**
+   * The one-time wipe of what Noli Mobile 0.1.x left (section 6.1 of .noli-port/PORT-PLAN.md):
+   * the app's files, then its Keychain items or Keystore aliases, then a marker. Rejects when the
+   * marker cannot be read (never taken as absent) or a step fails; it is safe to call again.
+   */
+  runLegacyWipe(): Promise<LegacyWipeOutcome>;
   /**
    * iOS: excludes Documents and Application Support from backup and gives them file protection
    * `completeUntilFirstUserAuthentication`. Throws when a directory is not out of backups, and

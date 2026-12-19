@@ -17,5 +17,6 @@ Pod::Spec.new do |s|
     'DEFINES_MODULE' => 'YES',
   }
 
-  s.source_files = '**/*.swift'
+  # ios/Tests and ios/TestHost are the hosted unit tests (scripts/ios-tests.sh), not the app's.
+  s.source_files = '*.swift'
 end

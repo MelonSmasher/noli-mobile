@@ -1,6 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@noli/contracts";
 import { AsyncResult } from "effect/reactivity";
-import * as SplashScreen from "expo-splash-screen";
 import { Dimensions, Platform } from "react-native";
 
 import { environmentCatalog } from "./connection/catalog";
@@ -20,8 +19,6 @@ const EARLY_STARTUP_CAP_MS = 25;
 // Brief yield after catalog hydration so supervisor fibers read credentials and dispatch their
 // first native HTTP request before App's module graph occupies the JS thread.
 const CONNECTION_KICKOFF_YIELD_MS = 4;
-
-void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
  * On wide iOS layouts (iPad / unfolded columns), starts reading the remembered thread's cached

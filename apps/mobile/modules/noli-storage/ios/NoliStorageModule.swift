@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import UIKit
 
 /// The app-private directory the cache database, drafts and attachment files
 /// live in: under Application Support, so it is neither in
@@ -7,8 +8,47 @@ import Foundation
 /// backups (`NSURLIsExcludedFromBackupKey`). Excluding the directory excludes
 /// everything in it, including SQLite's -wal and -shm files.
 public final class NoliStorageModule: Module {
+  /// The wipe runs off the JavaScript thread, one call at a time.
+  private static let wipeQueue = DispatchQueue(label: "codes.noli.mobile.storage.wipe")
+
+  private var protectedDataObserver: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("NoliStorage")
+
+    /// The device was unlocked: files and Keychain items it protects can be read now. The storage
+    /// gate waits on this, not on the app's activation, before it touches anything.
+    Events("protectedDataAvailable")
+
+    OnStartObserving {
+      self.protectedDataObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+        object: nil,
+        queue: nil
+      ) { [weak self] _ in
+        self?.sendEvent("protectedDataAvailable", [:])
+      }
+    }
+
+    OnStopObserving {
+      if let observer = self.protectedDataObserver {
+        NotificationCenter.default.removeObserver(observer)
+      }
+      self.protectedDataObserver = nil
+    }
+
+    /// Whether protected data is readable now (false before the first unlock, and while the
+    /// device is locked).
+    AsyncFunction("isProtectedDataAvailable") { () -> Bool in
+      UIApplication.shared.isProtectedDataAvailable
+    }.runOnQueue(.main)
+
+    /// The 0.1.x wipe (LegacyWipe.swift): "wiped" when it ran now, "already-done" when an earlier
+    /// launch finished it. Throws when the marker cannot be read or a step fails; nothing of 0.2
+    /// may open storage then.
+    AsyncFunction("runLegacyWipe") { () throws -> String in
+      try Self.makeLegacyWipe().run().rawValue
+    }.runOnQueue(Self.wipeQueue)
 
     /// Creates `name` under Application Support if needed, marks it excluded
     /// from backup (again on every call: a restore or migration can clear the
@@ -91,6 +131,23 @@ public final class NoliStorageModule: Module {
       }
       return try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup ?? false
     }
+  }
+
+  private static func makeLegacyWipe() throws -> LegacyWipe {
+    let wipe = LegacyWipe(layout: try .current())
+    #if DEBUG
+      // Debug builds only: launched with `-noliWipeStopAfter <n>`, the app is killed after n
+      // deletions, so a test can check that the next launch finishes the wipe.
+      let stopAfter = UserDefaults.standard.integer(forKey: "noliWipeStopAfter")
+      if stopAfter > 0 {
+        var deletions = 0
+        wipe.beforeDelete = { _ in
+          deletions += 1
+          if deletions > stopAfter { kill(getpid(), SIGKILL) }
+        }
+      }
+    #endif
+    return wipe
   }
 
   private static func isPlainName(_ name: String) -> Bool {

@@ -5,7 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
-import { whenProtectedDataAvailable } from "../../lib/protectedData";
+import { whenStorageReady } from "../../lib/storageGate";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { projectEnvironmentPresentation } from "../../state/environments";
 import { environmentPresentations } from "../../state/presentation";
@@ -30,7 +30,7 @@ const legacyPermissionEnvironmentsAtom = Atom.make((get) =>
 
 async function loadDismissedEnvironmentIds(): Promise<Set<string>> {
   try {
-    await whenProtectedDataAvailable();
+    await whenStorageReady();
     const raw = await SecureStore.getItemAsync(storageKey, deviceOnly);
     const value: unknown = raw === null ? [] : JSON.parse(raw);
     return new Set(

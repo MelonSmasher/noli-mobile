@@ -1,0 +1,3 @@
+# Hosted iOS tests (scripts/ios-tests.sh).
+/ios/TestHost/NoliStorageTests.xcodeproj/
+/ios/TestHost/build/

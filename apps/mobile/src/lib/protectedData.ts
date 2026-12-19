@@ -1,40 +1,51 @@
-import { requireOptionalNativeModule } from "expo";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 
-const NativeControls = requireOptionalNativeModule<{
-  readonly isProtectedDataAvailable?: () => Promise<boolean>;
-}>("NoliNativeControls");
+import { noliStorage } from "../../modules/noli-storage";
+
+/**
+ * Settles the next time protected data is readable: at once when it is now, otherwise on the
+ * native unlock event. A return to the foreground asks the native check again, in case an event
+ * was missed; the app's state alone proves nothing.
+ */
+export function waitForProtectedData(): Promise<void> {
+  return new Promise((resolve) => {
+    const storage = noliStorage();
+    let done = false;
+    const subscriptions: Array<{ remove(): void }> = [];
+    const finish = () => {
+      if (done) return;
+      done = true;
+      for (const subscription of subscriptions) subscription.remove();
+      resolve();
+    };
+    const check = () => {
+      storage.isProtectedDataAvailable().then(
+        (available) => {
+          if (available) finish();
+        },
+        () => {
+          // A failed check does not establish readiness; the unlock event still can.
+        },
+      );
+    };
+    subscriptions.push(
+      storage.addListener("protectedDataAvailable", finish),
+      AppState.addEventListener("change", (state) => {
+        if (state === "active") check();
+      }),
+    );
+    check();
+  });
+}
 
 let protectedDataAvailable: Promise<void> | undefined;
 
-export function isProtectedDataAvailableSync(): boolean {
-  return Platform.OS !== "ios" || AppState.currentState === "active";
-}
-
-// A locked iOS background launch cannot read startup storage. Cache readiness
-// for this launch only; later device locks do not pause an initialized runtime.
+/**
+ * Settles once protected data has been readable this launch. Later device locks do not reset it:
+ * the app's storage uses file protection and Keychain classes that stay readable after the first
+ * unlock.
+ */
 export function whenProtectedDataAvailable(): Promise<void> {
-  protectedDataAvailable ??= new Promise((resolve) => {
-    const isAvailable = NativeControls?.isProtectedDataAvailable;
-    if (isProtectedDataAvailableSync()) {
-      resolve();
-      return;
-    }
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") done();
-    });
-    function done() {
-      subscription.remove();
-      resolve();
-    }
-    isAvailable?.().then(
-      (available) => {
-        if (available) done();
-      },
-      () => {
-        // A failed check does not establish readiness; activation still can.
-      },
-    );
-  });
+  protectedDataAvailable ??= waitForProtectedData();
   return protectedDataAvailable;
 }

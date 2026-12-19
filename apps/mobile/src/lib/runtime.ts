@@ -9,8 +9,7 @@ import * as ExpoCrypto from "expo-crypto";
 import * as NativeWebSocket from "../native/nativeWebSocket";
 import * as Persistence from "../persistence/layer";
 import { disposeOnFoundationReplace, type FoundationHotModule } from "./foundation-fast-refresh";
-import { isProtectedDataAvailableSync, whenProtectedDataAvailable } from "./protectedData";
-import { whenStorageProtected } from "./storageProtection";
+import { whenStorageReady } from "./storageGate";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
@@ -30,16 +29,10 @@ type RuntimeLayerSource =
 const layerRuntime = Layer.merge(NativeWebSocket.layer, layerSecureRandom).pipe(
   Layer.provideMerge(layerHttpClient),
   Layer.provideMerge(Persistence.layer),
-  // These layers read the keychain and the database while they build, and a
-  // failed build is kept for the life of the process. The database also waits
-  // for the backup backstop (storageBackstop.ts).
-  Layer.provide(
-    Layer.effectDiscard(
-      Effect.suspend(() =>
-        isProtectedDataAvailableSync() ? Effect.void : Effect.promise(whenProtectedDataAvailable),
-      ).pipe(Effect.andThen(Effect.promise(whenStorageProtected))),
-    ),
-  ),
+  // These layers read the keychain and the database while they build, and a failed build is kept
+  // for the life of the process. So they wait for the storage gate (bootStorage.ts), which never
+  // fails: protected data, the backup backstop and the 0.1.x wipe come first.
+  Layer.provide(Layer.effectDiscard(Effect.promise(whenStorageReady))),
 );
 
 export const runtime: ManagedRuntime.ManagedRuntime<
