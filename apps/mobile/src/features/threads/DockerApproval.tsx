@@ -23,31 +23,21 @@ const Code = (props: { readonly children: ReactNode }) => (
   <Text className="font-mono text-sm text-foreground">{props.children}</Text>
 );
 
-/** What a Docker approval asks: the server's sentence, or Codex's command in Noli's words. */
-export function DockerApprovalQuestion(props: {
-  readonly detail: DockerApprovalDetail;
-  readonly prompt: string | undefined;
-}) {
-  if (props.detail.source === "codex") {
-    return (
-      <Text selectable className="font-sans text-sm leading-normal text-foreground">
-        <T>
-          Codex's sandbox blocks Docker. Run{" "}
-          <Var>
-            <Code>{props.detail.operation}</Code>
-          </Var>{" "}
-          outside it? Noli checks what it sends through this thread's Docker socket, but outside the
-          sandbox it can also write files outside the workspace (<Code>docker cp</Code>
-          {", "}
-          <Code>build -o</Code>
-          ).
-        </T>
-      </Text>
-    );
-  }
+/** Codex's sandbox blocked a Docker command: Noli asks, in its own words, to run it outside. */
+export function DockerCodexQuestion(props: { readonly operation: string }) {
   return (
-    <Text selectable className="font-sans text-sm leading-normal text-foreground-secondary">
-      {props.prompt || props.detail.operation}
+    <Text selectable className="font-sans text-sm leading-normal text-foreground">
+      <T>
+        Codex's sandbox blocks Docker. Run{" "}
+        <Var>
+          <Code>{props.operation}</Code>
+        </Var>{" "}
+        outside it? Noli checks what it sends through this thread's Docker socket, but outside the
+        sandbox it can also write files outside the workspace (<Code>docker cp</Code>
+        {", "}
+        <Code>build -o</Code>
+        ).
+      </T>
     </Text>
   );
 }

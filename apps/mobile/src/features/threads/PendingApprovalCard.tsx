@@ -19,7 +19,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
-import { DockerApprovalActions, DockerApprovalQuestion } from "./DockerApproval";
+import { DockerApprovalActions, DockerCodexQuestion } from "./DockerApproval";
 import { DOCKER_APPROVAL_LABEL } from "./docker-approval";
 
 export interface PendingApprovalCardProps {
@@ -53,24 +53,30 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const [explanationOpen, setExplanationOpen] = useState(false);
   // Noli's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks, docker } = props.approval;
-  const detail =
-    !pushHooks && !docker && props.approval.detail
-      ? approvalTextParts(props.approval.detail)
-      : null;
+  // The server's sentence for a Docker call names what the agent chose (volumes, paths), so it is
+  // shown as any request is, with characters a screen would not draw named.
+  const detailText = pushHooks
+    ? undefined
+    : docker === undefined
+      ? props.approval.detail
+      : docker.source === "codex"
+        ? undefined
+        : props.approval.detail || docker.operation;
+  const detail = detailText ? approvalTextParts(detailText) : null;
   return (
     <View className="gap-2.5 rounded-xl border border-border bg-card-alt p-4">
       <Text className="font-chrome-bold text-chrome-sm uppercase tracking-[1.1px] text-foreground-secondary">
         <T>Approval needed</T>
       </Text>
       <Text className="font-noli-bold text-lg text-foreground">
-        {docker
+        {props.approval.requestKind === "docker"
           ? m(DOCKER_APPROVAL_LABEL)
           : pushHooks
             ? m(PUSH_HOOKS_APPROVAL_QUESTION)
             : (props.approval.appName ?? props.approval.requestKind)}
       </Text>
-      {docker ? (
-        <DockerApprovalQuestion detail={docker} prompt={props.approval.detail} />
+      {docker?.source === "codex" ? (
+        <DockerCodexQuestion operation={docker.operation} />
       ) : pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
