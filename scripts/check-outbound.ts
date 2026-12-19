@@ -320,6 +320,61 @@ check(
   "expo-camera is built from source (expo.autolinking.buildFromSource)",
 );
 
+// Radio's destinations (PORT-PLAN.md §9.2): with Open VSX, the only ones the app adds, contacted
+// only after the user turns Radio on. Every https host its shipped code names must be listed:
+// streams, Icecast status, search and artist lookups; homepages and profiles open in the browser
+// on a tap. A station found by search streams from the host the user picks.
+const RADIO_HOSTS: ReadonlyArray<string> = [
+  "stream.nightride.fm",
+  "nightride.fm",
+  "stream.radioparadise.com",
+  "radioparadise.com",
+  "stream.surfernetwork.com",
+  "www.weqx.com",
+  "kexp.streamguys1.com",
+  "www.kexp.org",
+  "fluxfm.streamabc.net",
+  "www.fluxfm.de",
+  "media01.gamingnow.net",
+  "gamingnow.net",
+  "*.api.radio-browser.info",
+  "itunes.apple.com",
+  "music.apple.com",
+  "musicbrainz.org",
+  "open.spotify.com",
+  "*.bandcamp.com",
+  "github.com",
+];
+const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-radio`).filter(
+  (file) =>
+    /\.(?:[cm]?[jt]sx?|kt|swift|xml|gradle|podspec)$/.test(file) &&
+    !/(?:\.test\.[jt]sx?|\.test-support\.ts|\/__fixtures__\/|\/Tests\/|\/androidTest\/)/.test(file),
+);
+const httpsHosts = (text: string) =>
+  [...text.matchAll(/https:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) => match[1]!.toLowerCase());
+const radioHostAllowed = (host: string) =>
+  RADIO_HOSTS.some((allowed) =>
+    allowed.startsWith("*.") ? host.endsWith(allowed.slice(1)) : host === allowed,
+  );
+check(
+  httpsHosts('fetch("https://de1.api.radio-browser.info/json")').every(radioHostAllowed) &&
+    !httpsHosts('fetch("https://planted.example/stream")').every(radioHostAllowed),
+  "control: the radio host list passes a listed host and catches a planted one",
+);
+check(
+  RADIO_CODE.some((file) => read(file).includes("https://stream.nightride.fm/")),
+  `control: ${RADIO_CODE.length} radio files read, and they name a real station host (stream.nightride.fm)`,
+);
+const unlistedRadioHosts = RADIO_CODE.flatMap((file) =>
+  httpsHosts(read(file))
+    .filter((host) => !radioHostAllowed(host))
+    .map((host) => `${file}: ${host}`),
+);
+check(
+  unlistedRadioHosts.length === 0,
+  `radio code names only the hosts listed for it${unlistedRadioHosts.length ? `: ${unlistedRadioHosts.slice(0, 5).join(", ")}` : ""}`,
+);
+
 if (failures.length > 0) {
   console.error(`outbound check failed: ${failures.length} problem(s)`);
   process.exit(1);

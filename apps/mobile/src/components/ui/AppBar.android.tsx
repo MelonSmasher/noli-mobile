@@ -137,6 +137,7 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
               }
             : undefined
         }
+        {...(props.radio ? { radio: props.radio } : {})}
         filter={
           menu
             ? {

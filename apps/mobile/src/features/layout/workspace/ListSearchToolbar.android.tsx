@@ -12,6 +12,7 @@ import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTa
 import type { PullRequestFilterMenu } from "../../pull-requests/PullRequestListFilters";
 import { openSettings } from "../../settings/settings-navigation";
 import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
+import { useRadioHomeButton } from "../../radio/useRadioHomeButton";
 
 /** Pull request and issue search share the thread list's Android header. */
 export function ListSearchToolbar(props: {
@@ -20,6 +21,8 @@ export function ListSearchToolbar(props: {
   readonly onRequestVisibility?: () => void;
 }) {
   const gt = useGT();
+  // Every workspace tab draws Radio's action while Radio is on, so a tab switch keeps the bar's slots.
+  const radio = useRadioHomeButton();
   const navigation = useNavigation();
   const { filters, tab: section } = props;
   const workspace = useWorkspaceTabControls()!;
@@ -61,6 +64,7 @@ export function ListSearchToolbar(props: {
   }, [searching, closeSearch, navigation, isTabActive, section]);
   return (
     <AppBar
+      {...(radio ? { radio: { live: radio.live, onPress: radio.open } } : {})}
       title="Noli"
       titleContent={
         <WorkspaceConnectionTitle

@@ -23,6 +23,8 @@ import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWo
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
+import { useRadioHomeButton } from "../../radio/useRadioHomeButton";
+import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const SEARCH_LABELS = {
@@ -38,6 +40,8 @@ export function WorkspaceToolbar(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const radio = useRadioHomeButton();
+  const { themeVariables } = useAppearancePreferences();
   const workspace = useWorkspaceTabs()!;
   const activeNewTask = useActiveNewTask();
   const deviceType = useDeviceType();
@@ -249,6 +253,15 @@ export function WorkspaceToolbar(props: {
             : null}
           {nativeToolbarCompose ? composeButton : null}
           {headerComposeButton}
+          {radio ? (
+            <Toolbar.Button
+              identifier="workspace-radio"
+              accessibilityLabel={radio.live ? gt`Radio, playing` : gt`Radio`}
+              icon="radio"
+              tintColor={radio.live ? themeVariables["--color-instrument-lit"] : undefined}
+              onPress={radio.open}
+            />
+          ) : null}
           {NATIVE_LIQUID_GLASS_SUPPORTED ? null : (
             <Toolbar.Button
               accessibilityLabel={searchLabel}

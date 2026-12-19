@@ -9,6 +9,13 @@ type AudioSessionToken = {
 
 let owner: AudioSessionToken | null = null;
 let pending = Promise.resolve();
+// Radio plays from its own native engine on the shared iOS session and ducks under dictation, so a
+// released recording leaves the session active while the radio holds it.
+let sessionHolder: () => boolean = () => false;
+
+export function setAudioSessionHolder(holder: () => boolean): void {
+  sessionHolder = holder;
+}
 
 // Native session calls are async. Finish an old activation before releasing it
 // or configuring its successor, so it cannot reactivate a released session.
@@ -91,16 +98,33 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
   token.released = true;
   return enqueue(async () => {
     if (owner !== token) return;
+    // The radio's own engine plays on this session, unknown to expo-audio: while it holds it, a
+    // release puts the full playback mode back and leaves the session active and owned.
+    const held = sessionHolder();
     try {
-      if (token.kind === "recording") await setAudioModeAsync({ allowsRecording: false });
+      if (token.kind === "recording") {
+        await setAudioModeAsync(
+          held
+            ? {
+                allowsRecording: false,
+                interruptionMode: "doNotMix",
+                playsInSilentMode: true,
+                shouldPlayInBackground: true,
+              }
+            : { allowsRecording: false },
+        );
+      }
     } finally {
       if (owner === token) {
-        if (token.kind === "recording") await setIsAudioActiveAsync(false);
+        // Read again: the stream may have stopped while the mode was being set.
+        if (token.kind === "recording" && !sessionHolder()) await setIsAudioActiveAsync(false);
         // Expo pause releases the native session without disabling its global playback gate.
         // Repeat it after any pending activation, even if playback never started.
         token.onRelease?.();
         if (owner === token) {
-          AudioModule.setAudioSessionOwner?.(false);
+          // Kept while the radio plays; every player activates the session before it starts, and
+          // the next release with the radio silent clears it.
+          if (!sessionHolder()) AudioModule.setAudioSessionOwner?.(false);
           owner = null;
         }
       }

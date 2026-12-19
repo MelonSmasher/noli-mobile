@@ -23,6 +23,7 @@ import { useToolbarLayout } from "./useToolbarLayout";
 const SEARCH_ICON = require("../../../assets/icons/search.xml");
 const FILTER_ICON = require("../../../assets/icons/filter.xml");
 const FILTER_FILLED_ICON = require("../../../assets/icons/filter-filled.xml");
+const RADIO_ICON = require("../../../assets/icons/radio.xml");
 // Material TopAppBar: 48dp icon buttons, the last one 4dp from the end.
 const ACTION_SIZE = 48;
 const ACTION_END_INSET = 4;
@@ -37,6 +38,8 @@ export interface WorkspaceAppBarProps {
     readonly onOpen: () => void;
     readonly onClose: () => void;
   };
+  /** Home's Radio button while Radio is on: tinted lit while live, it opens the player. */
+  readonly radio?: { readonly live: boolean; readonly onPress: () => void };
   /** Stays trailing while searching, so it never moves and still narrows the results. */
   readonly filter?: {
     readonly accessibilityLabel: string;
@@ -133,10 +136,11 @@ export function WorkspaceAppBar(props: WorkspaceAppBarProps) {
  */
 function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
   const gt = useGT();
-  const { search, filter } = props;
+  const { search, filter, radio } = props;
   const searching = search?.active === true;
   const { colors } = useControlTheme();
   const tint = colors["--color-header-foreground"];
+  const radioTint = radio?.live ? colors["--color-instrument-lit"] : tint;
   const { height, paddingTop, paddingBottom } = useToolbarLayout();
   const filterMenu = filter ? (
     <AndroidAnchoredMenu
@@ -208,6 +212,20 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
             // other children's new props, so changing the slot count drew the wrong glyph mid-switch.
             nativeActions={
               <>
+                {/* Only while Radio is on, set in Labs: a tab switch never adds or drops it. */}
+                {radio ? (
+                  <IconButton
+                    onClick={radio.onPress}
+                    modifiers={[
+                      size(ACTION_SIZE, ACTION_SIZE),
+                      semantics({
+                        contentDescription: radio.live ? gt`Radio, playing` : gt`Radio`,
+                      }),
+                    ]}
+                  >
+                    <Icon source={RADIO_ICON} size={24} tint={radioTint} />
+                  </IconButton>
+                ) : null}
                 <IconButton
                   enabled={search !== undefined}
                   onClick={search?.onOpen}

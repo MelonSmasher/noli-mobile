@@ -1,3 +1,4 @@
+import { useRadioHomeButton } from "../../radio/useRadioHomeButton";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
@@ -16,6 +17,7 @@ import {
 
 export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
   const gt = useGT();
+  const radio = useRadioHomeButton();
   const navigation = useNavigation();
   const workspace = useWorkspaceTabControls();
   const threadsSelected = useWorkspaceTabsSelector((state) => state.selectedTab === "threads");
@@ -70,6 +72,7 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
 
   return (
     <AppBar
+      {...(radio ? { radio: { live: radio.live, onPress: radio.open } } : {})}
       title="Noli"
       titleContent={
         <WorkspaceBrandTitle
