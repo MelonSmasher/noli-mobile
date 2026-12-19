@@ -35,9 +35,6 @@ setProtectedDocumentsForTests({
     prefix === OUTBOX_PREFIX
       ? [...outboxFiles].sort().map(([name, payload]) => ({ name: prefix + name, payload }))
       : [],
-  removeAll: async () => {
-    outboxFiles.clear();
-  },
   readSync: () => null,
   writeSync: () => {},
 });
@@ -54,7 +51,11 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 import { createThreadOutboxManager, ThreadOutboxManagerError } from "./thread-outbox-manager";
-import { expoThreadOutboxStorage, type ThreadOutboxStorage } from "./thread-outbox-storage";
+import {
+  assertEnvironmentOutboxCleared,
+  expoThreadOutboxStorage,
+  type ThreadOutboxStorage,
+} from "./thread-outbox-storage";
 
 function queuedMessage(input: {
   readonly environmentId?: string;
@@ -74,6 +75,40 @@ function queuedMessage(input: {
 }
 
 describe("thread outbox", () => {
+  it("reports a removed environment's message that could not be deleted, so its cleanup is retried", async () => {
+    onTestFinished(() => outboxFiles.clear());
+    const kept = queuedMessage({
+      messageId: "message-kept",
+      createdAt: "2026-06-08T10:00:01.000Z",
+    });
+    const gone = queuedMessage({
+      messageId: "message-gone",
+      createdAt: "2026-06-08T10:00:02.000Z",
+    });
+    outboxFiles.set("message-kept.json", JSON.stringify(encodeQueuedThreadMessage(kept)));
+    outboxFiles.set("message-gone.json", JSON.stringify(encodeQueuedThreadMessage(gone)));
+    const storage: ThreadOutboxStorage = {
+      ...expoThreadOutboxStorage,
+      remove: async (message) => {
+        if (message.messageId === kept.messageId) throw new Error("database locked");
+        await expoThreadOutboxStorage.remove(message);
+      },
+    };
+    const registry = AtomRegistry.make();
+    onTestFinished(() => registry.dispose());
+    const manager = createThreadOutboxManager({ registry, storage, warn: () => {} });
+
+    // The manager swallows the failed delete and returns what it removed.
+    await expect(manager.clearEnvironment(kept.environmentId)).resolves.toEqual([gone]);
+    await expect(assertEnvironmentOutboxCleared(storage, kept.environmentId)).rejects.toThrow(
+      "1 queued message(s)",
+    );
+    outboxFiles.delete("message-kept.json");
+    await expect(
+      assertEnvironmentOutboxCleared(storage, kept.environmentId),
+    ).resolves.toBeUndefined();
+  });
+
   it.each(["json", "schema"] as const)(
     "recovers usable messages without permitting cleanup after a record %s failure",
     async (failure) => {

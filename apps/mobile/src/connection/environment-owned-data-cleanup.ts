@@ -9,6 +9,7 @@ import { clearThreadComposerErrorsForEnvironment } from "../state/thread-compose
 import { clearThreadOutboxEnvironment } from "../state/thread-outbox-removal";
 import { mobileThreadTriageOutboxStore } from "../state/thread-triage-outbox-storage";
 import { clearComposerDraftsEnvironment } from "../state/use-composer-drafts";
+import { clearPullRequestReviewDraftsEnvironment } from "../features/pull-requests/usePullRequestReviewDraft";
 import { makeOwnedDataCleanup } from "./owned-data-tombstones";
 
 export const ownedDataCleanup = makeOwnedDataCleanup({
@@ -16,6 +17,7 @@ export const ownedDataCleanup = makeOwnedDataCleanup({
   clears: {
     outbox: clearThreadOutboxEnvironment,
     drafts: clearComposerDraftsEnvironment,
+    "review-drafts": clearPullRequestReviewDraftsEnvironment,
     "issue-comment-drafts": async (environmentId) =>
       clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
     "composer-errors": async (environmentId) =>

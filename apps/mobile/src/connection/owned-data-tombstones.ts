@@ -26,8 +26,21 @@ export interface OwnedDataCleanupDependencies {
 export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies) {
   const { documents, clears, warn } = dependencies;
 
-  /** True when everything was deleted and the tombstone is gone. */
-  async function clear(environmentId: EnvironmentId): Promise<boolean> {
+  const running = new Map<EnvironmentId, Promise<boolean>>();
+
+  /**
+   * True when everything was deleted and the tombstone is gone. A clear already running for the
+   * same environment is joined, so one cannot remove the tombstone while the other still fails.
+   */
+  function clear(environmentId: EnvironmentId): Promise<boolean> {
+    const current = running.get(environmentId);
+    if (current) return current;
+    const next = clearOnce(environmentId).finally(() => running.delete(environmentId));
+    running.set(environmentId, next);
+    return next;
+  }
+
+  async function clearOnce(environmentId: EnvironmentId): Promise<boolean> {
     try {
       await documents().write(tombstoneName(environmentId), JSON.stringify({ environmentId }));
     } catch (cause) {
@@ -62,8 +75,9 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
   }
 
   /**
-   * Finishes cleanups a failure or a kill left. An environment registered again since keeps what
-   * it has now: its tombstone is dropped without deleting anything.
+   * Finishes cleanups a failure or a kill left. An environment registered again since, or one a
+   * Forget still being finished owns, keeps what it has now: its tombstone is dropped without
+   * deleting anything.
    */
   async function retryLeftovers(isRegistered: (environmentId: EnvironmentId) => boolean) {
     for (const entry of await documents().list(TOMBSTONE_PREFIX)) {
@@ -79,4 +93,29 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
   }
 
   return { clear, retryLeftovers };
+}
+
+/**
+ * The environments this phone still has, or is still forgetting: the saved catalog's, and a stored
+ * Mesh record's machines, retired bindings and Forgets still to finish. The follower registers Mesh
+ * machines only after the catalog loads, so the catalog alone would miss a machine paired again.
+ */
+export function registeredEnvironmentIds(
+  catalog: Iterable<string>,
+  meshRecord:
+    | {
+        readonly machines: ReadonlyArray<{ readonly environmentId: string }>;
+        readonly retired: ReadonlyArray<{ readonly environmentId: string }>;
+        readonly forgetting?: ReadonlyArray<{ readonly environmentId: string }>;
+      }
+    | undefined,
+): ReadonlySet<string> {
+  return new Set<string>([
+    ...catalog,
+    ...[
+      ...(meshRecord?.machines ?? []),
+      ...(meshRecord?.retired ?? []),
+      ...(meshRecord?.forgetting ?? []),
+    ].map((entry) => entry.environmentId),
+  ]);
 }

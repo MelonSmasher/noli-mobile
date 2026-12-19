@@ -16,54 +16,37 @@ export interface ProtectedDocuments {
   readonly list: (
     prefix: string,
   ) => Promise<ReadonlyArray<{ readonly name: string; readonly payload: string }>>;
-  readonly removeAll: (prefix: string) => Promise<void>;
   /** Synchronous reads and writes, for callers that must fail or succeed in the same tick. They
    * throw before storage has opened. */
   readonly readSync: (name: string) => string | null;
   readonly writeSync: (name: string, payload: string) => void;
 }
 
-const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS client_documents (
-  name TEXT PRIMARY KEY NOT NULL,
-  payload TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
-) WITHOUT ROWID;`;
-
-/** `prefix` as a LIKE pattern that matches it literally. */
-function likePrefix(prefix: string): string {
-  return `${prefix.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
-}
-
+// The table is created by the database's migration (mobile-database.ts), which the storage gate
+// runs before it hands the database out.
 const UPSERT = `INSERT INTO client_documents (name, payload, updated_at) VALUES (?, ?, ?)
   ON CONFLICT (name) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`;
+// An exact, case-sensitive prefix: LIKE would ignore ASCII case and need its wildcards escaped.
+const UNDER_PREFIX = "substr(name, 1, length(?1)) = ?1";
 
 /**
- * Documents in `open`'s database; the table is created on first use. `opened` gives the same
- * database synchronously once it is open.
+ * Documents in `open`'s database. `opened` gives the same database synchronously once it is open.
  */
 export function databaseDocuments(
   open: () => Promise<SQLiteDatabase>,
   opened: () => SQLiteDatabase | undefined,
 ): ProtectedDocuments {
   let ready: Promise<SQLiteDatabase> | undefined;
-  let createdSync: SQLiteDatabase | undefined;
+  const database = () => {
+    ready ??= open();
+    // A failed open is tried again on the next call.
+    ready.catch(() => (ready = undefined));
+    return ready;
+  };
   const databaseSync = () => {
     const handle = opened();
     if (handle === undefined) throw new Error("Storage is not open yet.");
-    if (createdSync !== handle) {
-      handle.execSync(CREATE_TABLE);
-      createdSync = handle;
-    }
     return handle;
-  };
-  const database = () => {
-    ready ??= open().then(async (handle) => {
-      await handle.execAsync(CREATE_TABLE);
-      return handle;
-    });
-    // A failed open or create is tried again on the next call.
-    ready.catch(() => (ready = undefined));
-    return ready;
   };
   return {
     read: async (name) =>
@@ -83,14 +66,9 @@ export function databaseDocuments(
     },
     list: async (prefix) =>
       (await database()).getAllAsync<{ readonly name: string; readonly payload: string }>(
-        "SELECT name, payload FROM client_documents WHERE name LIKE ? ESCAPE '\\' ORDER BY name",
-        likePrefix(prefix),
+        `SELECT name, payload FROM client_documents WHERE ${UNDER_PREFIX} ORDER BY name`,
+        prefix,
       ),
-    removeAll: async (prefix) => {
-      await (
-        await database()
-      ).runAsync("DELETE FROM client_documents WHERE name LIKE ? ESCAPE '\\'", likePrefix(prefix));
-    },
     readSync: (name) =>
       databaseSync().getFirstSync<{ readonly payload: string }>(
         "SELECT payload FROM client_documents WHERE name = ?",
@@ -117,9 +95,6 @@ export function memoryDocuments(): ProtectedDocuments & { readonly entries: Map<
       entries.delete(name);
     },
     list: async (prefix) => named(prefix).map((name) => ({ name, payload: entries.get(name)! })),
-    removeAll: async (prefix) => {
-      for (const name of named(prefix)) entries.delete(name);
-    },
     readSync: (name) => entries.get(name) ?? null,
     writeSync: (name, payload) => {
       entries.set(name, payload);

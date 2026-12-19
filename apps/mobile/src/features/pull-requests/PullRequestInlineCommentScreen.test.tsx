@@ -21,8 +21,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("../../persistence/protected-documents", async (importOriginal) => {
-  const documents =
-    await importOriginal<typeof import("../../persistence/protected-documents")>();
+  const documents = await importOriginal<typeof import("../../persistence/protected-documents")>();
   documents.setProtectedDocumentsForTests({
     ...documents.memoryDocuments(),
     // The draft store reads this once while loading and sets ready in the same tick.

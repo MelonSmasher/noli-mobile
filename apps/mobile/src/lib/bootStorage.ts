@@ -34,6 +34,10 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   discarded ??= cache.discarded;
   const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
   const database = await SQLite.openDatabaseAsync(DATABASE_NAME, {}, directory);
+  // Before anything else can write, so no two connections race to create tables.
+  const { migrateClientDatabase } =
+    require("../persistence/mobile-database") as typeof import("../persistence/mobile-database");
+  await migrateClientDatabase(database);
   return { state: "ready", storage: { database, discarded } };
 }
 

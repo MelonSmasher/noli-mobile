@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { memoryDocuments } from "../persistence/protected-documents";
-import { makeOwnedDataCleanup } from "./owned-data-tombstones";
+import { makeOwnedDataCleanup, registeredEnvironmentIds } from "./owned-data-tombstones";
 
 const forgotten = "environment-forgotten" as EnvironmentId;
 
@@ -82,5 +82,42 @@ describe("owned-data tombstones", () => {
     });
     await expect(cleanup.clear(forgotten)).resolves.toBe(true);
     expect(test.deleted).toEqual(["drafts"]);
+  });
+
+  it("joins a cleanup already running for the same environment", async () => {
+    const documents = memoryDocuments();
+    const release = Promise.withResolvers<void>();
+    let runs = 0;
+    const cleanup = makeOwnedDataCleanup({
+      documents: () => documents,
+      clears: {
+        outbox: async () => {
+          runs += 1;
+          await release.promise;
+        },
+      },
+      warn: () => {},
+    });
+    const first = cleanup.clear(forgotten);
+    const second = cleanup.clear(forgotten);
+    expect(second).toBe(first);
+    release.resolve();
+    await expect(first).resolves.toBe(true);
+    expect(runs).toBe(1);
+  });
+
+  it("counts a machine the stored Mesh record has as registered before the follower adds it", () => {
+    const registered = registeredEnvironmentIds(["environment-saved"], {
+      machines: [{ environmentId: "environment-paired-again" }],
+      retired: [{ environmentId: "environment-retired" }],
+      forgetting: [{ environmentId: "environment-being-forgotten" }],
+    });
+    expect([...registered].sort()).toEqual([
+      "environment-being-forgotten",
+      "environment-paired-again",
+      "environment-retired",
+      "environment-saved",
+    ]);
+    expect(registeredEnvironmentIds([], undefined).size).toBe(0);
   });
 });

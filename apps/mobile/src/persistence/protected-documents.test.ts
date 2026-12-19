@@ -7,10 +7,15 @@ import { databaseDocuments } from "./protected-documents";
 async function sqliteDatabase(): Promise<SQLiteDatabase> {
   const { DatabaseSync } = await import("node:sqlite");
   const sqlite = new DatabaseSync(":memory:");
+  // The table the client database's migration makes.
+  sqlite.exec(
+    "CREATE TABLE client_documents (name TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, updated_at INTEGER NOT NULL) WITHOUT ROWID",
+  );
   const database = {
     execAsync: async (sql: string) => void sqlite.exec(sql),
     execSync: (sql: string) => void sqlite.exec(sql),
-    runAsync: async (sql: string, ...args: Array<string | number>) => sqlite.prepare(sql).run(...args),
+    runAsync: async (sql: string, ...args: Array<string | number>) =>
+      sqlite.prepare(sql).run(...args),
     runSync: (sql: string, ...args: Array<string | number>) => sqlite.prepare(sql).run(...args),
     getFirstAsync: async (sql: string, ...args: Array<string | number>) =>
       sqlite.prepare(sql).get(...args) ?? null,
@@ -35,8 +40,9 @@ describe("protected documents", () => {
     await documents.write("composer-drafts/drafts.json", '{"drafts":{"a":1}}');
     await documents.write("thread-outbox/b.json", "b");
     await documents.write("thread-outbox/a.json", "a");
-    // A folder name is matched literally, so `_` and `%` in it are not wildcards.
+    // A folder name is matched exactly: `_` is no wildcard, and case counts.
     await documents.write("thread_outbox/x.json", "not the outbox");
+    await documents.write("Thread-Outbox/y.json", "not the outbox either");
 
     expect(await documents.read("composer-drafts/drafts.json")).toBe('{"drafts":{"a":1}}');
     expect(await documents.list("thread-outbox/")).toEqual([
@@ -51,8 +57,6 @@ describe("protected documents", () => {
     expect((await documents.list("thread-outbox/")).map((entry) => entry.name)).toEqual([
       "thread-outbox/b.json",
     ]);
-    await documents.removeAll("thread-outbox/");
-    expect(await documents.list("thread-outbox/")).toEqual([]);
     expect(await documents.read("thread_outbox/x.json")).toBe("not the outbox");
   });
 

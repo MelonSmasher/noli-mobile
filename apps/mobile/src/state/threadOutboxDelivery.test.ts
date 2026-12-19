@@ -47,7 +47,6 @@ const harness = vi.hoisted(() => ({
         },
         remove: async () => {},
         list: async () => [],
-        removeAll: async () => {},
         readSync: () => null,
         writeSync: () => {},
       },
@@ -236,7 +235,6 @@ afterEach(() => {
   harness.removeOutboxMessage.mockClear();
   harness.prepareTurnAttachments.mockReset();
 });
-
 
 setProtectedDocumentsForTests(harness.draftFile.documents);
 

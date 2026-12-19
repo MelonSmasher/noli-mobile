@@ -21,10 +21,7 @@ setProtectedDocumentsForTests({
   },
 });
 
-import {
-  memoryDocuments,
-  setProtectedDocumentsForTests,
-} from "../persistence/protected-documents";
+import { memoryDocuments, setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { mobileThreadTriageOutboxStore } from "./thread-triage-outbox-storage";
 
 const entry = (id: string) => ({

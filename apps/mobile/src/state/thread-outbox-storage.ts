@@ -61,6 +61,21 @@ function messageDocument(fileName: string): string {
   return `${THREAD_OUTBOX_PREFIX}${fileName}`;
 }
 
+/**
+ * Rejects while `storage` still holds a queued message of `environmentId`. The outbox manager logs
+ * a message it could not delete and goes on, so a cleanup that must be confirmed checks this.
+ */
+export async function assertEnvironmentOutboxCleared(
+  storage: ThreadOutboxStorage,
+  environmentId: EnvironmentId,
+): Promise<void> {
+  const { messages } = await storage.load();
+  const left = messages.filter((message) => message.environmentId === environmentId).length;
+  if (left > 0) {
+    throw new Error(`${left} queued message(s) of a removed environment are still stored.`);
+  }
+}
+
 export const expoThreadOutboxStorage: ThreadOutboxStorage = {
   load: async () => {
     const messages: QueuedThreadMessage[] = [];

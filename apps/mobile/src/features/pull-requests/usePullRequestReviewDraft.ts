@@ -73,6 +73,30 @@ async function persist() {
     }
   });
 }
+/**
+ * Deletes the review drafts of a removed environment (each draft's key starts with its
+ * environment). Rejects when they could not be saved without them, so the cleanup is retried.
+ */
+export async function clearPullRequestReviewDraftsEnvironment(
+  environmentId: string,
+): Promise<void> {
+  await load();
+  const current = appAtomRegistry.get(state);
+  if (!current.ready) throw new Error("Review drafts could not be loaded.");
+  const drafts = Object.fromEntries(
+    Object.entries(current.drafts).filter(([key]) => {
+      try {
+        return (JSON.parse(key) as ReadonlyArray<unknown>)[0] !== environmentId;
+      } catch {
+        return true;
+      }
+    }),
+  );
+  if (Object.keys(drafts).length === Object.keys(current.drafts).length) return;
+  appAtomRegistry.set(state, { ...current, drafts });
+  if (!(await persist())) throw new Error("Review drafts could not be saved.");
+}
+
 export function usePullRequestReviewDraft(params: PullRequestParams) {
   const snapshot = useAtomValue(state);
   const key = pullRequestReviewKey(params);

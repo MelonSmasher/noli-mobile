@@ -96,7 +96,6 @@ const composerDraftFileMocks = vi.hoisted(() => {
       },
       remove: async () => {},
       list: async () => [],
-      removeAll: async () => {},
       readSync: () => null,
       writeSync: () => {},
     },

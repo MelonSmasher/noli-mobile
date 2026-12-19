@@ -9,10 +9,7 @@ import {
   type ComposerContextRecord,
   type OrchestrationMessageContext,
 } from "@noli/contracts";
-import {
-  memoryDocuments,
-  setProtectedDocumentsForTests,
-} from "../persistence/protected-documents";
+import { memoryDocuments, setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { appAtomRegistry } from "./atom-registry";
 import {
   beginQueuedRunEdit,
