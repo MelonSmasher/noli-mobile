@@ -5,6 +5,7 @@ import {
   NoliMesh,
   NoliMeshMachines,
   SESSION_PATH,
+  UPDATE_PATH,
 } from "../../../modules/noli-mesh";
 import { whenLegacyWipeDone } from "../../lib/storageGate";
 import { afterWipe } from "./after-wipe";
@@ -59,4 +60,12 @@ export const liveMeshNative: MeshNative = {
       paired: status.servers.map((server) => server.instance_id),
       online: status.peers.filter((peer) => peer.online).map((peer) => peer.instance_id),
     })),
+};
+
+/** A paired server's own update status and request, over the same unforwarded exchange. */
+export const liveServerUpdate = {
+  status: (instanceId: string) =>
+    NoliMeshMachines.exchange(instanceId, { method: "GET", path: UPDATE_PATH }),
+  request: (instanceId: string) =>
+    NoliMeshMachines.exchange(instanceId, { method: "POST", path: UPDATE_PATH }),
 };

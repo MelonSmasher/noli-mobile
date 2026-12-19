@@ -13,6 +13,8 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
+import { liveServerUpdate } from "./native-live";
+import { askServerUpdate, followServerUpdate, requestServerUpdate } from "./server-update";
 import { readUnsentCounts, unsentSummary } from "./unsent";
 
 /**
@@ -168,6 +170,40 @@ export const startMesh = createRuntimeCommand(connectionAtomRuntime, {
     return yield* (yield* MeshFollowerService).start;
   }),
 });
+
+/**
+ * Asks a paired server that runs an older Noli to update itself. Its status is read again after,
+ * through `serverUpdateAtom`, which follows the update while it runs.
+ */
+export const requestMachineUpdate = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.requestMachineUpdate",
+  concurrency: { mode: "singleFlight", key: (instanceId: string) => instanceId },
+  execute: Effect.fn("mesh.requestMachineUpdate")(function* (instanceId: string) {
+    return yield* requestServerUpdate(() => liveServerUpdate.request(instanceId));
+  }),
+});
+
+// Atom.family needs a primitive key; environment and instance ids hold no NUL.
+const KEY_DELIMITER = "\u0000";
+
+const serverUpdateFamily = Atom.family((key: string) => {
+  const [environmentId = "", instanceId = ""] = key.split(KEY_DELIMITER);
+  return connectionAtomRuntime
+    .atom(
+      followServerUpdate(
+        askServerUpdate(() => liveServerUpdate.status(instanceId)),
+        // The server restarted as part of it: a fresh session lifts the version skew it settled.
+        MeshFollowerService.pipe(
+          Effect.flatMap((follower) => follower.retry(environmentId as EnvironmentId)),
+        ),
+      ),
+    )
+    .pipe(Atom.withLabel(`mesh-server-update:${instanceId}`));
+});
+
+/** A paired server's update, asked while something shows it and followed while it runs. */
+export const serverUpdateAtom = (environmentId: EnvironmentId, instanceId: string) =>
+  serverUpdateFamily(`${environmentId}${KEY_DELIMITER}${instanceId}`);
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 

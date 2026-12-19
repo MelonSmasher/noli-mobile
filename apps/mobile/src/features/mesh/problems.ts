@@ -20,7 +20,8 @@ export type MeshAction =
   | "forget"
   | "handOver"
   | "reset"
-  | "acknowledge";
+  | "acknowledge"
+  | "update";
 
 /** A failed command as the user reads it: what failed, why, and the error as it came. */
 export interface Problem {
@@ -65,6 +66,8 @@ function titleOf(action: MeshAction, resolve: MessageResolver): string {
       return resolve(msg("Couldn't reset this phone's identity"));
     case "acknowledge":
       return resolve(msg("Couldn't finish the new identity"));
+    case "update":
+      return resolve(msg("Couldn't start the update"));
   }
 }
 
@@ -121,7 +124,7 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
           ),
         );
       }
-      return action === "pair"
+      return action === "pair" || action === "update"
         ? resolve(
             msg(
               "The machine didn't answer. Noli must be running on it, and the tailnet must let this phone reach it.",
@@ -169,6 +172,14 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
     case "store_load":
       return resolve(
         msg("This phone couldn't read its list of machines, so nothing changed. Try again."),
+      );
+    case "update_refused":
+      return resolve(
+        msg("The machine didn't start an update. Update Noli on that machine itself."),
+      );
+    case "update_forbidden":
+      return resolve(
+        msg`This phone's pairing can't update that machine. Run ${{ command: "noli update" }} there.`,
       );
     case "targets_changed":
       return resolve(

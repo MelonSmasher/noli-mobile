@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ConnectionVersionSkew } from "@noli/client-runtime/connection";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
@@ -42,6 +43,7 @@ import {
   meshMachines,
   type RetiredRow,
 } from "./machine-list";
+import { ServerUpdate } from "./ServerUpdate";
 
 function connectionText(
   summary: ConnectedEnvironmentSummary | undefined,
@@ -64,6 +66,8 @@ function connectionText(
 function MachineRow(props: {
   readonly row: MeshMachineRow;
   readonly summary: ConnectedEnvironmentSummary | undefined;
+  /** Its version skew, while the registration carries one. */
+  readonly skew: ConnectionVersionSkew | undefined;
   readonly commands: MeshCommands;
   readonly showDetails: boolean;
   readonly onForgotten: (message: string) => void;
@@ -169,19 +173,32 @@ function MachineRow(props: {
       label={row.name}
       description={machineDescription(row, connectionText(props.summary, resolve), resolve)}
       meta={
-        <View className="flex-row flex-wrap gap-2 pt-1">
-          {buttons.map((button) => (
-            <Button
-              key={button.key}
-              size="compact"
-              tone={button.tone ?? "secondary"}
-              label={button.label}
-              accessibilityLabel={`${button.label}, ${row.name}`}
-              disabled={busy}
-              onPress={button.onPress}
+        <>
+          {state.kind === "registered" &&
+          state.enabled &&
+          row.paired !== false &&
+          props.skew?.behind === "server" ? (
+            <ServerUpdate
+              environmentId={state.environmentId}
+              instanceId={row.instanceId}
+              machine={row.name}
+              commands={commands}
             />
-          ))}
-        </View>
+          ) : null}
+          <View className="flex-row flex-wrap gap-2 pt-1">
+            {buttons.map((button) => (
+              <Button
+                key={button.key}
+                size="compact"
+                tone={button.tone ?? "secondary"}
+                label={button.label}
+                accessibilityLabel={`${button.label}, ${row.name}`}
+                disabled={busy}
+                onPress={button.onPress}
+              />
+            ))}
+          </View>
+        </>
       }
       accessory={
         state.kind === "registered" ? (
@@ -305,6 +322,11 @@ export function MachinesSection(props: {
             row={row}
             summary={
               row.state.kind === "registered" ? summaries.get(row.state.environmentId) : undefined
+            }
+            skew={
+              row.state.kind === "registered"
+                ? catalog.entries.get(row.state.environmentId)?.versionSkew
+                : undefined
             }
             commands={props.commands}
             showDetails={props.showDetails ?? true}
