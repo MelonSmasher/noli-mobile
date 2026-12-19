@@ -885,7 +885,8 @@ function ThreadRouteContent(
         : chosenInspectorMode === null || chosenInspectorMode === "route"
           ? "route"
           : chosenInspectorMode;
-    return mode === "files" && selectedThreadCwd === null ? null : mode;
+    // Files left open on another machine's thread closes on one whose session can't read files.
+    return mode === "files" && (selectedThreadCwd === null || surfaceDenials.files) ? null : mode;
   })();
   const revealPreview = useEffectEvent(() => showInspector());
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- opens the workspace navigator's inspector pane when route params bring a preview target

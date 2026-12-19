@@ -97,7 +97,11 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
-import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "../../state/session";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
@@ -435,8 +439,9 @@ function ThreadSettingsSessionProvider(
     ),
   );
   const toggleFavorite = async (option: ModelOption) => {
-    if (!canWriteSettings) return;
     const environmentId = props.environmentId;
+    // A tap before the session answers must not send a write it would refuse.
+    if (!environmentId || !readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
     if (!favoritesLoaded || !environmentId) return;
     const currentConfig = registry.get(environmentServerConfigsAtom).get(environmentId);
     const currentSettings = currentConfig?.settings;
@@ -490,8 +495,9 @@ function ThreadSettingsSessionProvider(
   };
   const toggleHidden = (option: ModelOption) => {
     if (
-      !canWriteSettings ||
       !settings ||
+      !props.environmentId ||
+      !readEnvironmentScope(props.environmentId, AuthSettingsWriteScope) ||
       !props.environmentId ||
       !option.canHide ||
       pendingHidden.current.has(option.key)
@@ -687,7 +693,8 @@ function ThreadSettingsSessionProvider(
     environmentId,
     providerInstanceId: props.providerInstanceId,
     providerGroups,
-    manageHidden,
+    // Switched on before a denial arrived, it ends with the switch.
+    manageHidden: manageHidden && canWriteSettings,
     setManageHidden,
     toggleHidden,
     pendingHiddenKeys,
