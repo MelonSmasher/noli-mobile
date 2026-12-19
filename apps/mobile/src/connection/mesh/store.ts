@@ -1,4 +1,3 @@
-import { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -6,56 +5,20 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as MobileSecureStorage from "../../persistence/mobile-secure-storage";
+import {
+  EMPTY_MESH_MACHINES,
+  type MeshMachineStore,
+  MeshMachineStoreError,
+  MeshMachinesDocument,
+} from "./machines-document";
 
 export const MESH_MACHINES_KEY = "noli.mesh-machines.v1";
 /** Where a record this build cannot read is kept, so a later build can still recover it. */
 export const UNREADABLE_MESH_MACHINES_KEY = "noli.mesh-machines.v1.unreadable";
 
-/**
- * A paired machine whose environment id is known: its registration is seeded at launch, so its
- * cached threads show while it is offline. The user's switch is kept here because the registry
- * keeps it only in memory.
- */
-export const StoredMachine = Schema.Struct({
-  instanceId: Schema.String,
-  environmentId: EnvironmentId,
-  label: Schema.String,
-  enabled: Schema.Boolean,
-});
-export type StoredMachine = typeof StoredMachine.Type;
-
-/** A machine's earlier environment, kept registered and suspended until the user acknowledges it. */
-export const RetiredBinding = Schema.Struct({
-  instanceId: Schema.String,
-  environmentId: EnvironmentId,
-  label: Schema.String,
-});
-export type RetiredBinding = typeof RetiredBinding.Type;
-
-export const MeshMachinesDocument = Schema.Struct({
-  machines: Schema.Array(StoredMachine),
-  retired: Schema.Array(RetiredBinding),
-});
-export type MeshMachinesDocument = typeof MeshMachinesDocument.Type;
-
-export const EMPTY_MESH_MACHINES: MeshMachinesDocument = { machines: [], retired: [] };
-
 const DocumentJson = Schema.fromJsonString(MeshMachinesDocument);
 const decodeDocument = Schema.decodeEffect(DocumentJson);
 const encodeDocument = Schema.encodeEffect(DocumentJson);
-
-export class MeshMachineStoreError extends Schema.TaggedError<MeshMachineStoreError>()(
-  "MeshMachineStoreError",
-  { operation: Schema.String, cause: Schema.Defect() },
-) {}
-
-export interface MeshMachineStore {
-  readonly read: Effect.Effect<MeshMachinesDocument, MeshMachineStoreError>;
-  /** Applies `transform` under a lock and saves the result; returns it. */
-  readonly update: (
-    transform: (document: MeshMachinesDocument) => MeshMachinesDocument,
-  ) => Effect.Effect<MeshMachinesDocument, MeshMachineStoreError>;
-}
 
 export const make = Effect.fn("mobile.mesh.makeMachineStore")(function* () {
   const storage = yield* MobileSecureStorage.MobileSecureStorage;

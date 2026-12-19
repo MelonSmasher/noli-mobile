@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
-import type { RetiredBinding, StoredMachine } from "./store";
+import type { RetiredBinding, StoredMachine } from "./machines-document";
 
 /** What `exchange()` answered: the parts the follower reads. */
 export interface ExchangeAnswer {

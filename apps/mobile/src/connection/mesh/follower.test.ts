@@ -13,7 +13,11 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as Follower from "./follower";
 import type { ExchangeAnswer } from "./session";
-import type { MeshMachineStore, MeshMachinesDocument } from "./store";
+import {
+  type MeshMachineStore,
+  MeshMachineStoreError,
+  type MeshMachinesDocument,
+} from "./machines-document";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -41,18 +45,39 @@ const nativeFailure = (code: string) => Object.assign(new Error(code), { code })
 
 interface Fake {
   forwardedDial: boolean;
+  start: () => Promise<{ readonly forwardedDial: boolean }>;
+  lifecycle: () => Promise<Follower.MeshLifecycle>;
   session: (instanceId: string) => Promise<ExchangeAnswer>;
   descriptor: (instanceId: string) => Promise<ExchangeAnswer>;
   forget: (instanceId: string) => Promise<void>;
   setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
   ports: Map<string, number>;
+  /** How many reads of the stored machines fail first (a locked phone). */
+  unreadable: number;
 }
+
+/** Whether a session answer carries the forwarded guard, as the native transport reads it. */
+const guarded = (answer: ExchangeAnswer) => {
+  if (answer.status !== 200) return false;
+  try {
+    return (JSON.parse(answer.body) as { forwardedGuard?: unknown }).forwardedGuard === true;
+  } catch {
+    return false;
+  }
+};
 
 /** A native module the test drives, and every call the follower made, in order. */
 function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   const calls: string[] = [];
   /** Listeners forwarding now, as the native transport has them. */
   const forwarding = new Set<string>();
+  /** Fresh guarded grants this foreground: forwarding needs one, as the native module does. */
+  const grants = new Set<string>();
+  let started = false;
+  const revoke = (instanceId: string) => {
+    grants.delete(instanceId);
+    forwarding.delete(instanceId);
+  };
   let lifecycle: ((event: Follower.MeshLifecycle) => void) | undefined;
   let machine: ((event: { instanceId: string; port: number; reason: string }) => void) | undefined;
   let paired: ((machines: ReadonlyArray<{ instanceId: string; name: string }>) => void) | undefined;
@@ -60,9 +85,15 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   /** Settles once the follower listens to status, so a test's announcement is not lost. */
   const pairedReady = new Promise<void>((resolve) => (subscribed = resolve));
   const native: Follower.MeshNative = {
-    start: async () => ({ forwardedDial: fake.forwardedDial }),
+    start: async () => {
+      const info = await fake.start();
+      started = true;
+      return info;
+    },
+    // The listener is torn down first, whether or not Mesh Core then forgets the machine.
     forget: async (instanceId) => {
       calls.push(`forget ${instanceId.slice(0, 1)}`);
+      revoke(instanceId);
       return fake.forget(instanceId);
     },
     onPairedMachines: (listener) => {
@@ -73,16 +104,14 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     bind: async (instanceId) => ({ port: fake.ports.get(instanceId) ?? 0 }),
     setForwarding: async (instanceId, on) => {
       calls.push(`forward ${instanceId.slice(0, 1)} ${on}`);
+      if (on && !fake.forwardedDial) throw nativeFailure("unsupported");
+      if (on && !grants.has(instanceId)) throw nativeFailure("no_guard");
       const result = await fake.setForwarding(instanceId, on);
       if (on) forwarding.add(instanceId);
       else forwarding.delete(instanceId);
       return result;
     },
-    lifecycle: async () => ({
-      phase: "foreground",
-      epoch: "2",
-      listeners: [...fake.ports].map(([instanceId, port]) => ({ instanceId, port })),
-    }),
+    lifecycle: () => fake.lifecycle(),
     onLifecycle: (listener) => {
       lifecycle = listener;
       return () => (lifecycle = undefined);
@@ -91,11 +120,23 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       machine = listener;
       return () => (machine = undefined);
     },
-    waitReady: async () => undefined,
-    session: (instanceId) => {
+    waitReady: async () => {
+      if (!started) throw nativeFailure("not_started");
+    },
+    // Any answer but a guarded 200 withholds the guard, and the listener refuses.
+    session: async (instanceId) => {
       calls.push(`session ${instanceId.slice(0, 1)}`);
       Queue.offerUnsafe(sessions, instanceId);
-      return fake.session(instanceId);
+      try {
+        const answer = await fake.session(instanceId);
+        if (guarded(answer)) grants.add(instanceId);
+        else revoke(instanceId);
+        return answer;
+      } catch (error) {
+        if (["protocol", "too_large", "denied"].includes((error as { code?: string }).code ?? ""))
+          revoke(instanceId);
+        throw error;
+      }
     },
     descriptor: (instanceId) => fake.descriptor(instanceId),
   };
@@ -105,18 +146,19 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     pairedReady,
     forwarding,
     // The native module acts first: a background or a failed listener refuses before JavaScript hears.
+    // Every transition ends every grant; a background also ends forwarding.
     emitLifecycle: (event: Follower.MeshLifecycle) => {
+      grants.clear();
       if (event.phase === "background") forwarding.clear();
       lifecycle?.(event);
     },
     emitMachine: (event: { instanceId: string; port: number; reason: string }) => {
-      forwarding.delete(event.instanceId);
+      revoke(event.instanceId);
       machine?.(event);
     },
     emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>) => {
-      for (const instanceId of forwarding) {
-        if (!machines.some((machine) => machine.instanceId === instanceId))
-          forwarding.delete(instanceId);
+      for (const instanceId of [...grants, ...forwarding]) {
+        if (!machines.some((machine) => machine.instanceId === instanceId)) revoke(instanceId);
       }
       paired?.(machines);
     },
@@ -187,13 +229,27 @@ const makeRegistry = (forwarding: ReadonlySet<string>) =>
     return { registry, snapshots, changes, violations };
   });
 
-const memoryStore = (initial: MeshMachinesDocument) => {
+const memoryStore = (
+  initial: MeshMachinesDocument,
+  unreadable: number,
+  reads: Queue.Queue<boolean>,
+  saves: Queue.Queue<MeshMachinesDocument>,
+) => {
   let document = initial;
+  let failing = unreadable;
   const store: MeshMachineStore = {
-    read: Effect.sync(() => document),
+    read: Effect.suspend(() => {
+      const fails = failing > 0;
+      failing -= 1;
+      Queue.offerUnsafe(reads, !fails);
+      return fails
+        ? Effect.fail(new MeshMachineStoreError({ operation: "load", cause: "locked" }))
+        : Effect.succeed(document);
+    }),
     update: (transform) =>
       Effect.sync(() => {
         document = transform(document);
+        Queue.offerUnsafe(saves, document);
         return document;
       }),
   };
@@ -210,15 +266,20 @@ const run = <E>(
     changes: Queue.Queue<string>;
     sessions: Queue.Queue<string>;
     stored: () => MeshMachinesDocument;
+    /** Each read of the stored machines: whether it succeeded. */
+    reads: Queue.Queue<boolean>;
+    saves: Queue.Queue<MeshMachinesDocument>;
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
       const sessions = yield* Queue.unbounded<string>();
+      const reads = yield* Queue.unbounded<boolean>();
+      const saves = yield* Queue.unbounded<MeshMachinesDocument>();
       const driver = makeNative(fake, sessions);
       const { registry, snapshots, changes, violations } = yield* makeRegistry(driver.forwarding);
-      const memory = memoryStore(initial);
+      const memory = memoryStore(initial, fake.unreadable, reads, saves);
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -228,7 +289,16 @@ const run = <E>(
           ),
         ),
       );
-      yield* test({ follower, driver, snapshots, changes, sessions, stored: memory.current });
+      yield* test({
+        follower,
+        driver,
+        snapshots,
+        changes,
+        sessions,
+        stored: memory.current,
+        reads,
+        saves,
+      });
       expect(violations).toEqual([]);
     }),
   );
@@ -238,11 +308,21 @@ const quickBackoff = { initialBackoff: "1 millis", maxBackoff: "4 millis" } as c
 
 const fake = (overrides: Partial<Fake> = {}): Fake => ({
   forwardedDial: true,
+  start: async () => ({ forwardedDial: overrides.forwardedDial ?? true }),
+  lifecycle: async () => ({
+    phase: "foreground",
+    epoch: "2",
+    listeners: [...(overrides.ports ?? new Map([[A, 50_001]]))].map(([instanceId, port]) => ({
+      instanceId,
+      port,
+    })),
+  }),
   session: async () => guardedGrant,
   descriptor: async () => descriptor(envA, "Studio"),
   forget: async () => undefined,
   setForwarding: async () => undefined,
   ports: new Map([[A, 50_001]]),
+  unreadable: 0,
   ...overrides,
 });
 
@@ -732,4 +812,266 @@ describe("the Mesh route follower", () => {
         }),
     ),
   );
+
+  it.effect(
+    "uses a rotated token after one descriptor read, when the environment is the same",
+    () => {
+      let sessionsAsked = 0;
+      let descriptorsRead = 0;
+      return run(
+        fake({
+          // Every session brings a new token, as a server that restarted does.
+          session: async () => {
+            sessionsAsked += 1;
+            return {
+              ...guardedGrant,
+              body: guardedGrant.body.replace("fresh", `t${sessionsAsked}`),
+            };
+          },
+          descriptor: async () => {
+            descriptorsRead += 1;
+            return descriptor(envA, "Studio");
+          },
+        }),
+        stored(),
+        ({ follower, snapshots, changes }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* follower.retry(envA);
+            let latest = yield* Queue.take(snapshots);
+            while (machineIn(latest, envA)?.credential.token !== "t2")
+              latest = yield* Queue.take(snapshots);
+            expect(sessionsAsked).toBe(2);
+            expect(descriptorsRead).toBe(2);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "never stores two machines under one environment, however their reads interleave",
+    () => {
+      let descriptorsAsked = 0;
+      let both: () => void = () => undefined;
+      const bothAsked = new Promise<void>((resolve) => (both = resolve));
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          // Both machines report the same environment, and neither read ends before both began.
+          descriptor: async () => {
+            descriptorsAsked += 1;
+            if (descriptorsAsked === 2) both();
+            await bothAsked;
+            return descriptor(envA, "Studio");
+          },
+        }),
+        { machines: [], retired: [] },
+        ({ driver, saves }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "studio" },
+            ]);
+            yield* Queue.take(saves);
+            const second = yield* Queue.take(saves);
+            expect(second.machines.map((machine) => machine.environmentId)).toEqual([envA]);
+          }),
+      );
+    },
+  );
+
+  it.live("forgets the binding named, even while the machine's environment is moving", () => {
+    let asked: () => void = () => undefined;
+    let release: () => void = () => undefined;
+    const descriptorAsked = new Promise<void>((resolve) => (asked = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    return run(
+      fake({
+        session: () => new Promise(() => undefined),
+        // The machine's server moved to another environment; its descriptor says so late.
+        descriptor: async () => {
+          asked();
+          await released;
+          return descriptor(envB, "Studio");
+        },
+        // The move would land while Mesh Core forgets, if the machine\'s loop were still running.
+        forget: async () => {
+          release();
+          for (let turn = 0; turn < 100; turn += 1) await Promise.resolve();
+        },
+      }),
+      stored(),
+      ({ follower, snapshots, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => descriptorAsked);
+          yield* follower.forget(envA);
+          expect(current()).toEqual({ machines: [], retired: [] });
+          let latest = yield* Queue.take(snapshots);
+          while (latest.length > 0) latest = yield* Queue.take(snapshots);
+        }),
+    );
+  });
+
+  it.effect(
+    "suspends a machine before Mesh Core forgets it, and follows it again if it cannot",
+    () =>
+      run(
+        fake({ forget: () => Promise.reject(nativeFailure("busy")) }),
+        stored(),
+        ({ follower, driver, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            const failed = yield* follower.forget(envA).pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "busy" });
+            expect(current().machines).toHaveLength(1);
+            // Forwarding again takes a fresh session.
+            yield* until(changes, `resume ${envA}`);
+            expect(driver.calls.filter((call) => call === "session a")).toHaveLength(2);
+          }),
+      ),
+  );
+
+  it.live("follows nothing until the stored machines are read, so a switch stays off", () =>
+    run(
+      // Unreadable through the launch's three tries, the foreground and the next status.
+      fake({ unreadable: 5 }),
+      stored(false),
+      ({ follower, driver, changes, reads }) =>
+        Effect.gen(function* () {
+          for (let read = 0; read < 4; read += 1) expect(yield* Queue.take(reads)).toBe(false);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          expect(yield* Queue.take(reads)).toBe(false);
+          // Mesh Core pairs it, but its switch is unknown: it is not learned as if new. A command
+          // reads the machines first, and the saved switch is applied before anything else.
+          yield* follower.setEnabled(envA, true);
+          expect(yield* until(changes, `enable ${envA}`)).toEqual([
+            `disable ${envA}`,
+            `enable ${envA}`,
+          ]);
+          yield* until(changes, `resume ${envA}`);
+          expect(driver.calls.filter((call) => call !== "forward a false")).toEqual([
+            "session a",
+            "forward a true",
+          ]);
+        }),
+      quickBackoff,
+    ),
+  );
+
+  it.live("starts the node again after a passing failure, and follows its machines", () => {
+    let starts = 0;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          if (starts <= 2) throw nativeFailure("key_locked");
+          return { forwardedDial: true };
+        },
+      }),
+      stored(),
+      ({ changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          expect(starts).toBe(3);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.live("reads the app's lifecycle again when the first read fails", () => {
+    let lifecycleReads = 0;
+    return run(
+      fake({
+        lifecycle: async () => {
+          lifecycleReads += 1;
+          if (lifecycleReads === 1) throw nativeFailure("internal");
+          return { phase: "foreground", epoch: "2", listeners: [{ instanceId: A, port: 50_001 }] };
+        },
+      }),
+      stored(),
+      ({ changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          expect(lifecycleReads).toBe(2);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.effect("settles a machine whose forwarded dial was denied, without asking it again", () => {
+    let release: (answer: ExchangeAnswer) => void = () => undefined;
+    let sessionsAsked = 0;
+    return run(
+      fake({
+        // The second session is still out when the denial comes; it is granted too late.
+        session: () => {
+          sessionsAsked += 1;
+          if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
+          return new Promise<ExchangeAnswer>((resolve) => (release = resolve));
+        },
+      }),
+      stored(),
+      ({ follower, driver, snapshots, changes, sessions }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Queue.take(sessions);
+          yield* follower.retry(envA);
+          yield* Queue.take(sessions);
+          driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
+          let latest = yield* Queue.take(snapshots);
+          while (machineIn(latest, envA)?.unsupported === undefined)
+            latest = yield* Queue.take(snapshots);
+          expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
+            /no longer accepts this phone/,
+          );
+          yield* until(changes, `resume ${envA}`);
+          release(guardedGrant);
+          yield* TestClock.adjust("5 minutes");
+          expect(sessionsAsked).toBe(2);
+          expect(driver.calls.filter((call) => call === "forward a true")).toHaveLength(1);
+        }),
+    );
+  });
+
+  it.effect("shows a refused machine offline once a retry finds it offline, until a grant", () => {
+    let answers = 0;
+    return run(
+      fake({
+        session: async () => {
+          answers += 1;
+          if (answers === 1) {
+            return {
+              status: 200,
+              body: JSON.stringify({
+                bearerToken: "t",
+                protocolVersions: [2],
+                serverVersion: "0.1.9",
+              }),
+            };
+          }
+          return answers === 2 ? { status: 403, body: "" } : guardedGrant;
+        },
+      }),
+      stored(),
+      ({ follower, snapshots, changes }) =>
+        Effect.gen(function* () {
+          let latest = yield* Queue.take(snapshots);
+          while (machineIn(latest, envA)?.unsupported === undefined)
+            latest = yield* Queue.take(snapshots);
+          yield* until(changes, `resume ${envA}`);
+          // A 403 is offline, not a version skew: the verdict goes while the machine is suspended.
+          yield* follower.retry(envA);
+          yield* until(changes, `suspend ${envA}`);
+          while (machineIn(latest, envA)?.unsupported !== undefined)
+            latest = yield* Queue.take(snapshots);
+          yield* follower.retry(envA);
+          yield* until(changes, `resume ${envA}`);
+        }),
+    );
+  });
 });
