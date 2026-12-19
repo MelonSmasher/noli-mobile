@@ -5,12 +5,16 @@ import type { NodeStatus } from "../../../modules/noli-mesh";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
-import { acknowledgeMeshStateReset, resetMeshIdentity } from "../../connection/mesh/machines";
+import {
+  acknowledgeMeshStateReset,
+  meshResetTargets,
+  meshStateResetTargets,
+  resetMeshIdentity,
+} from "../../connection/mesh/machines";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { confirmResetIdentity, confirmStateResetAcknowledged } from "./confirmations";
 import { type MeshCommands, settled } from "./hooks";
-import { useMeshEnvironmentIds } from "./MachinesSection";
 import { stateResetCopy } from "./stage";
 
 /**
@@ -24,7 +28,7 @@ export function StateResetSection(props: {
   const gt = useGT();
   const resolve = useMessages();
   const acknowledge = useAtomCommand(acknowledgeMeshStateReset, "mesh acknowledge state reset");
-  const environmentIds = useMeshEnvironmentIds(props.status);
+  const targets = useAtomCommand(meshStateResetTargets, "mesh state reset targets");
   const reason = props.status?.state_reset;
   if (reason === undefined) return null;
   const { commands } = props;
@@ -41,10 +45,15 @@ export function StateResetSection(props: {
         loading={commands.busy === "acknowledge"}
         disabled={commands.busy !== null}
         onPress={() =>
-          void confirmStateResetAcknowledged(
-            environmentIds,
-            () => void commands.run("acknowledge", () => settled(acknowledge(undefined))),
-          )
+          // Counted from what the follower would delete, and only that is deleted: anything
+          // more by the time it runs fails it, and the user is asked again.
+          void commands.run("acknowledge", async () => {
+            const environmentIds = await settled(targets(undefined));
+            await confirmStateResetAcknowledged(
+              environmentIds,
+              () => void commands.run("acknowledge", () => settled(acknowledge(environmentIds))),
+            );
+          })
         }
       />
     </SettingsSection>
@@ -58,7 +67,7 @@ export function IdentitySection(props: {
 }) {
   const gt = useGT();
   const reset = useAtomCommand(resetMeshIdentity, "mesh reset identity");
-  const environmentIds = useMeshEnvironmentIds(props.status);
+  const targets = useAtomCommand(meshResetTargets, "mesh reset targets");
   const { commands, status } = props;
   return (
     <SettingsSection
@@ -75,10 +84,13 @@ export function IdentitySection(props: {
         loading={commands.busy === "reset"}
         disabled={commands.busy !== null || status === null}
         onPress={() =>
-          void confirmResetIdentity(
-            environmentIds,
-            () => void commands.run("reset", () => settled(reset(undefined))),
-          )
+          void commands.run("reset", async () => {
+            const environmentIds = await settled(targets(undefined));
+            await confirmResetIdentity(
+              environmentIds,
+              () => void commands.run("reset", () => settled(reset(environmentIds))),
+            );
+          })
         }
       />
     </SettingsSection>

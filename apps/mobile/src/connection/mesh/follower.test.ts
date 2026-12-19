@@ -75,8 +75,10 @@ interface Fake {
   cleaned?: Set<EnvironmentId>;
   /** Asked before a new entry is installed: true leaves it out, as a failed install does. */
   skipsInstall?: (environmentId: EnvironmentId) => boolean;
-  /** The identity reset fails (a locked key), changing nothing. */
-  resetFails?: boolean;
+  /** The identity reset fails: before it commits (a locked key), or after (`reset_incomplete`). */
+  resetFails?: "key_locked" | "reset_incomplete";
+  /** What the node itself reports as paired, whatever status was emitted. */
+  pairedNow?: ReadonlyArray<string>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -209,13 +211,16 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     },
     reset: async () => {
       calls.push("reset");
-      if (fake.resetFails === true) throw nativeFailure("key_locked");
+      if (fake.resetFails === "key_locked") throw nativeFailure("key_locked");
       grants.clear();
       forwarding.clear();
+      if (fake.resetFails === "reset_incomplete") throw nativeFailure("reset_incomplete");
     },
     acknowledgeStateReset: async () => {
       calls.push("acknowledge");
     },
+    // The node's own view; until a status names them, every machine counts as paired.
+    paired: async () => fake.pairedNow ?? (paired === null ? [] : [...paired]),
   };
   return {
     native,
@@ -3328,11 +3333,12 @@ describe("the Mesh route follower", () => {
             reason: "waiting",
             holder: { instanceId: A, environmentId: envA, label: "Studio", paired: false },
           });
-          yield* follower.handOver(B);
+          yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
           ]);
-          expect(driver.calls).toContain("forget a");
+          // Mesh Core no longer pairs A: nothing of it is forgotten there.
+          expect(driver.calls).not.toContain("forget a");
           yield* until(changes, `resume ${envA}`);
           expect((yield* SubscriptionRef.get(follower.pending)).has(B)).toBe(false);
         }),
@@ -3357,7 +3363,9 @@ describe("the Mesh route follower", () => {
             { instanceId: B, name: "studio" },
           ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === true);
-          const failed = yield* follower.handOver(B).pipe(Effect.flip);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
           expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_paired" });
           expect(current().machines).toEqual(stored().machines);
         }),
@@ -3392,7 +3400,7 @@ describe("the Mesh route follower", () => {
       ({ follower, driver, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
-          yield* follower.resetIdentity;
+          yield* follower.resetIdentity([envA, envB]);
           expect(driver.calls).toContain("reset");
           expect(current()).toEqual({ machines: [], retired: [] });
           expect([...cleaned].sort()).toEqual([envA, envB].sort());
@@ -3402,10 +3410,10 @@ describe("the Mesh route follower", () => {
   });
 
   it.effect("keeps every machine when the identity reset fails, and follows them again", () =>
-    run(fake({ resetFails: true }), stored(), ({ follower, changes, stored: current }) =>
+    run(fake({ resetFails: "key_locked" }), stored(), ({ follower, changes, stored: current }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        const failed = yield* follower.resetIdentity.pipe(Effect.flip);
+        const failed = yield* follower.resetIdentity([envA]).pipe(Effect.flip);
         expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "key_locked" });
         expect(current().machines).toEqual(stored().machines);
         yield* until(changes, `resume ${envA}`);
@@ -3418,7 +3426,7 @@ describe("the Mesh route follower", () => {
     return run(fake({ cleaned }), stored(), ({ follower, driver, changes, stored: current }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        yield* follower.acknowledgeStateReset;
+        yield* follower.acknowledgeStateReset([envA]);
         expect(current()).toEqual({ machines: [], retired: [] });
         expect(cleaned.has(envA)).toBe(true);
         expect(driver.calls.at(-1)).toBe("acknowledge");
@@ -3526,9 +3534,181 @@ describe("the Mesh route follower", () => {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "laptop" }]);
           yield* pendingWhen(follower, (all) => all.has(B));
-          yield* follower.forgetPaired(B);
+          expect(yield* follower.forgetPaired(B)).toBe("forgotten");
           expect(driver.calls).toContain("forget b");
           expect((yield* SubscriptionRef.get(follower.pending)).has(B)).toBe(false);
+        }),
+    ),
+  );
+
+  it.effect("acknowledges a retired environment a machine took back without forgetting it", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => descriptor(envA, "Studio"),
+      }),
+      { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+          expect(yield* follower.forgetRetired(envA)).toBe("takenOver");
+          expect(current().machines).toEqual([
+            { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
+          ]);
+          expect(driver.calls).not.toContain("forget b");
+        }),
+    ),
+  );
+
+  it.effect("forgets nothing of a machine learned while its Forget was being confirmed", () =>
+    run(
+      fake({ ports: new Map([[B, 50_002]]), descriptor: async () => descriptor(envB, "Laptop") }),
+      { machines: [], retired: [] },
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* until(changes, `resume ${envB}`);
+          expect(yield* follower.forgetPaired(B)).toBe("nowRegistered");
+          expect(current().machines).toHaveLength(1);
+          expect(driver.calls).not.toContain("forget b");
+        }),
+    ),
+  );
+
+  it.effect("hands nothing over for a claim that is not the one confirmed", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async () => descriptor(envA, "Studio"),
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: C, environmentId: envC })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "not_waiting" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    ),
+  );
+
+  it.effect("asks the node, not the status stream, whether the older machine is paired", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async () => descriptor(envA, "Studio"),
+        // A has paired again; its status has not arrived.
+        pairedNow: [A, B],
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_paired" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    ),
+  );
+
+  it.effect("keeps a machine paired since the state reset when it is acknowledged", () => {
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [C, 50_003],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === C ? descriptor(envC, "Laptop") : descriptor(envA, "Studio"),
+        // Only C is paired under the new identity.
+        pairedNow: [C],
+        cleaned,
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ follower, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* untilAll(changes, [`resume ${envA}`, `resume ${envC}`]);
+          expect(yield* follower.stateResetTargets).toEqual([envA]);
+          yield* follower.acknowledgeStateReset([envA]);
+          expect(current().machines).toEqual([
+            { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+          ]);
+          expect(cleaned.has(envC)).toBe(false);
+        }),
+    );
+  });
+
+  it.effect("deletes nothing beyond what the user was told a reset deletes", () =>
+    run(fake(), stored(), ({ follower, driver, changes, stored: current }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        const failed = yield* follower.resetIdentity([]).pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "MeshTargetsChangedError" });
+        expect(driver.calls).not.toContain("reset");
+        expect(current().machines).toEqual(stored().machines);
+      }),
+    ),
+  );
+
+  it.effect("forgets every binding when the identity reset commits but does not finish", () => {
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({ resetFails: "reset_incomplete", cleaned }),
+      stored(),
+      ({ follower, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.resetIdentity([envA]);
+          expect(current()).toEqual({ machines: [], retired: [] });
+          expect(cleaned.has(envA)).toBe(true);
+        }),
+    );
+  });
+
+  it.effect("keeps an earlier unfinished removal listed through an identity reset", () =>
+    run(
+      fake({
+        session: () => new Promise(() => undefined),
+        // The launch could not register it again, so its removal has not begun.
+        skipsInstall: (environmentId) => environmentId === envB,
+      }),
+      {
+        machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+        retired: [],
+        forgetting: [{ instanceId: B, environmentId: envB, label: "Laptop" }],
+      },
+      ({ follower, stored: current }) =>
+        Effect.gen(function* () {
+          yield* follower.resetIdentity(yield* follower.resetTargets);
+          expect(current()).toEqual({
+            machines: [],
+            retired: [],
+            forgetting: [{ instanceId: B, environmentId: envB, label: "Laptop" }],
+          });
         }),
     ),
   );

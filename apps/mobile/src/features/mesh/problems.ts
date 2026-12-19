@@ -71,6 +71,7 @@ function titleOf(action: MeshAction, resolve: MessageResolver): string {
 /** The native code (`MeshError`, `MeshNativeCallError`) or a hand-over's reason, if the error has one. */
 export function problemCode(error: unknown): string | null {
   if (typeof error !== "object" || error === null) return null;
+  if ("_tag" in error && error._tag === "MeshTargetsChangedError") return "targets_changed";
   if ("code" in error && typeof error.code === "string") return error.code;
   if ("reason" in error && typeof error.reason === "string") return error.reason;
   return null;
@@ -130,6 +131,10 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       );
     case "not_waiting":
       return resolve(msg("This machine no longer waits for the older record's data."));
+    case "targets_changed":
+      return resolve(
+        msg("What this would delete changed since you were asked, so nothing was done. Try again."),
+      );
     default:
       return resolve(msg("Something went wrong. Try again."));
   }

@@ -51,4 +51,6 @@ export const liveMeshNative: MeshNative = {
   disconnect: () => NoliMesh.disconnect(),
   reset: () => NoliMesh.reset(),
   acknowledgeStateReset: () => NoliMesh.acknowledgeStateReset(),
+  paired: () =>
+    NoliMesh.status().then((status) => status.servers.map((server) => server.instance_id)),
 };

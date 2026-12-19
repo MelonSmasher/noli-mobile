@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@noli/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -16,6 +15,7 @@ import {
   confirmForgetMachine,
   forgetMachine,
   forgetPairedMachine,
+  forgetRetiredEnvironment,
   handOverMachine,
   pendingMachinesAtom,
   retryMachine,
@@ -61,13 +61,6 @@ function connectionText(
   );
 }
 
-/** Every Mesh machine's environment, for what a reset of this phone's identity deletes. */
-export function useMeshEnvironmentIds(status: NodeStatus | null): readonly EnvironmentId[] {
-  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  const pending = useAtomValue(pendingMachinesAtom);
-  return meshMachines({ status, entries: catalog.entries, pending }).environmentIds;
-}
-
 function MachineRow(props: {
   readonly row: MeshMachineRow;
   readonly summary: ConnectedEnvironmentSummary | undefined;
@@ -108,8 +101,12 @@ function MachineRow(props: {
       row.name,
       () =>
         void commands.run("forget", async () => {
-          await settled(forgetPaired(row.instanceId));
-          props.onForgotten(gt`${{ machine: row.name }} was forgotten.`);
+          const outcome = await settled(forgetPaired(row.instanceId));
+          props.onForgotten(
+            outcome === "nowRegistered"
+              ? gt`${{ machine: row.name }} finished setting up meanwhile, so nothing was done. Forget it again to see what that deletes.`
+              : gt`${{ machine: row.name }} was forgotten.`,
+          );
         }),
     );
   };
@@ -130,7 +127,7 @@ function MachineRow(props: {
         navigation.navigate("SettingsEnvironmentDetail", { environmentId: state.environmentId }),
     });
   }
-  if (state.kind === "denied") {
+  if (state.kind === "denied" || state.kind === "waiting") {
     buttons.push({
       key: "retry",
       label: gt`Retry`,
@@ -138,6 +135,12 @@ function MachineRow(props: {
     });
   }
   if (state.kind === "waiting" && state.holder !== null && canHandOver(state)) {
+    // The claim the user confirms is the one handed over; a changed one hands nothing over.
+    const claim = {
+      instanceId: row.instanceId,
+      holderInstanceId: state.holder.instanceId,
+      environmentId: state.holder.environmentId,
+    };
     const holder = state.holder.label;
     buttons.push({
       key: "handOver",
@@ -146,7 +149,7 @@ function MachineRow(props: {
         confirmHandOver(
           row.name,
           holder,
-          () => void commands.run("handOver", () => settled(handOver(row.instanceId))),
+          () => void commands.run("handOver", () => settled(handOver(claim))),
         ),
     });
   }
@@ -196,7 +199,7 @@ function RetiredSection(props: {
   readonly onForgotten: (message: string) => void;
 }) {
   const gt = useGT();
-  const forget = useAtomCommand(forgetMachine, "mesh forget retired environment");
+  const forget = useAtomCommand(forgetRetiredEnvironment, "mesh forget retired environment");
   if (props.retired.length === 0) return null;
   return (
     <SettingsSection

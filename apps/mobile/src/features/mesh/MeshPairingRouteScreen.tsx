@@ -1,6 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,6 +14,8 @@ import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
 import { pairingOutcomes, pairingStep, requestIdOf } from "./pairing";
 import { ComparePanel, EndedPanel } from "./PairingPanels";
+
+const cancel = (requestId: string) => void NoliMesh.pairCancel(requestId).catch(() => {});
 
 /**
  * Pairing a machine (section 7 of .noli-port/PORT-PLAN.md, steps 2 to 6, without the first-run
@@ -39,17 +41,39 @@ export function MeshPairingRouteScreen() {
     if (done && navigation.canGoBack()) navigation.goBack();
   }, [done, navigation]);
 
+  // The pairings this route started, and whether it is gone: a pairing left open would hold its
+  // machine's approval prompt until it expires, however the route was left.
+  const owned = useRef({
+    requests: new Set<string>(),
+    confirmed: null as string | null,
+    gone: false,
+  });
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- cancels this route's unfinished pairings when it is removed (close, back, swipe)
+  useEffect(() => {
+    const mine = owned.current;
+    return () => {
+      mine.gone = true;
+      for (const requestId of mine.requests) {
+        if (requestId !== mine.confirmed) cancel(requestId);
+      }
+    };
+  }, []);
+
   const dismiss = (requestId: string) => setDismissed(new Set([...dismissed, requestId]));
   const pair = (peerId: string) =>
     void commands.run("pair", async () => {
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
-      if (requestId !== null) setStarted((current) => new Set([...current, requestId]));
+      if (requestId === null) return;
+      // Started after the route went: nobody is left to compare it.
+      if (owned.current.gone) return cancel(requestId);
+      owned.current.requests.add(requestId);
+      setStarted((current) => new Set([...current, requestId]));
     });
-  const close = () => {
-    // A pairing left open would hold its machine's approval prompt until it expires.
-    if (step.step === "compare") void NoliMesh.pairCancel(step.pairing.request_id).catch(() => {});
-    navigation.goBack();
+  const confirm = (requestId: string) => {
+    owned.current.confirmed = requestId;
+    setConfirmed(requestId);
   };
+  const close = () => navigation.goBack();
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
@@ -77,7 +101,7 @@ export function MeshPairingRouteScreen() {
             pairing={step.pairing}
             phoneName={status?.name || gt`this phone`}
             commands={commands}
-            onConfirmed={setConfirmed}
+            onConfirmed={confirm}
           />
         ) : null}
         {step.step === "ended" ? (

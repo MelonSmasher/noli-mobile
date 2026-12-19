@@ -52,6 +52,16 @@ export const retryMachine = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
+/** Acknowledges a machine's earlier environment: that retired binding and its data go, nothing else. */
+export const forgetRetiredEnvironment = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.forgetRetired",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.forgetRetired")(function* (environmentId: EnvironmentId) {
+    return yield* (yield* MeshFollowerService).forgetRetired(environmentId);
+  }),
+});
+
 /** Forget for a paired machine that has no registration yet, by its instance. */
 export const forgetPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.forgetPairedMachine",
@@ -77,8 +87,12 @@ export const handOverMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.handOverMachine",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.handOverMachine")(function* (instanceId: string) {
-    return yield* (yield* MeshFollowerService).handOver(instanceId);
+  execute: Effect.fn("mesh.handOverMachine")(function* (claim: {
+    readonly instanceId: string;
+    readonly holderInstanceId: string;
+    readonly environmentId: EnvironmentId;
+  }) {
+    return yield* (yield* MeshFollowerService).handOver(claim);
   }),
 });
 
@@ -100,23 +114,48 @@ export const turnOnMesh = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
-/** Stops every machine, resets this phone's Mesh identity, and forgets every machine's data. */
+/** The environments a reset of this phone's identity deletes, to count before asking. */
+export const meshResetTargets = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.resetTargets",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.resetTargets")(function* () {
+    return yield* (yield* MeshFollowerService).resetTargets;
+  }),
+});
+
+/**
+ * Stops every machine, resets this phone's Mesh identity, and forgets every machine's data.
+ * `expected`: the environments the user was told it deletes; more fails, with nothing done.
+ */
 export const resetMeshIdentity = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.resetIdentity",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.resetIdentity")(function* () {
-    return yield* (yield* MeshFollowerService).resetIdentity;
+  execute: Effect.fn("mesh.resetIdentity")(function* (expected: ReadonlyArray<EnvironmentId>) {
+    return yield* (yield* MeshFollowerService).resetIdentity(expected);
   }),
 });
 
-/** Forgets every machine's data, then clears the status `state_reset`. */
+/** The environments acknowledging a state reset deletes: machines Mesh Core no longer pairs. */
+export const meshStateResetTargets = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.stateResetTargets",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.stateResetTargets")(function* () {
+    return yield* (yield* MeshFollowerService).stateResetTargets;
+  }),
+});
+
+/** Forgets the machines the reset dropped, then clears the status `state_reset`. */
 export const acknowledgeMeshStateReset = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.acknowledgeStateReset",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.acknowledgeStateReset")(function* () {
-    return yield* (yield* MeshFollowerService).acknowledgeStateReset;
+  execute: Effect.fn("mesh.acknowledgeStateReset")(function* (
+    expected: ReadonlyArray<EnvironmentId>,
+  ) {
+    return yield* (yield* MeshFollowerService).acknowledgeStateReset(expected);
   }),
 });
 
