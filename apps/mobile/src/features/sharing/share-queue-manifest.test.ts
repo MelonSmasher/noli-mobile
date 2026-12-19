@@ -55,6 +55,11 @@ describe("the share extension's queue", () => {
         { shareType: "file", value: "file:///group/Shares-v2/1b2c/2.bin", originalName: "data" },
       ],
       leftOut: [{ name: "Huge.mov", reason: "too_large" }],
+      expectedBytes: {
+        "file:///group/Shares-v2/1b2c/0.heic": 10,
+        "file:///group/Shares-v2/1b2c/1.pdf": 20,
+        "file:///group/Shares-v2/1b2c/2.bin": 3,
+      },
     });
   });
 
@@ -92,9 +97,9 @@ describe("planning the queue", () => {
 
   it("imports the oldest share and leaves a write in progress alone", () => {
     const result = plan([
-      { name: "b", modifiedMs: NOW, manifest: manifest("b", 2) },
-      { name: "a", modifiedMs: NOW, manifest: manifest("a", 1) },
-      { name: ".partial-c", modifiedMs: NOW - 1000, manifest: null },
+      { name: "b", modifiedMs: NOW, manifest: manifest("b", 2), parked: false },
+      { name: "a", modifiedMs: NOW, manifest: manifest("a", 1), parked: false },
+      { name: ".partial-c", modifiedMs: NOW - 1000, manifest: null, parked: false },
     ]);
     expect(result.next?.folder).toBe("a");
     expect(result.next?.share.id).toBe("a");
@@ -103,12 +108,39 @@ describe("planning the queue", () => {
 
   it("deletes what a killed extension left, and keeps an unreadable share for a while", () => {
     const result = plan([
-      { name: ".partial-old", modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1, manifest: null },
-      { name: "no-manifest", modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1, manifest: null },
-      { name: "newer", modifiedMs: NOW - 1000, manifest: JSON.stringify({ version: 2 }) },
-      { name: "stale", modifiedMs: NOW - UNREADABLE_SHARE_MS - 1, manifest: "{" },
+      {
+        name: ".partial-old",
+        modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1,
+        manifest: null,
+        parked: false,
+      },
+      {
+        name: "no-manifest",
+        modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1,
+        manifest: null,
+        parked: false,
+      },
+      {
+        name: "newer",
+        modifiedMs: NOW - 1000,
+        manifest: JSON.stringify({ version: 2 }),
+        parked: false,
+      },
+      { name: "stale", modifiedMs: NOW - UNREADABLE_SHARE_MS - 1, manifest: "{", parked: false },
     ]);
     expect(result.next).toBeNull();
     expect(result.remove).toEqual([".partial-old", "no-manifest", "stale"]);
+  });
+
+  it("skips a parked share unless asked, so the shares after it still import", () => {
+    const folders = [
+      { name: "stuck", modifiedMs: NOW, manifest: manifest("stuck", 1), parked: true },
+      { name: "later", modifiedMs: NOW, manifest: manifest("later", 2), parked: false },
+    ];
+    const automatic = plan(folders);
+    expect(automatic.next?.folder).toBe("later");
+    expect(automatic.waiting).toBe(1);
+    const retry = planShareQueue(folders, NOW, (folder) => folder, { includeParked: true });
+    expect(retry.next?.folder).toBe("stuck");
   });
 });

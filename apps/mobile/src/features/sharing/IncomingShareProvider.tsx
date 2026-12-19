@@ -25,7 +25,7 @@ import {
   type IncomingShareDraft,
 } from "./incoming-share-model";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
-import { planShareQueue, readQueuedShare, type LeftOutShareItem } from "./share-queue-manifest";
+import { planShareQueue, type LeftOutShareItem } from "./share-queue-manifest";
 import { IncomingShareInbox } from "./incoming-share-inbox";
 import {
   persistComposerAttachmentFile,
@@ -74,19 +74,36 @@ const getIncomingSharePayloads = createIncomingSharePayloadReader({
 
 // iOS: Noli's share extension queues each share in Shares-v2/ in the App Group
 // (plugins/share-extension/ShareIntoViewController.swift), read here oldest first. Its folder goes
-// only once the share is stored in the encrypted database (the inbox clears after its write).
+// only once the share is stored in the encrypted database (the inbox clears after its write), and
+// otherwise only when the user discards it.
 let queuedShare: {
   readonly id: string;
   readonly leftOut: ReadonlyArray<LeftOutShareItem>;
-  /** Imports of it that failed part way and were kept for a retry. */
-  readonly attempts: number;
+  readonly expectedBytes: Readonly<Record<string, number>>;
   readonly recordAttempt: () => void;
   readonly delete: () => void;
 } | null = null;
 
-/** Imports that fail part way are retried this many times, then imported with what could be read. */
+/** After this many failed imports a share is parked: tried again only at launch or on Retry. */
 const QUEUED_SHARE_ATTEMPTS = 3;
 const ATTEMPTS_FILE = ".import-attempts";
+/** The next read of the queue includes parked shares (at launch, and on the user's Retry). */
+let includeParkedShares = true;
+
+/** A share link this soon after a refresh on launch or foreground is the same return to Noli. */
+const SHARE_LINK_SETTLE_MS = 2_000;
+
+/** Errors for a queued share kept after a failed import, with how to discard it. */
+const keptShares = new WeakMap<Error, () => void>();
+
+function queuedShareKept(discard: () => void, cause: unknown): Error {
+  const error = new Error(
+    m(msg("The shared files could not be saved. The share is kept; try again.")),
+    { cause },
+  );
+  keptShares.set(error, discard);
+  return error;
+}
 
 function sharesQueue() {
   const { Directory, Paths } = require("expo-file-system") as typeof import("expo-file-system");
@@ -98,12 +115,21 @@ function sharesQueue() {
   return container ? new Directory(container, "Shares-v2") : null;
 }
 
+/** Failed imports of a share so far; a counter that cannot be read counts as none. */
+function importAttempts(file: { readonly exists: boolean; textSync(): string }): number {
+  try {
+    return file.exists ? Number(file.textSync()) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * The queue's folders and what to do with them. Asked of the file system: iOS lists a folder as a
  * File, by its URL's form. Deletes what a killed extension left and unreadable shares past their
  * keep on the way.
  */
-function planQueue() {
+function planQueue(includeParked: boolean) {
   const { Directory, File, Paths } =
     require("expo-file-system") as typeof import("expo-file-system");
   const queue = sharesQueue();
@@ -113,14 +139,15 @@ function planQueue() {
     .filter((entry) => Paths.info(entry.uri).isDirectory === true)
     .map((entry) => {
       const directory = new Directory(entry.uri);
+      const share = !entry.name.startsWith(".");
       return {
         directory,
         folder: {
           name: entry.name,
           modifiedMs: directory.info().modificationTime ?? Date.now(),
-          manifest: entry.name.startsWith(".")
-            ? null
-            : manifestText(new File(directory, "manifest.json")),
+          manifest: share ? manifestText(new File(directory, "manifest.json")) : null,
+          parked:
+            share && importAttempts(new File(directory, ATTEMPTS_FILE)) >= QUEUED_SHARE_ATTEMPTS,
         },
       };
     });
@@ -128,6 +155,7 @@ function planQueue() {
     folders.map(({ folder }) => folder),
     Date.now(),
     (name) => folders.find(({ folder }) => folder.name === name)!.directory.uri,
+    { includeParked },
   );
   for (const name of plan.remove) {
     try {
@@ -145,7 +173,7 @@ function planQueue() {
             ...next,
             directory: folders.find(({ folder }) => folder.name === next.folder)!.directory,
           },
-    waiting: folders.filter(({ folder }) => readQueuedShareFolder(folder)).length,
+    waiting: plan.waiting,
   };
 }
 
@@ -162,18 +190,11 @@ function manifestText(manifest: { readonly exists: boolean; textSync(): string }
   }
 }
 
-/** Whether a folder holds a share waiting to be imported. */
-const readQueuedShareFolder = (folder: {
-  readonly name: string;
-  readonly manifest: string | null;
-}) =>
-  !folder.name.startsWith(".") &&
-  folder.manifest !== null &&
-  readQueuedShare(folder.manifest, "") !== null;
-
 function getQueuedShare(): ReadonlyArray<SharePayload> {
   queuedShare = null;
-  const { next } = planQueue();
+  const includeParked = includeParkedShares;
+  includeParkedShares = false;
+  const { next } = planQueue(includeParked);
   if (next === null) return [];
   const { directory, share } = next;
   if (share.payloads.length === 0) {
@@ -183,14 +204,17 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
   }
   const { File } = require("expo-file-system") as typeof import("expo-file-system");
   const attemptsFile = new File(directory, ATTEMPTS_FILE);
-  const attempts = Number(attemptsFile.exists ? attemptsFile.textSync() : "0") || 0;
   queuedShare = {
     id: share.id,
     leftOut: share.leftOut,
-    attempts,
+    expectedBytes: share.expectedBytes,
     recordAttempt: () => {
-      if (!attemptsFile.exists) attemptsFile.create();
-      attemptsFile.writeSync(String(attempts + 1));
+      try {
+        if (!attemptsFile.exists) attemptsFile.create();
+        attemptsFile.writeSync(String(importAttempts(attemptsFile) + 1));
+      } catch (error) {
+        console.warn("[incoming-share] could not count a failed import", error);
+      }
     },
     delete: () => directory.delete(),
   };
@@ -210,8 +234,9 @@ function clearQueuedShare(): void {
   share?.delete();
 }
 
+/** Shares waiting to be imported on their own (not parked). */
 function queuedShareCount(): number {
-  return planQueue().waiting;
+  return planQueue(false).waiting;
 }
 
 async function resolvedPayloadsForFiles(): Promise<ReadonlyArray<ResolvedSharePayload>> {
@@ -309,6 +334,14 @@ const incomingShareInbox = new IncomingShareInbox({
     const persistedUris = new Set<string>();
     // Reads and saves that failed. On iOS the queued share is kept and tried again whole.
     const failures: unknown[] = [];
+    const share = Platform.OS === "ios" ? queuedShare : null;
+    // expo-file-system reports a size it cannot read as 0, and the model would drop the file as
+    // empty: a file the extension copied with bytes in it that reads as empty is a failed read.
+    const expectNonEmpty = (uri: string, empty: boolean) => {
+      if (empty && (share?.expectedBytes[uri] ?? 0) > 0) {
+        throw new Error(`A queued shared file read as empty: ${uri.split("/").pop() ?? ""}`);
+      }
+    };
     const tracked =
       <Args extends unknown[], Result>(read: (...args: Args) => Promise<Result>) =>
       async (...args: Args): Promise<Result> => {
@@ -330,7 +363,11 @@ const incomingShareInbox = new IncomingShareInbox({
       payloads,
       resolvedPayloads,
       fileReader: {
-        readBase64: tracked(readBase64),
+        readBase64: tracked(async (uri: string) => {
+          const base64 = await readBase64(uri);
+          expectNonEmpty(uri, base64 === "");
+          return base64;
+        }),
         persistFile: tracked(async (uri: string, name: string) => {
           const persistedUri = await persistComposerAttachmentFile(
             uri,
@@ -340,7 +377,11 @@ const incomingShareInbox = new IncomingShareInbox({
           persistedUris.add(persistedUri);
           return persistedUri;
         }),
-        readSize: tracked(readFileSize),
+        readSize: tracked(async (uri: string) => {
+          const size = await readFileSize(uri);
+          expectNonEmpty(uri, (size ?? 0) === 0);
+          return size;
+        }),
         removeTemporaryFile: removeTemporaryPhoto,
         removeOwnedFile: (uri) => {
           cleanupUris.add(uri);
@@ -354,17 +395,14 @@ const incomingShareInbox = new IncomingShareInbox({
         [...persistedUris].map((uri) => removePersistedComposerAttachmentFile(uri)),
       );
     };
-    const share = Platform.OS === "ios" ? queuedShare : null;
-    if (share !== null && failures.length > 0 && share.attempts + 1 < QUEUED_SHARE_ATTEMPTS) {
+    if (share !== null && failures.length > 0) {
       // A queued share is kept whole until it imports whole: a file that could not be read or
-      // saved (a full disk, a locked device) is tried again with the rest, never dropped. After
-      // the last try it is imported with what could be read, and the rest named in its warnings.
+      // saved (a full disk, a locked device) is tried again with the rest, never dropped. After a
+      // few failures it is parked, tried again only at launch or on Retry, until the user
+      // discards it.
       await rollback();
       share.recordAttempt();
-      throw new Error(
-        m(msg("The shared files could not be saved. The share is kept; try again.")),
-        { cause: failures[0] },
-      );
+      throw queuedShareKept(share.delete, failures[0]);
     }
     // Items the extension listed but could not copy are named in the draft's warnings.
     const leftOut = Platform.OS === "ios" ? (queuedShare?.leftOut ?? []) : [];
@@ -472,11 +510,48 @@ function reportRefreshFailure(cause: unknown) {
   );
   const error =
     cause instanceof Error ? cause : new Error(m(msg("Could not import shared content.")));
-  Dialog.alert(m(msg("Could not import shared content")), error.message, [
-    { text: m(msg("Dismiss")), style: "cancel" },
-    { text: m(msg("Retry")), onPress: () => void refreshIncomingShares() },
-  ]);
+  const discard = cause instanceof Error ? keptShares.get(cause) : undefined;
+  // One alert at a time: a return from the extension can fail two refreshes in a row.
+  if (refreshFailureShown) return;
+  refreshFailureShown = true;
+  const closed = () => {
+    refreshFailureShown = false;
+  };
+  Dialog.alert(
+    m(msg("Could not import shared content")),
+    error.message,
+    [
+      { text: m(msg("Dismiss")), style: "cancel", onPress: closed },
+      ...(discard !== undefined
+        ? [
+            {
+              text: m(msg("Discard share")),
+              style: "destructive" as const,
+              onPress: () => {
+                closed();
+                try {
+                  discard();
+                } catch (discardError) {
+                  console.warn("[incoming-share] could not discard a queued share", discardError);
+                }
+                void refreshIncomingShares();
+              },
+            },
+          ]
+        : []),
+      {
+        text: m(msg("Retry")),
+        onPress: () => {
+          closed();
+          includeParkedShares = true;
+          void refreshIncomingShares();
+        },
+      },
+    ],
+    { onDismiss: closed },
+  );
 }
+let refreshFailureShown = false;
 
 // A resume while a refresh runs may carry a native handoff that refresh already
 // passed, so it queues one more refresh instead of joining the running one.
@@ -524,13 +599,21 @@ export function presentPendingIncomingShare(): void {
 
 /** App-lifetime: loads the inbox and re-ingests native handoffs on every resume. */
 export function startIncomingShareInbox(): () => void {
+  let refreshedMs = Date.now();
   void refreshIncomingShares();
   if (!receiveSharingEnabled()) return () => {};
-  const unsubscribeActive = subscribeAppActive(() => void refreshIncomingShares());
-  // The extension opens `<scheme>://share`; with Noli already active (Split View on an iPad) no
-  // return to the foreground follows, so the link itself reads the queue.
+  const unsubscribeActive = subscribeAppActive(() => {
+    refreshedMs = Date.now();
+    void refreshIncomingShares();
+  });
+  // The extension opens `<scheme>://share`. Coming back from it already refreshes on the return to
+  // the foreground; with Noli already active (Split View on an iPad) none follows, so the link
+  // itself reads the queue.
+  const scheme = Constants.expoConfig?.scheme;
+  const schemes = Array.isArray(scheme) ? scheme : scheme === undefined ? [] : [scheme];
   const links = Linking.addEventListener("url", ({ url }) => {
-    if (/^noli(-dev|-preview)?:\/\/share\/?$/.test(url)) void refreshIncomingShares();
+    const isShare = schemes.some((name) => url.replace(/\/+$/, "") === `${name}://share`);
+    if (isShare && Date.now() - refreshedMs > SHARE_LINK_SETTLE_MS) void refreshIncomingShares();
   });
   return () => {
     unsubscribeActive();

@@ -14,6 +14,7 @@ interface ManifestItem {
   readonly name?: unknown;
   readonly mimeType?: unknown;
   readonly reason?: unknown;
+  readonly bytes?: unknown;
 }
 
 /** An item the extension listed but could not copy, such as a file over its size limit. */
@@ -28,6 +29,8 @@ export interface QueuedShare {
   readonly createdMs: number;
   readonly payloads: ReadonlyArray<SharePayload>;
   readonly leftOut: ReadonlyArray<LeftOutShareItem>;
+  /** Each file payload's size as the extension copied it, by its URI: a read of 0 is a failure. */
+  readonly expectedBytes: Readonly<Record<string, number>>;
 }
 
 const isPlainFileName = (name: string) =>
@@ -69,6 +72,7 @@ export function readQueuedShare(manifestJson: string, directoryUri: string): Que
   const base = directoryUri.replace(/\/+$/, "");
   const payloads: SharePayload[] = [];
   const leftOut: LeftOutShareItem[] = [];
+  const expectedBytes: Record<string, number> = {};
   for (const entry of manifest.items as ReadonlyArray<unknown>) {
     if (entry === null || typeof entry !== "object") continue;
     const item = entry as ManifestItem;
@@ -82,9 +86,11 @@ export function readQueuedShare(manifestJson: string, directoryUri: string): Que
       isPlainFileName(item.file)
     ) {
       const mimeType = typeof item.mimeType === "string" ? item.mimeType : undefined;
+      const value = `${base}/${encodeURIComponent(item.file)}`;
+      if (typeof item.bytes === "number" && item.bytes > 0) expectedBytes[value] = item.bytes;
       payloads.push({
         shareType: fileShareType(mimeType),
-        value: `${base}/${encodeURIComponent(item.file)}`,
+        value,
         ...(mimeType ? { mimeType } : {}),
         // The name the sending app gave it; the share model names the attachment by it.
         ...(typeof item.name === "string" ? { originalName: item.name } : {}),
@@ -101,6 +107,7 @@ export function readQueuedShare(manifestJson: string, directoryUri: string): Que
     createdMs: typeof manifest.createdMs === "number" ? manifest.createdMs : 0,
     payloads,
     leftOut,
+    expectedBytes,
   };
 }
 
@@ -110,6 +117,8 @@ export interface QueueFolder {
   readonly modifiedMs: number;
   /** The manifest's text; null when there is none yet. */
   readonly manifest: string | null;
+  /** Failed to import too often to be tried on its own: only a launch or the user's Retry tries it. */
+  readonly parked: boolean;
 }
 
 /** A share the extension is still writing never takes this long; one left longer was killed. */
@@ -122,6 +131,8 @@ export interface QueuePlan {
   readonly next: { readonly folder: string; readonly share: QueuedShare } | null;
   /** Folders to delete: abandoned partial writes, and unreadable shares past their keep. */
   readonly remove: ReadonlyArray<string>;
+  /** Shares waiting to be imported on their own: readable and not parked. */
+  readonly waiting: number;
 }
 
 /**
@@ -134,9 +145,11 @@ export function planShareQueue(
   folders: ReadonlyArray<QueueFolder>,
   nowMs: number,
   directoryUri: (folder: string) => string,
+  options: { readonly includeParked: boolean } = { includeParked: false },
 ): QueuePlan {
   let next: QueuePlan["next"] = null;
   const remove: string[] = [];
+  let waiting = 0;
   for (const folder of folders) {
     const age = nowMs - folder.modifiedMs;
     if (folder.name.startsWith(".")) {
@@ -153,9 +166,11 @@ export function planShareQueue(
       }
       continue;
     }
+    if (!folder.parked) waiting += 1;
+    if (folder.parked && !options.includeParked) continue;
     if (next === null || share.createdMs < next.share.createdMs) {
       next = { folder: folder.name, share };
     }
   }
-  return { next, remove };
+  return { next, remove, waiting };
 }

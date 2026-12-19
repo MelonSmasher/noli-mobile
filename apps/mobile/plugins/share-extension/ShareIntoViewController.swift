@@ -62,6 +62,12 @@ final class ShareIntoViewController: UIViewController {
       for (index, provider) in providers.prefix(maxItems).enumerated() {
         if let item = await entry(provider, index: index, into: partial) { items.append(item) }
       }
+      if providers.count > maxItems {
+        // Listed, so Noli says how many were left out rather than losing them silently.
+        items.append([
+          "kind": "unreadable", "name": "\(providers.count - maxItems) more items", "reason": "too_many",
+        ])
+      }
       guard !items.isEmpty else {
         try? FileManager.default.removeItem(at: partial)
         return false
@@ -102,9 +108,11 @@ final class ShareIntoViewController: UIViewController {
     // A selection of text (Notes, Mail, a web page) also offers rich text or HTML; with plain text
     // on offer and no file behind it, it is shared as text, not as an .rtf or .html attachment.
     let offersPlainText = types.contains { $0.conforms(to: .plainText) }
+    let richText: [UTType] = [.text, .rtfd, .flatRTFD, .webArchive]
     let fileType = types.first(where: { $0.conforms(to: .image) })
-      ?? types.first(where: {
-        $0.conforms(to: .data) && !$0.conforms(to: .url) && !(offersPlainText && !isFile && $0.conforms(to: .text))
+      ?? types.first(where: { type in
+        type.conforms(to: .data) && !type.conforms(to: .url)
+          && !(offersPlainText && !isFile && richText.contains(where: { type.conforms(to: $0) }))
       })
     if let type = fileType {
       return await copyFile(provider, type: type, index: index, into: directory)
