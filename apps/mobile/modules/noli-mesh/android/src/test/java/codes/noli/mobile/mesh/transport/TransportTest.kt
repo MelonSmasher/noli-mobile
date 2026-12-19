@@ -972,4 +972,61 @@ class TransportTest {
       assertEquals(port, moved.first().previousPort)
     }
   }
+
+  @Test fun aMoveAForegroundCouldNotReportIsReportedByTheNext() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    transport.enterBackground()
+    transport.listenerForTests(MACHINE_A)!!.cancel()
+    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+      // A background comes while the listener is being moved: that foreground does not commit.
+      transport.afterRebindForTests = { transport.enterBackground() }
+      assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
+      transport.afterRebindForTests = null
+    }
+    val (_, listeners) = transport.enterForeground(
+      rebind = true,
+      requestedAt = transport.currentEpoch
+    )!!
+    assertNotEquals(port, listeners.first().port)
+    assertEquals(
+      "the next foreground reports the port JavaScript knows",
+      port,
+      listeners.first().previousPort
+    )
+    transport.enterBackground()
+    val (_, after) = transport.enterForeground(
+      rebind = true,
+      requestedAt = transport.currentEpoch
+    )!!
+    assertNull("a move is reported once", after.first().previousPort)
+  }
+
+  @Test fun aBindAfterAnUnreportedMoveClearsIt() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    transport.enterBackground()
+    transport.listenerForTests(MACHINE_A)!!.cancel()
+    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+      transport.afterRebindForTests = { transport.enterBackground() }
+      assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
+      transport.afterRebindForTests = null
+    }
+    // The follower binds meanwhile, and so reads where the listener is now.
+    val now = transport.bind(MACHINE_A).port
+    assertNotEquals(port, now)
+    val (_, listeners) = transport.enterForeground(
+      rebind = true,
+      requestedAt = transport.currentEpoch
+    )!!
+    assertNull("a move already read is not reported again", listeners.first().previousPort)
+  }
+
+  @Test fun aCancelledListenerReadsUnbound() {
+    val listener = MeshListener(MACHINE_A) { it.close() }
+    val port = listener.bind(0)
+    listener.cancel()
+    assertEquals(0, listener.port)
+    assertEquals(port, listener.lastBoundPort)
+  }
 }

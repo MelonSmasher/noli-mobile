@@ -89,7 +89,7 @@ export function ComparePanel(props: {
           message={gt`This pairing can't be compared: its comparison code is malformed. Cancel it and pair again.`}
         />
       ) : (
-        <View className="gap-3 rounded-2xl bg-grouped-card px-3 py-4">
+        <View className="gap-3 rounded-xl bg-grouped-card px-3 py-4">
           <EmojiGrid emoji={emoji} />
           <Text
             textRole="footnote"

@@ -3,6 +3,7 @@ package codes.noli.mobile.mesh.transport
 import java.io.IOException
 import java.net.Socket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -22,6 +23,16 @@ import java.util.concurrent.atomic.AtomicInteger
  * is closed at once. When the stream ends first, what was read reaches TCP,
  * then TCP gets its FIN and both close.
  *
+ * A machine may answer before it read the whole upload (a 401, a 413) and
+ * stop reading. A write to the stream then fails, so the forwarder stops
+ * sending but keeps reading the client, discarding what it sends, so a client
+ * that goes away is still noticed; the stream is read until it ends, so the
+ * answer reaches TCP.
+ *
+ * When the stream ends, TCP gets its FIN, and the forwarder waits briefly
+ * for the client to finish before closing: closing over bytes the client is
+ * still sending would reset the connection and could lose the answer.
+ *
  * The stream is owned from [attach] on and closed exactly once, after both
  * pumps stopped using it: [close] first shuts it down, which wakes them.
  */
@@ -37,6 +48,9 @@ class MeshForwarder(
   private val streamReleased = AtomicBoolean(false)
   private val closeDone = CountDownLatch(1)
   private var bytesToMesh = 0L
+
+  /** Counted down once the up pump stopped reading the client. */
+  private val clientDone = CountDownLatch(1)
 
   val isClosed: Boolean get() = closed.get()
 
@@ -125,19 +139,31 @@ class MeshForwarder(
       closeDone.await()
       return
     }
-    closed.set(true)
-    // Wake both pumps: a read on either side ends, a write fails.
-    if (current !== NO_STREAM) current.shutdown()
-    closeQuietly(socket)
-    if (current === NO_STREAM) streamReleased.set(true)
-    closeDone.countDown()
-    onClose(this)
+    try {
+      closed.set(true)
+      // Wake both pumps: a read on either side ends, a write fails.
+      if (current !== NO_STREAM) current.shutdown()
+      closeQuietly(socket)
+      if (current === NO_STREAM) streamReleased.set(true)
+    } finally {
+      // Whatever failed above, no other closer waits forever, and the transport lets go of it.
+      closeDone.countDown()
+      onClose(this)
+    }
   }
 
   // --- Pumps -----------------------------------------------------------
 
   /** TCP → Mesh. */
   private fun pumpUp(mesh: MeshStream) {
+    try {
+      pumpUpUntilDone(mesh)
+    } finally {
+      clientDone.countDown()
+    }
+  }
+
+  private fun pumpUpUntilDone(mesh: MeshStream) {
     val input =
       try {
         socket.getInputStream()
@@ -146,21 +172,32 @@ class MeshForwarder(
         return
       }
     val buffer = ByteArray(CHUNK)
-    try {
-      while (true) {
-        val count = input.read(buffer)
-        if (count < 0) {
-          // Half-close is not carried: keep reading the Mesh stream until it ends,
-          // unless the connection never asked for anything.
-          if (synchronized(lock) { bytesToMesh } == 0L) close()
+    // The stream stopped taking the upload: what the client sends from then on is discarded.
+    var uploadStopped = false
+    while (true) {
+      val count =
+        try {
+          input.read(buffer)
+        } catch (error: IOException) {
+          close()
           return
         }
-        if (count == 0) continue
-        mesh.write(buffer, 0, count)
-        synchronized(lock) { bytesToMesh += count }
+      if (count < 0) {
+        // Half-close is not carried: keep reading the Mesh stream until it ends,
+        // unless the connection never asked for anything.
+        if (synchronized(lock) { bytesToMesh } == 0L) close()
+        return
       }
-    } catch (error: IOException) {
-      close()
+      if (count == 0 || uploadStopped) continue
+      try {
+        mesh.write(buffer, 0, count)
+      } catch (error: IOException) {
+        // The machine stopped reading, perhaps having answered already: stop sending, and let
+        // the down pump carry its answer to the end. A close woke the down pump too.
+        uploadStopped = true
+        continue
+      }
+      synchronized(lock) { bytesToMesh += count }
     }
   }
 
@@ -175,6 +212,9 @@ class MeshForwarder(
           // Everything read so far was written: TCP gets its FIN, then both close.
           output.flush()
           socket.shutdownOutput()
+          // Briefly, the client finishes first: closing over bytes it still sends would reset
+          // the connection and could lose the answer before it was read.
+          clientDone.await(DRAIN_MS.toLong(), TimeUnit.MILLISECONDS)
           break
         }
         if (count > 0) output.write(buffer, 0, count)

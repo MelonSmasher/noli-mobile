@@ -108,7 +108,8 @@ export function createRuntimeClient(
    * its error is rethrown on its own, outside the loop.
    */
   function notify<T>(targets: Iterable<(value: T) => void>, value: T): void {
-    for (const target of targets) {
+    // A copy: one that subscribes another meanwhile does not call it with this value.
+    for (const target of Array.from(targets)) {
       try {
         target(value);
       } catch (error) {

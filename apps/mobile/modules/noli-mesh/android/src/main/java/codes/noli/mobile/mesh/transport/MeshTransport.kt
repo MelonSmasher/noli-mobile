@@ -107,6 +107,12 @@ class MeshTransport(
   private var foreground = true
 
   /**
+   * The port each listener had before a rebind moved it, kept until a foreground reports it: a
+   * foreground that did not commit (a background came first) leaves it to the next one.
+   */
+  private val unreportedMoves = HashMap<String, Int>()
+
+  /**
    * Forgets in progress, by machine, and resets or disconnects in progress
    * (every machine): while one is pending, no session answer grants anything.
    */
@@ -122,6 +128,13 @@ class MeshTransport(
   internal var beforeClosingForTests: (() -> Unit)?
     get() = synchronized(lock) { beforeClosing }
     set(value) = synchronized(lock) { beforeClosing = value }
+
+  /** Tests only: runs after each listener a foreground rebound, outside the transport's lock. */
+  private var afterRebind: ((String) -> Unit)? = null
+
+  internal var afterRebindForTests: ((String) -> Unit)?
+    get() = synchronized(lock) { afterRebind }
+    set(value) = synchronized(lock) { afterRebind = value }
 
   val currentEpoch: Long get() = synchronized(lock) { epoch }
 
@@ -145,7 +158,11 @@ class MeshTransport(
           }.forEach { it.close() }
           existing.listener.restore()
         }
-        return synchronized(lock) { info(existing) }
+        return synchronized(lock) {
+          // JavaScript reads the port it is on now: a move not yet reported is old news.
+          unreportedMoves.remove(instanceId)
+          info(existing)
+        }
       }
       val listener = MeshListener(instanceId) { socket -> accepted(socket, instanceId) }
       listener.bind(0)
@@ -292,31 +309,39 @@ class MeshTransport(
     requestedAt: Long
   ): Pair<Long, List<MeshListenerInfo>>? {
     if (!foregroundWouldCommit(requestedAt)) return null
-    val moved = HashMap<String, Int>()
     if (rebind) {
       synchronized(bindLock) {
         for (machine in synchronized(lock) { machines.values.toList() }) {
           // A background that came meanwhile wins: no more listeners are touched for a stale resume.
           if (!foregroundWouldCommit(requestedAt)) return null
-          val previous = machine.listener.port
+          // An unbound listener's previous port is the one it last had.
+          val previous = machine.listener.port.takeIf { it != 0 } ?: machine.listener.lastBoundPort
           val now =
             try {
               machine.listener.rebind()
             } catch (error: MeshFailure) {
               0
             }
-          if (now != previous && previous != 0) moved[machine.instanceId] = previous
+          // The first port not yet reported is the one JavaScript knows.
+          if (now != previous && previous != 0) {
+            synchronized(lock) { unreportedMoves.putIfAbsent(machine.instanceId, previous) }
+          }
+          synchronized(lock) { afterRebind }?.invoke(machine.instanceId)
         }
       }
     }
     return synchronized(lock) {
       // Stale, or the transport never left the foreground (a replayed start):
-      // nothing to commit, and nothing in flight is abandoned.
+      // nothing to commit, and nothing in flight is abandoned. A move stays for the next one.
       if (epoch != requestedAt || foreground) return@synchronized null
       epoch += 1
       foreground = true
+      val moved = HashMap(unreportedMoves)
+      unreportedMoves.clear()
       epoch to
-        machines.values.map { info(it, moved[it.instanceId]) }.sortedBy { it.instanceId }
+        machines.values.map { machine ->
+          info(machine, moved[machine.instanceId]?.takeIf { it != machine.listener.port })
+        }.sortedBy { it.instanceId }
     }
   }
 
@@ -654,8 +679,12 @@ class MeshTransport(
     generation: Long
   ) {
     val dialer = dialerRef.get() ?: return forwarder.close()
-    // Nothing is dialled for a connection that closed, or after a background, while it waited for a lane.
-    if (forwarder.isClosed || currentEpoch != started) return forwarder.close()
+    // Nothing is dialled for a connection that closed while it waited for a lane, or once its
+    // grant is gone (a background, a refusing listener, a forget or a denial): the stream would
+    // only be closed again.
+    if (forwarder.isClosed || !synchronized(lock) { isCurrent(instanceId, started, generation) }) {
+      return forwarder.close()
+    }
     val dialled = runCatching { dialer.dial(instanceId, forwarded = true) }.mapFailure()
     dialled.onSuccess { stream ->
       if (synchronized(lock) { isCurrent(instanceId, started, generation) }) {

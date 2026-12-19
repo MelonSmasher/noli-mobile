@@ -14,15 +14,11 @@ export function ConnectionFormField({ label, className, ...inputProps }: Connect
       <AppText
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        className="text-2xs font-noli-bold tracking-[0.8px] uppercase text-foreground-muted"
+        className="font-chrome-bold text-chrome-xs tracking-[0.8px] uppercase text-foreground-muted"
       >
         {label}
       </AppText>
-      <AppTextInput
-        {...inputProps}
-        accessibilityLabel={label}
-        className="rounded-[14px] px-4 py-3.5"
-      />
+      <AppTextInput {...inputProps} accessibilityLabel={label} className="rounded-sm px-4 py-3.5" />
     </View>
   );
 }

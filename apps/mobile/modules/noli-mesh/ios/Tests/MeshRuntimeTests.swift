@@ -372,6 +372,32 @@ final class MeshRuntimeTests: XCTestCase {
         runtime.detach(second)
     }
 
+    func testADetachedViewIsTurnedAway() async throws {
+        _ = try await runtime.start()
+        let before = runtime.diagnostics().liveModules
+        let view = runtime.attach()
+        XCTAssertEqual(runtime.diagnostics().liveModules, before + 1)
+        runtime.detach(view)
+        runtime.detach(view)
+        XCTAssertEqual(runtime.diagnostics().liveModules, before, "a view counts once, however often it detaches")
+        // A late call from a runtime already torn down: nothing would ever end its wait.
+        do {
+            _ = try await runtime.nextStatus(after: UInt64.max - 1, view: view)
+            XCTFail("a detached view's status call was parked")
+        } catch let failure as MeshFailure {
+            XCTAssertEqual(failure.code, "cancelled")
+        }
+        // And an observer it registers late is never called.
+        let heard = NSLock()
+        var calls = 0
+        let saved = runtime.lock.withLock { runtime.lifecycle }
+        defer { runtime.lock.withLock { runtime.lifecycle = saved } }
+        runtime.lock.withLock { runtime.lifecycle = "foreground" }
+        runtime.observeNetwork(view: view) { heard.withLock { calls += 1 } }
+        runtime.worker.sync { runtime.announceNetwork() }
+        XCTAssertEqual(heard.withLock { calls }, 0)
+    }
+
     func testCommandsBeforeStartAreTyped() async throws {
         let fresh = MeshRuntime(
             configuration: .init(

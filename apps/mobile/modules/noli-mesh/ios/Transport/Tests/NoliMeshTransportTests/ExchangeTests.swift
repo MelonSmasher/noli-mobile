@@ -213,6 +213,24 @@ final class ExchangeTests: XCTestCase {
         }
     }
 
+    func testAChunkThatCannotFitIsRefusedAtOnce() throws {
+        // Under the limit alone, but not after the head: refused before its data, while the
+        // machine keeps the stream open, rather than waiting for bytes that could never fit.
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            _ = readRequest(dial.peer)
+            writeAll(dial.peer, Array("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3fff0\r\nabc".utf8))
+            setReceiveTimeout(dial.peer, milliseconds: 20_000)
+            _ = readToEnd(dial.peer)
+            close(dial.peer)
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        let started = Date()
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "too_large")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "refused at once")
+    }
+
     func testAnAnswerInTinyPiecesIsReadWhole() throws {
         // One byte at a time, a chunked answer still decodes (the parser keeps its place).
         let raw = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +

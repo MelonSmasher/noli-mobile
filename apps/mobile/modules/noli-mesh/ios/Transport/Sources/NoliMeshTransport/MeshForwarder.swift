@@ -21,6 +21,17 @@ import Network
 /// descriptor ends first, what was read reaches TCP, then TCP gets its FIN
 /// and both close.
 ///
+/// A machine may answer before it read the whole upload (a 401, a 413) and
+/// stop reading. A write to the descriptor then fails, so the forwarder stops
+/// sending but keeps receiving from the client, discarding it, so a client
+/// that goes away is still noticed; the descriptor is read until it ends, so
+/// the answer reaches TCP.
+///
+/// When the descriptor ends, TCP gets its FIN, and the forwarder waits
+/// briefly for the client to finish before closing: closing over bytes the
+/// client is still sending would reset the connection and could lose the
+/// answer.
+///
 /// The descriptor is owned from `attach` on and closed exactly once, in the
 /// cancel handler of the last dispatch source watching it.
 public final class MeshForwarder: @unchecked Sendable {
@@ -41,6 +52,12 @@ public final class MeshForwarder: @unchecked Sendable {
     private var pending: [UInt8] = []
     private var pendingOffset = 0
     private var tcpEnded = false
+    /// The descriptor stopped taking the upload: what TCP sends from then on is discarded.
+    private var uploadStopped = false
+    /// A TCP receive is outstanding.
+    private var receiving = false
+    /// The descriptor ended and TCP has its FIN: closing waits for the client, briefly.
+    private var awaitingClient = false
     private var bytesToMesh = 0
     private var closing = false
     private var closed = false
@@ -218,6 +235,7 @@ public final class MeshForwarder: @unchecked Sendable {
     /// closing with its request unread does not reset the connection and
     /// discard the answer before the client read it.
     private func drainThenClose() {
+        guard !closed else { return }
         queue.asyncAfter(deadline: .now() + Self.drainLimit) { [weak self] in self?.close() }
         drain()
     }
@@ -274,16 +292,40 @@ public final class MeshForwarder: @unchecked Sendable {
             content: nil,
             contentContext: .finalMessage,
             isComplete: true,
-            completion: .contentProcessed { [weak self] _ in self?.close() }
+            completion: .contentProcessed { [weak self] _ in
+                guard let self, !self.closed else { return }
+                guard !self.tcpEnded else { return self.close() }
+                // Briefly, the client finishes first: closing over bytes it still sends would reset
+                // the connection and could lose the answer before it was read. What it sends is
+                // discarded meanwhile.
+                self.awaitingClient = true
+                self.pending = []
+                self.pendingOffset = 0
+                if !self.receiving { self.receiveTCP() }
+                self.queue.asyncAfter(deadline: .now() + Self.drainLimit) { [weak self] in self?.close() }
+            }
         )
     }
 
     /// TCP → fd: the next chunk is asked for only once the last one was written.
     private func receiveTCP() {
+        receiving = true
         connection.receive(minimumIncompleteLength: 1, maximumLength: Self.chunk) { [weak self] data, _, isComplete, error in
-            guard let self, !self.closing else { return }
+            guard let self, !self.closed else { return }
+            self.receiving = false
             if error != nil {
                 self.close()
+                return
+            }
+            if self.closing {
+                // The descriptor ended: the client's last bytes are discarded until it finishes,
+                // and once TCP has its FIN, that closes both.
+                if isComplete {
+                    self.tcpEnded = true
+                    if self.awaitingClient { self.close() }
+                } else {
+                    self.receiveTCP()
+                }
                 return
             }
             if let data, !data.isEmpty {
@@ -296,6 +338,10 @@ public final class MeshForwarder: @unchecked Sendable {
     }
 
     private func drainToMesh() {
+        if uploadStopped {
+            pending = []
+            pendingOffset = 0
+        }
         while pendingOffset < pending.count {
             let count = Posix.write(fd, pending, from: pendingOffset)
             if count > 0 {
@@ -307,8 +353,11 @@ public final class MeshForwarder: @unchecked Sendable {
                 armWrite()
                 return
             } else {
-                close()
-                return
+                // The machine stopped reading, perhaps having answered already: stop sending, and
+                // let the descriptor's reads carry its answer to the end.
+                uploadStopped = true
+                pending = []
+                pendingOffset = 0
             }
         }
         pending = []

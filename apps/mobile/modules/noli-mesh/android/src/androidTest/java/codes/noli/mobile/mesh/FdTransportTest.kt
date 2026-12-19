@@ -2,6 +2,8 @@ package codes.noli.mobile.mesh
 
 import android.os.ParcelFileDescriptor
 import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import codes.noli.mobile.mesh.transport.MeshDialer
 import codes.noli.mobile.mesh.transport.MeshExchangeRequest
@@ -20,6 +22,7 @@ import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
 /**
@@ -67,6 +70,22 @@ class FdTransportTest {
         out.write(buffer, 0, read)
       }
       return out.toByteArray()
+    }
+
+    /** Whether the stream ends (EOF) within [ms]; nothing else arrives meanwhile in these tests. */
+    fun endsWithin(ms: Int): Boolean {
+      val poll = StructPollfd().apply {
+        fd = end.fileDescriptor
+        events = OsConstants.POLLIN.toShort()
+      }
+      val deadline = System.nanoTime() + ms * 1_000_000L
+      while (true) {
+        val left = ((deadline - System.nanoTime()) / 1_000_000L).toInt()
+        if (left <= 0) return false
+        if (Os.poll(arrayOf(poll), left) > 0) {
+          return Os.read(end.fileDescriptor, ByteArray(1), 0, 1) == 0
+        }
+      }
     }
 
     fun close() = end.close()
@@ -207,10 +226,11 @@ class FdTransportTest {
   fun aHalfCloseKeepsTheStreamAndEveryDescriptorIsReleased() {
     val dialer = FdDialer()
     val transport = forwarding(dialer)
+    val sawEof = AtomicBoolean(false)
     dialer.serve = { peer ->
       peer.read(7)
       // No EOF arrives from the client's half-close: the stream is not shut down.
-      Thread.sleep(300)
+      if (peer.endsWithin(300)) sawEof.set(true)
       peer.write("response".toByteArray())
       peer.close()
     }
@@ -230,6 +250,7 @@ class FdTransportTest {
       Thread.sleep(20)
     }
     assertEquals(0, transport.openConnections(machine))
+    assertFalse("the forwarder shut the stream down on the client's half-close", sawEof.get())
     val forwarded = dialer.handed.drop(1)
     assertEquals(20, forwarded.size)
     while (forwarded.any { isOpen(it) } && System.nanoTime() < deadline) Thread.sleep(20)

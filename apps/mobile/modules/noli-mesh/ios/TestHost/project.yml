@@ -41,7 +41,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.mesh-runtime
         GENERATE_INFOPLIST_FILE: YES
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ${NOLI_MESH_CONDITIONS}"
   NoliMeshTransport:
     type: framework.static
     platform: iOS

@@ -18,13 +18,16 @@ end
 mesh_core_root = File.realpath(mesh_core_link)
 mesh_core = Pathname.new(mesh_core_root).relative_path_from(Pathname.new(__dir__)).to_s
 
-# noli_mesh_dial_forwarded exists from mobile_c_abi 2. The header this build
-# compiles against decides whether the module calls it; without it no
-# listener can forward (MeshCore.forwardedDialAvailable).
+# The module needs mobile_c_abi 2 exactly: it calls noli_mesh_dial_forwarded,
+# which ABI 2 added, and the lock pins a release with it. Any other header is a
+# stale or foreign package, so pod install stops rather than build against it.
 header = File.read(File.join(mesh_core_root, 'noli_mesh.h'))
-abi = header[/#define\s+NOLI_MESH_ABI_VERSION\s+(\d+)u/, 1]
+abi = header[/^\s*#define\s+NOLI_MESH_ABI_VERSION\s+(\d+)[uU]?\b/, 1]
 raise "NoliMeshRuntime: #{mesh_core_root}/noli_mesh.h declares no NOLI_MESH_ABI_VERSION" if abi.nil?
-conditions = abi.to_i >= 2 ? '$(inherited) NOLI_MESH_FORWARDED_DIAL' : '$(inherited)'
+unless abi == '2'
+  raise "NoliMeshRuntime: #{mesh_core_root}/noli_mesh.h is mobile_c_abi #{abi}; this module needs 2. " \
+        "Run: node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android"
+end
 
 Pod::Spec.new do |s|
   s.name           = 'NoliMeshRuntime'
@@ -51,6 +54,5 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule',
-    'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => conditions,
   }
 end
