@@ -3738,7 +3738,9 @@ describe("the Mesh route follower", () => {
       ({ follower, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
-          yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }]);
+          expect(yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }])).toBe(
+            "incomplete",
+          );
           expect(current()).toEqual({ machines: [], retired: [] });
           expect(cleaned.has(envA)).toBe(true);
         }),
@@ -4724,4 +4726,53 @@ describe("the Mesh route follower", () => {
       }),
     ),
   );
+
+  it.effect("counts a response the older machine sent that could not be read as an answer", () => {
+    let sessionsOfA = 0;
+    let aGone = false;
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A && aGone
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A && aGone
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        session: (instanceId) => {
+          if (instanceId !== A) return new Promise(() => undefined);
+          sessionsOfA += 1;
+          // After B's claim, A answers its refresh with more than can be read, then is gone.
+          if (sessionsOfA === 2) {
+            aGone = true;
+            return Promise.reject(nativeFailure("too_large"));
+          }
+          return Promise.resolve(guardedGrant);
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `suspend ${envA}`);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
 });

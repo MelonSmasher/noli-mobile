@@ -67,6 +67,8 @@ function MachineRow(props: {
   readonly commands: MeshCommands;
   readonly showDetails: boolean;
   readonly onForgotten: (message: string) => void;
+  /** A machine's name as its own row shows it, told apart from others of that name. */
+  readonly nameOf: (instanceId: string) => string | undefined;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -144,7 +146,10 @@ function MachineRow(props: {
       holderInstanceId: state.holder.instanceId,
       environmentId: state.holder.environmentId,
     };
-    const holder = state.holder.label;
+    // Named as its own row names it, or else with its instance, so the user knows which record.
+    const holder =
+      props.nameOf(state.holder.instanceId) ??
+      `${state.holder.label} (${state.holder.instanceId.slice(0, 8)})`;
     buttons.push({
       key: "handOver",
       label: gt`Use the older record's data`,
@@ -304,6 +309,9 @@ export function MachinesSection(props: {
             commands={props.commands}
             showDetails={props.showDetails ?? true}
             onForgotten={setNotice}
+            nameOf={(instanceId) =>
+              list.machines.find((machine) => machine.instanceId === instanceId)?.name
+            }
           />
         ))}
         <ListActionRow

@@ -93,10 +93,16 @@ export function IdentitySection(props: {
                 void commands.run("reset", async () => {
                   // Done, but what this phone keeps for the old machines could not be deleted:
                   // said now, since they stay listed as no longer paired.
-                  if ((await settled(reset(bindings))) === "leftover") {
+                  const outcome = await settled(reset(bindings));
+                  if (outcome === "leftover") {
                     Dialog.alert(
                       gt`This phone's identity was reset`,
                       gt`What it keeps for your earlier machines could not be deleted yet. Forget each of them below before you pair it again.`,
+                    );
+                  } else if (outcome === "incomplete") {
+                    Dialog.alert(
+                      gt`This phone's identity was reset`,
+                      gt`Its old key could not be deleted yet. Noli Mesh deletes it the next time it starts.`,
                     );
                   }
                 }),

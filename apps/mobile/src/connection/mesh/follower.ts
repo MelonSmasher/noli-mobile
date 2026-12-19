@@ -259,7 +259,7 @@ export interface MeshFollower {
   readonly resetIdentity: (
     expected: ReadonlyArray<MeshBinding>,
   ) => Effect.Effect<
-    "done" | "leftover",
+    "done" | "leftover" | "incomplete",
     | MeshTargetsChangedError
     | MeshNativeCallError
     | MeshMachineStoreError
@@ -372,7 +372,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       void asked.then(
         () => noteAnswer(instanceId),
         (error: unknown) => {
-          if (codeOf(error) === "denied") noteAnswer(instanceId);
+          // A refusal, or a response it could not read, came from the machine all the same.
+          if (["denied", "protocol", "too_large"].includes(codeOf(error))) noteAnswer(instanceId);
         },
       );
       return asked;
@@ -924,7 +925,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
     if (learned === true) {
-      yield* answered(instanceId);
       yield* toggle(verified, instanceId, true);
       return null;
     }
@@ -1077,7 +1077,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         Effect.gen(function* () {
           if ((stops.get(instanceId) ?? 0) !== stopsBefore) return false;
           yield* toggle(live, instanceId, true);
-          yield* answered(instanceId);
           yield* suspend(machine.environmentId, false);
           return true;
         }).pipe(Effect.uninterruptible),
@@ -2199,10 +2198,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           // Nothing changes if the reset fails before it commits (a locked key): every machine
           // follows again. One that fails after (`reset_incomplete`) has dropped every pairing,
           // so the bindings go all the same; the next start finishes the reset.
-          yield* call(() => native.reset()).pipe(
+          const finished = yield* call(() => native.reset()).pipe(
+            Effect.as(true),
             Effect.catchIf(
               (error) => error.code === "reset_incomplete",
-              (error) => Effect.logWarning("The Mesh identity reset did not finish", error),
+              (error) =>
+                Effect.logWarning("The Mesh identity reset did not finish", error).pipe(
+                  Effect.as(false),
+                ),
             ),
           );
           // A new identity starts with Mesh on, as the node does.
@@ -2211,11 +2214,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           // finish stays listed and is tried again; a save that fails leaves the old bindings,
           // shown as no longer paired, and says so (`leftover`) for the user to forget them.
           return yield* forgetBindings(confirmedIn(expected)).pipe(
-            Effect.as("done" as const),
+            // Committed, with the old key still to delete: the next start finishes it.
+            Effect.as(finished ? ("done" as const) : ("incomplete" as const)),
             Effect.catchTags({
               PlatformEnvironmentRemovalError: (error) =>
                 warnRarely("A Mesh removal after the reset did not finish yet", error).pipe(
-                  Effect.as("done" as const),
+                  Effect.as(finished ? ("done" as const) : ("incomplete" as const)),
                 ),
               MeshMachineStoreError: (error) =>
                 warnRarely("The Mesh bindings after the reset could not be saved", error).pipe(
