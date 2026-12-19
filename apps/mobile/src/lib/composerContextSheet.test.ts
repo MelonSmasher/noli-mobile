@@ -11,6 +11,7 @@ describe("contextSheetShowsKind", () => {
   it("leaves any other kind to the notice that this version can't show it", () => {
     expect(contextSheetShowsKind("work-item")).toBe(false);
     expect(contextSheetShowsKind("")).toBe(false);
+    expect(contextSheetShowsKind("constructor")).toBe(false);
   });
 });
 
@@ -24,6 +25,11 @@ describe("issueTrackerName", () => {
     expect(issueTrackerName("linear")).toBe("Linear");
     expect(issueTrackerName("jira")).toBe("Jira");
     expect(issueTrackerName("youtrack")).toBe("youtrack");
+  });
+
+  it("never names a tracker after an object's own machinery", () => {
+    expect(issueTrackerName("constructor")).toBe("constructor");
+    expect(issueTrackerName("tostring")).toBe("tostring");
   });
 });
 

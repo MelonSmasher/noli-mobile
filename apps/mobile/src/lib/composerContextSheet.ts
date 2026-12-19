@@ -49,5 +49,11 @@ const STANDALONE_TRACKER_NAMES: Readonly<Partial<Record<string, string>>> = {
 
 /** A git host's tracker takes the host's own name; any other tracker, its kind. */
 export function issueTrackerName(tracker: string): string {
-  return sourceControlClients.find(tracker)?.label ?? STANDALONE_TRACKER_NAMES[tracker] ?? tracker;
+  return (
+    sourceControlClients.find(tracker)?.label ??
+    (Object.hasOwn(STANDALONE_TRACKER_NAMES, tracker)
+      ? STANDALONE_TRACKER_NAMES[tracker]
+      : undefined) ??
+    tracker
+  );
 }
