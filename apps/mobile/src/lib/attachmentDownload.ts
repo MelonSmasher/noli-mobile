@@ -5,6 +5,7 @@ import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
 import { beginForegroundHandoff } from "./foreground-handoff";
+import { holdWhileInUse, keepUntilNextLaunch, purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { uuidv4 } from "./uuid";
 
 const ATTACHMENT_DOWNLOAD_DIRECTORY = "noli-attachment-downloads";
@@ -94,8 +95,8 @@ async function availableSharing(signal: AbortSignal) {
 }
 
 async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
-  const { Directory, File, Paths } = await import("expo-file-system");
-  const cache = new Directory(Paths.cache, ATTACHMENT_DOWNLOAD_DIRECTORY);
+  const { Directory, File } = await import("expo-file-system");
+  const cache = new Directory(purgedCacheDirectoryUri(), ATTACHMENT_DOWNLOAD_DIRECTORY);
   cache.create({ idempotent: true, intermediates: true });
   const now = Date.now();
   try {
@@ -124,12 +125,15 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
     throw error;
   }
   activeDirectories.add(directory.uri);
+  // An open preview keeps its file through a purge on going to the background.
+  const releaseHold = holdWhileInUse(directory.uri);
   let disposed = false;
   let shared = false;
   let sharing = false;
   const release = () => {
     if (!disposed || sharing) return;
     activeDirectories.delete(directory.uri);
+    releaseHold();
     // A receiver can still be reading after Android's chooser returns.
     if (!shared) removeDownloadDirectory(directory);
   };
@@ -159,6 +163,8 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
             await Sharing.shareAsync(file.uri, options);
           }
           shared = true;
+          // The receiving app may still be reading it: kept until the next launch's purge.
+          keepUntilNextLaunch(directory.uri);
         } catch (cause) {
           if (!signal.aborted) {
             throw new Error(m(msg("Could not open the share sheet. Try again.")), { cause });

@@ -46,6 +46,7 @@ export function ProviderIcon(props: ProviderIconProps) {
   if (props.provider?.trim().toLowerCase() === "antigravity") {
     return (
       <Image
+        cachePolicy="memory"
         source={require("../../assets/antigravity.png")}
         style={{ width: size, height: size }}
         contentFit="contain"

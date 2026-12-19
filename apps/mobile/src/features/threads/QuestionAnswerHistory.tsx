@@ -33,7 +33,7 @@ function AnswerFile(props: {
       {props.attachment.type === "image" && url ? (
         <Image
           source={assetImageSource(props.environmentId, resource, url)}
-          cachePolicy="memory-disk"
+          cachePolicy="memory"
           style={{ width: 160, height: 96 }}
           contentFit="contain"
         />

@@ -246,7 +246,7 @@ function ProjectFaviconImage(props: {
               ? { uri: inlineFaviconUrl }
               : { uri: faviconRequest.faviconUrl, cacheKey: faviconRequest.cacheKey }
           }
-          cachePolicy={inlineFaviconUrl !== null ? "memory" : "memory-disk"}
+          cachePolicy="memory"
           recyclingKey={faviconRequest.cacheKey}
           accessibilityLabel={gt`${{ projectTitle: props.projectTitle }} favicon`}
           style={{

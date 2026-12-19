@@ -5,16 +5,18 @@ import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
 import type { DraftComposerImageAttachment } from "./composerImages";
+import { purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import { purgeGenerationAtom } from "./purgeGeneration";
 
 const PREVIEW_CACHE_DIRECTORY = "noli-composer-previews";
 
 async function materializeDataUrlPreview(id: string, dataUrl: string): Promise<string | null> {
   const comma = dataUrl.indexOf(",");
   if (comma < 0) return null;
-  const { Directory, File, Paths } = await import("expo-file-system");
+  const { Directory, File } = await import("expo-file-system");
   const mimeType = /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? "image/jpeg";
   const extension = (mimeType.split("/")[1] ?? "jpg").replace("jpeg", "jpg");
-  const directory = new Directory(Paths.cache, PREVIEW_CACHE_DIRECTORY);
+  const directory = new Directory(purgedCacheDirectoryUri(), PREVIEW_CACHE_DIRECTORY);
   directory.create({ idempotent: true, intermediates: true });
   const file = new File(directory, `${id}.${extension}`);
   if (file.exists) return file.uri;
@@ -69,8 +71,10 @@ export class MaterializedPreviewKey implements Equal.Equal {
 }
 
 export const materializedPreviewAtom = Atom.family(({ attachment }: MaterializedPreviewKey) =>
-  Atom.make(
-    Effect.tryPromise({
+  Atom.make((get) => {
+    // A purge deletes the file; writing it again afterwards keeps the preview showing.
+    get(purgeGenerationAtom);
+    return Effect.tryPromise({
       try: () => materializePreviewOnce(attachment.id, attachment.previewUri),
       catch: (cause) => new ImagePreviewCacheError({ cause }),
     }).pipe(
@@ -79,6 +83,6 @@ export const materializedPreviewAtom = Atom.family(({ attachment }: Materialized
           Effect.as(null),
         ),
       ),
-    ),
-  ).pipe(Atom.withLabel(`composer-image-preview:${attachment.id}`)),
+    );
+  }).pipe(Atom.withLabel(`composer-image-preview:${attachment.id}`)),
 );

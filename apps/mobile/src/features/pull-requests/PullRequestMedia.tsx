@@ -195,7 +195,7 @@ export function PullRequestImageAttachment(props: {
             source={media.uri ? { uri: media.uri, cacheKey: media.cacheKey } : null}
             style={{ width: 174, height: 112 }}
             contentFit="contain"
-            cachePolicy="memory-disk"
+            cachePolicy="memory"
           />
         </View>
         <AppText numberOfLines={1} className="text-xs text-foreground-muted">

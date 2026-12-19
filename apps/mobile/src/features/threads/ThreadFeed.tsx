@@ -696,7 +696,7 @@ function MessageImage(props: {
     >
       <ExpoImage
         source={props.source}
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
         style={{ width: "100%", height: "100%" }}
         contentFit={contentFit}
         placeholder={props.handoff ? { uri: props.handoff.uri } : undefined}

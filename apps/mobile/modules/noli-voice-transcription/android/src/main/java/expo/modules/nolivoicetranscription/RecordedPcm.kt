@@ -30,7 +30,10 @@ internal suspend fun <T> withRecordedPcm(
   uri: String,
   transcribe: suspend (File) -> T
 ): T {
-  val pcm = File.createTempFile("dictation-", ".pcm", context.cacheDir)
+  // The purged cache directory (section 9.3 of .noli-port/PORT-PLAN.md), cleared on launch and on
+  // going to the background.
+  val cache = File(context.cacheDir, "noli-cache").apply { mkdirs() }
+  val pcm = File.createTempFile("dictation-", ".pcm", cache)
   try {
     try {
       decodeRecording(context, Uri.parse(uri), pcm)

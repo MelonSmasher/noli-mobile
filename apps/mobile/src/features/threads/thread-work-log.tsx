@@ -1891,7 +1891,7 @@ function ToolActivityImage(props: {
         >
           <Image
             source={props.source}
-            cachePolicy="memory-disk"
+            cachePolicy="memory"
             contentFit="contain"
             style={[
               StyleSheet.absoluteFill,

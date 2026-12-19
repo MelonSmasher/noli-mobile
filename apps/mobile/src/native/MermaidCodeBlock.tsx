@@ -1,5 +1,5 @@
 import * as Hash from "effect/Hash";
-import { File, Paths } from "expo-file-system";
+import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { T, useGT, Var } from "gt-react-native";
 import type { DiagramType } from "pele/lazy";
@@ -11,6 +11,7 @@ import { FilePreviewModal } from "../components/ui/FilePreviewModal";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { mermaidSvgForNative, withDiagramBackground } from "../lib/mermaidSvg";
 import { themeColorWithAlpha } from "../lib/mobileTheme";
+import { purgedCacheDirectoryUri } from "../lib/purgedCacheFiles";
 import { CodeBlockFrame, CodeBlockHeaderButton } from "./CodeBlockFrame";
 import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
 
@@ -103,7 +104,7 @@ const EXPORT_LONGEST_SIDE = 3072;
 /** Named by content, so a theme change never shows a stale image cached under the same URI. */
 async function writeDiagramImage(xml: string, base64: string): Promise<string> {
   const file = new File(
-    Paths.cache,
+    purgedCacheDirectoryUri(),
     "noli-diagrams",
     `${(Hash.string(xml) >>> 0).toString(36)}.png`,
   );

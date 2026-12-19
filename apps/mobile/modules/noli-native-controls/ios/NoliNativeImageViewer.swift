@@ -855,9 +855,10 @@ final class NoliImageViewerController: UIViewController, UIScrollViewDelegate, U
     // belongs to this save, since closing the viewer deletes its files before Photos may read them.
     let original = fileForPage(currentIndex).flatMap { file -> URL? in
       guard file.pathExtension.lowercased() != "svg", let source = CGImageSourceCreateWithURL(file as CFURL, nil), CGImageSourceGetCount(source) > 0 else { return nil }
-      let copy = FileManager.default.temporaryDirectory.appendingPathComponent("noli-save-\(UUID().uuidString)")
-        .appendingPathComponent(file.lastPathComponent)
       do {
+        // The purged cache, not tmp: protected while the device is locked and cleared on background.
+        let copy = try NoliPurgedCache.directory().appendingPathComponent("noli-save-\(UUID().uuidString)")
+          .appendingPathComponent(file.lastPathComponent)
         try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: file, to: copy)
         return copy

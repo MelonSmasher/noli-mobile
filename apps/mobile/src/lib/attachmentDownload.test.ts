@@ -77,6 +77,7 @@ import {
   shareLocalAttachment,
 } from "./attachmentDownload";
 import { isForegroundHandoffActive } from "./foreground-handoff";
+import { setPurgedCacheDirectoryForTests } from "./purgedCacheFiles";
 
 const NOW = 1_787_990_400_000;
 const input = {
@@ -111,6 +112,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   expect(isForegroundHandoffActive()).toBe(false);
 });
+
+setPurgedCacheDirectoryForTests("file:///cache");
 
 describe("downloadAndShareAttachment", () => {
   it("downloads the chosen environment's signed URL and shares the local file", async () => {

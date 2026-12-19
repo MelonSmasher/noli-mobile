@@ -145,6 +145,7 @@ function prepare(
   });
 }
 import type { DraftComposerAttachment } from "./composerImages";
+import { setPurgedCacheDirectoryForTests } from "./purgedCacheFiles";
 
 const environmentId = EnvironmentId.make("environment-1");
 const MINTED_ID = "pending-00000000-0000-4000-8000-000000000001-pdf";
@@ -185,6 +186,8 @@ function removeCallsFor(attachmentId: string): number {
       (target as { input: { attachmentId: string } }).input.attachmentId === attachmentId,
   ).length;
 }
+
+setPurgedCacheDirectoryForTests("file:///cache");
 
 describe("prepareTurnAttachments", () => {
   beforeEach(() => {

@@ -254,7 +254,7 @@ function ThreadMarkdownImageRequest(props: {
       <Image
         source={{ uri: props.uri, cacheKey: props.cacheKey }}
         contentFit="contain"
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
         accessible={false}
         onLoad={(event) => {
           setLoaded(true);

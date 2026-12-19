@@ -12,6 +12,11 @@ interface NoliStorageModule {
    */
   prepareStorageDirectory(name: string): string;
   /**
+   * The one directory for derived and temporary copies, `noli-cache` in the caches directory:
+   * excluded from backup, with iOS file protection `complete`. Returns its file URL.
+   */
+  preparePurgedCacheDirectory(): string;
+  /**
    * Whether protected data can be read now. iOS: false before the first unlock and while the
    * device is locked. Android: whether credential-encrypted storage is unlocked.
    */

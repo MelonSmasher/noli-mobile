@@ -75,6 +75,14 @@ public final class NoliStorageModule: Module {
       return directory.absoluteString
     }
 
+    /// The one directory for derived and temporary copies (section 9.3 of .noli-port/PORT-PLAN.md):
+    /// `Caches/noli-cache`, excluded from backup, with file protection `complete` (new files inherit
+    /// it, so they cannot be read while the device is locked). JavaScript purges it on launch and on
+    /// going to the background.
+    Function("preparePurgedCacheDirectory") { () throws -> String in
+      try NoliPurgedCache.directory().absoluteString
+    }
+
     /// The backstop for files a writer puts where iCloud and computer backups would copy them
     /// (section 9.3 of .noli-port/PORT-PLAN.md): Documents and Application Support are excluded
     /// from backup and take `completeUntilFirstUserAuthentication`, the class the vault and the
