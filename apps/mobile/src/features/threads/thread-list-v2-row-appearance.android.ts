@@ -1,8 +1,9 @@
 import { msg } from "gt-react-native";
-import { I18nManager, type ViewStyle } from "react-native";
+import type { ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { openRowRule } from "./thread-list-v2-open-rule";
 import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-3 py-2.5";
@@ -42,21 +43,7 @@ export function getThreadListV2RowAppearance(
   const style: ViewStyle = {
     backgroundColor: selected ? selectedBackgroundColor : backgroundColor,
     borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
-    // The open thread carries a lit rule on its leading edge (Noli's design language).
-    ...(selected
-      ? {
-          boxShadow: [
-            {
-              // The leading edge: left, or right in RTL.
-              offsetX: I18nManager.isRTL ? -2 : 2,
-              offsetY: 0,
-              blurRadius: 0,
-              color: theme["--color-instrument-lit"],
-              inset: true,
-            },
-          ],
-        }
-      : undefined),
+    ...(selected ? openRowRule(theme) : undefined),
   };
   const swipeContainerStyle = THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
 

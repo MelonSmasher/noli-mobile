@@ -83,7 +83,6 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
     <GlassSurface
       key={props.glassReady === false ? "entering" : "settled"}
       // Opaque on the hard floating shadow in light and dark (Noli's design language).
-      chrome={undefined}
       tintColor={Platform.OS === "ios" ? null : undefined}
       className={Platform.OS === "ios" ? "bg-transparent p-2" : "p-3"}
       style={{ borderRadius }}

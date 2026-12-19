@@ -24,32 +24,47 @@ export function RockerSwitch(props: ThemedSwitchProps) {
   const [pressed, setPressed] = useState(false);
   const focus = useFocusMark({});
   // A drag sets the switch by its direction from the touch-down point, since the pan's own
-  // translation restarts when it activates; RTL mirrors it as it does the key. The point lives in
-  // an object the gesture's callbacks share, so a quick flick reads it before any render.
+  // translation restarts when it activates; RTL mirrors it as it does the key. The gesture's
+  // callbacks share one object so a quick flick reads it before any render, and a drag never also
+  // counts as a tap where the platform does not cancel the press.
   const onDragEnd = useEffectEvent((displacementX: number) => {
     if (props.disabled || displacementX === 0) return;
     const next = I18nManager.isRTL ? displacementX < 0 : displacementX > 0;
     if (next !== on) props.onValueChange?.(next);
   });
-  const [drag] = useState(() => {
-    const start = { x: 0 };
-    return Gesture.Pan()
-      .activeOffsetX([-8, 8])
-      .failOffsetY([-12, 12])
-      .hitSlop(HIT_SLOP)
-      .runOnJS(true)
-      .onBegin((event) => {
-        start.x = event.x;
-      })
-      .onEnd((event, success) => {
-        if (success) onDragEnd(event.x - start.x);
-      });
+  const [{ drag, consumeDrag }] = useState(() => {
+    const shared = { startX: 0, dragged: false };
+    return {
+      // True once for a press that ends a drag; clearing it lets the next activation count.
+      consumeDrag: () => {
+        const dragged = shared.dragged;
+        shared.dragged = false;
+        return dragged;
+      },
+      drag: Gesture.Pan()
+        .activeOffsetX([-8, 8])
+        .failOffsetY([-12, 12])
+        .hitSlop(HIT_SLOP)
+        .runOnJS(true)
+        .onBegin((event) => {
+          shared.startX = event.x;
+          shared.dragged = false;
+        })
+        .onStart(() => {
+          shared.dragged = true;
+        })
+        .onEnd((event, success) => {
+          if (success) onDragEnd(event.x - shared.startX);
+        }),
+    };
   });
   return (
     <GestureDetector gesture={drag}>
       <Pressable
         disabled={props.disabled}
-        onPress={() => props.onValueChange?.(!on)}
+        onPress={() => {
+          if (!consumeDrag()) props.onValueChange?.(!on);
+        }}
         onFocus={focus.onFocus}
         onBlur={focus.onBlur}
         accessibilityLabel={props.accessibilityLabel}
@@ -81,7 +96,11 @@ export function RockerSwitch(props: ThemedSwitchProps) {
           >
             <KeycapLip />
           </View>
-          <FocusMark visible={focus.focused} />
+          {/* The lit key is the focus colour's hue, so the mark takes the key's ink while on. */}
+          <FocusMark
+            visible={focus.focused}
+            className={on ? "border-primary-foreground" : undefined}
+          />
         </View>
       </Pressable>
     </GestureDetector>

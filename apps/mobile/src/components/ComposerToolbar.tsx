@@ -18,6 +18,7 @@ import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { cn } from "../lib/cn";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
+import { FocusMark, useFocusMark } from "./ui/FocusMark";
 import { KeycapLip } from "./ui/KeycapLip";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
 
@@ -299,12 +300,15 @@ export function ComposerActionButton(props: {
 }) {
   const { scale, smallIconSize } = useAndroidControlSizing();
   const [pressed, setPressed] = useState(false);
+  const focus = useFocusMark({});
   const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
   const fadeIcon = props.disabled === true && props.variant !== "danger";
   return (
     <Pressable
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
@@ -348,6 +352,12 @@ export function ComposerActionButton(props: {
         </View>
         {/* A keycap: its lip shows at rest and drops while pressed. */}
         <KeycapLip hidden={props.disabled || pressed} />
+        <FocusMark
+          visible={focus.focused}
+          className={
+            props.variant === "danger" ? "border-danger-foreground" : "border-primary-foreground"
+          }
+        />
       </View>
     </Pressable>
   );
@@ -371,6 +381,7 @@ export function ComposerToolbarButton(props: {
 }) {
   const variant = props.variant ?? "default";
   const [pressed, setPressed] = useState(false);
+  const focus = useFocusMark({});
   const isCircle = !props.label && props.showChevron === false;
   const iconTintClassName =
     variant === "primary"
@@ -390,6 +401,8 @@ export function ComposerToolbarButton(props: {
       onPress={props.onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       className={cn(
         "relative h-[44px] max-w-[172px] flex-row items-center justify-center overflow-hidden rounded-sm border active:opacity-70 android:h-[48px]",
         isCircle ? "w-[44px] android:w-[48px]" : "gap-2 px-3.5 android:min-w-[48px]",
@@ -463,6 +476,17 @@ export function ComposerToolbarButton(props: {
         />
       )}
       <KeycapLip hidden={props.disabled || pressed} />
+      <FocusMark
+        visible={focus.focused}
+        // On a filled key the focus colour can match the fill, so the mark takes the label's ink.
+        className={
+          variant === "primary" || (variant === "default" && props.active)
+            ? "border-primary-foreground"
+            : variant === "danger"
+              ? "border-danger-foreground"
+              : undefined
+        }
+      />
     </Pressable>
   );
 }

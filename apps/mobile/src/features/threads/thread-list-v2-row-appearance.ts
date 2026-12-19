@@ -1,8 +1,9 @@
 import { msg } from "gt-react-native";
-import { I18nManager, type ViewStyle } from "react-native";
+import type { ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { openRowRule } from "./thread-list-v2-open-rule";
 import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-5 py-2.5";
@@ -28,22 +29,6 @@ export const selectedThreadRowColors = {
 
 export function getThreadListV2NewBranchMenuTitle(_branch: string, resolve: MessageResolver = m) {
   return resolve(msg("New thread on branch"));
-}
-
-/** The open thread carries a lit rule on its leading edge (Noli's design language). */
-export function openRowRule(theme: MobileThemeVariables): ViewStyle {
-  return {
-    boxShadow: [
-      {
-        // The leading edge: left, or right in RTL.
-        offsetX: I18nManager.isRTL ? -2 : 2,
-        offsetY: 0,
-        blurRadius: 0,
-        color: theme["--color-instrument-lit"],
-        inset: true,
-      },
-    ],
-  };
 }
 
 export function getThreadListV2RowAppearance(

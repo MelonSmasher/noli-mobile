@@ -102,8 +102,8 @@ export function BrowserChrome(props: {
 }
 
 /**
- * Safari's bar: frosted and tinted by the page (`pageColor`), with round controls and a centered
- * host. `compact`, while the page scrolls down, shrinks it to a small host pill that expands it.
+ * Safari's bar, drawn opaque and tinted by the page (`pageColor`), with square controls and a
+ * centered host. `compact`, while the page scrolls down, shrinks it to a small host tab that expands it.
  */
 function BrowserBar(
   props: BrowserBarProps & {
@@ -170,9 +170,9 @@ function BrowserBar(
               : "flex-row items-center gap-2 px-3"
           }
         >
-          <RoundButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
+          <BarButton icon="xmark" label={gt`Close browser`} ink={ink} onPress={props.onClose} />
           {props.canGoBack ? (
-            <RoundButton
+            <BarButton
               icon="chevron.left"
               label={gt({ context: "browser history" })`Back`}
               ink={ink}
@@ -226,7 +226,7 @@ function BrowserBar(
           </View>
           {props.trailing}
           {props.onMaximize ? (
-            <RoundButton
+            <BarButton
               icon="arrow.up.left.and.arrow.down.right"
               label={gt`Maximize page`}
               ink={ink}
@@ -329,7 +329,7 @@ type Ink = "light" | "dark";
 
 const StyledGlassView = withUniwind(GlassView, { style: { fromClassName: "className" } });
 
-function RoundButton(props: {
+function BarButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
   readonly ink: Ink;
