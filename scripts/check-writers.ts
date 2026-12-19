@@ -55,7 +55,16 @@ const SCRIPT_WRITERS: ReadonlyArray<Writer> = [
     /\b(?:documentDirectory|cacheDirectory)\b/g,
     ["FileSystem.documentDirectory + 'x'", "cacheDirectory"],
   ],
-  ["expo-image disk cache", /\bwriteToCacheAsync\b/g, ["Image.writeToCacheAsync(ref, key)"]],
+  [
+    "expo-image disk cache",
+    /\bwriteToCacheAsync\b|Image\.(?:loadAsync|prefetch)\b|\buseImage\(/g,
+    [
+      "Image.writeToCacheAsync(ref, key)",
+      "ExpoImage.loadAsync(source)",
+      "Image.prefetch(urls)",
+      "useImage(source)",
+    ],
+  ],
   [
     "database or key-value store",
     /\b(?:open|deserialize)Database(?:Sync|Async)\b|expo-sqlite\/kv-store|@react-native-async-storage|\bMMKV\b|\bcreateMMKV\b/g,
@@ -468,15 +477,21 @@ const ALLOWED: ReadonlyArray<
   ],
 ];
 
-const SCRIPT_FILES = [...tracked(`${APP}/src`, `${APP}/modules`), `${APP}/index.ts`].filter(
+// Patches change dependencies' code the app ships, so both kinds of pattern search them.
+const PATCHES = tracked("patches").filter((file) => file.endsWith(".patch"));
+const SCRIPT_FILES = [
+  ...tracked(`${APP}/src`, `${APP}/modules`),
+  `${APP}/index.ts`,
+  ...PATCHES,
+].filter(
   (file) =>
-    /\.[cm]?[jt]sx?$/.test(file) &&
+    /\.(?:[cm]?[jt]sx?|patch)$/.test(file) &&
     !/\.test(?:-support)?\.[cm]?[jt]sx?$/.test(file) &&
     !/\/(?:Tests|TestHost|androidTest|test|vendor|build|\.cxx|nitrogen|node_modules)\//.test(file),
 );
-const NATIVE_FILES = tracked(`${APP}/modules`, `${APP}/plugins`).filter(
+const NATIVE_FILES = tracked(`${APP}/modules`, `${APP}/plugins`, "patches").filter(
   (file) =>
-    /\.(?:swift|kt|java|mm?|c|cc|cpp|h|hpp)$/.test(file) &&
+    /\.(?:swift|kt|java|mm?|c|cc|cpp|h|hpp|patch)$/.test(file) &&
     !/\/(?:Tests|TestHost|androidTest|test|vendor|build|\.cxx|nitrogen)\//.test(file),
 );
 

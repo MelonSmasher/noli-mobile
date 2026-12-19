@@ -5,6 +5,7 @@ import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { forgetSentImagesUnder } from "./sentImageHandoff";
 import { purgeGenerationAtom } from "./purgeGeneration";
+import { makePurgeSchedule } from "./purgeSchedule";
 
 /**
  * Purges the directory, and expo-image's own disk cache, which this app never asks for. A launch
@@ -39,28 +40,19 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
  * gate. What a purge removed is written again only once the app is back in the foreground.
  */
 export function installPurgedCache(): () => void {
-  const purge = (when: "launch" | "background") =>
-    purgePurgedCache(when).catch((cause: unknown) =>
-      console.warn("[storage] could not purge the cache directory", cause),
-    );
-  // What a purge removed is written again once it has finished and the app is in the foreground,
-  // never in the background. Purges run one after another.
-  let rewritePending = true;
-  const rewriteWhenActive = () => {
-    if (!rewritePending || AppState.currentState !== "active") return;
-    rewritePending = false;
-    appAtomRegistry.update(purgeGenerationAtom, (generation) => generation + 1);
-  };
-  let purging = purge("launch");
-  void purging.then(rewriteWhenActive);
+  const schedule = makePurgeSchedule<"launch" | "background">({
+    purge: (when) =>
+      purgePurgedCache(when).catch((cause: unknown) =>
+        console.warn("[storage] could not purge the cache directory", cause),
+      ),
+    isActive: () => AppState.currentState === "active",
+    rewrite: () => appAtomRegistry.update(purgeGenerationAtom, (generation) => generation + 1),
+  });
+  void schedule.purge("launch");
   const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "background") {
-      // Files a share sheet or an open preview uses are held, so the purge leaves them.
-      rewritePending = true;
-      purging = purging.then(() => purge("background"));
-    } else if (state === "active") {
-      void purging.then(rewriteWhenActive);
-    }
+    // Files a share sheet or an open preview uses are held, so the purge leaves them.
+    if (state === "background") void schedule.purge("background");
+    else if (state === "active") schedule.activated();
   });
   return () => subscription.remove();
 }

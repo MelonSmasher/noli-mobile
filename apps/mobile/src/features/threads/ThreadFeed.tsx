@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -199,6 +200,7 @@ import {
   sentImageHandoff,
   type SentImageHandoff,
 } from "../../lib/sentImageHandoff";
+import { purgeGenerationAtom } from "../../lib/purgeGeneration";
 import { messageImageGallery } from "./messageImageGallery";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -663,6 +665,11 @@ function MessageImage(props: {
 }) {
   const imageStyle = useResolveClassNames(props.className);
   const [loadedSize, setSize] = useState<{ width: number; height: number } | null>(null);
+  const sourceUri =
+    typeof props.source === "object" && props.source !== null && "uri" in props.source
+      ? props.source.uri
+      : undefined;
+  const [loadedUri, setLoadedUri] = useState<string | undefined | null>(null);
   // Until it loads, assume a handed-off image is a photo larger than the bubble's caps.
   const size =
     loadedSize ??
@@ -694,14 +701,23 @@ function MessageImage(props: {
             : undefined,
       ]}
     >
+      {/* The handed-off pixels show behind until this source loads. expo-image's own placeholder
+          would cache them on disk whatever the cachePolicy. */}
+      {props.handoff && loadedUri !== sourceUri ? (
+        <ExpoImage
+          source={{ uri: props.handoff.uri }}
+          cachePolicy="memory"
+          style={StyleSheet.absoluteFill}
+          contentFit={contentFit}
+        />
+      ) : null}
       <ExpoImage
         source={props.source}
         cachePolicy="memory"
         style={{ width: "100%", height: "100%" }}
         contentFit={contentFit}
-        placeholder={props.handoff ? { uri: props.handoff.uri } : undefined}
-        placeholderContentFit={contentFit}
         onLoad={(event) => {
+          setLoadedUri(sourceUri);
           if (props.maxWidth !== undefined) setSize(event.source);
           props.onLoad?.(event.source);
         }}
@@ -1019,6 +1035,8 @@ function UserMessageMedia(props: {
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
 }) {
+  // A purge drops handoffs whose files it deleted; read them again once it has.
+  useAtomValue(purgeGenerationAtom);
   const attachments = [...props.pendingAttachments, ...props.attachments];
   const collage = attachments.length > 1 && attachments.every(isImageAttachment);
   const imageProps = (index: number) => ({

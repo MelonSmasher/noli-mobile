@@ -5,6 +5,8 @@ const ELEMENT_MESSAGE =
 const CALL_MESSAGE =
   'expo-image\'s prefetch must pass "memory", and loadAsync and writeToCacheAsync go through its disk cache: keep images in memory or in the purged cache directory (section 9.3 of .noli-port/PORT-PLAN.md).';
 
+const PLACEHOLDER_MESSAGE =
+  "expo-image caches a placeholder on disk whatever the cachePolicy: draw it as its own memory-only Image behind this one (section 9.3 of .noli-port/PORT-PLAN.md).";
 const LOAD_MESSAGE =
   "Import expo-image statically, so this rule can see how it caches; a file that must load it lazily disables the rule with its reason (section 9.3 of .noli-port/PORT-PLAN.md).";
 
@@ -98,6 +100,9 @@ export default defineRule({
           }
           if (attribute.name.type === "JSXIdentifier" && attribute.name.name === "cachePolicy") {
             memory = isMemoryLiteral(attribute.value as ESTree.Node | null);
+          }
+          if (attribute.name.type === "JSXIdentifier" && attribute.name.name === "placeholder") {
+            context.report({ node: attribute, message: PLACEHOLDER_MESSAGE });
           }
         }
         if (!memory) context.report({ node, message: ELEMENT_MESSAGE });

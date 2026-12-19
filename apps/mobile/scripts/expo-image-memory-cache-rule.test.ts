@@ -28,8 +28,9 @@ export const c = <Image source="x" />;
 export const d = <Image source="x" cachePolicy="disk" />;
 export const e = <Image cachePolicy="memory" {...props} />;
 export const f = <Backdrop source="x" />;
-export const g = <Image {...props} cachePolicy="memory" />;`,
-    reports: 4,
+export const g = <Image {...props} cachePolicy="memory" />;
+export const h = <Image source="x" cachePolicy="memory" placeholder={{ uri: "y" }} />;`,
+    reports: 5,
   },
   "calls.ts": {
     source: `import { Image } from "expo-image";
