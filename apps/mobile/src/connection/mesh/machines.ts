@@ -57,8 +57,8 @@ export const forgetRetiredEnvironment = createRuntimeCommand(connectionAtomRunti
   label: "mesh.forgetRetired",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.forgetRetired")(function* (environmentId: EnvironmentId) {
-    return yield* (yield* MeshFollowerService).forgetRetired(environmentId);
+  execute: Effect.fn("mesh.forgetRetired")(function* (binding: MeshBinding) {
+    return yield* (yield* MeshFollowerService).forgetRetired(binding);
   }),
 });
 

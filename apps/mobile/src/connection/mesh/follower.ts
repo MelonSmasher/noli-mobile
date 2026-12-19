@@ -223,7 +223,7 @@ export interface MeshFollower {
    * never a machine. `takenOver`: a machine took it back meanwhile, and nothing was deleted.
    */
   readonly forgetRetired: (
-    environmentId: EnvironmentId,
+    binding: MeshBinding,
   ) => Effect.Effect<
     "forgotten" | "takenOver",
     MeshMachineStoreError | PlatformEnvironmentRemovalError
@@ -625,7 +625,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * earlier environment came back takes it over again. Two machines never share an environment id.
    */
   const learn = Effect.fn("mobile.mesh.learnMachine")(function* (instanceId: string, name: string) {
-    const descriptor = readDescriptor(yield* call(() => native.descriptor(instanceId)));
+    const answer = yield* call(() => native.descriptor(instanceId));
+    // It answered as itself, whatever the answer says or becomes: kept before anything else.
+    yield* answered(instanceId);
+    const descriptor = readDescriptor(answer);
     if (Option.isNone(descriptor)) return false;
     const { environmentId } = descriptor.value;
     const label = descriptor.value.label || name;
@@ -1648,10 +1651,19 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * Forgets a retired binding, and only that: moved to `forgetting` in the save itself, so a
    * machine that took the environment over meanwhile keeps it, and nothing is deleted.
    */
-  const forgetRetiredBinding = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
+  const forgetRetiredBinding = Effect.fnUntraced(function* (
+    environmentId: EnvironmentId,
+    instanceId?: string,
+  ) {
     let removed = false;
     yield* markedRemoved(environmentId, (latest) => {
-      const binding = latest.retired.find((other) => other.environmentId === environmentId);
+      // The binding the user was shown, as it still stands: another machine's retired binding
+      // for the environment (taken back, then retired again) is not this one.
+      const binding = latest.retired.find(
+        (other) =>
+          other.environmentId === environmentId &&
+          (instanceId === undefined || other.instanceId === instanceId),
+      );
       removed = binding !== undefined;
       if (binding === undefined) return latest;
       return withForgetting(
@@ -1671,12 +1683,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const forgetRetired: MeshFollower["forgetRetired"] = Effect.fn("mobile.mesh.forgetRetired")(
-    function* (environmentId) {
+    function* ({ instanceId, environmentId }) {
       yield* requireSeeded;
       const current = yield* Ref.get(document);
       // Listed already by an acknowledgement whose removal did not finish: tried again, as
       // Forget does, unless a machine holds the environment now.
-      const listed = current.forgetting?.find((binding) => binding.environmentId === environmentId);
+      const listed = current.forgetting?.find(
+        (binding) => binding.environmentId === environmentId && binding.instanceId === instanceId,
+      );
       if (listed !== undefined && (yield* holderOf(environmentId)) === undefined) {
         if (!removing.has(environmentId)) yield* reattach([listed]);
         if (!removing.has(environmentId)) {
@@ -1685,7 +1699,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         yield* applyRemoved(environmentId);
         return "forgotten" as const;
       }
-      return yield* forgetRetiredBinding(environmentId);
+      return yield* forgetRetiredBinding(environmentId, instanceId);
     },
   );
 
@@ -1895,6 +1909,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const handOver: MeshFollower["handOver"] = Effect.fn("mobile.mesh.handOver")(function* (claim) {
+    // The foreground the user asked in: the command keeps to it, from before the holds on.
+    const began = yield* Ref.get(epoch);
+    if (!(yield* Ref.get(foreground)))
+      return yield* new MeshNativeCallError({ code: "background" });
     yield* requireSeeded;
     const { instanceId, holderInstanceId, environmentId } = claim;
     /** The claim the user confirmed, still as it stands: anything else hands nothing over. */
@@ -1915,7 +1933,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         // itself is another machine, and keeps its record: one that answered at any time this
         // foreground (a descriptor, a denial, a forward), or one that answers a read now.
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
-        const began = yield* Ref.get(epoch);
         /** The command's foreground still holds: the app has not left it, even for a moment. */
         const stillForeground = Effect.gen(function* () {
           if ((yield* Ref.get(foreground)) && (yield* Ref.get(epoch)) === began) return;

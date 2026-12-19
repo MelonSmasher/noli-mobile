@@ -29,7 +29,7 @@ export function MachinePicker(props: {
   const searching = commands.busy === "discover";
 
   const discover = () =>
-    void commands.run("discover", () => NoliMesh.discover()).then(() => setSearched(true));
+    void commands.run("discover", () => NoliMesh.discover()).then((ok) => ok && setSearched(true));
   const lookOnce = useEffectEvent(discover);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once when the list opens
   useEffect(() => {

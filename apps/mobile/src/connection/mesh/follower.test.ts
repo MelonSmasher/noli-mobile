@@ -3577,7 +3577,9 @@ describe("the Mesh route follower", () => {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "studio" }]);
           yield* until(changes, `resume ${envA}`);
-          expect(yield* follower.forgetRetired(envA)).toBe("takenOver");
+          expect(yield* follower.forgetRetired({ instanceId: A, environmentId: envA })).toBe(
+            "takenOver",
+          );
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
           ]);
@@ -3955,10 +3957,14 @@ describe("the Mesh route follower", () => {
       { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
       ({ follower, stored: current }) =>
         Effect.gen(function* () {
-          const failed = yield* follower.forgetRetired(envA).pipe(Effect.flip);
+          const failed = yield* follower
+            .forgetRetired({ instanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
           expect(failed).toMatchObject({ _tag: "PlatformEnvironmentRemovalError" });
           keep = false;
-          expect(yield* follower.forgetRetired(envA)).toBe("forgotten");
+          expect(yield* follower.forgetRetired({ instanceId: A, environmentId: envA })).toBe(
+            "forgotten",
+          );
           expect(cleaned.has(envA)).toBe(true);
           expect(current()).toEqual({ machines: [], retired: [] });
         }),
@@ -4177,6 +4183,65 @@ describe("the Mesh route follower", () => {
             expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "unavailable" });
             expect(current().machines).toEqual(stored().machines);
             expect(driver.calls).not.toContain("forget a");
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "keeps a machine's answer even when the environment it reports is held by another",
+    () => {
+      let readsOfA = 0;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+            [C, 50_003],
+          ]),
+          // A answers once, reporting C's environment (so it is claimed), then is unreachable.
+          waitReady: (instanceId) =>
+            instanceId === A && readsOfA >= 1
+              ? Promise.reject(nativeFailure("unavailable"))
+              : Promise.resolve(),
+          descriptor: (instanceId) => {
+            if (instanceId === B) return Promise.resolve(descriptor(envA, "Studio"));
+            if (instanceId === C) return Promise.resolve(descriptor(envC, "Laptop"));
+            readsOfA += 1;
+            return readsOfA === 1
+              ? Promise.resolve(descriptor(envC, "Studio"))
+              : Promise.reject(nativeFailure("unavailable"));
+          },
+          session: () => new Promise(() => undefined),
+        }),
+        {
+          machines: [
+            { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+            { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+          ],
+          retired: [],
+        },
+        ({ follower, driver, stored: current }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "studio" },
+              { instanceId: C, name: "laptop" },
+            ]);
+            yield* pendingWhen(
+              follower,
+              (all) => all.get(B)?.holder !== undefined && all.get(A) !== undefined,
+            );
+            const failed = yield* follower
+              .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+              .pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+            expect(
+              current()
+                .machines.map((machine) => machine.instanceId)
+                .sort(),
+            ).toEqual([A, C].sort());
           }),
       );
     },

@@ -222,7 +222,12 @@ function RetiredSection(props: {
               retired,
               () =>
                 void props.commands.run("forget", async () => {
-                  const outcome = await settled(forget(retired.environmentId));
+                  const outcome = await settled(
+                    forget({
+                      instanceId: retired.instanceId,
+                      environmentId: retired.environmentId,
+                    }),
+                  );
                   props.onForgotten(
                     outcome === "takenOver"
                       ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
