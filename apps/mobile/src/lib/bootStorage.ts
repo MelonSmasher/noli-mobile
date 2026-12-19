@@ -2,17 +2,44 @@ import { msg } from "gt-react-native";
 import { Alert, AppState } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
+import { noliVault } from "../../modules/noli-vault";
 import { m } from "../i18n/messages";
 import { waitForProtectedData } from "./protectedData";
-import { storageGate, type StorageGateSteps } from "./storageGate";
+import {
+  storageGate,
+  type OpenedStorage,
+  type StorageGateSteps,
+  type StorageOpening,
+} from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
 
-function nativeSteps(): StorageGateSteps {
+/** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
+const STORAGE_DIRECTORY = "noli-storage";
+/** Upstream's client database, renamed. */
+const DATABASE_NAME = "noli-client.db";
+/** The vault's sealed files. */
+const SEALED_DIRECTORY = "sealed";
+
+/**
+ * Steps 3 and 4 of the gate: the vault holds the database key in SQLite's keying extension, then
+ * expo-sqlite opens the database, which the extension keys inside SQLite's own open.
+ */
+async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
+  const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
+  const cache = await noliVault().prepareCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+  if (cache.state !== "ready") return cache;
+  const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
+  const database = await SQLite.openDatabaseAsync(DATABASE_NAME, {}, directory);
+  return { state: "ready", storage: { database, discarded: cache.discarded } };
+}
+
+function nativeSteps(): StorageGateSteps<OpenedStorage> {
   let asked = false;
   return {
     waitForProtectedData,
     whenBackstopHolds: whenStorageProtected,
     runLegacyWipe: () => noliStorage().runLegacyWipe(),
+    openStorage,
     onRetrySignal: (listener) => {
       const unlock = noliStorage().addListener("protectedDataAvailable", listener);
       const foreground = AppState.addEventListener("change", (state) => {
@@ -48,9 +75,27 @@ function nativeSteps(): StorageGateSteps {
  */
 export function bootStorage(): Promise<void> {
   const steps = nativeSteps();
+  void storageGate.whenStorageOpened().then(({ discarded }) => {
+    if (discarded !== null) noticeDiscardedStorage();
+  });
   return storageGate.start(steps).catch((cause: unknown) => {
     // A step threw where it should only have waited: storage stays closed, and the user is told.
     steps.warn("[storage] the storage gate stopped", cause);
     steps.onStuck();
   });
+}
+
+/**
+ * The vault found a database it could not open (restored without its key, or not opened by it)
+ * and replaced it with an empty one. What the machines hold comes back; what was only here is lost.
+ */
+function noticeDiscardedStorage(): void {
+  Alert.alert(
+    m(msg("Noli started over on this phone")),
+    m(
+      msg(
+        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
+      ),
+    ),
+  );
 }

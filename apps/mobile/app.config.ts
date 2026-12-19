@@ -313,7 +313,21 @@ const config: ExpoConfig = {
     // Excludes every Android backup domain. expo-secure-store's own plugin would set the same
     // manifest attributes, so it is not listed (section 4.1 of .noli-port/PORT-PLAN.md).
     "./plugins/withNoBackupStorage.cjs",
-    "expo-sqlite",
+    // The client database is SQLCipher, keyed natively by noli-vault (section 9.3 of
+    // .noli-port/PORT-PLAN.md). Without it the iOS app fails to link, and Android's vault reports
+    // the cache unavailable instead of opening it unencrypted.
+    [
+      "expo-sqlite",
+      {
+        useSQLCipher: true,
+        android: {
+          // expo-sqlite hides its native symbols by default; noli-vault binds its C API.
+          customBuildFlags: '-DSQLITE_API=__attribute__((visibility("default")))',
+        },
+      },
+    ],
+    // noli-vault's hosted unit tests (`NoliVault-Unit-Tests`); the app target is unchanged.
+    "./plugins/withNoliVaultTests.cjs",
     ...(isIosPersonalTeamBuild
       ? [sharingPlugin]
       : ["./plugins/withShareExtensionDisplayName.cjs", sharingPlugin]),

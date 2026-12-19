@@ -5789,6 +5789,8 @@
   "6d25f6996ff2f18f": ["Uppladdningen misslyckades för '", ["name"], "'."],
   "a62be71183d9bef2": "Noli kan inte öppna sina data",
   "18f2d5782f83692d": "Noli kunde inte göra klart sin lagring, så dina sparade data öppnas inte än. Stäng Noli och öppna det igen.",
+  "2a136f47aec961eb": "Noli började om på den här telefonen",
+  "d8c25d64c05221e5": "Noli kunde inte läsa de data som sparats på den här telefonen, så de raderades och Noli började om. Dina chattar kommer tillbaka från dina maskiner när de ansluter igen. Utkast och meddelanden som inte hade skickats har gått förlorade.",
   "35325225704f953e": "Försök igen eller ta bort den misslyckade bilagan",
   "730db67b8fa5c1ac": [["label"], " · inte tillgänglig"],
   "79da500ca91c35a5": ["Ta bort kontextobjekt tills det finns högst ", ["max"], "."],
@@ -6375,6 +6377,8 @@
     " och dess cachade trådar på den här enheten. Stäng av den i stället för att behålla den sparad."
   ],
   "795f6b613f378165": "Ta bort",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Arkiverade trådar",
   "a1cf50ddc345b7f3": "Sök arkiverade trådar",
   "8483b7ab8af1d10a": "Alternativ för arkiverade trådar",

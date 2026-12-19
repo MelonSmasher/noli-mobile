@@ -130,6 +130,10 @@ describe("the runtime's storage", () => {
       waitForProtectedData: async () => {},
       whenBackstopHolds: async () => {},
       runLegacyWipe: () => wipe.promise,
+      openStorage: async () => ({
+        state: "ready",
+        storage: { database: {} as never, discarded: null },
+      }),
       onRetrySignal: () => ({ remove: () => {} }),
       onStuck: () => {},
       warn: () => {},

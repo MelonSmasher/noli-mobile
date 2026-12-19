@@ -5730,6 +5730,8 @@
   "6d25f6996ff2f18f": ["Upload failed for '", ["name"], "'."],
   "a62be71183d9bef2": "Noli can’t open its data",
   "18f2d5782f83692d": "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
+  "2a136f47aec961eb": "Noli started over on this phone",
+  "d8c25d64c05221e5": "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
   "35325225704f953e": "Retry or remove the failed attachment",
   "730db67b8fa5c1ac": [["label"], " · unavailable"],
   "79da500ca91c35a5": ["Remove context items until there are at most ", ["max"], "."],
@@ -6306,6 +6308,8 @@
     " and its cached threads on this device. Switch it off instead to keep it saved."
   ],
   "795f6b613f378165": "Remove",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Archived threads",
   "a1cf50ddc345b7f3": "Search archived threads",
   "8483b7ab8af1d10a": "Archived thread options",

@@ -5824,6 +5824,8 @@
   "6d25f6996ff2f18f": ["O envio de '", ["name"], "' falhou."],
   "a62be71183d9bef2": "O Noli não consegue abrir seus dados",
   "18f2d5782f83692d": "O Noli não conseguiu terminar de preparar o armazenamento, então ainda não vai abrir seus dados salvos. Feche o Noli e abra de novo.",
+  "2a136f47aec961eb": "O Noli recomeçou do zero neste telefone",
+  "d8c25d64c05221e5": "O Noli não conseguiu ler os dados que tinha salvo neste telefone, então os apagou e recomeçou do zero. Suas conversas voltam das suas máquinas conforme elas se reconectam. Rascunhos e mensagens que não tinham sido enviados foram perdidos.",
   "35325225704f953e": "Tente novamente ou remova o anexo com falha",
   "730db67b8fa5c1ac": [["label"], " · indisponível"],
   "79da500ca91c35a5": ["Remova itens de contexto até restarem no máximo ", ["max"], "."],
@@ -6414,6 +6416,8 @@
     " e as threads em cache dele neste dispositivo. Desligue-o em vez disso para mantê-lo salvo."
   ],
   "795f6b613f378165": "Remover",
+  "10b0c5f926ea4e07": "This machine no longer accepts this phone. Forget it and pair again.",
+  "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "3ef2f40a87c9dfca": "Threads arquivadas",
   "a1cf50ddc345b7f3": "Pesquisar threads arquivadas",
   "8483b7ab8af1d10a": "Opções de threads arquivadas",
