@@ -45,6 +45,18 @@ public final class NoliVaultModule: Module {
                 throw Self.exception(error, name)
             }
         }
+
+        /// Decrypts the attachment file `name` into the file at `to`, with memory bounded by one record.
+        AsyncFunction("sealedRestore") { (name: String, to: String) throws in
+            guard let destination = URL(string: to), destination.isFileURL else {
+                throw Self.exception(VaultFailure.invalidPath, name)
+            }
+            do {
+                try CacheVault.shared.sealedRestore(name: name, to: destination)
+            } catch {
+                throw Self.exception(error, name)
+            }
+        }
     }
 
     /// `prepareCache`'s result as JavaScript receives it.

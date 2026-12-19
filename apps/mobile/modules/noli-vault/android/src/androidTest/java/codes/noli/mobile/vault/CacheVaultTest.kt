@@ -225,6 +225,22 @@ class CacheVaultTest {
     }
 
     @Test
+    fun restoreDecryptsRecordByRecordIntoAFile() {
+        seed()
+        val chunks = (0 until 5).map { index -> ByteArray(70_000) { index.toByte() } }
+        chunks.forEachIndexed { index, chunk -> vault.sealedWrite("big", chunk, append = index > 0) }
+        val restored = File(directory, "restored.bin")
+        vault.sealedRestore("big", restored)
+        assertArrayEquals(chunks.reduce { all, chunk -> all + chunk }, restored.readBytes())
+
+        val file = File(attachments, "big")
+        val bytes = file.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
+        file.writeBytes(bytes)
+        assertThrows<SealedFileUnreadable> { vault.sealedRestore("big", restored) }
+    }
+
+    @Test
     fun sealedRecordsCannotBeReordered() {
         seed()
         vault.sealedWrite("r", "aaaa".toByteArray(), append = false)

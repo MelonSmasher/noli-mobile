@@ -73,6 +73,12 @@ final class CacheVault: @unchecked Sendable {
         return try SealedFile.read(url, key: key)
     }
 
+    /// Decrypts the attachment file `name` into `destination`, one record at a time.
+    func sealedRestore(name: String, to destination: URL) throws {
+        let (url, key) = try sealedTarget(name)
+        try SealedFile.restore(url, to: destination, key: key)
+    }
+
     // MARK: - Preparing
 
     private func prepareLocked(directory: URL, name: String, folder: String) throws -> Outcome {

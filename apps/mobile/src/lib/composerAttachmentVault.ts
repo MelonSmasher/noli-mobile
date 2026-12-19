@@ -15,14 +15,15 @@ export interface AttachmentFiles {
     uri: string,
     onChunk: (bytes: Uint8Array) => Promise<void>,
   ) => Promise<void>;
-  /** Replaces the file at `uri` with `bytes`, creating its folder. */
-  readonly writeBytes: (uri: string, bytes: Uint8Array) => Promise<void>;
+  /** Moves `from` to `to`, replacing what is there. */
+  readonly move: (from: string, to: string) => void;
   readonly remove: (uri: string) => void;
 }
 
 export interface AttachmentSeal {
   readonly sealedWrite: (name: string, bytes: Uint8Array, append: boolean) => Promise<void>;
-  readonly sealedRead: (name: string) => Promise<Uint8Array>;
+  /** Decrypts the sealed file `name` into the file at `to`, creating or replacing it. */
+  readonly sealedRestore: (name: string, to: string) => Promise<void>;
   readonly removeSealed: (name: string) => void;
 }
 
@@ -38,11 +39,15 @@ export function makeComposerAttachmentVault(dependencies: {
   readonly seal: AttachmentSeal;
   /** The working copies' folder, in the purged cache directory. */
   readonly workingDirectoryUri: () => string;
+  /** Keeps a file through purges until the returned release is called. */
+  readonly hold?: (uri: string) => () => void;
 }) {
   const { files, seal } = dependencies;
-  const workingUri = (name: string) =>
-    `${dependencies.workingDirectoryUri().replace(/\/+$/, "")}/${encodeURIComponent(name)}`;
-  const materializing = new Map<string, Promise<string | null>>();
+  const hold = dependencies.hold ?? (() => () => {});
+  const directory = () => dependencies.workingDirectoryUri().replace(/\/+$/, "");
+  const workingUri = (name: string) => `${directory()}/${encodeURIComponent(name)}`;
+  const restoring = new Map<string, Promise<string>>();
+  let restores = 0;
 
   function sealedNameOf(uri: string): { readonly name: string; readonly sealed: string } | null {
     const name = ownedComposerAttachmentName(uri);
@@ -50,9 +55,26 @@ export function makeComposerAttachmentVault(dependencies: {
     return name === null || sealed === null ? null : { name, sealed };
   }
 
+  /** Decrypts into a held file beside the working copy and moves it in only once it is whole. */
+  async function restore(sealed: string, target: string): Promise<string> {
+    restores += 1;
+    const partial = `${target}.restoring-${restores}`;
+    const release = hold(partial);
+    try {
+      await seal.sealedRestore(sealed, partial);
+      files.move(partial, target);
+      return target;
+    } catch (error) {
+      if (files.exists(partial)) files.remove(partial);
+      throw error;
+    } finally {
+      release();
+    }
+  }
+
   return {
     /** Where new working copies go: in the purged cache directory. */
-    workingDirectoryUri: () => dependencies.workingDirectoryUri().replace(/\/+$/, ""),
+    workingDirectoryUri: directory,
 
     /** Seals the working copy at `uri`, an attachment file the app just wrote. */
     async seal(uri: string): Promise<void> {
@@ -67,31 +89,31 @@ export function makeComposerAttachmentVault(dependencies: {
 
     /**
      * The working copy of an attachment this app owns, written from its sealed file when a purge
-     * removed it; null for any other URI (a picked file, a URL).
+     * removed it; null for any other URI (a picked file, a URL). A restore in progress is joined,
+     * never read half-written.
      */
     ensure(uri: string): Promise<string | null> {
       const owned = sealedNameOf(uri);
       if (owned === null) return Promise.resolve(null);
       const target = workingUri(owned.name);
-      if (files.exists(target)) return Promise.resolve(target);
-      const running = materializing.get(target);
+      const running = restoring.get(target);
       if (running) return running;
-      const next = seal
-        .sealedRead(owned.sealed)
-        .then(async (bytes) => {
-          await files.writeBytes(target, bytes);
-          return target;
-        })
-        .finally(() => materializing.delete(target));
-      materializing.set(target, next);
+      if (files.exists(target)) return Promise.resolve(target);
+      const next = restore(owned.sealed, target).finally(() => restoring.delete(target));
+      restoring.set(target, next);
       return next;
     },
 
-    /** Deletes an attachment this app owns: its working copy and its sealed file. */
-    remove(uri: string): void {
+    /**
+     * Deletes an attachment this app owns: its working copy and its sealed file, after any
+     * restore of it in progress, so the restore cannot write it back.
+     */
+    async remove(uri: string): Promise<void> {
       const owned = sealedNameOf(uri);
       if (owned === null) return;
-      files.remove(workingUri(owned.name));
+      const target = workingUri(owned.name);
+      await restoring.get(target)?.catch(() => {});
+      if (files.exists(target)) files.remove(target);
       seal.removeSealed(owned.sealed);
     },
 

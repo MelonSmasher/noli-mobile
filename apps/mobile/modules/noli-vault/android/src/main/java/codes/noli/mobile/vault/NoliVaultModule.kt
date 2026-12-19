@@ -45,6 +45,14 @@ class NoliVaultModule : Module() {
             AsyncFunction("sealedRead") { name: String ->
                 vaultCall(name) { CacheVault.product(context).sealedRead(name) }
             }
+
+            // Decrypts the attachment file into a file, with memory bounded by one record.
+            AsyncFunction("sealedRestore") { name: String, to: String ->
+                val uri = Uri.parse(to)
+                val path = uri.path
+                if (uri.scheme != "file" || path == null) throw InvalidVaultPathException(to)
+                vaultCall(name) { CacheVault.product(context).sealedRestore(name, File(path)) }
+            }
         }
 
     companion object {

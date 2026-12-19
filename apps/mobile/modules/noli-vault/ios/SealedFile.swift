@@ -84,6 +84,71 @@ enum SealedFile {
         throw SealedFileError.unreadable
     }
 
+    /// Decrypts `url` into `destination` one record at a time, so memory stays bounded by one record
+    /// whatever the file's size. `destination` is replaced; after a failure it may hold part of the
+    /// plaintext, and the caller deletes it.
+    static func restore(_ url: URL, to destination: URL, key: SymmetricKey) throws {
+        let input: FileHandle
+        let size: UInt64
+        do {
+            input = try FileHandle(forReadingFrom: url)
+            size = try input.seekToEnd()
+            try input.seek(toOffset: 0)
+        } catch {
+            throw SealedFileError.ioFailure
+        }
+        defer { try? input.close() }
+        guard (try? input.read(upToCount: magic.count)) == magic else { throw SealedFileError.unreadable }
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil),
+            let output = try? FileHandle(forWritingTo: destination)
+        else {
+            throw SealedFileError.ioFailure
+        }
+        defer { try? output.close() }
+        var offset = UInt64(magic.count)
+        var index: UInt32 = 0
+        var total: UInt64 = 0
+        while offset < size {
+            let done: Bool = try autoreleasepool {
+                guard size - offset >= 4, let header = try? input.read(upToCount: 4), header.count == 4 else {
+                    throw SealedFileError.unreadable
+                }
+                let length = Int(bigEndian(header))
+                let start = offset + 4
+                guard length >= overhead, length <= maxRecord + overhead, size - start >= UInt64(length),
+                    let record = try? input.read(upToCount: length), record.count == length
+                else {
+                    throw SealedFileError.unreadable
+                }
+                let isLast = start + UInt64(length) == size
+                let opened = try open(record, index: index, kind: isLast ? endKind : dataKind, key: key)
+                if isLast {
+                    guard opened.count == 8, total == bigEndian64(opened) else { throw SealedFileError.unreadable }
+                    return true
+                }
+                do {
+                    try output.write(contentsOf: opened)
+                } catch {
+                    throw SealedFileError.ioFailure
+                }
+                total += UInt64(opened.count)
+                offset = start + UInt64(length)
+                index += 1
+                return false
+            }
+            if done {
+                do {
+                    try output.synchronize()
+                } catch {
+                    throw SealedFileError.ioFailure
+                }
+                return
+            }
+        }
+        // No end record: cut short (or only the magic).
+        throw SealedFileError.unreadable
+    }
+
     /// The record starting at `offset` and the offset after it.
     private static func recordAt(_ file: Data, _ offset: Data.Index) throws -> (Data, Data.Index) {
         guard file.endIndex - offset >= 4 else { throw SealedFileError.unreadable }

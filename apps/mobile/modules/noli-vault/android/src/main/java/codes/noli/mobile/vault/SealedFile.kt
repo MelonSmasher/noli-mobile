@@ -97,6 +97,55 @@ object SealedFile {
         throw SealedFileUnreadable("no end record")
     }
 
+    /**
+     * Decrypts [file] into [output] one record at a time, so memory stays bounded by one record
+     * whatever the file's size. [output] is replaced; after a failure it may hold part of the
+     * plaintext, and the caller deletes it.
+     */
+    @Suppress("ThrowsCount") // One reason per way a file can be malformed or cut.
+    fun restore(
+        file: File,
+        output: File,
+        key: ByteArray,
+    ) {
+        RandomAccessFile(file, "r").use { io ->
+            val size = io.length()
+            val magic = ByteArray(MAGIC.size)
+            if (size < MAGIC.size || io.read(magic) != MAGIC.size || !magic.contentEquals(MAGIC)) {
+                throw SealedFileUnreadable("not a sealed file")
+            }
+            FileOutputStream(output).use { out ->
+                var offset = MAGIC.size.toLong()
+                var index = 0
+                var total = 0L
+                while (offset < size) {
+                    if (size - offset < Int.SIZE_BYTES) throw SealedFileUnreadable("cut short")
+                    val length = io.readInt()
+                    val start = offset + Int.SIZE_BYTES
+                    if (length < OVERHEAD || length > MAX_RECORD + OVERHEAD || size - start < length) {
+                        throw SealedFileUnreadable("bad record length")
+                    }
+                    val record = ByteArray(length)
+                    io.readFully(record)
+                    val last = start + length == size
+                    val opened = open(record, 0, length, additionalData(index, if (last) END_KIND else DATA_KIND), key)
+                    if (last) {
+                        if (opened.size != LENGTH_BYTES || ByteBuffer.wrap(opened).long != total) {
+                            throw SealedFileUnreadable("end record does not match")
+                        }
+                        out.fd.sync()
+                        return
+                    }
+                    out.write(opened)
+                    total += opened.size
+                    offset = start + length
+                    index += 1
+                }
+                throw SealedFileUnreadable("no end record")
+            }
+        }
+    }
+
     /** The length of the record whose header starts at [offset], checked against the file. */
     private fun recordLength(
         bytes: ByteArray,

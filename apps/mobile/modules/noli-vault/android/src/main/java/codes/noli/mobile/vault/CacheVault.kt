@@ -95,6 +95,19 @@ class CacheVault(
         }
     }
 
+    /** Decrypts the attachment file [name] into [output], one record at a time. */
+    fun sealedRestore(
+        name: String,
+        output: File,
+    ) {
+        val (file, key) = sealedTarget(name)
+        try {
+            SealedFile.restore(file, output, key)
+        } finally {
+            key.fill(0)
+        }
+    }
+
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
     private fun prepareLocked(
         directory: File,

@@ -244,6 +244,25 @@ final class CacheVaultTests: XCTestCase {
         }
     }
 
+    func testRestoreDecryptsRecordByRecordIntoAFile() throws {
+        try seed()
+        let chunks = (0..<5).map { index in Data(repeating: UInt8(index), count: 70_000) }
+        for (index, chunk) in chunks.enumerated() {
+            try vault.sealedWrite(name: "big", bytes: chunk, append: index > 0)
+        }
+        let restored = attachments.deletingLastPathComponent().appendingPathComponent("restored.bin")
+        try vault.sealedRestore(name: "big", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), chunks.reduce(Data(), +))
+
+        let url = attachments.appendingPathComponent("big")
+        var bytes = try Data(contentsOf: url)
+        bytes[bytes.count - 1] ^= 0x01
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try vault.sealedRestore(name: "big", to: restored)) {
+            XCTAssertEqual($0 as? SealedFileError, .unreadable)
+        }
+    }
+
     func testSealedRecordsCannotBeReordered() throws {
         try seed()
         try vault.sealedWrite(name: "r", bytes: Data("aaaa".utf8), append: false)

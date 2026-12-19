@@ -337,8 +337,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/SealedFile.kt`,
     "Android file write",
-    6,
-    "sealed files",
+    8,
+    "sealed files, and their plaintext restored into the purged cache directory",
   ],
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/VaultKeyStore.kt`,
@@ -352,7 +352,19 @@ const ALLOWED: ReadonlyArray<
     1,
     "creates the vault's storage directory",
   ],
-  [`${APP}/modules/noli-vault/ios/SealedFile.swift`, "iOS file write", 1, "sealed files"],
+  [
+    `${APP}/modules/noli-vault/ios/SealedFile.swift`,
+    "iOS file write",
+    3,
+    "sealed files, and their plaintext restored into the purged cache directory",
+  ],
+  // Composer attachment files earlier 0.2 builds left in Documents, sealed and then deleted.
+  [
+    `${APP}/src/lib/composerAttachmentVaultNative.ts`,
+    "Paths.document",
+    1,
+    "seals the attachment files earlier 0.2 builds left in Documents, then deletes them",
+  ],
   // WebViews keep nothing: their website data stores are non-persistent.
   [
     `${APP}/modules/noli-preview-tunnel/ios/NoliTunnelWebView.swift`,

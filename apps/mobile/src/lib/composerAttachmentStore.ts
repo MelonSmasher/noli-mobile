@@ -37,6 +37,20 @@ export function setComposerAttachmentStoreForTests(store: ComposerAttachmentStor
   storeForTests = store;
 }
 
+/** Seals what earlier 0.2 builds left as plaintext in Documents; App starts it after the gate. */
+export function installLegacyComposerAttachmentSealing(): () => void {
+  if (storeForTests === undefined) {
+    void (
+      require("./composerAttachmentVaultNative") as typeof import("./composerAttachmentVaultNative")
+    )
+      .sealLegacyComposerAttachments()
+      .catch((cause: unknown) =>
+        console.warn("[composer-attachments] could not seal earlier attachment files", cause),
+      );
+  }
+  return () => {};
+}
+
 /** The readable URI of an attachment file, written again from its sealed copy if a purge removed it. */
 export async function readableComposerAttachmentUri(uri: string): Promise<string> {
   const lease = await composerAttachmentStore().acquire(uri);
