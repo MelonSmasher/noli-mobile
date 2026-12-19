@@ -4846,7 +4846,39 @@ describe("whether this phone has a paired machine", () => {
     }),
   );
 
-  it.effect("is true with a paired machine that has no registration yet", () =>
+  it.effect("is true with a paired machine whose descriptor has not answered yet", () => {
+    let asked: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: () => {
+          asked();
+          return new Promise(() => undefined);
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          expect(yield* follower.hasMachines).toBe(false);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* Effect.promise(() => reading);
+          expect(yield* follower.hasMachines).toBe(true);
+        }),
+    );
+  });
+
+  it.effect("fails, never false, while the stored machines cannot be read", () =>
+    run(fake({ unreadable: 100 }), stored(), ({ follower }) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(follower.hasMachines);
+        expect(error._tag).toBe("MeshMachineStoreError");
+      }),
+    ),
+  );
+
+  it.effect("is true with a paired machine that denied this phone", () =>
     run(
       fake({
         ports: new Map([[B, 50_002]]),

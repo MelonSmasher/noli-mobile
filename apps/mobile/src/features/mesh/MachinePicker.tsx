@@ -110,7 +110,7 @@ export function MachinePicker(props: {
           <ListActionRow
             icon="qrcode.viewfinder"
             label={gt`Scan a pairing code`}
-            disabled={commands.busy !== null}
+            disabled={commands.busy === "pair"}
             onPress={props.onScanCode}
           />
         )}

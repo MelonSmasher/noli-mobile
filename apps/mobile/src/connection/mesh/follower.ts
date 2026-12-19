@@ -287,9 +287,9 @@ export interface MeshFollower {
   readonly start: Effect.Effect<void, MeshNativeCallError>;
   readonly pending: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, PendingMachine>>;
   /**
-   * Whether this phone has a paired machine: one stored with its environment (switched off
-   * counts), or one Mesh Core pairs that has no registration yet. A retired environment alone does
-   * not count. Waits for the stored machines to be read; read-only, and never opens the node.
+   * Whether a machine is paired: stored (switched off counts), or reported by Mesh Core with no
+   * registration yet. A retired environment alone does not count. Reads the stored machines first
+   * if startup has not, fails if they cannot be read, and never opens the node.
    */
   readonly hasMachines: Effect.Effect<boolean, MeshMachineStoreError>;
 }
@@ -2294,6 +2294,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const hasMachines: MeshFollower["hasMachines"] = Effect.gen(function* () {
     yield* requireSeeded;
     if ((yield* Ref.get(document)).machines.length > 0) return true;
+    if ((yield* Ref.get(pairedNames)).size > 0) return true;
     return (yield* SubscriptionRef.get(pending)).size > 0;
   });
 

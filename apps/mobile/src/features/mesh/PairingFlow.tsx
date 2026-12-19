@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { NoliMesh, type Pairing } from "../../../modules/noli-mesh";
@@ -21,7 +21,11 @@ import { ComparePanel, EndedPanel } from "./PairingPanels";
 const cancel = (requestId: string) => void NoliMesh.pairCancel(requestId).catch(() => {});
 
 export interface PairingFlowProps {
-  /** Called once Mesh Core reports the pairing this flow confirmed complete. */
+  /**
+   * Called once per pairing, when Mesh Core reports the pairing this flow confirmed complete, after
+   * `onStep("done")`. A pairing whose confirm call failed but that completed anyway ends as
+   * `ended`, showing it paired, without `onDone`, as the sheet always has.
+   */
   readonly onDone: (pairing: Pairing) => void;
   /**
    * Called with each step the flow moves to, the first on mount, so a frame can follow along;
@@ -55,22 +59,30 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
   const doneRequest = step.step === "done" ? step.pairing.request_id : null;
   const reported = flowStepOf(step);
 
-  const finish = useEffectEvent(() => {
-    if (step.step === "done") onDone(step.pairing);
-  });
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tells the frame once Mesh Core reports the confirmed pairing complete
-  useEffect(() => {
-    if (doneRequest !== null) finish();
-  }, [doneRequest]);
-
+  // Before onDone: a frame hears "done" first, then the pairing.
   const report = useEffectEvent((at: PairingFlowStep) => onStep?.(at));
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tells the frame each step the flow moves to, so it can follow along
   useEffect(() => {
     report(reported);
   }, [reported]);
 
+  // Once per pairing, even if status drops it and brings it back while the frame stays.
+  const finished = useRef<string | null>(null);
+  const finish = useEffectEvent(() => {
+    if (step.step !== "done" || finished.current === step.pairing.request_id) return;
+    finished.current = step.pairing.request_id;
+    onDone(step.pairing);
+  });
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tells the frame once Mesh Core reports the confirmed pairing complete
+  useEffect(() => {
+    if (doneRequest !== null) finish();
+  }, [doneRequest]);
+
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- cancels this flow's unfinished pairings when it is removed (close, back, swipe)
-  useEffect(() => () => ownership.leave(), [ownership]);
+  useEffect(() => {
+    ownership.enter();
+    return () => ownership.leave();
+  }, [ownership]);
 
   const dismiss = (requestId: string) => setDismissed(new Set([...dismissed, requestId]));
   const pair = (peerId: string) =>

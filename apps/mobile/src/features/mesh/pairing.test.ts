@@ -199,6 +199,8 @@ describe("the node before picking a machine", () => {
       { kind: "suspended" },
       { kind: "networkUnavailable" },
       { kind: "failed", detail: null },
+      { kind: "policy", detail: null },
+      { kind: "startFailed", failure: { code: "state_unreadable", detail: null } },
     ] satisfies NodeStage[]) {
       expect(nodeReady({ stage })).toBe(false);
     }
@@ -256,6 +258,17 @@ describe("the pairings a flow owns", () => {
     ownership.confirming("r1", false);
     ownership.leave();
     expect(cancelled).toEqual(["r1"]);
+  });
+
+  it("cancels each pairing once, and owns the pairings it starts when shown again", () => {
+    const { cancelled, ownership } = owner();
+    ownership.started("r1");
+    ownership.leave();
+    ownership.enter();
+    expect(ownership.started("r2")).toBe(true);
+    expect(cancelled).toEqual(["r1"]);
+    ownership.leave();
+    expect(cancelled).toEqual(["r1", "r2"]);
   });
 
   it("cancels a pairing that started after it went, and does not keep it", () => {

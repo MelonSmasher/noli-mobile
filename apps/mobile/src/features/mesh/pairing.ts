@@ -217,6 +217,11 @@ export interface PairingOwnership {
   readonly confirming: (requestId: string, sent: boolean) => void;
   /** The flow went: cancels its unfinished pairings. */
   readonly leave: () => void;
+  /**
+   * The flow is shown again after it went (its effects ran again): pairings it starts from now on
+   * are its own. Those it cancelled stay cancelled.
+   */
+  readonly enter: () => void;
 }
 
 export function pairingOwnership(cancel: (requestId: string) => void): PairingOwnership {
@@ -243,8 +248,13 @@ export function pairingOwnership(cancel: (requestId: string) => void): PairingOw
     leave: () => {
       gone = true;
       for (const requestId of requests) {
-        if (requestId !== confirmed) cancel(requestId);
+        if (requestId === confirmed) continue;
+        requests.delete(requestId);
+        cancel(requestId);
       }
+    },
+    enter: () => {
+      gone = false;
     },
   };
 }

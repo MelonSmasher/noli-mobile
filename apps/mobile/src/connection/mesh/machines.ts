@@ -184,8 +184,8 @@ export const pendingMachinesAtom = Atom.make((get) =>
 ).pipe(Atom.withLabel("mesh-pending-machines"));
 
 /**
- * Whether this phone has a paired machine (`MeshFollower.hasMachines`), read when first used: the
- * first-run frame's launch gate. Read-only: it reads the stored machines and never opens the node.
+ * `MeshFollower.hasMachines` for the first-run frame's launch gate, read once while mounted: it
+ * does not follow later pairings or Forgets. A failure means unknown, never "none".
  */
 export const meshHasMachinesAtom = connectionAtomRuntime
   .atom(MeshFollowerService.pipe(Effect.flatMap((follower) => follower.hasMachines)))
