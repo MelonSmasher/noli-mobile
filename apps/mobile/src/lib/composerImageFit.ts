@@ -66,8 +66,9 @@ async function renderPhotoLoop(
   includeBase64: boolean,
 ): Promise<{ base64: string | undefined; sizeBytes: number; uri: string }> {
   const { ImageManipulator, SaveFormat } = await import("expo-image-manipulator");
-  let image = await ImageManipulator.manipulate(uri)
-    .renderAsync()
+  // Inside the promise, so a synchronous throw is wrapped too.
+  let image = await Promise.resolve()
+    .then(() => ImageManipulator.manipulate(uri).renderAsync())
     .catch((): never => {
       // The native error can carry the whole source URI, a data URI's bytes included: never log it.
       throw new UndecodableImage();
@@ -119,6 +120,14 @@ export async function renderPhoto(
   return { base64: rendered.base64!, uri: rendered.uri };
 }
 
+/** A fixed description of an error that says nothing of its message (which can hold a URI). */
+function errorKind(error: unknown): string {
+  if (error instanceof UndecodableImage) return error._tag;
+  const code = (error as { readonly code?: unknown } | null)?.code;
+  if (typeof code === "string") return code;
+  return error instanceof Error ? error.name : typeof error;
+}
+
 /**
  * Renders an image as a JPEG within the attachment limits, or null when it cannot be decoded. A
  * failure after decoding (saving the JPEG to a full disk) is thrown: the image itself is fine.
@@ -155,11 +164,8 @@ export async function fitComposerImage(image: {
     if (dimensions === null || fitImageAttachmentSize(dimensions) === null) return null;
     return await renderPhoto(image.uri, mimeType === "image/png" ? "png" : "jpeg");
   } catch (error) {
-    // Its name only: the URI is often a data URI holding the whole image.
-    console.warn(
-      "[composer-images] could not scale an oversized image",
-      error instanceof Error ? error.name : error instanceof UndecodableImage ? error._tag : "",
-    );
+    // Its code or name only: the URI is often a data URI holding the whole image.
+    console.warn("[composer-images] could not scale an oversized image", errorKind(error));
     return null;
   }
 }

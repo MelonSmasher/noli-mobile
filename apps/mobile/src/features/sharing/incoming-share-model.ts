@@ -445,9 +445,13 @@ export async function buildIncomingShareDraft(input: {
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    // One to convert is read whole and decoded: past the share extension's own limit (a camera's
-    // raw file on Android), it is refused before it is read.
-    if (renderAsJpeg && knownSize !== null && knownSize > SHARED_IMAGE_CONVERT_MAX_BYTES) {
+    // One to convert is read whole: past the extension's 32 MB limit (a camera's raw file on
+    // Android) it is refused unread, measured when the share reports no size. A failed measure is
+    // left to the read (on iOS the tracked read has recorded it, which keeps the share).
+    const convertSize = renderAsJpeg
+      ? (knownSize ?? (await input.fileReader.readSize?.(uri).catch(() => null)) ?? null)
+      : null;
+    if (convertSize !== null && convertSize > SHARED_IMAGE_CONVERT_MAX_BYTES) {
       warnings.push(fileAttachmentTooLargeMessage(name, SHARED_IMAGE_CONVERT_MAX_BYTES, m));
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;

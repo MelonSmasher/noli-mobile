@@ -254,6 +254,31 @@ describe("incoming native shares", () => {
     expect(draft.attachments.map((attachment) => attachment.name)).toEqual(["IMG_0002.jpg"]);
   });
 
+  it("measures a shared image to convert when the share reports no size", async () => {
+    const readBase64 = vi.fn(async () => "AAAA");
+    const draft = await buildIncomingShareDraft({
+      id: "share-raw-unsized",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [
+        {
+          shareType: "image",
+          value: "content://camera/raw-3",
+          mimeType: "image/x-adobe-dng",
+          originalName: "RAW_0003.dng",
+        } as SharePayload,
+      ],
+      resolvedPayloads: [],
+      fileReader: {
+        readBase64,
+        readSize: async () => 80 * 1024 * 1024,
+        persistFile: async (uri) => uri,
+        removeOwnedFile: () => {},
+      },
+    });
+    expect(readBase64).not.toHaveBeenCalled();
+    expect(draft.warnings).toEqual(["'RAW_0003.dng' exceeds the 32 MB attachment limit."]);
+  });
+
   it("names a shared image that cannot be rendered as a JPEG as unsupported", async () => {
     nativeImage.renderError = new Error("Could not decode the image");
     const persistFile = vi.fn(async () => "file:///documents/unused");
