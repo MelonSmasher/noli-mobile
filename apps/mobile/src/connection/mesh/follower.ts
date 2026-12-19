@@ -1657,6 +1657,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const forgetRetired: MeshFollower["forgetRetired"] = Effect.fn("mobile.mesh.forgetRetired")(
     function* (environmentId) {
       yield* requireSeeded;
+      const current = yield* Ref.get(document);
+      // Listed already by an acknowledgement whose removal did not finish: tried again, as
+      // Forget does, unless a machine holds the environment now.
+      const listed = current.forgetting?.find((binding) => binding.environmentId === environmentId);
+      if (listed !== undefined && (yield* holderOf(environmentId)) === undefined) {
+        if (!removing.has(environmentId)) yield* reattach([listed]);
+        if (!removing.has(environmentId)) {
+          return yield* new PlatformEnvironmentRemovalError({ environmentId });
+        }
+        yield* applyRemoved(environmentId);
+        return "forgotten" as const;
+      }
       return yield* forgetRetiredBinding(environmentId);
     },
   );
@@ -1860,15 +1872,35 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           (yield* Ref.get(live)).has(holderInstanceId) ||
           (yield* Ref.get(verified)).has(holderInstanceId) ||
           readyIn.get(holderInstanceId) === (yield* Ref.get(epoch));
+        if (answered) return yield* new MeshHandOverError({ reason: "holder_online" });
         if (forwardedDial === undefined) yield* ensureStarted;
-        const answers =
-          answered ||
-          (yield* call(() => native.descriptor(holderInstanceId)).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          ));
-        if (answers) return yield* new MeshHandOverError({ reason: "holder_online" });
+        // Asked now. Only an answer that it cannot be reached (or is not paired) lets the
+        // hand-over go on; a denial is an answer, and anything else (cancelled, busy) decides
+        // nothing, so the hand-over fails with it.
+        const probe = yield* call(() => native.descriptor(holderInstanceId)).pipe(
+          Effect.as("answers" as const),
+          Effect.catchIf(
+            (error) => error.code === "unavailable" || error.code === "not_paired",
+            () => Effect.succeed("unreachable" as const),
+          ),
+          Effect.catchIf(
+            (error) => error.code === "denied",
+            () => Effect.succeed("answers" as const),
+          ),
+        );
+        if (probe === "answers") {
+          return yield* new MeshHandOverError({ reason: "holder_online" });
+        }
+        // The waiting machine, as it is now: still paired, and still reporting the environment
+        // the user was shown.
         const paired = yield* call(() => native.paired());
+        if (!paired.includes(instanceId)) {
+          return yield* new MeshHandOverError({ reason: "not_waiting" });
+        }
+        const claimant = readDescriptor(yield* call(() => native.descriptor(instanceId)));
+        if (Option.isNone(claimant) || claimant.value.environmentId !== environmentId) {
+          return yield* new MeshHandOverError({ reason: "not_waiting" });
+        }
         const old = yield* machineFor(holderInstanceId);
         if (old === undefined) return yield* new MeshHandOverError({ reason: "not_waiting" });
         yield* stopForwarding(old);

@@ -70,9 +70,15 @@ export function MeshPairingRouteScreen() {
       setStarted((current) => new Set([...current, requestId]));
     });
   const confirm = (requestId: string) => setConfirmed(requestId);
-  // Marked before the confirm is sent: leaving while it is out must not cancel it.
-  const confirming = (requestId: string) => {
-    owned.current.confirmed = requestId;
+  // Marked before the confirm is sent: leaving while it is out must not cancel it. A confirm
+  // that failed is unmarked, and cancelled if the route has gone meanwhile.
+  const confirming = (requestId: string, sent: boolean) => {
+    if (sent) {
+      owned.current.confirmed = requestId;
+      return;
+    }
+    if (owned.current.confirmed === requestId) owned.current.confirmed = null;
+    if (owned.current.gone) cancel(requestId);
   };
   const close = () => navigation.goBack();
 
