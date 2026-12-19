@@ -23,6 +23,8 @@ export const RetiredBinding = Schema.Struct({
   instanceId: Schema.String,
   environmentId: EnvironmentId,
   label: Schema.String,
+  /** The user's switch for it, if they switched it off: absent is on. */
+  enabled: Schema.optionalKey(Schema.Boolean),
 });
 export type RetiredBinding = typeof RetiredBinding.Type;
 

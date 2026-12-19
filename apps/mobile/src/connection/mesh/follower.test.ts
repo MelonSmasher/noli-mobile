@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   type BearerConnectionRegistration,
+  EnvironmentNotRegisteredError,
   EnvironmentRegistry,
   type PlatformConnectionRegistration,
 } from "@noli/client-runtime/connection";
@@ -343,6 +344,8 @@ const makeRegistry = (
         Effect.gen(function* () {
           if (!suspended && beforeResume !== undefined) yield* Effect.promise(beforeResume);
           const entry = entries.get(environmentId);
+          if (entry === undefined)
+            return yield* new EnvironmentNotRegisteredError({ environmentId });
           if (entry !== undefined) entry.suspended = suspended;
           check(environmentId);
           yield* publish;
@@ -351,6 +354,8 @@ const makeRegistry = (
       setEnabled: (environmentId: EnvironmentId, enabled: boolean) =>
         Effect.gen(function* () {
           const entry = entries.get(environmentId);
+          if (entry === undefined)
+            return yield* new EnvironmentNotRegisteredError({ environmentId });
           if (entry !== undefined) entry.enabled = enabled;
           check(environmentId);
           yield* publish;
@@ -2291,7 +2296,12 @@ describe("the Mesh route follower", () => {
           yield* until(changes, `disable ${envA}`);
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "studio" }]);
-          const taken = yield* Queue.take(saves);
+          // The switch is stored with the retired binding first, then the takeover.
+          let taken = yield* Queue.take(saves);
+          expect(taken.retired).toEqual([
+            { instanceId: A, environmentId: envA, label: "Studio", enabled: false },
+          ]);
+          taken = yield* Queue.take(saves);
           expect(taken.machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: false },
           ]);
@@ -2459,4 +2469,89 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "suspends a machine whose listener failed before its port goes, though it is held",
+    () => {
+      const save = heldSave();
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          descriptor: async (instanceId) =>
+            instanceId === A ? descriptor(envA, "Studio") : descriptor(envB, "Laptop"),
+          beforeSave: save.beforeSave,
+        }),
+        {
+          machines: [
+            { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+            { instanceId: B, environmentId: envB, label: "Laptop", enabled: true },
+          ],
+          retired: [],
+        },
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* untilAll(changes, [`resume ${envA}`, `resume ${envB}`]);
+            // A is held while its switch-off is saved, and still live, when its listener fails.
+            const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+            yield* Effect.promise(() => save.started);
+            driver.emitMachine({ instanceId: A, port: 0, reason: "unbound" });
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            // B's refresh applies a snapshot in that window: A must not show live on the placeholder.
+            yield* TestClock.adjust("20 seconds");
+            yield* until(changes, `resume ${envB}`);
+            save.release();
+            yield* Fiber.join(switching);
+          }),
+      );
+    },
+  );
+
+  it.effect("follows a machine that waited on an environment once its holder is forgotten", () => {
+    let asked: () => void = () => undefined;
+    const claimRead = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // B, paired again under a new identity, reports the environment A still holds.
+        descriptor: async (instanceId) => {
+          if (instanceId === B) asked();
+          return descriptor(envA, "Studio");
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* Effect.promise(() => claimRead);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          yield* follower.forget(envA);
+          yield* until(changes, `resume ${envA}`);
+          expect(current().machines.map((machine) => machine.instanceId)).toEqual([B]);
+        }),
+    );
+  });
+
+  it.effect("keeps a retired binding's switch off across launches", () =>
+    run(
+      fake({ ports: new Map() }),
+      {
+        machines: [],
+        retired: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: false }],
+      },
+      ({ changes }) => until(changes, `disable ${envA}`).pipe(Effect.asVoid),
+    ),
+  );
 });

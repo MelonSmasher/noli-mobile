@@ -397,7 +397,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     const listener = yield* call(() => native.bind(instanceId)).pipe(Effect.option);
     const port = Option.match(listener, { onNone: () => 0, onSome: (bound) => bound.port });
     yield* setRoute(instanceId, (route) => ({ ...route, port }));
-    if (port === 0) yield* Effect.logWarning("Could not bind a Mesh listener", { instanceId });
+    if (port === 0) yield* warnRarely("Could not bind a Mesh listener", { instanceId });
     return port > 0;
   });
 
@@ -432,9 +432,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* setRoute(instanceId, (route) => ({ ...route, token: "", verdict: null }));
     }
     yield* ensureBound(instanceId);
-    // A retired binding the user switched off stays off when a machine takes its environment over.
-    const takenOver = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
-    const switchedOn = takenOver?.enabled ?? true;
     // Checked in the save itself, so two reads that end together cannot both claim it.
     let claimed = false;
     yield* saveAndApply((latest) => {
@@ -447,6 +444,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         return latest;
       }
       const previous = latest.machines.find((machine) => machine.instanceId === instanceId);
+      // A retired binding the user switched off stays off when a machine takes it over.
+      const switchedOn =
+        latest.retired.find((binding) => binding.environmentId === environmentId)?.enabled ?? true;
       // An environment that comes back (here, or under a machine paired again with a new
       // identity) is taken over by the live machine: its data stays, and it is never held twice.
       const retired = latest.retired.filter((binding) => binding.environmentId !== environmentId);
@@ -460,7 +460,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           previous !== undefined && previous.environmentId !== environmentId
             ? [
                 ...retired,
-                { instanceId, environmentId: previous.environmentId, label: previous.label },
+                {
+                  instanceId,
+                  environmentId: previous.environmentId,
+                  label: previous.label,
+                  ...(previous.enabled ? {} : { enabled: false }),
+                },
               ]
             : retired,
       };
@@ -472,6 +477,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     const learned = yield* machineFor(instanceId);
     if (learned !== undefined && !learned.enabled) {
       yield* switchOffInRegistry(learned.environmentId);
+    } else if (learned !== undefined) {
+      pendingOff.delete(learned.environmentId);
     }
     return true;
   });
@@ -827,10 +834,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* Ref.set(document, stored);
     for (const machine of stored.machines) yield* rebind(machine.instanceId);
     yield* apply;
-    for (const machine of stored.machines) {
-      if (!machine.enabled) {
-        yield* switchOffInRegistry(machine.environmentId);
-      }
+    for (const binding of [...stored.machines, ...stored.retired]) {
+      if (binding.enabled === false) yield* switchOffInRegistry(binding.environmentId);
     }
     seeded = true;
     // Whatever read them first (a command, a status), every machine is followed from now.
@@ -918,8 +923,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     event: MachineEvent,
   ) {
     // Its port is gone whatever holds it: the next turn binds the listener again before a session.
-    if (event.reason === "unbound")
+    // A stored machine is suspended first, so no snapshot ever shows it live on the placeholder.
+    if (event.reason === "unbound") {
+      const bound = yield* machineFor(event.instanceId);
+      if (bound !== undefined) yield* exclusive(event.instanceId)(markStopped(bound));
       yield* setRoute(event.instanceId, (route) => ({ ...route, port: 0 }));
+    }
     // A machine a Forget or a switch-off holds is left to it: no event settles or restarts it.
     if ((yield* Ref.get(held)).has(event.instanceId)) return;
     const machine = yield* machineFor(event.instanceId);
@@ -1081,6 +1090,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Commands act on the stored machines, never on an empty list read before them. */
   const requireSeeded = seed(1);
 
+  /**
+   * Machines that waited only on an environment another machine held (settled with no verdict,
+   * never stored): with that machine forgotten, they are followed again.
+   */
+  const releaseClaims = Effect.gen(function* () {
+    const all = yield* Ref.get(routes);
+    const stored = new Set(
+      (yield* Ref.get(document)).machines.map((machine) => machine.instanceId),
+    );
+    for (const instanceId of yield* Ref.get(settled)) {
+      if (stored.has(instanceId) || (all.get(instanceId)?.verdict ?? null) !== null) continue;
+      yield* toggle(settled, instanceId, false);
+    }
+    yield* followAll;
+  });
+
   /** Whether the registry still holds the environment. */
   const registered = (environmentId: EnvironmentId) =>
     SubscriptionRef.get(registry.entries).pipe(Effect.map((all) => all.has(environmentId)));
@@ -1145,6 +1170,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           yield* toggle(absent, machine.instanceId, false);
           waits.delete(machine.instanceId);
           readyIn.delete(machine.instanceId);
+          pendingOff.delete(environmentId);
           yield* Ref.update(pairedNames, (all) => {
             const next = new Map(all);
             next.delete(machine.instanceId);
@@ -1153,6 +1179,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           yield* applyRemoved(environmentId);
         }),
       );
+      yield* releaseClaims;
       return;
     }
     const current = yield* Ref.get(document);
@@ -1220,7 +1247,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         }
         // Switching it on again connects nothing before a fresh session lets the listener forward.
         yield* stopForwarding(machine);
-        yield* registry.setEnabled(machine.environmentId, false);
+        yield* switchOffInRegistry(machine.environmentId);
       }),
     );
   });
@@ -1229,7 +1256,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     function* (environmentId, enabled) {
       yield* requireSeeded;
       const machine = yield* holderOf(environmentId);
-      if (machine === undefined) return yield* registry.setEnabled(environmentId, enabled);
+      if (machine === undefined) {
+        // A retired binding's switch is stored with it, so it outlives the process.
+        const retired = (yield* Ref.get(document)).retired.some(
+          (binding) => binding.environmentId === environmentId,
+        );
+        if (!retired) return yield* registry.setEnabled(environmentId, enabled);
+        yield* saveDocument((current) => ({
+          ...current,
+          retired: current.retired.map((binding) =>
+            binding.environmentId === environmentId ? { ...binding, enabled } : binding,
+          ),
+        }));
+        if (!enabled) return yield* switchOffInRegistry(environmentId);
+        pendingOff.delete(environmentId);
+        return yield* registry.setEnabled(environmentId, true);
+      }
       if (!enabled) {
         // Still on afterwards (not saved, interrupted, or it moved to another environment while
         // held): followed again. `startLoop` leaves it alone if it is off.

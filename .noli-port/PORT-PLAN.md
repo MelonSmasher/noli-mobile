@@ -328,7 +328,7 @@ The phone copies this design.
 **Noli-side change to client-runtime (S): a suspended platform state.** It covers backgrounding and refusing listeners. Two reasons it cannot overload `setCompatibility`:
 
 - Any `unsupportedReason` renders as the "unsupported" phase (`noli:packages/client-runtime/src/connection/presentation.ts:61-71`). Upstream's thread screen shows that as "Client not supported" (`t3:apps/mobile/src/features/threads/ThreadRouteScreen.tsx:338-352`). Every resume and every offline machine would show it.
-- A block survives re-registration only when the PR-routing key is unchanged (`registry.ts:749-754`). That key includes the loopback base URL (`pullRequestRoutingPermissions.ts:60-64`), so a rebind to a new port drops it silently.
+- A block survives re-registration only when the PR-routing key is unchanged (`registry.ts:794-801`). That key includes the loopback base URL (`pullRequestRoutingPermissions.ts:60-64`), so a rebind to a new port drops it silently.
 
 The change:
 
@@ -362,12 +362,13 @@ The phone does not learn its role or grant generation from Mesh status, and the 
 - **A stored record this build cannot read whole** is set aside as it was. Every machine and retired binding in it that still reads is kept, with its switch, so a bad entry loses only itself.
 - **A changed environment id.** A machine's descriptor may report a new environment id after its server is recreated or restored. Reconcile removes entries by environment id (`registry.ts:1030-1044`), so the old binding would be wiped. Instead:
   - the old binding stays registered and suspended, under its own `connectionId` (`mesh-retired:<instanceId>:<environmentId>`).
-    - A registration needs base URLs (`noli:apps/web/src/mesh/routes.ts:71-77`), and a profile accepts only loopback ones (`noli:packages/client-runtime/src/connection/catalog.ts:19-43`), so it points at the discard port, `127.0.0.1:9`. It stays suspended and never connects.
+    - A registration needs base URLs (`noli:apps/web/src/mesh/routes.ts:71-77`), and a profile accepts only loopback ones (`noli:packages/client-runtime/src/connection/catalog.ts:19-43`), so it points at the discard port, `127.0.0.1:9`. It stays suspended and never connects. A live machine whose listener failed (`unbound`) also points there until it is bound again, and only ever while suspended: it is suspended before its port is cleared.
     - Its id deliberately fails client-runtime's `mesh:` prefix test (`connection/mesh.ts:3,13`), so it gets no Mesh bearer handling.
     - Removing it runs `credentials.remove` on that id, not the live machine's (`registry.ts:999-1008`);
   - the user sees "{machine} was reset", with a count of unsent drafts and outbox items;
   - the old binding is removed only after the user acknowledges;
-  - a paired machine whose descriptor reports a retired environment id takes it over, with its cached threads, drafts and outbox: the same machine whose server came back, or one paired again under a new Mesh identity after its state was reset. Pairing was the user's approval of that machine.
+  - a paired machine whose descriptor reports a retired environment id takes it over, with its cached threads, drafts and outbox: the same machine whose server came back, or one paired again under a new Mesh identity after its state was reset. Pairing was the user's approval of that machine. The binding's switch is stored with it, and a switched-off one stays off;
+  - while another stored machine still holds that environment id (the old record of a machine paired again under a new identity), the new one waits, unregistered. Forgetting the old record lets it in, but Forget clears the environment's data first; handing the environment to the new identity without losing it is for Settings (PR 3) to offer. Settings also needs a Retry keyed by instance id, for machines that have no registration yet (a denial before the descriptor was read, or this wait).
 - **What removes a machine:** only Forget, Reset this phone's identity, acknowledging a `state_reset`, or acknowledging a changed environment id.
   - Each first says how many unsent drafts and outbox items it would delete.
   - Until a `state_reset` is acknowledged, its machines stay registered and suspended.
