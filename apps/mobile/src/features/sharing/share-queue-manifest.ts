@@ -119,6 +119,8 @@ export interface QueueFolder {
   readonly manifest: string | null;
   /** Failed to import too often to be tried on its own: only a launch or the user's Retry tries it. */
   readonly parked: boolean;
+  /** Failed a moment ago: no automatic read takes it (the same return to Noli), only Retry. */
+  readonly settling?: boolean;
 }
 
 /** A share the extension is still writing never takes this long; one left longer was killed. */
@@ -128,19 +130,25 @@ export const UNREADABLE_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Which shares a read of the queue may import. */
 export interface QueueRead {
-  /** Parked shares too, when no other share is waiting (at launch). */
+  /** A parked share too, when no other share waits (at launch). */
   readonly includeParked: boolean;
   /** Only this folder's share, parked or not (the user's Retry of a share that failed). */
   readonly only?: string;
 }
 
 export interface QueuePlan {
-  /** The oldest share to import now, with its folder's name. */
-  readonly next: { readonly folder: string; readonly share: QueuedShare } | null;
+  /** The oldest share to import now, with its folder's name, and whether it is parked. */
+  readonly next: {
+    readonly folder: string;
+    readonly share: QueuedShare;
+    readonly parked: boolean;
+  } | null;
   /** Folders to delete: abandoned partial writes, and unreadable shares past their keep. */
   readonly remove: ReadonlyArray<string>;
-  /** Shares waiting to be imported on their own: readable and not parked. */
+  /** Shares waiting to be imported on their own: readable, not parked and not settling. */
   readonly waiting: number;
+  /** Parked shares (readable, not settling). */
+  readonly parked: number;
 }
 
 /**
@@ -160,6 +168,7 @@ export function planShareQueue(
   let nextParked: QueuePlan["next"] = null;
   const remove: string[] = [];
   let waiting = 0;
+  let parked = 0;
   for (const folder of folders) {
     const age = nowMs - folder.modifiedMs;
     if (folder.name.startsWith(".")) {
@@ -176,20 +185,51 @@ export function planShareQueue(
       }
       continue;
     }
-    if (!folder.parked) waiting += 1;
-    if (read.only !== undefined && folder.name !== read.only) continue;
-    if (folder.parked && read.only === undefined) {
+    if (folder.settling !== true) {
+      if (folder.parked) parked += 1;
+      else waiting += 1;
+    }
+    const candidate = { folder: folder.name, share, parked: folder.parked };
+    if (read.only !== undefined) {
+      if (folder.name === read.only) next = candidate;
+      continue;
+    }
+    if (folder.settling === true) continue;
+    if (folder.parked) {
       if (
         read.includeParked &&
         (nextParked === null || share.createdMs < nextParked.share.createdMs)
       ) {
-        nextParked = { folder: folder.name, share };
+        nextParked = candidate;
       }
       continue;
     }
-    if (next === null || share.createdMs < next.share.createdMs) {
-      next = { folder: folder.name, share };
-    }
+    if (next === null || share.createdMs < next.share.createdMs) next = candidate;
   }
-  return { next: next ?? nextParked, remove, waiting };
+  return { next: next ?? nextParked, remove, waiting, parked };
+}
+
+/** What a read of the queue found: its next share (if any) and the counts. */
+export type QueueCounts = Pick<QueuePlan, "waiting" | "parked"> & {
+  readonly next: { readonly parked: boolean } | null;
+};
+
+/**
+ * The read after one that planned `plan`: a launch may try a parked share once nothing else waits,
+ * and keeps that until a read takes a parked share or none is left, so shares sent with the launch
+ * do not use it up. Every other read is followed by an automatic one.
+ */
+export function nextQueueReadAfter(read: QueueRead, plan: QueueCounts): QueueRead {
+  const keeps =
+    read.includeParked &&
+    read.only === undefined &&
+    plan.next !== null &&
+    !plan.next.parked &&
+    plan.parked > 0;
+  return keeps ? read : { includeParked: false };
+}
+
+/** Shares a read can take: those waiting, and parked ones when it may take them. */
+export function queuedShareCountFor(read: QueueRead, plan: QueueCounts): number {
+  return plan.waiting + (read.includeParked ? plan.parked : 0);
 }

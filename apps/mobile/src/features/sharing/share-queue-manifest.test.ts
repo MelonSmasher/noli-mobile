@@ -3,9 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   ABANDONED_PARTIAL_MS,
   UNREADABLE_SHARE_MS,
+  nextQueueReadAfter,
   planShareQueue,
+  queuedShareCountFor,
   readQueuedShare,
   type QueueFolder,
+  type QueueRead,
 } from "./share-queue-manifest";
 
 const DIRECTORY = "file:///group/Shares-v2/1b2c/";
@@ -143,8 +146,62 @@ describe("planning the queue", () => {
     const launch = (shares: typeof folders) =>
       planShareQueue(shares, NOW, (folder) => folder, { includeParked: true });
     // At launch a share just sent comes first; the parked one is tried once nothing else waits.
-    expect(launch(folders).next?.folder).toBe("later");
-    expect(launch(folders.slice(0, 1)).next?.folder).toBe("stuck");
+    expect(launch(folders).next).toMatchObject({ folder: "later", parked: false });
+    expect(launch(folders).parked).toBe(1);
+    expect(launch(folders.slice(0, 1)).next).toMatchObject({ folder: "stuck", parked: true });
+  });
+
+  it("tries a parked share at launch after the shares sent with the launch", () => {
+    let folders = [
+      { name: "parked", modifiedMs: NOW, manifest: manifest("parked", 1), parked: true },
+      { name: "sent", modifiedMs: NOW, manifest: manifest("sent", 2), parked: false },
+    ];
+    let read: QueueRead = { includeParked: true };
+    const first = planShareQueue(folders, NOW, (folder) => folder, read);
+    expect(first.next?.folder).toBe("sent");
+    expect(queuedShareCountFor(read, first)).toBe(2);
+    read = nextQueueReadAfter(read, first);
+    folders = folders.filter((folder) => folder.name !== "sent"); // imported
+    const second = planShareQueue(folders, NOW, (folder) => folder, read);
+    // One fewer than before, so the refresh goes on to the parked share.
+    expect(queuedShareCountFor(read, second)).toBe(1);
+    expect(second.next?.folder).toBe("parked");
+    read = nextQueueReadAfter(read, second);
+    expect(read).toEqual({ includeParked: false });
+  });
+
+  it("ends the launch's parked allowance when no parked share is left", () => {
+    const folders = [
+      { name: "sent", modifiedMs: NOW, manifest: manifest("sent", 1), parked: false },
+    ];
+    const launch = planShareQueue(folders, NOW, (folder) => folder, { includeParked: true });
+    expect(nextQueueReadAfter({ includeParked: true }, launch)).toEqual({ includeParked: false });
+  });
+
+  it("leaves a share that failed a moment ago to Retry", () => {
+    const folders = [
+      {
+        name: "failed",
+        modifiedMs: NOW,
+        manifest: manifest("failed", 1),
+        parked: false,
+        settling: true,
+      },
+      { name: "later", modifiedMs: NOW, manifest: manifest("later", 2), parked: false },
+    ];
+    const automatic = plan(folders);
+    expect(automatic.next?.folder).toBe("later");
+    expect(automatic.waiting).toBe(1);
+    expect(plan(folders.slice(0, 1)).next).toBeNull();
+    const launch = planShareQueue(folders.slice(0, 1), NOW, (folder) => folder, {
+      includeParked: true,
+    });
+    expect(launch.next).toBeNull();
+    const retry = planShareQueue(folders, NOW, (folder) => folder, {
+      includeParked: false,
+      only: "failed",
+    });
+    expect(retry.next?.folder).toBe("failed");
   });
 
   it("retries only the share that failed", () => {
