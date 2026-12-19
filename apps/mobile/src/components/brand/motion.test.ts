@@ -57,6 +57,9 @@ describe("the brand clock", () => {
     const runs: boolean[] = [];
     controller.attach((running) => runs.push(running));
     const release = controller.acquire();
+    // Reduced until the OS setting is known.
+    expect(controller.isRunning).toBe(false);
+    controller.setReducedMotion(false);
     expect(controller.isRunning).toBe(true);
     controller.setAppActive(false);
     expect(controller.isRunning).toBe(false);
@@ -69,17 +72,5 @@ describe("the brand clock", () => {
     expect(controller.consumerCount).toBe(0);
     expect(controller.isRunning).toBe(false);
     expect(runs).toEqual([true, false, true, false, true, false]);
-  });
-
-  it("tells motifs when reduced motion changes, so they draw their still frame", () => {
-    const controller = new BrandClockController();
-    let changes = 0;
-    const unsubscribe = controller.subscribe(() => (changes += 1));
-    controller.setReducedMotion(true);
-    controller.setReducedMotion(true);
-    controller.setReducedMotion(false);
-    unsubscribe();
-    controller.setReducedMotion(true);
-    expect(changes).toBe(2);
   });
 });

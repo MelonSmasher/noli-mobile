@@ -1,5 +1,5 @@
 import { BRAILLE_CELL, BRAILLE_DOTS } from "@noli/shared/brand/braille";
-import Animated, { useAnimatedProps } from "react-native-reanimated";
+import Animated, { useAnimatedProps, type SharedValue } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
@@ -18,12 +18,16 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 export function BrailleSpinner(props: {
   readonly size?: number;
   readonly running?: boolean;
+  /** False draws the still first frame, as a stopped indicator does. */
+  readonly animating?: boolean;
   readonly tintColorClassName?: string;
   readonly color?: string;
 }) {
   const { themeVariables } = useAppearancePreferences();
   const tint = useGlyphColor(props.tintColorClassName);
-  const { animate } = useMotif();
+  const animate = useMotif(props.animating !== false);
+  // Each dot reads only the frame it follows, so its mapper runs on a step, not every frame.
+  const frame = props.running ? brandClock.runningSpinner : brandClock.spinner;
   const color = props.color ?? tint ?? themeVariables["--color-instrument-lit"];
   const height = props.size ?? BRAILLE_CELL.height;
   return (
@@ -42,7 +46,7 @@ export function BrailleSpinner(props: {
           cy={cy}
           r={r}
           color={color}
-          running={Boolean(props.running)}
+          frame={frame}
           animate={animate}
         />
       ))}
@@ -56,14 +60,13 @@ function SpinnerDot(props: {
   readonly cy: number;
   readonly r: number;
   readonly color: string;
-  readonly running: boolean;
+  readonly frame: SharedValue<number>;
   readonly animate: boolean;
 }) {
-  const { dot, running, animate } = props;
+  const { dot, frame, animate } = props;
   const animatedProps = useAnimatedProps(() => {
-    const clock = brandClock;
-    const frame = animate ? (running ? clock.runningSpinner.value : clock.spinner.value) : 0;
-    return { opacity: SPINNER_DOT_OPACITY[frame]?.[dot] ?? 0 };
+    const step = animate ? frame.value : 0;
+    return { opacity: SPINNER_DOT_OPACITY[step]?.[dot] ?? 0 };
   });
   return (
     <AnimatedCircle

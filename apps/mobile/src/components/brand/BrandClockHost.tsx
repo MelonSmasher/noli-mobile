@@ -1,7 +1,12 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { AccessibilityInfo, AppState } from "react-native";
+import { useEffect } from "react";
 import { useFrameCallback } from "react-native-reanimated";
 
+import {
+  isAppActive,
+  readReduceMotionEnabled,
+  subscribeAppState,
+  subscribeReduceMotion,
+} from "../../lib/appState";
 import { brandClockController, tickBrandClock } from "./clock";
 
 /**
@@ -14,36 +19,27 @@ export function BrandClockHost() {
     tickBrandClock(info.timeSincePreviousFrame ?? 0);
   }, false);
 
+  // Seeded before the driver attaches, so the clock never starts in the background or for a
+  // reduce-motion user (whose setting reads as reduced until the OS answers).
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- follows the app's foreground state and the OS reduced-motion setting into the clock controller
+  useEffect(() => {
+    const sync = () => {
+      brandClockController.setAppActive(isAppActive());
+      brandClockController.setReducedMotion(readReduceMotionEnabled());
+    };
+    sync();
+    const offAppState = subscribeAppState(sync);
+    const offReduceMotion = subscribeReduceMotion(sync);
+    return () => {
+      offAppState();
+      offReduceMotion();
+    };
+  }, []);
+
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- hands the native frame callback to the clock controller, which starts and stops it
   useEffect(
     () => brandClockController.attach((running) => callback.setActive(running)),
     [callback],
   );
-
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- follows the app's foreground state and the OS reduced-motion setting into the clock controller
-  useEffect(() => {
-    const appState = AppState.addEventListener("change", (state) =>
-      brandClockController.setAppActive(state !== "background" && state !== "inactive"),
-    );
-    const motion = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduced) =>
-      brandClockController.setReducedMotion(reduced),
-    );
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) =>
-      brandClockController.setReducedMotion(reduced),
-    );
-    return () => {
-      appState.remove();
-      motion.remove();
-    };
-  }, []);
   return null;
-}
-
-/** Whether brand motion may play: false under the OS reduced-motion setting. */
-export function useReducedMotionSetting(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, () => brandClockController.isReducedMotion);
-}
-
-function subscribeReducedMotion(changed: () => void) {
-  return brandClockController.subscribe(changed);
 }

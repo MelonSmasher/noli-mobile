@@ -1,11 +1,9 @@
 import { NavigationContext } from "@react-navigation/native";
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 
-import { useReducedMotionSetting } from "./BrandClockHost";
-import { brandClock, brandClockController } from "./clock";
-
-/** Marks a subtree as off screen (a list row scrolled away, a hidden pane); scopes nest. */
-export const MotionVisibilityContext = createContext(true);
+import { usePaneRole } from "../ui/Pane";
+import { useReduceMotionEnabled } from "../../lib/appState";
+import { brandClockController } from "./clock";
 
 /** Whether the screen that holds the caller is focused; true outside a navigator. */
 function useScreenFocused(): boolean {
@@ -26,16 +24,17 @@ function useScreenFocused(): boolean {
 }
 
 /**
- * For a motif that animates while `active` (a spinner while working). It holds the clock only
- * while it is active, its screen is focused, its subtree is visible and motion is allowed;
- * otherwise it draws its still frame and costs nothing.
+ * Whether a motif that animates while `active` (a spinner while working) should step now: its
+ * screen is focused, or it sits in the split view's sidebar, whose route stays unfocused beside
+ * the page, and motion is allowed. Only then does it hold the brand clock; otherwise it draws its
+ * still frame and costs nothing. Rows scrolled past a list's draw distance are unmounted.
  */
-export function useMotif(active = true) {
+export function useMotif(active = true): boolean {
   const focused = useScreenFocused();
-  const visible = useContext(MotionVisibilityContext);
-  const reducedMotion = useReducedMotionSetting();
-  const animate = active && focused && visible && !reducedMotion;
+  const inSidebar = usePaneRole() === "sidebar";
+  const reducedMotion = useReduceMotionEnabled();
+  const animate = active && (focused || inSidebar) && !reducedMotion;
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- holds the shared brand clock only while this motif animates on screen
   useEffect(() => (animate ? brandClockController.acquire() : undefined), [animate]);
-  return { animate, clock: brandClock };
+  return animate;
 }

@@ -1,4 +1,4 @@
-import { StyleSheet, View, type ActivityIndicatorProps } from "react-native";
+import { Platform, StyleSheet, View, type ActivityIndicatorProps } from "react-native";
 import { withUniwind } from "uniwind";
 
 import { BrailleSpinner } from "../brand/BrailleSpinner";
@@ -15,18 +15,30 @@ function BrailleActivityIndicator({
   style,
   ...viewProps
 }: ActivityIndicatorProps) {
-  const side = typeof size === "number" ? size : size === "large" ? 36 : 20;
+  // The platform indicator's own square: Material's large is 48, UIKit's 37.
+  const side =
+    typeof size === "number" ? size : size === "large" ? (Platform.OS === "android" ? 48 : 37) : 20;
   return (
     <View
       accessible={animating}
       accessibilityRole="progressbar"
       accessibilityState={{ busy: animating }}
       {...viewProps}
-      style={[styles.container, { width: side, height: side }, style]}
+      style={[styles.container, style]}
     >
-      {animating || !hidesWhenStopped ? (
-        <BrailleSpinner size={side} color={typeof color === "string" ? color : undefined} />
-      ) : null}
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        style={{ width: side, height: side }}
+      >
+        {animating || !hidesWhenStopped ? (
+          <BrailleSpinner
+            size={side}
+            animating={animating}
+            color={typeof color === "string" ? color : undefined}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }

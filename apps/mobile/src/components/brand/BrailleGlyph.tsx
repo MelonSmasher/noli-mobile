@@ -5,11 +5,13 @@ import {
   brailleDots,
 } from "@noli/shared/brand/braille";
 import { IDLE_PAIR } from "@noli/shared/brand/glyphs";
+import type { ReactNode } from "react";
 import Animated, { useAnimatedProps } from "react-native-reanimated";
 import Svg, { Circle, G } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { brandClock } from "./clock";
 import { useMotif } from "./useMotif";
 
 const AnimatedG = Animated.createAnimatedComponent(G);
@@ -49,8 +51,6 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
   const height = props.size ?? BRAILLE_CELL.height;
   const lit = brailleDots(props.pattern);
   const litDots = new Set(lit.map(({ dot }) => dot));
-  const { animate, clock } = useMotif(Boolean(props.held));
-  const heldProps = useAnimatedProps(() => ({ opacity: animate ? clock.held.value : 1 }));
   const glow = Number(themeVariables["--glow"] ?? 0);
   return (
     <Svg
@@ -71,7 +71,7 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
             />
           ))
         : null}
-      <AnimatedG animatedProps={heldProps}>
+      <LitDots held={Boolean(props.held)}>
         {props.halo && glow > 0
           ? lit.map(({ dot, cx, cy }) => (
               <Circle
@@ -87,9 +87,22 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
         {lit.map(({ dot, cx, cy }) => (
           <Circle key={dot} cx={cx} cy={cy} r={ICON_DOT_RADIUS} fill={color} />
         ))}
-      </AnimatedG>
+      </LitDots>
     </Svg>
   );
+}
+
+/** The lit dots: static, or pulsing on the attention clock while held and on screen. */
+function LitDots(props: { readonly held: boolean; readonly children: ReactNode }) {
+  return props.held ? <HeldDots>{props.children}</HeldDots> : <G>{props.children}</G>;
+}
+
+function HeldDots(props: { readonly children: ReactNode }) {
+  const animate = useMotif();
+  // Reads only the held beat, so the mapper runs on a beat, not every frame.
+  const held = brandClock.held;
+  const animatedProps = useAnimatedProps(() => ({ opacity: animate ? held.value : 1 }));
+  return <AnimatedG animatedProps={animatedProps}>{props.children}</AnimatedG>;
 }
 
 /** At rest: the wordmark's two trail dots, the far one smaller and dimmer. */
