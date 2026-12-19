@@ -161,7 +161,7 @@ final class ShareSheetTests: XCTestCase {
         "New task did not open in a project: make \"\(project)\" Noli's remembered project; nothing was shared"
       )
       XCTAssertTrue(
-        names(control, project),
+        isProject(control, project),
         "New task opens in another project, not \"\(project)\"; nothing was shared"
       )
       let back = noli.buttons["BackButton"].firstMatch
@@ -278,7 +278,7 @@ final class ShareSheetTests: XCTestCase {
   private func clearOwnDraft() {
     guard let expected = shared, let project else { return }
     let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
-    guard control.exists, names(control, project) else {
+    guard control.exists, isProject(control, project) else {
       XCTFail("The share went to a project other than NOLI_SHARE_PROJECT; left untouched")
       return
     }
@@ -299,7 +299,7 @@ final class ShareSheetTests: XCTestCase {
     }
     if expected.text != nil || !expected.files.isEmpty {
       // The composer holds only this test's text and file chips: select it all and delete it.
-      selectAllAndDelete()
+      selectAllAndDelete(Shared(text: expected.text, images: [], files: expected.files), in: project)
     }
     XCTAssertTrue(
       waitUntil(timeout: 10) { self.draftIsEmpty(expected) },
@@ -330,8 +330,9 @@ final class ShareSheetTests: XCTestCase {
       && expected.files.allSatisfy { !inlineFile($0).exists }
   }
 
-  /// Selects the whole composer, which holds only this test's content, and deletes the selection.
-  private func selectAllAndDelete() {
+  /// Selects the whole composer and deletes the selection, checking again just before the delete
+  /// that the draft still holds exactly this test's content: another share can merge in meanwhile.
+  private func selectAllAndDelete(_ remaining: Shared, in project: String) {
     let field = composerField()
     field.press(forDuration: 1.2)
     let selectAll = noli.descendants(matching: .any)
@@ -341,6 +342,11 @@ final class ShareSheetTests: XCTestCase {
       return
     }
     selectAll.tap()
+    let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
+    guard control.exists, isProject(control, project), holdsExactly(remaining) else {
+      XCTFail("The draft changed before its content was deleted; left untouched (\(describeDraft()))")
+      return
+    }
     field.typeText(XCUIKeyboardKey.delete.rawValue)
   }
 
@@ -406,11 +412,19 @@ final class ShareSheetTests: XCTestCase {
     noli.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove '")).allElementsBoundByIndex
   }
 
+  /// A file chip: an element beside the composer's text view, labelled with the file's name, which
+  /// carries this test's tag.
   private func inlineFile(_ name: String) -> XCUIElement {
-    composerField().descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+    noli.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
   }
 
-  /// The element's label, or a static text inside it, holds `text`.
+  /// The project control names exactly `project`: the hero shows the name, the inline control
+  /// "Project: <name>".
+  private func isProject(_ control: XCUIElement, _ project: String) -> Bool {
+    control.label == project || control.label == "Project: \(project)"
+  }
+
+  /// The element's label, or a static text inside it, holds `text` (an alert and this test's tag).
   private func names(_ element: XCUIElement, _ text: String) -> Bool {
     element.label.contains(text)
       || element.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
