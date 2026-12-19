@@ -2973,14 +2973,16 @@ describe("the Mesh route follower", () => {
         forgetting: [{ instanceId: A, environmentId: envA, label: "Studio" }],
       });
       // The next launch registers it again, then lets it go, data and all.
+      const cleaned = new Set<EnvironmentId>();
       yield* run(
-        fake({ session: () => new Promise(() => undefined) }),
+        fake({ session: () => new Promise(() => undefined), cleaned }),
         left,
         ({ snapshots, saves }) =>
           Effect.gen(function* () {
             expect(machineIn(yield* Queue.take(snapshots), envA)?.suspended).toBe(true);
             expect(machineIn(yield* Queue.take(snapshots), envA)).toBeUndefined();
             expect(yield* Queue.take(saves)).toEqual({ machines: [], retired: [] });
+            expect(cleaned.has(envA)).toBe(true);
           }),
         quickBackoff,
       );

@@ -838,6 +838,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
+      // Waited for even when the turn is given up: the stop that follows then lands after it.
+      Effect.uninterruptible,
     );
     if (forwarding === null) {
       // Marked live and resumed in one step, unless something stopped it meanwhile (a lost guard,
