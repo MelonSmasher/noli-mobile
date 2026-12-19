@@ -486,15 +486,29 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     machine: StoredMachine,
     verdict: Verdict,
   ) {
-    // The verdict blocks the entry first, so it is never connectable while its listener refuses.
-    yield* toggle(live, machine.instanceId, false);
+    // Suspended, then blocked, then refusing: never connectable while its listener refuses, and
+    // still suspended if the verdict is cleared later. The registry shows the verdict first.
+    yield* markStopped(machine);
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
     yield* apply;
     yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
-    // It stays suspended too: only a fresh grant ends a suspension, and the registry shows a
-    // verdict ahead of a suspension, so the machine still shows why it is blocked.
+    // An install the registry could not finish is tried again apart, without asking the machine.
+    if (!(yield* installed(machine))) yield* Effect.forkIn(installVerdict(machine), scope);
     return { _tag: "settled" } satisfies Step as Step;
   });
+
+  /** Applies the snapshot until the registry holds the machine's own registration, a few times. */
+  const installVerdict = (machine: StoredMachine) =>
+    apply.pipe(
+      Effect.andThen(installed(machine)),
+      Effect.flatMap((done) => (done ? Effect.void : Effect.fail("not installed" as const))),
+      Effect.retry({ times: 4, schedule: backoff }),
+      Effect.catch(() =>
+        warnRarely("The registry did not take a Mesh machine's verdict", {
+          instanceId: machine.instanceId,
+        }),
+      ),
+    );
 
   /**
    * No session now. A machine that forwards keeps forwarding through a transient failure, as its
@@ -730,7 +744,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* Ref.get(held)).has(instanceId)) return;
     // A machine the user switched off is left alone: no sessions, and its listener refuses.
     if ((yield* machineFor(instanceId))?.enabled === false) return;
-    // A verdict stands until the user asks again (Retry, or switching it on).
+    // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on).
+    // A foreground asks a version skew again, as the machine may have been updated meanwhile.
     if (retry) yield* toggle(settled, instanceId, false);
     else if ((yield* Ref.get(settled)).has(instanceId)) return;
     yield* loopLock.withPermits(1)(restartLoop(instanceId, name));
@@ -851,6 +866,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const onMachineChanged = Effect.fn("mobile.mesh.onMachineChanged")(function* (
     event: MachineEvent,
   ) {
+    // Its port is gone whatever holds it: the next turn binds the listener again before a session.
+    if (event.reason === "unbound")
+      yield* setRoute(event.instanceId, (route) => ({ ...route, port: 0 }));
     // A machine a Forget or a switch-off holds is left to it: no event settles or restarts it.
     if ((yield* Ref.get(held)).has(event.instanceId)) return;
     const machine = yield* machineFor(event.instanceId);
