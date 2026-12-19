@@ -24,7 +24,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
-import { makeRebrand, readTrackedText, rebrandTree } from "./stand-in/rebrand.ts";
+import { makeRebrand, readTrackedText, rebrandTree } from "../noli/scripts/rebrand.ts";
 import * as MobileTable from "./lib/rebrand-table-mobile.ts";
 
 const ROOT = NodePath.resolve(import.meta.dirname, "..");

@@ -130,21 +130,23 @@ export const KEPT_PATHS: ReadonlyArray<RegExp> = [
   ...Noli.KEPT_PATHS,
   /^scripts\/lib\/rebrand-table-mobile\.ts$/,
   /^scripts\/(?:import-upstream-mobile|check-outbound)\.ts$/,
-  /^scripts\/stand-in\//,
   /^\.noli-port\//,
   // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts.
   /^apps\/mobile\/deps\/README\.md$/,
-  // Vendored code, kept byte for byte; it follows its module's renamed folder (below).
+  // Vendored code and third-party notices, kept byte for byte. Noli's own kept paths match only
+  // LICENSE* and NOTICE*. A module's copy follows its renamed folder (below).
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
+  /^apps\/mobile\/(?:modules\/[^/]+|assets\/fonts)\/THIRD_PARTY_NOTICES\.md$/,
 ];
 
 /**
- * A module's licence and vendored code follow its renamed folder; their names and text stay
- * upstream's (generated C names a macro parameter `t3`).
+ * A module's licence, notices and vendored code follow its renamed folder; their names and text
+ * stay upstream's (generated C names a macro parameter `t3`).
  */
 export const KEPT_PATHS_FOLLOWING_DIRECTORY: ReadonlyArray<RegExp> = [
   /^apps\/mobile\/modules\/[^/]+\/(?:.+\/)?(?:LICENSE|NOTICE)[^/]*$/,
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
+  /^apps\/mobile\/modules\/[^/]+\/THIRD_PARTY_NOTICES\.md$/,
 ];
 
 const appConfig = /^apps\/mobile\/app\.config\.ts$/;

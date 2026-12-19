@@ -205,16 +205,16 @@ So the fix starts in Noli.
   - built roots: the JS bundle, Info.plist and other plists, AndroidManifest and string resources.
 - The upstream sync in section 11 uses the same table.
 - **Tools.**
-  - `rebrand.ts` runs `gt` from `apps/web/node_modules` and the formatter from Noli's checkout. `gt` borrows `node_modules` from the tools root at the tree's own package paths, or it finds fewer messages (`noli:scripts/rebrand.ts:142-158,192-201`). So `rebrand.ts` also takes a tools root.
-  - Here that root is this repository, installed, with `gt` and `vp` as root dev dependencies. Thanks to the `packages` symlink, the upstream tree's paths line up with it.
-  - Given no tools root, `rebrand.ts` skips catalog re-keying and formatting.
+  - `rebrand.ts` takes a table module (`--table`) and a tools root (`--tools-root`); `check-identity.ts` takes a table and a root.
+  - **A tools root does not make `gt` read Noli's packages** (corrected after Noli #320). `rebrand.ts` runs `gt generate` in the tree it renames, scanning that tree's own `packages/`, which are upstream's renamed copies. So the import (`scripts/import-upstream-mobile.ts`) gives the rename no catalogs (an empty `I18N_APPS`) and re-keys them in this repository with its own step, below. The tools root here only supplies the formatter.
   - **Extraction.** The rename runs on a whole upstream tree, and only `apps/mobile/` and its patches are copied into this repository. Nothing else from that tree lands here.
   - **Re-keying.** The GT catalogs are re-keyed in this repository, not in the upstream tree. There, through the `packages` symlink, `gt` reads Noli's client-runtime and shared. In the upstream tree it read upstream's renamed copies instead: S1 counted 132 stale messages and 19 of Noli's missing.
   - **Licence files.** `KEPT_PATHS` keeps `LICENSE` files from moving, so a module's licence would stay in its old `t3-*` folder while the renamed config points at `noli-*`. A kept licence follows its renamed folder.
+  - **Notices and vendored code.** Noli's `KEPT_PATHS` match only `LICENSE*` and `NOTICE*`. The mobile table also keeps `THIRD_PARTY_NOTICES.md` (the terminal module's and the fonts') and every module's `Vendor/` byte for byte. The rename once changed a `t3` macro parameter in vendored C, which then failed to compile.
   - **Bootstrap.** The rename moves files (`noli:scripts/rebrand.ts:254-274`), so the full pass never re-runs on its own output:
     1. Run that bare pass on a fresh upstream tree, so the tree installs.
     2. Install.
-    3. Run the full pass on a **fresh** upstream tree, with this repository as the tools root.
+    3. Run the full pass on a **fresh** upstream tree, with this repository as the tools root, then re-key the catalogs here.
 
 The mobile table:
 

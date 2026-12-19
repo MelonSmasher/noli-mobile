@@ -5,7 +5,7 @@
   "scripts": {
     "sync:workspace": "node scripts/sync-workspace.ts",
     "check:workspace": "node scripts/sync-workspace.ts --check",
-    "check:identity": "node scripts/stand-in/check-identity.ts --table scripts/lib/rebrand-table-mobile.ts",
+    "check:identity": "node noli/scripts/check-identity.ts --table scripts/lib/rebrand-table-mobile.ts",
     "check:outbound": "node scripts/check-outbound.ts",
     "native:prepare": "node scripts/prepare-native.ts",
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json && cd apps/mobile && effect-tsgo tsrs --noEmit",
