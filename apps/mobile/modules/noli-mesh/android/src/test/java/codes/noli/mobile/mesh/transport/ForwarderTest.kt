@@ -249,13 +249,13 @@ class ForwarderTest {
     }
     connectLoopback(port(transport)).use { client ->
       client.getOutputStream().write(1)
-      assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 1 })
+      assertTrue(eventually { transport.inFlight(MACHINE_A) == 1 })
       transport.enterBackground()
       dialer.release(MACHINE_A)
       assertTrue(ended.await(5, TimeUnit.SECONDS))
       assertNotNull(client.readToEnd())
     }
-    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 0 })
+    assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
     assertEquals(1, dialer.dials.last().stream.closes.get())
   }
 
@@ -265,6 +265,10 @@ class ForwarderTest {
     val transport = forwarding(dialer) { events += it }
     dialer.fail(MACHINE_A, MeshFailure.denied())
     connectLoopback(port(transport)).use { client ->
+      // As a real client does: the request goes out first, and the 403 still arrives.
+      client.getOutputStream().write(
+        "GET /api/orchestration HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray()
+      )
       val reply = String(client.readToEnd()!!)
       assertTrue(reply, reply.startsWith("HTTP/1.1 403 Forbidden\r\n"))
       assertTrue(reply.endsWith(MeshFailure.denied().message!!))

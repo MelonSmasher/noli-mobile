@@ -182,6 +182,12 @@ describe("createMachines", () => {
       reason: "denied",
     } satisfies NativeMachineEvent);
     expect(seen).toEqual([{ instanceId: B, port: 50_002, mode: "refusing", reason: "denied" }]);
+    // A malformed event never throws into the native emitter; it goes to onError.
+    const errors: MeshError[] = [];
+    machines.onMachineChanged(
+      () => undefined,
+      (error) => errors.push(error),
+    );
     expect(() =>
       fake.emit("machineChanged", {
         instanceId: B,
@@ -189,10 +195,12 @@ describe("createMachines", () => {
         mode: "refusing",
         reason: "other",
       }),
-    ).toThrow(MeshError);
+    ).not.toThrow();
     expect(() =>
       fake.emit("machineChanged", { instanceId: B, port: -1, mode: "refusing", reason: "denied" }),
-    ).toThrow(MeshError);
+    ).not.toThrow();
+    expect(seen).toHaveLength(1);
+    expect(errors.map((error) => error.code)).toEqual(["internal", "internal"]);
   });
 
   it("lists listeners and the current lifecycle", async () => {

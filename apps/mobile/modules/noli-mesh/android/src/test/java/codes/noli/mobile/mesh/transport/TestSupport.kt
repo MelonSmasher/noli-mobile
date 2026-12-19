@@ -258,6 +258,39 @@ fun grantResponse(
     "content-length: $length\r\nconnection: close\r\n\r\n$body"
 }
 
+/** Reads one request on the machine's end: its head and a Content-Length body. */
+fun readRequest(peer: Peer): String {
+  val head = java.io.ByteArrayOutputStream()
+  val one = ByteBuffer.allocate(1)
+  while (!head.toByteArray().endsWithHeadEnd()) {
+    one.clear()
+    if (peer.channel.read(one) <= 0) break
+    head.write(one.array()[0].toInt())
+  }
+  val text = String(head.toByteArray())
+  val length =
+    text
+      .split("\r\n")
+      .firstOrNull { it.lowercase().startsWith("content-length:") }
+      ?.substringAfter(':')
+      ?.trim()
+      ?.toIntOrNull() ?: 0
+  return text + String(peer.read(length))
+}
+
+/** Answers [response] on a machine's end whose request was read, and closes it. */
+fun respond(
+  peer: Peer,
+  response: String
+) {
+  try {
+    peer.write(response.toByteArray())
+  } catch (ignored: IOException) {
+    // The exchange gave up first.
+  }
+  peer.close()
+}
+
 /** Serves one HTTP request on the machine's end: reads the head, answers [response], closes. */
 fun answer(
   peer: Peer,

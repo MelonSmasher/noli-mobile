@@ -51,8 +51,14 @@ class MeshTransport(
   private val onEvent: (MeshMachineEvent) -> Unit
 ) {
   data class Options(
-    /** Dials, waits and exchanges in flight per machine. */
+    /** Forwarded dials in flight per machine. */
     val laneLimit: Int = 16,
+    /**
+     * Waits and exchanges in flight per machine, on lanes of their own: other
+     * apps opening a listener's port can fill the dial lanes, never these, so
+     * the session refresh that notices a lost guard always gets through.
+     */
+    val controlLaneLimit: Int = 8,
     /** Forwarded connections open per machine. */
     val connectionLimit: Int = 64,
     val exchange: MeshExchangeLimits = MeshExchangeLimits()
@@ -66,11 +72,27 @@ class MeshTransport(
 
     /** The epoch of the last guarded session grant, or 0. */
     var guardEpoch = 0L
+
+    /**
+     * Session exchanges started, and the newest one whose answer was applied:
+     * answers apply in the order the requests were made, never older over newer.
+     */
+    var sessionsStarted = 0L
+    var sessionApplied = 0L
     val forwarders = LinkedHashSet<MeshForwarder>()
   }
 
   private val dialerRef = java.lang.ref.WeakReference(dialer)
+
+  /** Forwarded dials. */
   val lanes = MeshLanes(options.laneLimit)
+
+  /** Waits and exchanges: the follower's own calls. */
+  val controlLanes = MeshLanes(options.controlLaneLimit)
+
+  /** Calls in flight for [instanceId], on both kinds of lane. */
+  fun inFlight(instanceId: String): Int =
+    lanes.inFlight(instanceId) + controlLanes.inFlight(instanceId)
 
   private val lock = Any()
   private val machines = HashMap<String, Machine>()
@@ -218,7 +240,7 @@ class MeshTransport(
     }
     val started = currentEpoch
     val admitted =
-      lanes.run(instanceId) {
+      controlLanes.run(instanceId) {
         val dialer = dialerRef.get()
         val result =
           if (dialer == null) {
@@ -227,9 +249,7 @@ class MeshTransport(
             runCatching { dialer.waitReady(instanceId, timeoutMs) }.mapFailure()
           }
         completion(
-          if (currentEpoch ==
-            started
-          ) {
+          if (currentEpoch == started) {
             result
           } else {
             Result.failure(MeshFailure.cancelled())
@@ -252,8 +272,18 @@ class MeshTransport(
       return completion(Result.failure(MeshFailure.invalidInstance()))
     }
     val started = currentEpoch
+    // Numbered when it starts, so only answers newer than the last applied one count.
+    val sequence =
+      if (!request.isSession) {
+        0L
+      } else {
+        synchronized(lock) {
+          machines[instanceId]?.let { machine -> ++machine.sessionsStarted }
+            ?: 0L
+        }
+      }
     val admitted =
-      lanes.run(instanceId) {
+      controlLanes.run(instanceId) {
         val dialer = dialerRef.get()
         val result =
           if (dialer == null) {
@@ -267,7 +297,7 @@ class MeshTransport(
               }
             }.mapFailure()
           }
-        completion(settleExchange(instanceId, request, result, started))
+        completion(settleExchange(instanceId, request, result, started, sequence))
       }
     if (!admitted) completion(Result.failure(MeshFailure.busy()))
   }
@@ -309,7 +339,8 @@ class MeshTransport(
     instanceId: String,
     request: MeshExchangeRequest,
     result: Result<MeshExchangeResponse>,
-    started: Long
+    started: Long,
+    sequence: Long
   ): Result<MeshExchangeResponse> {
     var event: MeshMachineEvent? = null
     var closing: List<MeshForwarder> = emptyList()
@@ -324,6 +355,9 @@ class MeshTransport(
         val failure = result.exceptionOrNull() as? MeshFailure
         when {
           response != null && request.isSession -> {
+            // Older than an answer already applied (or sent before the machine was bound): it changes nothing.
+            if (sequence <= machine.sessionApplied) return@synchronized result
+            machine.sessionApplied = sequence
             if (guarded) {
               machine.guardEpoch = epoch
             } else {
@@ -363,7 +397,7 @@ class MeshTransport(
       synchronized(lock) {
         val machine = machines[instanceId]
         if (!foreground || machine == null || machine.mode != MeshListenerMode.FORWARDING ||
-          machine.forwarders.size >= options.connectionLimit
+          machine.guardEpoch != epoch || machine.forwarders.size >= options.connectionLimit
         ) {
           null
         } else {

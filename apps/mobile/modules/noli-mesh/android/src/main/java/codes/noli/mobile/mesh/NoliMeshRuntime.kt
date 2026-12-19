@@ -153,19 +153,35 @@ class NoliMeshRuntime internal constructor(
         submit { foregroundOnWorker(requestedAt) }
       }
 
-      override fun onStop(owner: LifecycleOwner) {
-        // Synchronously, on the main thread: every listener refuses and
-        // its connections close before anything else runs.
-        val epoch = transport.enterBackground()
-        announceLifecycle(LifecycleEvent(BACKGROUND, epoch, transport.listeners()))
-        lifecycleState.set(SUSPENDING)
-        submit { suspendNode() }
-      }
+      override fun onStop(owner: LifecycleOwner) = enterBackground()
     }
+
+  /**
+   * Main thread, synchronously: every listener refuses and its connections
+   * close before anything else runs; then the node suspends on the worker.
+   */
+  private fun enterBackground() {
+    val epoch = transport.enterBackground()
+    announceLifecycle(LifecycleEvent(BACKGROUND, epoch, transport.listeners()))
+    lifecycleState.set(SUSPENDING)
+    submit { suspendNode() }
+  }
 
   init {
     if (lifecycleState.get() != FOREGROUND) transport.enterBackground()
-    lifecycle?.let { observed -> mainHandler.post { observed.addObserver(lifecycleObserver) } }
+    lifecycle?.let { observed ->
+      mainHandler.post {
+        observed.addObserver(lifecycleObserver)
+        // A new observer is brought up to the current state, never down: an app
+        // that stopped after this runtime read its state, before the observer
+        // existed, gets no onStop. Catch that up here.
+        if (!observed.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+          lifecycleState.get() == FOREGROUND
+        ) {
+          enterBackground()
+        }
+      }
+    }
   }
 
   private class Waiter(

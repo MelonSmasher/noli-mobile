@@ -35,7 +35,9 @@ The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Ag
 
 The serial worker runs the lifecycle and control calls: open, enable, suspend, resume, forget, reset, discovery and pairing.
 
-Waits, exchanges and dials run on threads of their own machine (`MeshLanes`, at most 16 in flight per machine). A slow machine never holds up another one, or a background suspend.
+Waits, exchanges and dials run on threads of their own machine (`MeshLanes`). A slow machine never holds up another one, or a background suspend.
+
+Forwarded dials and the follower's own calls have separate budgets per machine: at most 16 dials, and 8 waits and exchanges. Another app can open a listener's port often enough to fill the dial lanes, but never the session refresh that would notice a lost guard.
 
 ## The forwarder
 

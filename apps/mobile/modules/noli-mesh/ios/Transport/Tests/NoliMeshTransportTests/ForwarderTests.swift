@@ -46,7 +46,7 @@ final class ForwarderTests: XCTestCase {
         XCTAssertEqual(dialer.dials.filter(\.forwarded).count, 1, "one forwarded dial per connection")
     }
 
-    func testAMachineThatStopsReadingStopsTheClient() throws {
+    func testAClientThatStopsReadingStopsTheMachine() throws {
         // fd → TCP is bounded too: a client that stops reading stops the machine's writes.
         let dialer = FakeDialer()
         let transport = try forwardingTransport(dialer)
@@ -78,7 +78,7 @@ final class ForwarderTests: XCTestCase {
         close(peer)
     }
 
-    func testAClientThatStopsReadingStopsTheMachine() throws {
+    func testAMachineThatStopsReadingStopsTheClient() throws {
         // TCP → fd: a machine that stops reading stops the client's writes.
         let dialer = FakeDialer()
         let transport = try forwardingTransport(dialer)
@@ -190,9 +190,8 @@ final class ForwarderTests: XCTestCase {
             close(client)
         }
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
-        // 40 dialled descriptors handed over, 40 closed: a leak or a double close (which would
-        // close a descriptor this test opened later) moves the count.
-        XCTAssertTrue(eventually { openDescriptorCount() <= before }, "descriptors leaked: \(openDescriptorCount() - before)")
+        // Exactly back to where it was: a leak raises the count, a double close lowers it.
+        XCTAssertTrue(eventually { openDescriptorCount() == before }, "descriptors moved by \(openDescriptorCount() - before)")
         XCTAssertEqual(dialer.dials.filter(\.forwarded).count, 43)
     }
 
@@ -241,12 +240,12 @@ final class ForwarderTests: XCTestCase {
         let client = try connectLoopback(transport.listeners()[0].port)
         defer { close(client) }
         writeAll(client, [1])
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 1 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 1 })
         transport.enterBackground()
         dialer.release(machineA)
         wait(for: [peerEnded], timeout: 5)
         XCTAssertEqual(readToEnd(client).1, .closed)
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 0 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
     }
 
     func testADeniedDialAnswers403AndStopsForwarding() throws {
@@ -258,6 +257,8 @@ final class ForwarderTests: XCTestCase {
         dialer.fail(machineA, with: MeshFailure.denied)
         let client = try connectLoopback(transport.listeners()[0].port)
         defer { close(client) }
+        // As a real client does: the request goes out first, and the 403 still arrives.
+        writeAll(client, Array("GET /api/orchestration HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8))
         let reply = utf8(readToEnd(client).0)
         XCTAssertTrue(reply.hasPrefix("HTTP/1.1 403 Forbidden\r\n"), reply)
         XCTAssertTrue(reply.hasSuffix(MeshFailure.denied.message))

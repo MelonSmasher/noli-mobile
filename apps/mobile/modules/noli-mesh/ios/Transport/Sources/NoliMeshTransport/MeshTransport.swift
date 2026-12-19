@@ -52,8 +52,12 @@ public struct MeshMachineEvent: Equatable, Sendable {
 ///   discarded and a descriptor it returns late is closed.
 public final class MeshTransport: @unchecked Sendable {
     public struct Options: Sendable {
-        /// Dials, waits and exchanges in flight per machine.
+        /// Forwarded dials in flight per machine.
         public var laneLimit = 16
+        /// Waits and exchanges in flight per machine, on lanes of their own: other
+        /// apps opening a listener's port can fill the dial lanes, never these,
+        /// so the session refresh that notices a lost guard always gets through.
+        public var controlLaneLimit = 8
         /// Forwarded connections open per machine.
         public var connectionLimit = 64
         public var exchange = MeshExchangeLimits()
@@ -67,6 +71,10 @@ public final class MeshTransport: @unchecked Sendable {
         var mode: MeshListenerMode = .refusing
         /// The epoch of the last guarded session grant, or 0.
         var guardEpoch: UInt64 = 0
+        /// Session exchanges started, and the newest one whose answer was applied:
+        /// answers apply in the order the requests were made, never older over newer.
+        var sessionsStarted: UInt64 = 0
+        var sessionApplied: UInt64 = 0
         var forwarders: [ObjectIdentifier: MeshForwarder] = [:]
 
         init(instanceId: String, listener: MeshListener) {
@@ -78,7 +86,10 @@ public final class MeshTransport: @unchecked Sendable {
     private weak var dialer: MeshDialer?
     private let options: Options
     private let onEvent: (MeshMachineEvent) -> Void
+    /// Forwarded dials.
     public let lanes: MeshLanes
+    /// Waits and exchanges: the follower's own calls.
+    public let controlLanes: MeshLanes
 
     private let lock = NSLock()
     private var machines: [String: Machine] = [:]
@@ -92,6 +103,12 @@ public final class MeshTransport: @unchecked Sendable {
         self.options = options
         self.onEvent = onEvent
         self.lanes = MeshLanes(limit: options.laneLimit)
+        self.controlLanes = MeshLanes(limit: options.controlLaneLimit)
+    }
+
+    /// Calls in flight for `instanceId`, on both kinds of lane.
+    public func inFlight(_ instanceId: String) -> Int {
+        lanes.inFlight(instanceId) + controlLanes.inFlight(instanceId)
     }
 
     public var currentEpoch: UInt64 { lock.withLock { epoch } }
@@ -213,7 +230,7 @@ public final class MeshTransport: @unchecked Sendable {
     public func waitReady(_ instanceId: String, timeoutMs: UInt32, completion: @escaping (Result<Void, MeshFailure>) -> Void) {
         guard MeshInstance.isValid(instanceId) else { return completion(.failure(.invalidInstance)) }
         let started = currentEpoch
-        let admitted = lanes.run(instanceId) { [weak self] in
+        let admitted = controlLanes.run(instanceId) { [weak self] in
             guard let self, let dialer = self.dialer else { return completion(.failure(.notStarted)) }
             let result = Result { try dialer.waitReady(instanceId: instanceId, timeoutMs: timeoutMs) }
                 .mapError(Self.failure)
@@ -231,7 +248,13 @@ public final class MeshTransport: @unchecked Sendable {
     ) {
         guard MeshInstance.isValid(instanceId) else { return completion(.failure(.invalidInstance)) }
         let started = currentEpoch
-        let admitted = lanes.run(instanceId) { [weak self] in
+        // Numbered when it starts, so only answers newer than the last applied one count.
+        let sequence: UInt64 = request.isSession ? lock.withLock {
+            guard let machine = machines[instanceId] else { return 0 }
+            machine.sessionsStarted += 1
+            return machine.sessionsStarted
+        } : 0
+        let admitted = controlLanes.run(instanceId) { [weak self] in
             guard let self, let dialer = self.dialer else { return completion(.failure(.notStarted)) }
             let result: Result<MeshExchangeResponse, MeshFailure> = Result {
                 let descriptor = MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: false))
@@ -245,7 +268,7 @@ public final class MeshTransport: @unchecked Sendable {
                     isCancelled: { self.currentEpoch != started }
                 )
             }.mapError(Self.failure)
-            completion(self.settleExchange(instanceId, request, result, epoch: started))
+            completion(self.settleExchange(instanceId, request, result, epoch: started, sequence: sequence))
         }
         if !admitted { completion(.failure(.busy)) }
     }
@@ -289,6 +312,15 @@ public final class MeshTransport: @unchecked Sendable {
         )
     }
 
+    /// Lock held. The machine's grant lapses and its listener refuses; returns
+    /// the connections to close and, if it was forwarding, the event to send.
+    private func revoke(_ machine: Machine, reason: String) -> ([MeshForwarder], MeshMachineEvent?) {
+        machine.guardEpoch = 0
+        guard machine.mode == .forwarding else { return ([], nil) }
+        machine.mode = .refusing
+        return (takeForwarders(machine), MeshMachineEvent(listener: info(machine, previousPort: nil), reason: reason))
+    }
+
     /// Lock held.
     private func takeForwarders(_ machine: Machine) -> [MeshForwarder] {
         let taken = Array(machine.forwarders.values)
@@ -305,7 +337,8 @@ public final class MeshTransport: @unchecked Sendable {
         _ instanceId: String,
         _ request: MeshExchangeRequest,
         _ result: Result<MeshExchangeResponse, MeshFailure>,
-        epoch started: UInt64
+        epoch started: UInt64,
+        sequence: UInt64
     ) -> Result<MeshExchangeResponse, MeshFailure> {
         var event: MeshMachineEvent?
         var closing: [MeshForwarder] = []
@@ -316,23 +349,19 @@ public final class MeshTransport: @unchecked Sendable {
             guard let machine = machines[instanceId] else { return result }
             switch result {
             case .success where request.isSession:
+                // Older than an answer already applied (or sent before the machine was bound): it changes nothing.
+                guard sequence > machine.sessionApplied else { return result }
+                machine.sessionApplied = sequence
                 if guarded {
                     machine.guardEpoch = epoch
-                } else {
+                } else if machine.mode == .forwarding {
                     // The machine answered without the guard: whatever it granted before no longer counts.
+                    (closing, event) = revoke(machine, reason: "guard_lost")
+                } else {
                     machine.guardEpoch = 0
-                    if machine.mode == .forwarding {
-                        machine.mode = .refusing
-                        closing = takeForwarders(machine)
-                        event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "guard_lost")
-                    }
                 }
             case .failure(let failure) where failure.code == "denied":
-                machine.guardEpoch = 0
-                if machine.mode == .forwarding {
-                    machine.mode = .refusing
-                    closing = takeForwarders(machine)
-                }
+                (closing, event) = revoke(machine, reason: "denied")
                 event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied")
             default:
                 break
@@ -359,7 +388,7 @@ public final class MeshTransport: @unchecked Sendable {
     private func accepted(_ connection: NWConnection, by instanceId: String) {
         let started: UInt64? = lock.withLock {
             guard foreground, let machine = machines[instanceId], machine.mode == .forwarding,
-                  machine.forwarders.count < options.connectionLimit
+                  machine.guardEpoch == epoch, machine.forwarders.count < options.connectionLimit
             else { return nil }
             return epoch
         }

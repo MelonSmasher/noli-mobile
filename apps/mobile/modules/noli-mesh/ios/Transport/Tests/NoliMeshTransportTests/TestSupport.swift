@@ -227,6 +227,26 @@ func grantResponse(guarded: Bool, guardValue: String = "true") -> String {
         "connection: close\r\n\r\n\(body)"
 }
 
+/// Reads one request on the machine's end: its head and a Content-Length body.
+func readRequest(_ fd: Int32) -> String {
+    setReceiveTimeout(fd, milliseconds: 5000)
+    var head: [UInt8] = []
+    var byte: [UInt8] = [0]
+    while !head.containsHeadEnd, Posix.read(fd, into: &byte) == 1 { head += byte }
+    let text = utf8(head)
+    let length = text.components(separatedBy: "\r\n")
+        .first { $0.lowercased().hasPrefix("content-length:") }
+        .flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
+    return text + utf8(readBytes(fd, count: length).0)
+}
+
+/// Serves one HTTP request on the machine's end: reads the head, answers `response`, closes.
+func answer(_ dial: FakeDialer.Dial, with response: String, alreadyRead: Bool) {
+    if !alreadyRead { _ = readRequest(dial.peer) }
+    writeAll(dial.peer, Array(response.utf8))
+    close(dial.peer)
+}
+
 /// Serves one HTTP request on the machine's end: reads the head, answers `response`, closes.
 func answer(_ dial: FakeDialer.Dial, with response: String) {
     var request: [UInt8] = []

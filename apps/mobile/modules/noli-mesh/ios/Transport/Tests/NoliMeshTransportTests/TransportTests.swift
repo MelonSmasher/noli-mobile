@@ -158,7 +158,7 @@ final class TransportTests: XCTestCase {
             waited = $0
             waitDone.signal()
         }
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 2 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 2 })
         transport.enterBackground()
         dialer.release(machineA, count: 2)
         XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
@@ -201,7 +201,7 @@ final class TransportTests: XCTestCase {
         let early = try connectLoopback(transport.listeners()[0].port)
         defer { close(early) }
         writeAll(early, [1])
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 1 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 1 })
         transport.enterBackground()
         _ = transport.enterForeground(rebind: false, requestedAt: transport.currentEpoch)
         dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
@@ -210,7 +210,7 @@ final class TransportTests: XCTestCase {
         // Now the old dial comes back denied: it belongs to an older epoch and changes nothing.
         dialer.failForwarded(machineA, with: MeshFailure.denied)
         dialer.releaseForwarded(machineA)
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 0 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
         XCTAssertEqual(transport.listeners()[0].mode, .forwarding)
         XCTAssertTrue(lock.withLock { events.isEmpty })
         XCTAssertEqual(readToEnd(early).1, .closed)
@@ -235,13 +235,63 @@ final class TransportTests: XCTestCase {
             outcome = $0
             done.signal()
         }
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 1 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 1 })
         transport.enterBackground()
         dialer.release(machineA)
         XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
         wait(for: [received], timeout: 5)
         XCTAssertEqual(outcome?.failureCode, "cancelled")
         XCTAssertEqual(bytes, [], "a request on this phone's identity never leaves after a background")
+    }
+
+    func testOtherAppsFillingAPortNeverStarveTheFollower() throws {
+        // Forwarded dials have lanes of their own: connections that fill them never
+        // block the session refresh that would notice a lost guard.
+        let dialer = FakeDialer()
+        var options = MeshTransport.Options()
+        options.laneLimit = 2
+        let transport = try forwardingTransport(dialer, options: options)
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let port = transport.listeners()[0].port
+        let flood = try (0..<4).map { _ in try connectLoopback(port) }
+        defer { flood.forEach { close($0) } }
+        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 2 })
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        dialer.serve = nil
+        dialer.releaseForwarded(machineA)
+        dialer.releaseForwarded(machineA)
+    }
+
+    func testSessionAnswersApplyInTheOrderTheyWereAsked() throws {
+        // An older guarded answer that arrives after a newer one without the guard changes nothing.
+        let dialer = FakeDialer()
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        _ = try transport.bind(machineA)
+        dialer.serve = { dial in
+            let request = readRequest(dial.peer)
+            if request.hasSuffix("{\"n\":1}") {
+                Thread.sleep(forTimeInterval: 0.5)
+                answer(dial, with: grantResponse(guarded: true), alreadyRead: true)
+            } else {
+                answer(dial, with: grantResponse(guarded: false), alreadyRead: true)
+            }
+        }
+        let both = DispatchGroup()
+        for body in ["{\"n\":1}", "{\"n\":2}"] {
+            both.enter()
+            transport.exchange(machineA, try MeshExchangeRequest(method: "POST", path: MeshExchangeRequest.sessionPath, body: body)) { _ in
+                both.leave()
+            }
+            // The first is numbered before the second is asked.
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(both.wait(timeout: .now() + 5), .success)
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
     }
 
     func testOneSlowMachineNeverHoldsUpAnother() throws {
@@ -269,7 +319,7 @@ final class TransportTests: XCTestCase {
             stuckExchange = $0
             stuckDone.signal()
         }
-        XCTAssertTrue(eventually { transport.lanes.inFlight(machineA) == 4 })
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 4 })
 
         // B forwards and exchanges at once.
         let started = Date()
@@ -279,7 +329,7 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(utf8(readToEnd(client).0), "pong")
         XCTAssertEqual(try exchange(transport, machineB, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
-        XCTAssertEqual(transport.lanes.inFlight(machineA), 4, "A is still waiting")
+        XCTAssertEqual(transport.inFlight(machineA), 4, "A is still waiting")
 
         dialer.release(machineA, count: 4)
         XCTAssertEqual(stuckDone.wait(timeout: .now() + 5), .success)
@@ -289,7 +339,7 @@ final class TransportTests: XCTestCase {
     func testAMachineAtItsLimitRefusesMoreWork() throws {
         let dialer = FakeDialer()
         var options = MeshTransport.Options()
-        options.laneLimit = 2
+        options.controlLaneLimit = 2
         let transport = MeshTransport(dialer: dialer, options: options) { _ in }
         defer { transport.shutdown() }
         _ = try transport.bind(machineA)

@@ -3,8 +3,10 @@ import ExpoModulesCore
 /// The JavaScript view of `MeshRuntime.shared` (`apps/mobile/modules/noli-mesh/src/native.ts`).
 /// Each JavaScript runtime gets its own instance; the node and the listeners
 /// belong to the process. Values crossing here are status, pairing and
-/// exchange JSON, ports, counters and error codes: never key, identity,
-/// descriptor or token material.
+/// exchange JSON, ports, counters and error codes: never key, identity or
+/// descriptor material. An exchange answer is what the machine sent, and a
+/// session grant carries its bearer token, which JavaScript keeps in memory
+/// only (`.noli-port/PORT-PLAN.md` §5.2).
 public final class NoliMeshModule: Module {
     private let runtime = MeshRuntime.shared
     private var view = 0

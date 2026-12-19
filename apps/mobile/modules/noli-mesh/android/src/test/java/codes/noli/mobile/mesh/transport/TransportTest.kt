@@ -230,7 +230,7 @@ class TransportTest {
       waited = it
       done.countDown()
     }
-    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 2 })
+    assertTrue(eventually { transport.inFlight(MACHINE_A) == 2 })
     transport.enterBackground()
     dialer.release(MACHINE_A, 2)
     assertTrue(done.await(5, TimeUnit.SECONDS))
@@ -283,7 +283,7 @@ class TransportTest {
     dialer.holdForwarded(MACHINE_A)
     connectLoopback(transport.listeners().first().port).use { early ->
       early.getOutputStream().write(1)
-      assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 1 })
+      assertTrue(eventually { transport.inFlight(MACHINE_A) == 1 })
       transport.enterBackground()
       transport.enterForeground(rebind = false, requestedAt = transport.currentEpoch)
       dialer.serve = { answer(it, grantResponse(true)) }
@@ -300,7 +300,7 @@ class TransportTest {
       // Now the old dial comes back denied: it belongs to an older epoch and changes nothing.
       dialer.failForwarded(MACHINE_A, MeshFailure.denied())
       dialer.releaseForwarded(MACHINE_A)
-      assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 0 })
+      assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
       assertEquals(MeshListenerMode.FORWARDING, transport.listeners().first().mode)
       assertTrue(events.isEmpty())
       assertNotNull(early.readToEnd())
@@ -327,7 +327,7 @@ class TransportTest {
       outcome = it
       done.countDown()
     }
-    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 1 })
+    assertTrue(eventually { transport.inFlight(MACHINE_A) == 1 })
     transport.enterBackground()
     dialer.release(MACHINE_A)
     assertTrue(done.await(5, TimeUnit.SECONDS))
@@ -338,6 +338,64 @@ class TransportTest {
       0,
       bytes?.size
     )
+  }
+
+  @Test fun otherAppsFillingAPortNeverStarveTheFollower() {
+    // Forwarded dials have lanes of their own: connections that fill them never
+    // block the session refresh that would notice a lost guard.
+    val dialer = FakeDialer()
+    val transport =
+      track(forwardingTransport(dialer, options = MeshTransport.Options(laneLimit = 2)))
+    dialer.holdForwarded(MACHINE_A)
+    val port = transport.listeners().first().port
+    val flood = List(4) { connectLoopback(port) }
+    try {
+      assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 2 })
+      dialer.serve = { answer(it, grantResponse(true)) }
+      assertEquals(
+        200,
+        transport.exchangeNow(
+          MACHINE_A,
+          "POST",
+          MeshExchangeRequest.SESSION_PATH,
+          "{}"
+        ).getOrThrow().status
+      )
+    } finally {
+      dialer.serve = null
+      dialer.releaseForwarded(MACHINE_A)
+      dialer.releaseForwarded(MACHINE_A)
+      flood.forEach { it.close() }
+    }
+  }
+
+  @Test fun sessionAnswersApplyInTheOrderTheyWereAsked() {
+    // An older guarded answer that arrives after a newer one without the guard changes nothing.
+    val dialer = FakeDialer()
+    val transport = track(MeshTransport(dialer) {})
+    transport.bind(MACHINE_A)
+    dialer.serve = { peer ->
+      val request = readRequest(peer)
+      if (request.endsWith("{\"n\":1}")) {
+        Thread.sleep(500)
+        respond(peer, grantResponse(true))
+      } else {
+        respond(peer, grantResponse(false))
+      }
+    }
+    val both = CountDownLatch(2)
+    for (body in listOf("{\"n\":1}", "{\"n\":2}")) {
+      transport.exchange(
+        MACHINE_A,
+        MeshExchangeRequest("POST", MeshExchangeRequest.SESSION_PATH, body)
+      ) {
+        both.countDown()
+      }
+      // The first is numbered before the second is asked.
+      Thread.sleep(50)
+    }
+    assertTrue(both.await(5, TimeUnit.SECONDS))
+    assertEquals("no_guard", runCatching { transport.setForwarding(MACHINE_A, true) }.failureCode)
   }
 
   @Test fun oneSlowMachineNeverHoldsUpAnother() {
@@ -363,7 +421,7 @@ class TransportTest {
     ) {
       stuckDone.countDown()
     }
-    assertTrue(eventually { transport.lanes.inFlight(MACHINE_A) == 4 })
+    assertTrue(eventually { transport.inFlight(MACHINE_A) == 4 })
 
     // B forwards and exchanges at once.
     val started = System.nanoTime()
@@ -381,7 +439,7 @@ class TransportTest {
       ).getOrThrow().status
     )
     assertTrue((System.nanoTime() - started) / 1_000_000 < 2_000)
-    assertEquals("A is still waiting", 4, transport.lanes.inFlight(MACHINE_A))
+    assertEquals("A is still waiting", 4, transport.inFlight(MACHINE_A))
 
     dialer.release(MACHINE_A, 4)
     assertTrue(stuckDone.await(5, TimeUnit.SECONDS))
@@ -390,7 +448,7 @@ class TransportTest {
 
   @Test fun aMachineAtItsLimitRefusesMoreWork() {
     val dialer = FakeDialer()
-    val transport = track(MeshTransport(dialer, MeshTransport.Options(laneLimit = 2)) {})
+    val transport = track(MeshTransport(dialer, MeshTransport.Options(controlLaneLimit = 2)) {})
     transport.bind(MACHINE_A)
     transport.bind(MACHINE_B)
     dialer.hold(MACHINE_A)

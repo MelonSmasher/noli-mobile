@@ -68,6 +68,17 @@ public final class MeshForwarder: @unchecked Sendable {
     /// `cancelled`, so neither is released while Network.framework still
     /// closes the socket.
     public func start() {
+        if DispatchQueue.getSpecific(key: Self.queueKey) == ObjectIdentifier(self) {
+            startOnQueue()
+        } else {
+            queue.sync { self.startOnQueue() }
+        }
+    }
+
+    private func startOnQueue() {
+        // A forwarder closed before it started never starts: a cancelled connection
+        // reports no further state, so the handler below would hold it forever.
+        guard !closed else { return }
         connection.stateUpdateHandler = { [self] state in
             switch state {
             case .failed:

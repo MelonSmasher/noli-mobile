@@ -37,10 +37,21 @@ export interface MeshListener {
    */
   readonly port: number;
   readonly mode: ListenerMode;
-  /** After a rebind, the port it left, when it moved. */
+  /**
+   * After a rebind, the port it left, when it moved. Another app may own
+   * that port now: drop everything that points at it (registrations,
+   * cached URLs) and use `port`.
+   */
   readonly previousPort?: number;
 }
 
+/**
+ * `denied`: the machine refused this phone (revoked there). `guard_lost`:
+ * the machine answered `POST /api/mesh/session` with anything but a 200
+ * carrying `forwardedGuard: true` (a 403, a 409, a 5xx, or a grant without
+ * the guard). The follower decides what to show from that answer's status,
+ * not from this reason.
+ */
 export interface MachineEvent extends MeshListener {
   readonly reason: "denied" | "guard_lost";
 }
@@ -65,7 +76,7 @@ export interface LifecycleEvent {
  *   app last came to the foreground, and refuses it in the background
  *   (`background`) and without a forwarded dial (`unsupported`).
  * - `onMachineChanged`: a listener stopped forwarding on its own (`denied`,
- *   `guard_lost`).
+ *   `guard_lost`; see `MachineEvent`).
  * - `onLifecycle`: `background` (every listener refuses, work in flight is
  *   abandoned) and `foreground` (the node resumed, listeners rebound and
  *   still refusing). After `foreground`, each machine needs `waitReady`, a
@@ -80,8 +91,15 @@ export interface MeshMachines {
   /** `noli_mesh_wait_ready` on the machine's own thread; `cancelled` if the app went to the background. */
   waitReady(instanceId: string, timeoutMs: number): Promise<void>;
   exchange(instanceId: string, request: ExchangeRequest): Promise<ExchangeResponse>;
-  onMachineChanged(listener: (event: MachineEvent) => void): () => void;
-  onLifecycle(listener: (event: LifecycleEvent) => void): () => void;
+  /** `onError` hears an event the native module sent in a shape this API does not read. */
+  onMachineChanged(
+    listener: (event: MachineEvent) => void,
+    onError?: (error: MeshError) => void,
+  ): () => void;
+  onLifecycle(
+    listener: (event: LifecycleEvent) => void,
+    onError?: (error: MeshError) => void,
+  ): () => void;
 }
 
 export type MachinesNative = Pick<
@@ -157,6 +175,18 @@ function requireInstance(instanceId: string): void {
   }
 }
 
+function decode<T>(
+  read: () => T,
+  onError: ((error: MeshError) => void) | undefined,
+): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    onError?.(error instanceof MeshError ? error : new MeshError("internal", String(error)));
+    return undefined;
+  }
+}
+
 export function createMachines(native: MachinesNative): MeshMachines {
   const checked = async <T>(instanceId: string, call: () => Promise<T>): Promise<T> => {
     requireInstance(instanceId);
@@ -181,15 +211,18 @@ export function createMachines(native: MachinesNative): MeshMachines {
           "body" in request && request.body !== undefined ? request.body : null,
         ),
       ),
-    onMachineChanged(handler) {
+    onMachineChanged(handler, onError) {
       const subscription = native.addListener("machineChanged", (event: NativeMachineEvent) => {
-        handler(machineEvent(event));
+        // Never throws into the native emitter: a malformed event goes to onError.
+        const decoded = decode(() => machineEvent(event), onError);
+        if (decoded !== undefined) handler(decoded);
       });
       return () => subscription.remove();
     },
-    onLifecycle(handler) {
+    onLifecycle(handler, onError) {
       const subscription = native.addListener("lifecycle", (event: NativeLifecycleEvent) => {
-        handler(lifecycleEvent(event));
+        const decoded = decode(() => lifecycleEvent(event), onError);
+        if (decoded !== undefined) handler(decoded);
       });
       return () => subscription.remove();
     },
