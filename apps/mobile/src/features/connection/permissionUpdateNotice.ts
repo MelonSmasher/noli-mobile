@@ -12,6 +12,8 @@ import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 
 const storageKey = "noli.permission-update.v1";
+// Stays on this device and is readable once the phone has been unlocked (section 9.3).
+const deviceOnly = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 const legacyPermissionEnvironmentsAtom = Atom.make((get) =>
   [...get(environmentPresentations.presentationsAtom).entries()].flatMap(
@@ -29,7 +31,7 @@ const legacyPermissionEnvironmentsAtom = Atom.make((get) =>
 async function loadDismissedEnvironmentIds(): Promise<Set<string>> {
   try {
     await whenProtectedDataAvailable();
-    const raw = await SecureStore.getItemAsync(storageKey);
+    const raw = await SecureStore.getItemAsync(storageKey, deviceOnly);
     const value: unknown = raw === null ? [] : JSON.parse(raw);
     return new Set(
       Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [],
@@ -63,7 +65,9 @@ export function installPermissionUpdateNotice(): () => void {
     const dismiss = () => {
       known.add(environment.environmentId);
       showing = false;
-      void SecureStore.setItemAsync(storageKey, JSON.stringify([...known])).catch(() => {});
+      void SecureStore.setItemAsync(storageKey, JSON.stringify([...known]), deviceOnly).catch(
+        () => {},
+      );
       presentNext();
     };
     Dialog.alert(

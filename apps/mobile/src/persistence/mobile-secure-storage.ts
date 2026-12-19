@@ -6,6 +6,10 @@ import * as SecureStore from "expo-secure-store";
 
 const MobileSecureStorageOperation = Schema.Literals(["read", "write", "delete"]);
 
+// Never in a backup or on another device, and readable by a background launch once the phone has
+// been unlocked since it started (section 9.3 of .noli-port/PORT-PLAN.md).
+const deviceOnly = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+
 export class MobileSecureStorageError extends Schema.TaggedError<MobileSecureStorageError>()(
   "MobileSecureStorageError",
   {
@@ -31,19 +35,19 @@ export class MobileSecureStorage extends Context.Service<
 const make = MobileSecureStorage.of({
   getItem: Effect.fn("MobileSecureStorage.getItem")((key) =>
     Effect.tryPromise({
-      try: () => SecureStore.getItemAsync(key),
+      try: () => SecureStore.getItemAsync(key, deviceOnly),
       catch: (cause) => new MobileSecureStorageError({ operation: "read", key, cause }),
     }),
   ),
   setItem: Effect.fn("MobileSecureStorage.setItem")((key, value) =>
     Effect.tryPromise({
-      try: () => SecureStore.setItemAsync(key, value),
+      try: () => SecureStore.setItemAsync(key, value, deviceOnly),
       catch: (cause) => new MobileSecureStorageError({ operation: "write", key, cause }),
     }),
   ),
   removeItem: Effect.fn("MobileSecureStorage.removeItem")((key) =>
     Effect.tryPromise({
-      try: () => SecureStore.deleteItemAsync(key),
+      try: () => SecureStore.deleteItemAsync(key, deviceOnly),
       catch: (cause) => new MobileSecureStorageError({ operation: "delete", key, cause }),
     }),
   ),
