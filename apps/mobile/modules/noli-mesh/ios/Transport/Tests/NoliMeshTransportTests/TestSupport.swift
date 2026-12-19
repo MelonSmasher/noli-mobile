@@ -126,7 +126,6 @@ func noSigPipe(_ fd: Int32) {
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
 }
 
-/// A blocking TCP client on 127.0.0.1 with receive and send timeouts.
 /// This host's IPv4 addresses on interfaces that are up and not loopback.
 func nonLoopbackIPv4Addresses() -> [String] {
     var first: UnsafeMutablePointer<ifaddrs>?
@@ -146,6 +145,30 @@ func nonLoopbackIPv4Addresses() -> [String] {
         }
     }
     return found
+}
+
+/// A TCP listener on every IPv4 interface (0.0.0.0), on a port the system picks.
+func anyInterfaceListener() throws -> (fd: Int32, port: UInt16) {
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw POSIXError(.EIO) }
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_port = 0
+    address.sin_addr.s_addr = INADDR_ANY
+    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let bound = withUnsafeMutablePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
+            // A backlog for every interface: connections are never accepted, only queued.
+            bind(fd, pointer, size) == 0 && listen(fd, SOMAXCONN) == 0 && getsockname(fd, pointer, &size) == 0
+        }
+    }
+    guard bound else {
+        let code = errno
+        close(fd)
+        throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EADDRNOTAVAIL)
+    }
+    return (fd, UInt16(bigEndian: address.sin_port))
 }
 
 /// Whether a TCP connection to `host`:`port` is accepted within a second (one that hangs is not).
@@ -174,6 +197,7 @@ func accepts(_ host: String, _ port: UInt16) -> Bool {
     return getsockopt(fd, SOL_SOCKET, SO_ERROR, &failure, &size) == 0 && failure == 0
 }
 
+/// A blocking TCP client on 127.0.0.1 with receive and send timeouts.
 func connectLoopback(_ port: UInt16, timeout seconds: Int = 5) throws -> Int32 {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else { throw POSIXError(.EIO) }
