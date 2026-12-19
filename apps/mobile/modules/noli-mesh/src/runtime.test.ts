@@ -164,6 +164,34 @@ describe("createRuntimeClient", () => {
     expect(states).toEqual(["disabled"]);
   });
 
+  it("keeps the stream going for everyone when one subscriber throws", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    // The subscriber's error is rethrown on its own; capture it instead of failing the run.
+    const rethrown: unknown[] = [];
+    vi.stubGlobal("queueMicrotask", (task: () => void) => {
+      try {
+        task();
+      } catch (error) {
+        rethrown.push(error);
+      }
+    });
+    try {
+      const seen: string[] = [];
+      client.subscribe(() => {
+        throw new Error("a broken screen");
+      });
+      client.subscribe((snapshot) => seen.push(snapshot.status.state));
+      await fake.answer("1", "disabled");
+      await fake.answer("2", "online");
+      expect(seen).toEqual(["disabled", "online"]);
+      expect(rethrown).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("stops asking once nobody listens", async () => {
     const fake = fakeNative();
     const client = createRuntimeClient(fake.native);

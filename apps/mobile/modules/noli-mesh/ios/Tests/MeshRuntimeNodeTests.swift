@@ -29,6 +29,16 @@ extension MeshRuntimeTests {
         await expectFailure("invalid_argument", "an id with a NUL in it") {
             try await self.runtime.forget(instanceId: String(repeating: "b", count: 64) + "\0x")
         }
+        // Nor do pairing ids with a NUL in them.
+        await expectFailure("invalid_argument", "a pairing peer with a NUL in it") {
+            _ = try await self.runtime.pairStart(peerId: "peer\0x")
+        }
+        await expectFailure("invalid_argument", "a pairing request with a NUL in it") {
+            try await self.runtime.pairConfirm(requestId: "request\0x")
+        }
+        await expectFailure("invalid_argument", "a pairing request with a NUL in it") {
+            try await self.runtime.pairCancel(requestId: "request\0x")
+        }
     }
 
     func testDiscardIsRefusedWhileANodeHasTheState() async throws {

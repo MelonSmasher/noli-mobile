@@ -430,15 +430,15 @@ final class TransportTests: XCTestCase {
         let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
         defer { transport.shutdown() }
         dialer.serve = { dial in
-            _ = readBytes(dial.peer, count: 1)
-            _ = readToEnd(dial.peer)
+            // Echoes each byte: the bridge is up once the client reads its first one back.
+            while case let (bytes, nil) = readBytes(dial.peer, count: 1), !bytes.isEmpty { writeAll(dial.peer, bytes) }
             close(dial.peer)
         }
         let port = transport.listeners()[0].port
         let client = try connectLoopback(port)
         defer { close(client) }
         writeAll(client, [1])
-        XCTAssertTrue(eventually { transport.openConnections(machineA) == 1 })
+        XCTAssertEqual(readBytes(client, count: 1).0, [1], "bridged")
         let wrapper = try XCTUnwrap(transport.machineListenerForTests(machineA))
         let dead = try XCTUnwrap(wrapper.currentForTests)
         // It fails: nothing binds behind the follower's back. It refuses at once, its grant is
@@ -450,8 +450,11 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["unbound"])
         XCTAssertEqual(lock.withLock { events.first?.listener.previousPort }, port)
         XCTAssertEqual(lock.withLock { events.first?.listener.port }, 0)
-        // Its open connection stays up until the follower, having suspended the registration, binds again.
+        // Its open connection stays up, still bridged, until the follower, having suspended the
+        // registration, binds again.
         XCTAssertEqual(transport.openConnections(machineA), 1)
+        writeAll(client, [2])
+        XCTAssertEqual(readBytes(client, count: 1).0, [2], "still bridged after the failure")
         XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
             XCTAssertEqual((error as? MeshFailure)?.code, "bind_failed", "an unbound listener cannot forward")
         }
@@ -518,6 +521,53 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
         XCTAssertEqual(transport.listeners()[0].mode, .forwarding)
         XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["guard_lost"])
+    }
+
+    func testADialThatFailsAcrossAFailedListenerKeepsItsConnectionUp() throws {
+        for failure in [MeshFailure(code: "unavailable", message: "offline"), MeshFailure.denied] {
+            let dialer = FakeDialer()
+            let transport = try forwardingTransport(dialer)
+            dialer.holdForwarded(machineA)
+            let client = try connectLoopback(transport.listeners()[0].port)
+            writeAll(client, [1])
+            XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 }, "the dial has begun")
+            transport.failListenerForTests(machineA)
+            dialer.failForwarded(machineA, with: failure)
+            dialer.releaseForwarded(machineA)
+            XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
+            setReceiveTimeout(client, milliseconds: 300)
+            XCTAssertEqual(readBytes(client, count: 1).1, .timedOut, "\(failure.code): still up")
+            _ = try transport.bind(machineA)
+            setReceiveTimeout(client, milliseconds: 5000)
+            XCTAssertEqual(readToEnd(client).1, .closed, "\(failure.code): binding again closes it")
+            close(client)
+            transport.shutdown()
+        }
+    }
+
+    func testASessionAskedWhileUnboundGrantsNothingOnceBoundAgain() throws {
+        // A session asked while the listener reads unbound (as during a bind that is still binding
+        // it again) is answered once the listener is back: it was asked unbound, so it grants nothing.
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let wrapper = try XCTUnwrap(transport.machineListenerForTests(machineA))
+        XCTAssertNotNil(wrapper.failQuietlyForTests())
+        // The old grant lapses first, so whatever grants afterwards is the late session alone.
+        transport.invalidate(machineA)
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        dialer.holdNext(machineA)
+        let lateDone = DispatchSemaphore(value: 0)
+        let late = try session(transport, machineA, 1, done: lateDone)
+        XCTAssertTrue(eventually { dialer.waiting == 1 })
+        // Bound again underneath, with nothing else lapsing: only the rule itself stands in the way.
+        XCTAssertNotEqual(try wrapper.restore(), 0)
+        dialer.releaseHeld(machineA)
+        XCTAssertEqual(lateDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(late()?.failureCode, "cancelled")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
     }
 
     func testAForwardedDenialIsAnnouncedAfterForwardingStopped() throws {

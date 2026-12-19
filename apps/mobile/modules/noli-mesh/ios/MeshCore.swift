@@ -130,17 +130,28 @@ enum MeshCore {
 
     /// Starts outgoing pairing with a discovered peer; returns the pairing JSON.
     static func pairStart(_ handle: UInt64, peerId: String) throws -> String {
+        try requireCString(peerId)
         var json: UnsafeMutablePointer<CChar>?
         try call { noli_mesh_pair_start(handle, peerId, &json, $0, $1) }
         return take(json)
     }
 
     static func pairConfirm(_ handle: UInt64, requestId: String) throws {
+        try requireCString(requestId)
         try call { noli_mesh_pair_confirm(handle, requestId, $0, $1) }
     }
 
     static func pairCancel(_ handle: UInt64, requestId: String) throws {
+        try requireCString(requestId)
         try call { noli_mesh_pair_cancel(handle, requestId, $0, $1) }
+    }
+
+    /// C reads a string only up to its first NUL: one with a NUL inside would reach Mesh Core as
+    /// something else, so it is refused, as Android's JNI shim refuses it.
+    private static func requireCString(_ text: String) throws {
+        guard !text.utf8.contains(0) else {
+            throw MeshFailure(code: "invalid_argument", message: "The argument has a NUL in it.")
+        }
     }
 
     /// Removes the pin of a paired server and closes every stream to it. Its grant stays on the server.

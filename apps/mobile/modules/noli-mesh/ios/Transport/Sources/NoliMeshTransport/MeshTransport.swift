@@ -401,7 +401,10 @@ public final class MeshTransport: @unchecked Sendable {
             guard let machine = machines[instanceId] else { return Started(epoch: epoch, generation: 0, sequence: 0) }
             guard request.isSession else { return Started(epoch: epoch, generation: machine.generation, sequence: 0) }
             machine.sessionsStarted += 1
-            return Started(epoch: epoch, generation: machine.generation, sequence: machine.sessionsStarted)
+            return Started(
+                epoch: epoch, generation: machine.generation, sequence: machine.sessionsStarted,
+                bound: machine.listener.port != 0
+            )
         }
         let admitted = controlLanes.run(instanceId) { [weak self] in
             guard let self, let dialer = self.dialer else { return completion(.failure(.notStarted)) }
@@ -520,6 +523,8 @@ public final class MeshTransport: @unchecked Sendable {
         let epoch: UInt64
         let generation: UInt64
         let sequence: UInt64
+        /// Whether the listener was bound when it was asked: one asked while unbound grants nothing.
+        var bound = true
     }
 
     /// What a session exchange's result says about the guard.
@@ -565,7 +570,7 @@ public final class MeshTransport: @unchecked Sendable {
                 return result
             }
             if case .none = answer { return result }
-            guard let applied = apply(answer, to: machine, sequence: started.sequence) else {
+            guard let applied = apply(answer, to: machine, sequence: started.sequence, asked: started.bound) else {
                 return result.flatMap { _ in .failure(.cancelled) }
             }
             (closing, event) = applied
@@ -582,10 +587,12 @@ public final class MeshTransport: @unchecked Sendable {
     private func apply(
         _ answer: SessionAnswer,
         to machine: Machine,
-        sequence: UInt64
+        sequence: UInt64,
+        asked bound: Bool
     ) -> ([MeshForwarder], MeshMachineEvent?)? {
-        // No grant while a forget, reset or disconnect is pending, or while the listener is unbound.
-        let fencedNow = fencedAll > 0 || fenced[machine.instanceId] != nil || machine.listener.port == 0
+        // No grant while a forget, reset or disconnect is pending, or for a session asked or answered
+        // while the listener was unbound (also while `bind` was still binding it again).
+        let fencedNow = fencedAll > 0 || fenced[machine.instanceId] != nil || machine.listener.port == 0 || !bound
         if case .granted = answer, fencedNow { return nil }
         guard sequence > machine.sessionApplied else { return nil }
         machine.sessionApplied = sequence
@@ -656,8 +663,20 @@ public final class MeshTransport: @unchecked Sendable {
         case .failure(let failure) where failure.code == "denied":
             forwardedDenied(forwarder, for: instanceId, epoch: started, generation: generation)
         case .failure:
-            forwarder.close()
+            closeUnlessUnbound(forwarder, for: instanceId, epoch: started)
         }
+    }
+
+    /// Closes a connection whose dial came to nothing, unless its listener failed meanwhile: then
+    /// it stays up, unbridged, until the follower binds again or stops forwarding.
+    private func closeUnlessUnbound(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64) {
+        if !lock.withLock({ keepsUnbridged(forwarder, for: instanceId, epoch: started) }) { forwarder.close() }
+    }
+
+    /// Lock held. Whether `forwarder`'s listener failed since it was accepted, in this epoch.
+    private func keepsUnbridged(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64) -> Bool {
+        guard epoch == started, let machine = machines[instanceId], machine.listener.port == 0 else { return false }
+        return machine.forwarders[ObjectIdentifier(forwarder)] != nil
     }
 
     /// A forwarded dial came back denied. It counts only under the grant its dial started with: a
@@ -680,7 +699,7 @@ public final class MeshTransport: @unchecked Sendable {
         if current {
             forwarder.reject(denied: true)
         } else {
-            forwarder.close()
+            closeUnlessUnbound(forwarder, for: instanceId, epoch: started)
         }
     }
 
@@ -696,10 +715,7 @@ public final class MeshTransport: @unchecked Sendable {
     /// Lock held.
     private func landing(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64, generation: UInt64) -> Landing {
         if isCurrent(instanceId, started, generation) { return .attach }
-        guard epoch == started, let machine = machines[instanceId], machine.listener.port == 0,
-              machine.forwarders[ObjectIdentifier(forwarder)] != nil
-        else { return .close }
-        return .keepUnbridged
+        return keepsUnbridged(forwarder, for: instanceId, epoch: started) ? .keepUnbridged : .close
     }
 
     private func forget(_ forwarder: MeshForwarder, of instanceId: String) {

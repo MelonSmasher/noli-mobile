@@ -103,6 +103,22 @@ export function createRuntimeClient(
   /** Counts the starts that succeeded: a `not_started` asked before the latest one is stale. */
   let starts = 0;
 
+  /**
+   * Calls each subscriber on its own: one that throws stops neither the stream nor the others, and
+   * its error is rethrown on its own, outside the loop.
+   */
+  function notify<T>(targets: Iterable<(value: T) => void>, value: T): void {
+    for (const target of targets) {
+      try {
+        target(value);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    }
+  }
+
   async function poll(): Promise<void> {
     polling = true;
     try {
@@ -115,7 +131,7 @@ export function createRuntimeClient(
           snapshot = { seq, status: parseStatus(raw.json) };
         } catch (error) {
           const meshError = toMeshError(error);
-          for (const listener of errorListeners) listener(meshError);
+          notify(errorListeners, meshError);
           // Not started yet, or the node closed: stop until a new subscriber (or start) asks again,
           // unless a start succeeded while this call was out. Anything else retries after a pause.
           if (meshError.code === "not_started" || meshError.code === "handle") {
@@ -127,7 +143,7 @@ export function createRuntimeClient(
         }
         if (latest !== null && compareU64(snapshot.seq, latest.seq) <= 0) continue;
         latest = snapshot;
-        for (const listener of listeners) listener(snapshot);
+        notify(listeners, snapshot);
       }
     } finally {
       polling = false;

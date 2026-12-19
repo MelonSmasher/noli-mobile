@@ -384,7 +384,12 @@ class MeshTransport(
         when {
           machine == null -> Started(epoch, 0L, 0L)
           !request.isSession -> Started(epoch, machine.generation, 0L)
-          else -> Started(epoch, machine.generation, ++machine.sessionsStarted)
+          else -> Started(
+            epoch,
+            machine.generation,
+            ++machine.sessionsStarted,
+            machine.listener.port != 0
+          )
         }
       }
     val admitted =
@@ -513,7 +518,9 @@ class MeshTransport(
   private data class Started(
     val epoch: Long,
     val generation: Long,
-    val sequence: Long
+    val sequence: Long,
+    /** Whether the listener was bound when it was asked: one asked while unbound grants nothing. */
+    val bound: Boolean = true
   )
 
   /** What a session exchange's result says about the guard. */
@@ -573,7 +580,8 @@ class MeshTransport(
         if (answer == SessionAnswer.NONE) return@synchronized result
         // Asked while a forget, reset or disconnect was pending, or while unbound: it grants nothing.
         val fencedNow =
-          fencedAll > 0 || fenced.containsKey(instanceId) || machine.listener.port == 0
+          fencedAll > 0 || fenced.containsKey(instanceId) || machine.listener.port == 0 ||
+            !started.bound
         if (answer == SessionAnswer.GRANTED && fencedNow) {
           return@synchronized Result.failure(MeshFailure.cancelled())
         }
