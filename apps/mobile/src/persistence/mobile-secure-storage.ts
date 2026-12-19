@@ -6,8 +6,8 @@ import * as SecureStore from "expo-secure-store";
 
 const MobileSecureStorageOperation = Schema.Literals(["read", "write", "delete"]);
 
-// Never in a backup or on another device, and readable by a background launch once the phone has
-// been unlocked since it started (section 9.3 of .noli-port/PORT-PLAN.md).
+// Cannot migrate to another device through a backup or restore, and a background launch can read
+// it once the phone has been unlocked since it started (section 9.3 of .noli-port/PORT-PLAN.md).
 const deviceOnly = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 export class MobileSecureStorageError extends Schema.TaggedError<MobileSecureStorageError>()(

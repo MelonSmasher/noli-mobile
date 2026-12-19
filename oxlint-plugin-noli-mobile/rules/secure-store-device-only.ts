@@ -1,4 +1,4 @@
-import { defineRule, type ESTree } from "@oxlint/plugins";
+import { defineRule, type ESTree, type Scope, type Variable } from "@oxlint/plugins";
 
 const MODULE = "expo-secure-store";
 
@@ -11,16 +11,20 @@ const OPTIONS_ARGUMENT = new Map([
   ["setItemAsync", 2],
 ]);
 
-// Never in a backup or on another device (section 9.3 of .noli-port/PORT-PLAN.md). The deprecated
-// ALWAYS_THIS_DEVICE_ONLY gives no protection, so it does not count.
+// Classes that cannot migrate to another device through a backup or restore (section 9.3 of
+// .noli-port/PORT-PLAN.md).
 const DEVICE_ONLY_CLASSES = new Set([
   "AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY",
   "WHEN_UNLOCKED_THIS_DEVICE_ONLY",
-  "WHEN_PASSCODE_SET_THIS_DEVICE_ONLY",
 ]);
 
 const MESSAGE =
-  "Pass expo-secure-store a keychainAccessible class that stays on this device: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, or WHEN_UNLOCKED_THIS_DEVICE_ONLY where the item is read only in the foreground (section 9.3 of .noli-port/PORT-PLAN.md). Its default can move the item to another device through a backup.";
+  "Pass expo-secure-store a keychainAccessible class that stays on this device: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY, or WHEN_UNLOCKED_THIS_DEVICE_ONLY where the item is read only in the foreground (section 9.3 of .noli-port/PORT-PLAN.md). Its default can migrate the item to another device through a backup. Write the options as a const object literal without spreads, so the class can be checked.";
+
+const ESCAPE_MESSAGE =
+  "Call expo-secure-store's storage functions directly, as SecureStore.setItemAsync(…) or an imported setItemAsync(…), so their keychain class can be checked.";
+
+type Named = ESTree.Node & { readonly name: string };
 
 // `{ … } as const` and `{ … } satisfies T` are still the object.
 function unwrapped(node: ESTree.Node): ESTree.Node {
@@ -44,57 +48,105 @@ export default defineRule({
     },
   },
   create(context) {
-    const namespaces = new Set<string>();
-    // Local name of each function or class constant imported by name.
-    const imported = new Map<string, string>();
-    const objects = new Map<string, ESTree.ObjectExpression>();
+    const { sourceCode } = context;
+    const imports: Variable[] = [];
     const calls: Array<{ node: ESTree.CallExpression; method: string }> = [];
 
+    const variableOf = (identifier: Named): Variable | null => {
+      for (let scope: Scope | null = sourceCode.getScope(identifier); scope; scope = scope.upper) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) return variable;
+      }
+      return null;
+    };
+
+    // What a name imports from expo-secure-store: "*" for the namespace, or the export's name.
+    const importedAs = (variable: Variable | null): string | null => {
+      const definition = variable?.defs[0];
+      if (definition?.type !== "ImportBinding") return null;
+      const declaration = definition.parent;
+      if (declaration?.type !== "ImportDeclaration" || declaration.source.value !== MODULE) {
+        return null;
+      }
+      const specifier = definition.node;
+      if (specifier.type === "ImportNamespaceSpecifier") return "*";
+      if (specifier.type === "ImportSpecifier") return propertyName(specifier.imported);
+      return null;
+    };
+
+    // The expo-secure-store export a callee or a class value names, if it names one.
     const exportName = (node: ESTree.Node): string | null => {
       if (
         node.type === "MemberExpression" &&
         !node.computed &&
         node.object.type === "Identifier" &&
-        namespaces.has(node.object.name)
+        importedAs(variableOf(node.object)) === "*"
       ) {
         return propertyName(node.property);
       }
-      if (node.type === "Identifier") return imported.get(node.name) ?? null;
+      if (node.type === "Identifier") {
+        const name = importedAs(variableOf(node));
+        return name === "*" ? null : name;
+      }
       return null;
     };
 
+    // Only a literal whose last keychainAccessible names a device-only class, with nothing that
+    // could override it: no spreads and no computed keys.
+    const objectKeepsToDevice = (object: ESTree.ObjectExpression): boolean => {
+      if (object.properties.some((property) => property.type !== "Property" || property.computed)) {
+        return false;
+      }
+      const accessible = object.properties
+        .filter(
+          (property): property is ESTree.ObjectProperty =>
+            property.type === "Property" && propertyName(property.key) === "keychainAccessible",
+        )
+        .at(-1);
+      const name = accessible ? exportName(accessible.value) : null;
+      return name !== null && DEVICE_ONLY_CLASSES.has(name);
+    };
+
     const keepsToDevice = (argument: ESTree.Node | undefined): boolean => {
-      const options = argument && unwrapped(argument);
-      const object =
-        options?.type === "Identifier"
-          ? objects.get(options.name)
-          : options?.type === "ObjectExpression"
-            ? options
-            : undefined;
-      if (!object) return false;
-      const property = object.properties.find(
-        (entry): entry is ESTree.ObjectProperty =>
-          entry.type === "Property" && propertyName(entry.key) === "keychainAccessible",
-      );
-      const accessible = property ? exportName(property.value) : null;
-      return accessible !== null && DEVICE_ONLY_CLASSES.has(accessible);
+      if (!argument) return false;
+      const options = unwrapped(argument);
+      if (options.type === "ObjectExpression") return objectKeepsToDevice(options);
+      if (options.type !== "Identifier") return false;
+      // The one binding the name resolves to must be a const object literal.
+      const definitions = variableOf(options)?.defs ?? [];
+      const definition = definitions[0];
+      if (definitions.length !== 1 || definition?.type !== "Variable") return false;
+      const declarator = definition.node;
+      const declaration = definition.parent;
+      if (
+        declarator.type !== "VariableDeclarator" ||
+        declaration?.type !== "VariableDeclaration" ||
+        declaration.kind !== "const" ||
+        !declarator.init
+      ) {
+        return false;
+      }
+      const init = unwrapped(declarator.init);
+      return init.type === "ObjectExpression" && objectKeepsToDevice(init);
+    };
+
+    // A reference to a storage function, or to the namespace, other than a direct call.
+    const escapes = (identifier: ESTree.Node, namespace: boolean): boolean => {
+      const parent = identifier.parent;
+      if (!parent || parent.type.startsWith("TS")) return false;
+      if (!namespace) return !(parent.type === "CallExpression" && parent.callee === identifier);
+      if (parent.type !== "MemberExpression" || parent.object !== identifier || parent.computed) {
+        return true;
+      }
+      const name = propertyName(parent.property);
+      if (name === null || !OPTIONS_ARGUMENT.has(name)) return false;
+      return !(parent.parent?.type === "CallExpression" && parent.parent.callee === parent);
     };
 
     return {
       ImportDeclaration(node) {
         if (node.source.value !== MODULE) return;
-        for (const specifier of node.specifiers) {
-          if (specifier.type === "ImportNamespaceSpecifier") namespaces.add(specifier.local.name);
-          else if (specifier.type === "ImportSpecifier") {
-            imported.set(specifier.local.name, propertyName(specifier.imported) ?? "");
-          }
-        }
-      },
-      VariableDeclarator(node) {
-        const init = node.init && unwrapped(node.init);
-        if (node.id.type === "Identifier" && init?.type === "ObjectExpression") {
-          objects.set(node.id.name, init);
-        }
+        imports.push(...sourceCode.getDeclaredVariables(node));
       },
       CallExpression(node) {
         const method = exportName(node.callee as ESTree.Node);
@@ -104,6 +156,17 @@ export default defineRule({
         for (const { node, method } of calls) {
           if (!keepsToDevice(node.arguments[OPTIONS_ARGUMENT.get(method) ?? -1] as ESTree.Node)) {
             context.report({ node, message: MESSAGE });
+          }
+        }
+        for (const variable of imports) {
+          const imported = importedAs(variable);
+          const namespace = imported === "*";
+          if (!namespace && (imported === null || !OPTIONS_ARGUMENT.has(imported))) continue;
+          for (const reference of variable.references) {
+            const identifier = reference.identifier as ESTree.Node;
+            if (escapes(identifier, namespace)) {
+              context.report({ node: identifier, message: ESCAPE_MESSAGE });
+            }
           }
         }
       },

@@ -12,7 +12,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { environmentSession } from "../../state/session";
 
 const storageKey = "noli.permission-update.v1";
-// Stays on this device and is readable once the phone has been unlocked (section 9.3).
+// Cannot migrate to another device, and is readable once the phone has been unlocked (section 9.3).
 const deviceOnly = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 const legacyPermissionEnvironmentsAtom = Atom.make((get) =>

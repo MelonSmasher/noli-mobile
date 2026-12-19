@@ -35,14 +35,64 @@ export const a = () => SecureStore.setItemAsync("key", "value", syncs);
 export const b = () =>
   SecureStore.setItemAsync("key", "value", { keychainAccessible: SecureStore.ALWAYS_THIS_DEVICE_ONLY });
 export const c = () => SecureStore.getItemAsync("key", { requireAuthentication: true });
-export const d = () => SecureStore.getItemAsync("key", unknownOptions);`,
-    reports: 4,
+export const d = () => SecureStore.getItemAsync("key", unknownOptions);
+export const e = () =>
+  SecureStore.setItem("key", "value", { keychainAccessible: SecureStore.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY });`,
+    reports: 5,
   },
   "named-imports.ts": {
     source: `import { AFTER_FIRST_UNLOCK, setItemAsync as save } from "expo-secure-store";
 export const a = () => save("key", "value");
 export const b = () => save("key", "value", { keychainAccessible: AFTER_FIRST_UNLOCK });`,
     reports: 2,
+  },
+  "escapes.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+import { setItemAsync } from "expo-secure-store";
+const { getItemAsync } = SecureStore;
+const save = SecureStore.setItemAsync;
+const store = SecureStore;
+const write = setItemAsync;
+export const a = () => [getItemAsync("key"), save("key", "value"), store, write];`,
+    reports: 4,
+  },
+  "scope.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+export function first() {
+  const options = {};
+  return SecureStore.setItemAsync("key", "value", options);
+}
+export function second() {
+  const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+  return SecureStore.setItemAsync("key", "value", options);
+}
+const shared = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+export function third(shared: object) {
+  return SecureStore.setItemAsync("key", "value", shared);
+}
+let mutable = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+export const fourth = () => SecureStore.setItemAsync("key", "value", mutable);
+export const used = shared;
+mutable = {};`,
+    reports: 3,
+  },
+  "overrides.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+export const a = (options: object) =>
+  SecureStore.setItemAsync("key", "value", {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    ...options,
+  });
+export const b = () =>
+  SecureStore.setItemAsync("key", "value", {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    keychainAccessible: SecureStore.WHEN_UNLOCKED,
+  });
+export const c = () =>
+  SecureStore.setItemAsync("key", "value", {
+    ["keychainAccessible"]: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  });`,
+    reports: 3,
   },
   "device-only.ts": {
     source: `import * as SecureStore from "expo-secure-store";
@@ -52,16 +102,20 @@ const foreground = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_O
 export const a = () => SecureStore.getItemAsync("key", deviceOnly);
 export const b = () => SecureStore.setItemAsync("key", "value", deviceOnly);
 export const c = () => SecureStore.deleteItemAsync("key", foreground);
-export const d = () =>
-  SecureStore.setItem("key", "value", { keychainAccessible: SecureStore.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY });
-export const e = () => getItem("key", { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });`,
+export const d = () => getItem("key", { keychainAccessible: AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
+export type Options = SecureStore.SecureStoreOptions;
+export const available = () => SecureStore.isAvailableAsync();`,
     reports: 0,
   },
   "other-stores.ts": {
     source: `import AsyncStorage from "@react-native-async-storage/async-storage";
 export const a = () => AsyncStorage.getItem("key");
 export const b = (store: { setItemAsync(key: string, value: string): void }) =>
-  store.setItemAsync("key", "value");`,
+  store.setItemAsync("key", "value");
+export function c() {
+  const SecureStore = { setItemAsync: (_key: string, _value: string) => {} };
+  return SecureStore.setItemAsync("key", "value");
+}`,
     reports: 0,
   },
 };

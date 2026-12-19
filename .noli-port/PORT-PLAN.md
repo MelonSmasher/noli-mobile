@@ -703,7 +703,8 @@ So both wait behind one gate, which runs in order:
 **Credentials.** Mesh bearers are session-only, in memory (section 5.2). The secure store keeps the paired machines' identities and labels. Every `SecureStore.setItemAsync` passes a `THIS_DEVICE_ONLY` accessibility class.
 - The default is `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`.
 - Where upstream already uses the stricter `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, as in `voiceGrantStorage.ts`, that stays.
-- Reads and deletes pass the same class as their writes. The lint rule `noli-mobile/secure-store-device-only` (M1a) reports any expo-secure-store read, write or delete in the app without one of these classes, so a call that upstream adds cannot fall back to the default, which can sync to another device through a backup.
+- Reads and deletes pass the same class as their writes. These classes keep an item from migrating to another device through a backup or restore; it can still be backed up and restored to this one.
+- The lint rule `noli-mobile/secure-store-device-only` (M1a) reports any expo-secure-store read, write or delete in the app that does not pass one of these two classes in a const object literal without spreads, and any use of its storage functions other than a direct call. So a call that upstream adds cannot fall back to the default.
 - Elsewhere upstream passes none (`t3:apps/mobile/src/persistence/mobile-secure-storage.ts:39-41`), so its items can travel in device backups and migrations.
 
 **Recovery.** Carry `old:src/features/privacy` (protected-storage recovery).
