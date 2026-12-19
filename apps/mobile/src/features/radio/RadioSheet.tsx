@@ -82,7 +82,7 @@ function NowPlaying(props: { readonly snapshot: RadioSnapshot; readonly visible:
                   onPress={() => openExternal(artistUrl)}
                   className="active:opacity-60"
                 >
-                  <Text className="text-sm font-noli-semibold text-accent" numberOfLines={1}>
+                  <Text className="text-sm font-noli-semibold text-primary-text" numberOfLines={1}>
                     {credit.artist} ↗
                   </Text>
                 </Pressable>
