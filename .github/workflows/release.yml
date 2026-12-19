@@ -142,7 +142,7 @@ jobs:
         run: .github/scripts/bun-install.sh
       - name: Fetch Mesh Core and the client library
         run: |
-          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+          node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
           bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
       # The paid team: App Groups and the share extension
       # (codes.noli.mobile.expo-sharing-extension, group.codes.noli.mobile).
