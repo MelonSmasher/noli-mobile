@@ -27,17 +27,32 @@ export function contextSheetShowsKind(kind: string): boolean {
 }
 
 /**
- * The issue's link, as parsed, when it is a web address with a host, with that host; anything else
- * gets no button.
+ * The issue's link, as parsed, when it is a web address with a host: its host (with any port that
+ * isn't the default), and whether that host is another than the tracker's. Anything else gets no
+ * button.
  */
-export function issueWebLink(url: string): { readonly url: string; readonly host: string } | null {
+export function issueWebLink(
+  url: string,
+  trackerHost: string,
+): { readonly url: string; readonly host: string; readonly elsewhere: boolean } | null {
+  let parsed: URL;
   try {
-    const parsed = new URL(url);
-    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname
-      ? { url: parsed.href, host: parsed.hostname }
-      : null;
+    parsed = new URL(url);
   } catch {
     return null;
+  }
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !parsed.hostname) {
+    return null;
+  }
+  return { url: parsed.href, host: parsed.host, elsewhere: !sameHost(parsed, trackerHost) };
+}
+
+// The tracker's host read as the link's would be, so case and a default port don't count.
+function sameHost(link: URL, trackerHost: string): boolean {
+  try {
+    return new URL(`${link.protocol}//${trackerHost}`).host === link.host;
+  } catch {
+    return false;
   }
 }
 

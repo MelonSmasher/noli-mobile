@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   contextChipPresentation,
   contextReferenceLabel,
-  issueStateTone,
   UNAVAILABLE_CONTEXT_CHIP_PRESENTATION,
 } from "./composerChipPresentation";
 
@@ -32,11 +31,6 @@ describe("issue chips", () => {
 
   it("claim no state when the record is not at hand", () => {
     expect(contextChipPresentation("issue")).toEqual({ accent: "#7f8793", icon: "circle-dot" });
-  });
-
-  it("call stopped work stopped, never done", () => {
-    expect(issueStateTone({ category: "closed", closeReason: "duplicate" })).toBe("stopped");
-    expect(issueStateTone({ category: "open", closeReason: "completed" })).toBe("open");
   });
 });
 

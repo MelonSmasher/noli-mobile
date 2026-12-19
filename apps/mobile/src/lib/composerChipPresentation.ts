@@ -6,6 +6,7 @@ import { sanitizeComposerContextLabel } from "@noli/shared/composerContextRefere
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
+import { issueStateTone, type IssueStateTone } from "./issueState";
 
 import type { CONTEXT_CHIP_ICON_SOURCES } from "./contextChipIcons.generated";
 import { resolveMarkdownFileIcon, type MarkdownFileIcon } from "./markdownLinks";
@@ -146,22 +147,6 @@ const PULL_REQUEST_CHIP_PRESENTATIONS = {
   merged: { accent: "#8a70dd", icon: "git-merge" },
   closed: { accent: "#d55665", icon: "git-pull-request-closed" },
 } as const satisfies Record<string, ContextChipPresentation>;
-
-/**
- * An issue's state as the desktop shows it: open, done, or stopped some other way than done, so
- * work that stopped never looks like work that finished.
- */
-export type IssueStateTone = "open" | "completed" | "stopped";
-
-export function issueStateTone(state: {
-  readonly category?: string;
-  readonly closeReason?: string;
-}): IssueStateTone {
-  if (state.category === "open") return "open";
-  return state.closeReason === undefined || state.closeReason === "completed"
-    ? "completed"
-    : "stopped";
-}
 
 // The pull request's open, merged and draft inks, so green and violet mean the same on both.
 const ISSUE_CHIP_PRESENTATIONS = {

@@ -83,7 +83,7 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
   const gt = useGT();
   const status = issueStatus(record.state);
   const tracker = issueTrackerName(record.tracker);
-  const link = issueWebLink(record.url);
+  const link = issueWebLink(record.url, record.host);
   return (
     <View className="gap-3">
       <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -108,13 +108,14 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
       </Text>
       <Text selectable className="text-sm text-foreground-muted">
         {/* The link's own host too, when it is not the tracker's. */}
-        {link && link.host !== record.host
+        {link?.elsewhere
           ? `${tracker} · ${record.host} → ${link.host}`
           : `${tracker} · ${record.host}`}
       </Text>
       {link ? (
         <Button
-          label={gt`Open in ${{ tracker }}`}
+          // A link that leads away from the tracker doesn't claim to open in it.
+          label={link.elsewhere ? gt`Open link` : gt`Open in ${{ tracker }}`}
           tone="secondary"
           onPress={() =>
             void tryOpenWebLink(link.url, "external-link").then((opened) => {
