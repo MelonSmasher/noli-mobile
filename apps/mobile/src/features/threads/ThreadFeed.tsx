@@ -5048,8 +5048,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               // Same container as the live fold that replaces it.
               if (entry.type === "pending-fold") return "run-fold";
               if (entry.type !== "message") return entry.type;
-              if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
+              // A compaction command re-sent by a fallback draws as its row too.
               if (isFallbackMessage(entry.message.projectedItem)) return "message:fallback";
+              if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
               if (
                 entry.message.role === "assistant" &&
                 !terminalAssistantMessageIds.has(entry.message.id)
