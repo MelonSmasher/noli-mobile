@@ -8,7 +8,7 @@ import {
 import { speakSpeechMath } from "@noli/client-runtime/voice-input";
 import { markdownMathRanges } from "@noli/shared/markdownMath";
 import { spokenWordAt, type SpeakMath } from "@noli/shared/read-aloud";
-import { getLocale, msg } from "gt-react-native";
+import { getLocale, getNativeLocales, msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import { createAudioPlayer } from "expo-audio";
 import * as Speech from "expo-speech";
@@ -22,9 +22,12 @@ import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioS
 import { runSpeech } from "../voice-input/voiceDestination";
 import { systemVoiceFor } from "./systemVoices";
 
-/** The language read aloud picks a system voice for: the chosen one, or the app's. */
+/**
+ * The language read aloud picks a system voice for: the chosen one, or the device's, which the
+ * engine's own default followed. GT's getLocale() is the language the app is shown in.
+ */
 export const readAloudLanguage = (settings: ReadAloudSettings) =>
-  settings.language !== "auto" ? settings.language : getLocale();
+  settings.language !== "auto" ? settings.language : (getNativeLocales()[0] ?? getLocale());
 
 function pauseInBackground(settings: ReadAloudSettings) {
   const shouldPause = !settings.backgroundPlayback && AppState.currentState !== "active";
@@ -75,10 +78,12 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
           if (current === generation) done();
         },
         onError: (error) => {
-          // Android's engine reports a failed synthesis without a message.
+          // Android reports a failed synthesis without a message, and the patch refuses in English.
           if (current === generation)
             fail(
-              error.message ? error : new Error(m(msg("Could not read aloud with this voice."))),
+              Platform.OS === "android" || !error.message
+                ? new Error(m(msg("Could not read aloud with this voice.")))
+                : error,
             );
         },
       });

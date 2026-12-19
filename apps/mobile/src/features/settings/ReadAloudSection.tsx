@@ -628,7 +628,7 @@ export function ReadAloudSection() {
                   model.install ? (model.recommended ? gt`Recommended` : undefined) : model.id
                 }
               />
-            ) : voiceChoices.length === 0 ? (
+            ) : voiceChoices.length === 0 && Platform.OS !== "android" ? (
               <ListSection>
                 <View className="p-4">
                   <TextInput
