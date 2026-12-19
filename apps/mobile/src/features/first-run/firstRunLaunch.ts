@@ -26,8 +26,10 @@ export interface FirstRunLaunchInput {
  * A machine list that can't be read never opens it: Home's empty state still leads to pairing.
  */
 export function decideFirstRunLaunch(input: FirstRunLaunchInput): FirstRunLaunch {
+  // A first run that finished never waits on the machines: every later launch decides at once.
+  if (input.firstRunCompleted === true) return "done";
   if (input.firstRunCompleted === null || input.hasMachines === null) return "waiting";
-  if (input.firstRunCompleted || input.hasMachines === "failed") return "done";
+  if (input.hasMachines === "failed") return "done";
   if (input.hasMachines) return "paired";
   if (!input.sharesKnown) return "waiting";
   return input.pendingShare ? "share" : "show";

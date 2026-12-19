@@ -5,13 +5,19 @@ import { NoliDotMark } from "../../components/brand/NoliDotMark";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 
-/** Step 1 of the first run: the mark, what the phone does, and the way in. */
-export function FirstRunWelcome(props: { readonly onStart: () => void }) {
+/**
+ * Step 1 of the first run: the mark, what the phone does, and the way in, or a quiet way past it
+ * (the desktop's first run offers Skip). Kept to a readable width on a tablet.
+ */
+export function FirstRunWelcome(props: {
+  readonly onStart: () => void;
+  readonly onLater: () => void;
+}) {
   const gt = useGT();
   return (
     <ScrollView
       className="flex-1"
-      contentContainerClassName="grow justify-between gap-8"
+      contentContainerClassName="w-full max-w-[560px] grow justify-between gap-8 self-center"
       showsVerticalScrollIndicator={false}
     >
       <View className="flex-1 items-center justify-center gap-6 pt-6">
@@ -28,7 +34,10 @@ export function FirstRunWelcome(props: { readonly onStart: () => void }) {
           </Text>
         </View>
       </View>
-      <Button label={gt`Get started`} tone="primary" fullWidth onPress={props.onStart} />
+      <View className="gap-2">
+        <Button label={gt`Get started`} tone="primary" fullWidth onPress={props.onStart} />
+        <Button label={gt`Not now`} tone="text" fullWidth onPress={props.onLater} />
+      </View>
     </ScrollView>
   );
 }

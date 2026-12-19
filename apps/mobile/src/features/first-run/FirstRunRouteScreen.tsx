@@ -1,7 +1,7 @@
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
-import { BackHandler, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { AccessibilityInfo, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -18,6 +18,7 @@ import {
   FIRST_RUN_STEPS,
   pairedDuringFirstRun,
   railIndex,
+  railLit,
   type FirstRunStep,
 } from "./firstRunSteps";
 import { useNodeView } from "../mesh/hooks";
@@ -28,7 +29,8 @@ import { StepRail, useStepLabels } from "./StepRail";
 /**
  * The first run (section 7 of .noli-port/PORT-PLAN.md): Welcome, then the pairing flow Settings
  * uses, under the desktop's step rail. It opens over Home on a fresh install and closes onto Chats
- * once the first pairing completes; until then Back steps out of pairing, then leaves the app.
+ * once the first pairing completes. Back steps out of pairing to Welcome, and "Not now" on Welcome
+ * (or Back there) leaves for Home without finishing it, so it opens again next launch.
  */
 export function FirstRunRouteScreen() {
   const navigation = useNavigation();
@@ -37,12 +39,15 @@ export function FirstRunRouteScreen() {
   const turnOn = useAtomCommand(turnOnMesh, "mesh turn on");
   const [pairing, setPairing] = useState(false);
 
+  const close = () =>
+    navigation.dispatch(
+      navigation.canGoBack()
+        ? CommonActions.goBack()
+        : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
+    );
   useHardwareBack(true, () => {
-    if (pairing) {
-      setPairing(false);
-    } else {
-      BackHandler.exitApp();
-    }
+    if (pairing) setPairing(false);
+    else close();
     return true;
   });
 
@@ -56,11 +61,7 @@ export function FirstRunRouteScreen() {
   // launch in that window must not open the first run again.
   const finish = async () => {
     await save({ firstRunCompleted: true });
-    navigation.dispatch(
-      navigation.canGoBack()
-        ? CommonActions.goBack()
-        : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
-    );
+    close();
   };
   const markDone = () => void save({ firstRunCompleted: true });
 
@@ -78,7 +79,7 @@ export function FirstRunRouteScreen() {
         </ScrollView>
       ) : (
         <View className="flex-1 px-6" style={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}>
-          <FirstRunWelcome onStart={start} />
+          <FirstRunWelcome onStart={start} onLater={close} />
         </View>
       )}
     </View>
@@ -93,30 +94,43 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
   const gt = useGT();
   const view = useNodeView();
   const [rail, setRail] = useState(1);
+  const [ended, setEnded] = useState(false);
   const [paired, setPaired] = useState(false);
   const pairedSeen = useRef(false);
-  // The machine list Settings shows, so a pairing completed after Back left its flow counts too.
+  // The machine list Settings shows and the servers the node reports paired, so a pairing that
+  // completed after Back left its flow counts too.
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
   const pairedAnyway = pairedDuringFirstRun(
     view.status?.pairings ?? [],
-    catalog.entries.size + pending.size,
+    catalog.entries.size + pending.size + (view.status?.servers.length ?? 0),
   );
-
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run too: it is marked done once and offers the way on
-  useEffect(() => {
-    if (!pairedAnyway || pairedSeen.current) return;
+  const markPaired = useEffectEvent(() => {
+    if (pairedSeen.current) return;
     pairedSeen.current = true;
     setPaired(true);
     props.onPaired();
-  }, [pairedAnyway, props]);
+  });
+
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run too: it is marked done once and offers the way on
+  useEffect(() => {
+    if (pairedAnyway) markPaired();
+  }, [pairedAnyway]);
 
   return (
     <>
       <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
-      <StepHeading step={paired ? undefined : FIRST_RUN_STEPS[rail]} index={rail} />
+      <StepHeading
+        step={paired ? undefined : FIRST_RUN_STEPS[rail]}
+        index={rail}
+        ended={ended}
+        paired={paired}
+      />
       <PairingFlow
-        onStep={(next: PairingFlowStep) => setRail((previous) => railIndex(next, previous))}
+        onStep={(next: PairingFlowStep) => {
+          setEnded(next === "ended");
+          setRail((previous) => railIndex(next, previous));
+        }}
         onDone={props.onFinish}
       />
       {paired ? (
@@ -126,9 +140,29 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
   );
 }
 
-function StepHeading(props: { readonly step: FirstRunStep | undefined; readonly index: number }) {
+function StepHeading(props: {
+  readonly step: FirstRunStep | undefined;
+  readonly index: number;
+  readonly ended: boolean;
+  readonly paired: boolean;
+}) {
   const gt = useGT();
   const labels = useStepLabels();
+  const lit = railLit(props.index).map((index) => index + 1);
+  const total = FIRST_RUN_STEPS.length;
+  const spoken =
+    props.step === undefined
+      ? props.paired
+        ? gt`Paired. Continue to Chats.`
+        : null
+      : lit.length > 1
+        ? gt`${{ label: labels[props.step] }}, steps ${{ from: lit[0] }} and ${{ to: lit[1] }} of ${{ total }}`
+        : gt`${{ label: labels[props.step] }}, step ${{ step: lit[0] }} of ${{ total }}`;
+  // The desktop moves focus to each step's heading; a phone's screen reader hears it instead.
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces each new step, and the way on once paired, to a screen reader
+  useEffect(() => {
+    if (spoken !== null) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
   if (props.step === undefined) return null;
   const detail: Partial<Record<FirstRunStep, string>> = {
     mesh: gt`This phone joins your tailnet, so it can reach the machines where Noli runs.`,
@@ -136,18 +170,18 @@ function StepHeading(props: { readonly step: FirstRunStep | undefined; readonly 
     approve: gt`Approve this phone on the machine, checking its emoji against these.`,
     confirm: gt`Check that the emoji match on both devices, then confirm.`,
   };
+  // Once a pairing ended, the panel below says how; the step's own instruction no longer fits.
+  const line = props.ended ? undefined : detail[props.step];
   return (
     <View className="gap-2">
       <Text
         accessibilityRole="header"
-        accessibilityLabel={gt`${{ label: labels[props.step] }}, step ${{ step: props.index + 1 }} of ${{ total: FIRST_RUN_STEPS.length }}`}
+        accessibilityLabel={spoken ?? undefined}
         className="text-2xl font-noli-bold text-foreground"
       >
         {labels[props.step]}
       </Text>
-      {detail[props.step] ? (
-        <Text className="text-sm text-foreground-muted">{detail[props.step]}</Text>
-      ) : null}
+      {line ? <Text className="text-sm text-foreground-muted">{line}</Text> : null}
     </View>
   );
 }

@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { FIRST_RUN_STEPS, type FirstRunStep } from "./firstRunSteps";
+import { FIRST_RUN_STEPS, railLit, type FirstRunStep } from "./firstRunSteps";
 
 export function useStepLabels(): Readonly<Record<FirstRunStep, string>> {
   const gt = useGT();
@@ -25,6 +25,8 @@ export function useStepLabels(): Readonly<Record<FirstRunStep, string>> {
  * the rail fits the narrowest screen at any text size, and reads it out with the step's number.
  */
 export function StepRail(props: { readonly index: number }) {
+  const lit = railLit(props.index);
+  const first = Math.min(...lit);
   return (
     <View
       // Decoration: the heading under it says the step and where it stands.
@@ -38,24 +40,20 @@ export function StepRail(props: { readonly index: number }) {
           <View
             className={cn(
               "size-6 items-center justify-center rounded-sm border",
-              i === props.index
-                ? "border-primary bg-primary"
-                : i < props.index
-                  ? "border-success"
-                  : "border-border",
+              lit.includes(i) ? "border-primary bg-primary" : "border-border",
             )}
           >
             <Text
               className={cn(
-                "font-chrome-medium text-chrome-xs",
-                i === props.index
+                "font-chrome text-chrome-xs",
+                lit.includes(i)
                   ? "text-primary-foreground"
-                  : i < props.index
+                  : i < first
                     ? "text-success"
                     : "text-foreground-muted",
               )}
             >
-              {i < props.index ? "✓" : String(i + 1)}
+              {i < first ? "✓" : String(i + 1)}
             </Text>
           </View>
         </Fragment>

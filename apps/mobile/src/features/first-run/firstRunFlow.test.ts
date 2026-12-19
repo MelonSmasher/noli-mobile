@@ -44,7 +44,7 @@ function railThrough(
     readonly confirmed?: boolean;
   }>,
 ): string[] {
-  let rail = railIndex("welcome", 0);
+  let rail = 0;
   return script.map(({ status: snapshot, started = false, confirmed = false }) => {
     const step = pairingStep({
       stage: nodeStage({ status: snapshot, startFailure: null, network: "available" }),

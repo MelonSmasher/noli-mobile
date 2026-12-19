@@ -24,6 +24,17 @@ describe("the first run at launch", () => {
     expect(decideFirstRunLaunch({ ...fresh, firstRunCompleted: true })).toBe("done");
   });
 
+  it("decides at once after a finished first run, without waiting for machines or shares", () => {
+    expect(
+      decideFirstRunLaunch({
+        firstRunCompleted: true,
+        hasMachines: null,
+        sharesKnown: false,
+        pendingShare: false,
+      }),
+    ).toBe("done");
+  });
+
   it("marks an install that already has paired machines as done", () => {
     expect(decideFirstRunLaunch({ ...fresh, hasMachines: true })).toBe("paired");
   });

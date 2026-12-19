@@ -18,10 +18,8 @@ export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
  * moment a pairing starts and are compared while the machine approves, so waiting for approval
  * has comparing behind it. A pairing that ended leaves the rail where it was.
  */
-export function railIndex(step: PairingFlowStep | "welcome", previous: number): number {
+export function railIndex(step: PairingFlowStep, previous: number): number {
   switch (step) {
-    case "welcome":
-      return 0;
     case "node":
       return 1;
     case "pick":
@@ -38,10 +36,17 @@ export function railIndex(step: PairingFlowStep | "welcome", previous: number): 
 }
 
 /**
- * Whether a machine got paired while the first run was open, however its flow ended. The first run
- * opens only with none paired, so any is this run's: a pairing whose confirm call failed but that
- * completed anyway (the flow then ends showing it paired, without `onDone`), or one confirmed just
- * before Back left the flow. The first run then counts as done rather than leave the user in it.
+ * The rail's lit keys for its index. Waiting for approval is comparing emoji too (the machine's
+ * prompt shows the same ones), so both of those steps light together.
+ */
+export function railLit(index: number): readonly number[] {
+  return index === 4 ? [3, 4] : [index];
+}
+
+/**
+ * Whether a machine got paired while the first run was open, however its flow ended (a confirm
+ * that failed but completed, or one out when Back left the flow). The first run opens with none
+ * paired, so any is this run's. `machines` counts Settings' list and the node's paired servers.
  */
 export function pairedDuringFirstRun(pairings: readonly Pairing[], machines: number): boolean {
   return (
