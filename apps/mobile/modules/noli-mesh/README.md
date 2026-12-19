@@ -24,7 +24,12 @@ The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Ag
     - the app is in the foreground;
     - the linked Mesh Core has the forwarded dial;
     - since the app last came to the foreground, the machine answered `POST /api/mesh/session` with 200 and `forwardedGuard: true`.
+
+    Native code checks the guard only. A shared protocol version (§5.2) is the follower's to check: on version skew it calls `setForwarding(false)` itself.
+
   - `onMachineChanged` reports what the transport did on its own: the machine denied this phone (`denied`), it answered a session without the guard or with an answer it could not read (`guard_lost`), or, on iOS, a listener failed while bound (`unbound`: it refuses on port 0, with `previousPort`, until the follower calls `bind` again). Nothing is rebound behind the follower's back.
+    - A session stream that drops before an answer also rejects with `protocol` and sends `guard_lost`. That fails closed: the follower retries the session, and it doesn't read the drop as version skew.
+    - `unbound` arrives before the listener's connections close. The follower suspends the registration in its handler, synchronously, so client-runtime never reconnects to the port the listener gave up.
   - `onLifecycle` reports two phases:
     - `background`: every listener refuses, its connections close, and work in flight is abandoned;
     - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`.
@@ -37,7 +42,7 @@ The serial worker runs the lifecycle and control calls: open, enable, suspend, r
 
 Waits, exchanges and dials run on threads of their own machine (`MeshLanes`). A slow machine never holds up another one, or a background suspend.
 
-Forwarded dials and the follower's own calls have separate budgets per machine: at most 16 dials, and 8 waits and exchanges. Another app can open a listener's port often enough to fill the dial lanes, but never the session refresh that would notice a lost guard.
+Forwarded dials and the follower's own calls have separate budgets per machine: at most 16 dials, and 8 waits and exchanges. Another app can open a listener's port often enough to fill the dial lanes, but never the session refresh that would notice a lost guard. The follower's own waits share its 8 lanes with its exchanges, and a wait can hold one for up to about 62 s, so the follower keeps at most one wait per machine.
 
 ## The forwarder
 

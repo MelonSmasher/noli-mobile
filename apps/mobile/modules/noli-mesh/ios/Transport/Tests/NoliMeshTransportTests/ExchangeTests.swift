@@ -308,4 +308,30 @@ final class ExchangeTests: XCTestCase {
         XCTAssertFalse(MeshTransport.carriesGuard("[true]"))
         XCTAssertFalse(MeshTransport.carriesGuard("not json"))
     }
+
+    func testGuardDetectionIsStrictAndMatchesAndroid() {
+        // The same cases as Android's strict reader: both platforms read a guard from the same answers.
+        let refused = [
+            "{\"forwardedGuard\":true}garbage",
+            "{'forwardedGuard':true}",
+            "{forwardedGuard:true}",
+            "{\"forwardedGuard\":true,}",
+            "{\"forwardedGuard\":true;\"a\":1}",
+            "{\"forwardedGuard\":True}",
+            "{\"forwardedGuard\":true",
+            "{\"a\":" + String(repeating: "[", count: 100) + String(repeating: "]", count: 100) + ",\"forwardedGuard\":true}",
+            "{\"nested\":{\"forwardedGuard\":true}}",
+            "{\"forwardedGuard\":true,\"forwardedGuard\":false}",
+            "{\"forwarded\\u+047uard\":true}",
+            "{\"forwarded\\u-047uard\":true}",
+            "{\"forwarded\\u004Guard\":true}"
+        ]
+        for body in refused { XCTAssertFalse(MeshTransport.carriesGuard(body), body) }
+        let accepted = [
+            " {\"bearerToken\":\"t\\u00e9\\n\",\"protocolVersions\":[2,-1.5e3],\"x\":null,\"forwardedGuard\":true} ",
+            "{\"forwardedGuard\":false,\"forwardedGuard\":true}",
+            "{\"forwarded\\u0047uard\":true}"
+        ]
+        for body in accepted { XCTAssertTrue(MeshTransport.carriesGuard(body), body) }
+    }
 }

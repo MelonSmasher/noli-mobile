@@ -1,4 +1,5 @@
 import Foundation
+import Network
 @testable import NoliMeshTransport
 import XCTest
 
@@ -438,6 +439,8 @@ final class TransportTests: XCTestCase {
         defer { close(client) }
         writeAll(client, [1])
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 1 })
+        let wrapper = try XCTUnwrap(transport.machineListenerForTests(machineA))
+        let dead = try XCTUnwrap(wrapper.currentForTests)
         // It fails: nothing binds behind the follower's back. It refuses, its grant and
         // connections are gone, and the follower hears where it was.
         transport.failListenerForTests(machineA)
@@ -451,12 +454,13 @@ final class TransportTests: XCTestCase {
         XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
             XCTAssertEqual((error as? MeshFailure)?.code, "bind_failed", "an unbound listener cannot forward")
         }
-        // A late report for a listener that is gone changes nothing.
-        transport.failListenerForTests(machineA)
-        XCTAssertEqual(lock.withLock { events.count }, 1)
         // The follower binds it again: on its port, refusing until a fresh grant.
         let again = try transport.bind(machineA)
         XCTAssertEqual(again.port, port)
+        // A late report for the listener that failed changes nothing about the one bound since.
+        XCTAssertFalse(dead === wrapper.currentForTests)
+        wrapper.failForTests(dead)
+        XCTAssertEqual(transport.listeners()[0].port, port)
         XCTAssertEqual(again.mode, .refusing)
         XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
             XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
@@ -464,6 +468,7 @@ final class TransportTests: XCTestCase {
         let refused = try connectLoopback(port)
         XCTAssertEqual(readToEnd(refused).1, .closed)
         close(refused)
+        XCTAssertEqual(lock.withLock { events.count }, 1, "one failure, one event")
     }
 
     func testAnUnboundListenerWhosePortWasTakenMovesWhenBoundAgain() throws {

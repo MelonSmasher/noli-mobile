@@ -24,9 +24,11 @@ extension MeshRuntimeTests {
         }
         XCTAssertEqual(info.forwardedDial, MeshCore.abiVersion >= 2)
 
-        // A connection to a refusing listener is closed at once.
-        let (status, reply) = try await loopbackGET(port: listener.port)
-        XCTAssertNil(status, "a refusing listener answered: \(reply)")
+        // A connection to a refusing listener is accepted, then closed at once with nothing said.
+        let probe = try acceptedThenClosed(port: listener.port)
+        XCTAssertTrue(probe.accepted, "nothing listens on the port")
+        XCTAssertTrue(probe.closed, "the listener kept the connection open")
+        XCTAssertEqual(probe.reply, [], "a refusing listener answered")
     }
 
     func testAnExchangeWithAnUnpairedMachineFailsTyped() async throws {
@@ -85,21 +87,45 @@ extension MeshRuntimeTests {
     }
 
     /// GET / on 127.0.0.1:`port`: the status code, or nil if the connection closed without an answer.
-    private func loopbackGET(port: UInt16) async throws -> (Int?, String) {
-        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 5
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            return ((response as? HTTPURLResponse)?.statusCode, utf8(data))
-        } catch {
-            return (nil, "\(error)")
+    /// Connects to 127.0.0.1:`port`, sends a request and reads to the end: whether the connection
+    /// was accepted at all, whether it then ended (not a read timeout), and what came back.
+    private func acceptedThenClosed(port: UInt16) throws -> Probe {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw POSIXError(.EIO) }
+        defer { close(fd) }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        var time = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &time, socklen_t(MemoryLayout<timeval>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+        guard connected else { return Probe(accepted: false, closed: false, reply: []) }
+        let request = Array("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8)
+        _ = request.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        var reply: [UInt8] = []
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while true {
+            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            // 0 is the close; a reset is a close too. A timeout (EAGAIN) is not.
+            if count == 0 || (count < 0 && errno == ECONNRESET) { return Probe(accepted: true, closed: true, reply: reply) }
+            guard count > 0 else { return Probe(accepted: true, closed: false, reply: reply) }
+            reply += buffer[0..<count]
         }
     }
 }
 
-private func utf8(_ data: Data) -> String {
-    String(bytes: data, encoding: .utf8) ?? "<not UTF-8>"
+private struct Probe {
+    let accepted: Bool
+    let closed: Bool
+    let reply: [UInt8]
 }
 
 extension Result {

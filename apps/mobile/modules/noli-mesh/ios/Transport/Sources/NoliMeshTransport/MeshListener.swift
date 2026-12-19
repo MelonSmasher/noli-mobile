@@ -37,6 +37,9 @@ final class MeshListener: @unchecked Sendable {
 
     var port: UInt16 { lock.withLock { boundPort } }
 
+    /// The last port it was bound on, also while unbound.
+    var lastBoundPort: UInt16 { lock.withLock { lastPort } }
+
     /// Binds 127.0.0.1:`port` (0 picks one) and waits until it listens.
     /// Blocks the caller for at most `bindTimeout`.
     @discardableResult
@@ -178,8 +181,15 @@ final class MeshListener: @unchecked Sendable {
 
     /// Tests: what a listener that fails while bound reports.
     func failForTests() {
-        let current = lock.withLock { listener }
-        if let current { died(current) }
+        if let current = currentForTests { died(current) }
+    }
+
+    /// Tests: the listener bound now, to report its failure later.
+    var currentForTests: NWListener? { lock.withLock { listener } }
+
+    /// Tests: a failure reported for `stale`, which may no longer be the current listener.
+    func failForTests(_ stale: NWListener) {
+        died(stale)
     }
 
     /// A one-shot result for a bind, claimed by its state handler or by the binder's timeout.

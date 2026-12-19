@@ -5,8 +5,9 @@ package codes.noli.mobile.mesh.transport
  * it) is an object whose top-level [key] holds the literal `true`. Anything
  * malformed, lenient or nested deeper than [MAX_DEPTH] answers false: the
  * forwarded guard is honoured only from an answer any strict reader agrees
- * on. Android's org.json is lenient (single quotes, unquoted names, trailing
- * text), so it is not used for this.
+ * on. Of repeated keys the last counts, as `JSON.parse` reads it. Android's
+ * org.json is lenient (single quotes, unquoted names, trailing text), so it is
+ * not used for this; iOS reads the guard with the same rules (`StrictJSON.swift`).
  */
 internal object StrictJson {
   const val MAX_DEPTH = 64

@@ -70,8 +70,8 @@ public final class MeshTransport: @unchecked Sendable {
         /// Forwarded dials in flight per machine.
         public var laneLimit = 16
         /// Waits and exchanges in flight per machine, on lanes of their own: other
-        /// apps opening a listener's port can fill the dial lanes, never these,
-        /// so the session refresh that notices a lost guard always gets through.
+        /// apps opening a listener's port can fill the dial lanes, never these.
+        /// The follower's own waits share them, so it keeps one wait per machine.
         public var controlLaneLimit = 8
         /// Forwarded connections open per machine.
         public var connectionLimit = 64
@@ -307,7 +307,8 @@ public final class MeshTransport: @unchecked Sendable {
                 for machine in all {
                     // A background that came meanwhile wins: no more listeners are touched for a stale resume.
                     guard foregroundWouldCommit(requestedAt: requestedAt) else { return false }
-                    let previous = machine.listener.port
+                    // An unbound listener's previous port is the one it last had.
+                    let previous = machine.listener.port != 0 ? machine.listener.port : machine.listener.lastBoundPort
                     let now = (try? machine.listener.rebind()) ?? 0
                     if now != previous && previous != 0 { moved[machine.instanceId] = previous }
                 }
@@ -348,8 +349,10 @@ public final class MeshTransport: @unchecked Sendable {
             let previous: UInt16? = previousPort == 0 ? nil : previousPort
             return (closing, MeshMachineEvent(listener: info(machine, previousPort: previous), reason: "unbound"))
         }
-        for forwarder in closing { forwarder.close() }
+        // Heard before its connections drop: the follower suspends the registration first, so
+        // nothing reconnects to the port this listener no longer holds.
         if let event { onEvent(event) }
+        for forwarder in closing { forwarder.close() }
     }
 
     func failListenerForTests(_ instanceId: String) {
@@ -577,15 +580,10 @@ public final class MeshTransport: @unchecked Sendable {
         return withdrawGuard(machine)
     }
 
-    /// Whether a session grant's JSON carries `forwardedGuard: true`, exactly.
+    /// Whether a session grant's JSON carries `forwardedGuard: true`, exactly, in a strictly valid
+    /// document, read the same way as on Android.
     static func carriesGuard(_ body: String) -> Bool {
-        guard let data = body.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let raw = object["forwardedGuard"] as? NSNumber,
-              // JSONSerialization reads 1 as an NSNumber too; only the literal true counts.
-              CFGetTypeID(raw) == CFBooleanGetTypeID()
-        else { return false }
-        return raw.boolValue
+        StrictJSON.topLevelTrue(body, key: "forwardedGuard")
     }
 
     /// A connection accepted by `instanceId`'s listener.
