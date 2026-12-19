@@ -2,26 +2,27 @@ import { sourceControlClients } from "@noli/client-runtime/source-control-client
 import type { KnownComposerContextKind } from "@noli/contracts";
 
 /**
- * The kinds the context sheet shows a body for. A known kind missing here, such as one a newer
- * Noli adds, gets the notice that this version of the app can't show it, never an empty sheet.
+ * The kinds the context sheet shows a body for. Every kind the contracts know must be listed, so a
+ * Noli bump that adds one fails typecheck until the sheet renders it; at runtime any kind missing
+ * here gets the notice that this version of the app can't show it, never an empty sheet.
  */
-const CONTEXT_SHEET_KINDS: ReadonlySet<string> = new Set<KnownComposerContextKind>([
-  "image",
-  "file",
-  "terminal",
-  "element",
-  "preview-annotation",
-  "review-comment",
-  "mention",
-  "skill",
-  "thread",
-  "environment",
-  "response",
-  "issue",
-]);
+const CONTEXT_SHEET_KINDS = {
+  image: true,
+  file: true,
+  terminal: true,
+  element: true,
+  "preview-annotation": true,
+  "review-comment": true,
+  mention: true,
+  skill: true,
+  thread: true,
+  environment: true,
+  response: true,
+  issue: true,
+} as const satisfies Record<KnownComposerContextKind, true>;
 
 export function contextSheetShowsKind(kind: string): boolean {
-  return CONTEXT_SHEET_KINDS.has(kind);
+  return Object.hasOwn(CONTEXT_SHEET_KINDS, kind);
 }
 
 /** The issue's link when it is a web address with a host; anything else gets no button. */

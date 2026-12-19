@@ -30,8 +30,8 @@ describe("issue chips", () => {
     ).toEqual({ accent: "#7f8793", icon: "circle-slash" });
   });
 
-  it("keep the open glyph when the record is not at hand", () => {
-    expect(contextChipPresentation("issue")).toEqual({ accent: "#009f6e", icon: "circle-dot" });
+  it("claim no state when the record is not at hand", () => {
+    expect(contextChipPresentation("issue")).toEqual({ accent: "#7f8793", icon: "circle-dot" });
   });
 
   it("call stopped work stopped, never done", () => {

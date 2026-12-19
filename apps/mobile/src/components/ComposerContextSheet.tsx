@@ -75,8 +75,9 @@ function ContextField(props: {
 }
 
 /**
- * What an issue reference carries, laid out as the desktop's issue preview: where it lives, its
- * key and state, its title, and its tracker. Only its identity travels, so nothing here loads.
+ * What an issue reference carries, laid out as the desktop's issue preview, without labels: where
+ * it lives, its key and state, its title, and its tracker. Only its identity travels, so nothing
+ * here loads.
  */
 function IssueContextDetails({ record }: { readonly record: IssueContextRecord }) {
   const gt = useGT();
@@ -112,15 +113,18 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
       <Text selectable className="text-base font-noli-medium text-foreground">
         {record.title}
       </Text>
-      <ContextField
-        label={gt({ context: "the issue tracker an issue lives in" })`Tracker`}
-        value={`${tracker} · ${record.host}`}
-      />
+      <Text selectable className="text-sm text-foreground-muted">
+        {`${tracker} · ${record.host}`}
+      </Text>
       {link ? (
         <Button
           label={gt`Open in ${{ tracker }}`}
           tone="secondary"
-          onPress={() => void tryOpenWebLink(link, "external-link")}
+          onPress={() =>
+            void tryOpenWebLink(link, "external-link").then((opened) => {
+              if (!opened) Dialog.alert(gt`Could not open link`, link);
+            })
+          }
           fullWidth
         />
       ) : null}

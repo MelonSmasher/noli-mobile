@@ -1,6 +1,7 @@
 import { formatAttachmentSize } from "@noli/client-runtime/state/attachments";
 import { imageMimeType } from "@noli/shared/image";
 import { videoMimeType } from "@noli/shared/video";
+import type { KnownComposerContextKind } from "@noli/contracts";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -52,9 +53,13 @@ const CONTEXT_CHIP_PRESENTATIONS = {
   environment: { accent: "#3f9a4f", icon: "server" },
   // An earlier response the message replies to. Mobile shows it as a plain labelled chip.
   response: { accent: "#7f8793", icon: null },
-  // An issue without its state; with one, it wears ISSUE_CHIP_PRESENTATIONS.
-  issue: { accent: "#009f6e", icon: "circle-dot" },
-} as const satisfies Record<string, ContextChipPresentation>;
+  // An issue whose state is not at hand, in a neutral ink; with one, it wears its state's below.
+  issue: { accent: "#7f8793", icon: "circle-dot" },
+  // Every kind the contracts know needs an entry here, so a Noli bump that adds one fails typecheck.
+} as const satisfies Record<
+  KnownComposerContextKind | "video" | "citation" | "pull-request",
+  ContextChipPresentation
+>;
 
 const CHIP_CONTRAST = 5;
 
