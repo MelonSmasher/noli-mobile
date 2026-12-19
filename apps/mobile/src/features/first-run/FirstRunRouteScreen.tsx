@@ -19,10 +19,11 @@ import {
   FIRST_RUN_STEPS,
   pairedDuringFirstRun,
   railIndex,
+  pairedMachineCount,
   railLit,
   type FirstRunStep,
 } from "./firstRunSteps";
-import { useNodeView } from "../mesh/hooks";
+import { useMeshStatus } from "../../../modules/noli-mesh";
 import { meshMachines } from "../mesh/machine-list";
 import { PairingFlow } from "../mesh/PairingFlow";
 import type { PairingFlowStep } from "../mesh/pairing";
@@ -45,7 +46,7 @@ export function FirstRunRouteScreen() {
   const gt = useGT();
   // Watched for the whole first run, not only while pairing: a confirm sent before Back left the
   // flow can complete while Welcome shows. The first run opens with no machine paired, so any
-  // that shows up in Settings' list of Mesh machines is this run's.
+  // that shows up paired is this run's.
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
   const [paired, setPaired] = useState(false);
@@ -67,13 +68,18 @@ export function FirstRunRouteScreen() {
   const back = () => {
     setPairing(false);
     setRail(1);
+    announce(gt`Welcome`);
   };
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
   // launch in that window must not open the first run again.
   // One write: a run marked done when its machine showed up reuses that save.
   const completion = useRef<Promise<unknown> | null>(null);
   const markDone = () => (completion.current ??= save({ firstRunCompleted: true }));
+  // onDone, Continue to Chats and Back can all finish at once; only the first closes.
+  const closing = useRef(false);
   const finish = async () => {
+    if (closing.current) return;
+    closing.current = true;
     await markDone();
     close();
   };
@@ -92,12 +98,19 @@ export function FirstRunRouteScreen() {
     // In pairing the step heading says so; on Welcome only the button would change.
     if (!pairing) announce(gt`Paired. Continue to Chats.`);
   });
-  const listed =
-    meshMachines({ status: null, entries: catalog.entries, pending }).machines.length > 0;
+  // Read without opening the node: on Welcome, Get started is still the consent to join.
+  const status = useMeshStatus()?.status ?? null;
+  const pairedAnyway = pairedDuringFirstRun(
+    status?.pairings ?? [],
+    pairedMachineCount(
+      meshMachines({ status, entries: catalog.entries, pending }).machines,
+      status?.servers.length ?? 0,
+    ),
+  );
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a machine paired however the flow ended finishes the first run: it is marked done once and offers the way on
   useEffect(() => {
-    if (listed) markPaired();
-  }, [listed]);
+    if (pairedAnyway) markPaired();
+  }, [pairedAnyway]);
 
   return (
     <View collapsable={false} className="flex-1 bg-screen" style={{ paddingTop: insets.top + 16 }}>
@@ -110,12 +123,14 @@ export function FirstRunRouteScreen() {
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         >
           <View className="flex-row items-center gap-2">
-            {/* iOS has no Back gesture here; this is its way back to Welcome. */}
-            <IconButton
-              icon="chevron.left"
-              accessibilityLabel={gt`Back to Welcome`}
-              onPress={back}
-            />
+            {/* iOS has no Back gesture here; this is its way back to Welcome until it's paired. */}
+            {paired ? null : (
+              <IconButton
+                icon="chevron.left"
+                accessibilityLabel={gt`Back to Welcome`}
+                onPress={back}
+              />
+            )}
             <View className="flex-1">
               <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
             </View>
@@ -124,7 +139,6 @@ export function FirstRunRouteScreen() {
             rail={rail}
             onRail={setRail}
             paired={paired}
-            onPaired={markPaired}
             onFinish={() => void finish()}
           />
         </ScrollView>
@@ -143,28 +157,16 @@ export function FirstRunRouteScreen() {
 
 /**
  * Steps 2 to 6: one PairingFlow, kept mounted from "Join Noli Mesh" on (leaving it cancels a
- * pairing under way), with the rail following only what it reports. Besides the machine list the
- * route watches, it counts the node's completed pairings and paired servers as paired.
+ * pairing under way), with the rail following only what it reports.
  */
 function FirstRunPairing(props: {
   readonly rail: number;
   readonly onRail: (update: (previous: number) => number) => void;
   readonly paired: boolean;
-  readonly onPaired: () => void;
   readonly onFinish: () => void;
 }) {
   const gt = useGT();
-  const view = useNodeView();
   const [ended, setEnded] = useState(false);
-  const pairedAnyway = pairedDuringFirstRun(
-    view.status?.pairings ?? [],
-    view.status?.servers.length ?? 0,
-  );
-  const reportPaired = useEffectEvent(() => props.onPaired());
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a pairing the node reports complete, or a server it reports paired, finishes the first run however the flow ended
-  useEffect(() => {
-    if (pairedAnyway) reportPaired();
-  }, [pairedAnyway]);
 
   return (
     <>
@@ -220,7 +222,17 @@ function StepHeading(props: {
   useEffect(() => {
     if (spoken !== null) announce(spoken);
   }, [spoken]);
-  if (props.step === undefined) return null;
+  if (props.step === undefined) {
+    return props.paired ? (
+      <Text
+        accessibilityRole="header"
+        accessibilityLabel={spoken ?? undefined}
+        className="text-2xl font-noli-semibold text-foreground"
+      >
+        {gt`Paired`}
+      </Text>
+    ) : null;
+  }
   const detail: Partial<Record<FirstRunStep, string>> = {
     mesh: gt`This phone joins your tailnet, so it can reach the machines where Noli runs.`,
     pick: gt`Choose the machine this phone pairs with.`,

@@ -3,7 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import type { NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import { flowStepOf, pairingOutcomes, pairingStep } from "../mesh/pairing";
 import { nodeStage } from "../mesh/stage";
-import { FIRST_RUN_STEPS, pairedDuringFirstRun, railIndex } from "./firstRunSteps";
+import type { MeshMachineRow } from "../mesh/machine-list";
+import {
+  FIRST_RUN_STEPS,
+  pairedDuringFirstRun,
+  pairedMachineCount,
+  railIndex,
+} from "./firstRunSteps";
 
 const REQUEST = "1".repeat(64);
 
@@ -101,7 +107,12 @@ describe("the first run over a scripted Mesh node", () => {
 
   it("finishes when a machine shows up paired after Back left a confirm under way", () => {
     // The flow that confirmed is gone, so nothing reports done; the machine list does.
-    expect(pairedDuringFirstRun([], 1)).toBe(true);
+    const row = (kind: "settingUp" | "denied"): MeshMachineRow =>
+      ({ instanceId: "a".repeat(64), name: "studio", state: { kind } }) as MeshMachineRow;
+    expect(pairedDuringFirstRun([], pairedMachineCount([row("settingUp")], 0))).toBe(true);
+    expect(pairedDuringFirstRun([], pairedMachineCount([], 1))).toBe(true);
+    // A machine that denied this phone was never paired with it.
+    expect(pairedDuringFirstRun([], pairedMachineCount([row("denied")], 0))).toBe(false);
     expect(pairedDuringFirstRun([pairing("expired")], 0)).toBe(false);
     expect(pairedDuringFirstRun([pairing("rejected")], 0)).toBe(false);
     expect(pairedDuringFirstRun([pairing("approved")], 0)).toBe(false);
