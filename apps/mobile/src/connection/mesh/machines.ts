@@ -52,6 +52,16 @@ export const retryMachine = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
+/** Forget for a paired machine that has no registration yet, by its instance. */
+export const forgetPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.forgetPairedMachine",
+  scheduler,
+  concurrency: { mode: "serial", key: () => "mesh-machines" },
+  execute: Effect.fn("mesh.forgetPairedMachine")(function* (instanceId: string) {
+    return yield* (yield* MeshFollowerService).forgetPaired(instanceId);
+  }),
+});
+
 /** Retry for a paired machine that has no registration yet. */
 export const retryPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.retryPairedMachine",

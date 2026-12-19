@@ -3513,4 +3513,23 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("forgets a paired machine that has no registration, by its instance", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: () => Promise.reject(nativeFailure("denied")),
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* pendingWhen(follower, (all) => all.has(B));
+          yield* follower.forgetPaired(B);
+          expect(driver.calls).toContain("forget b");
+          expect((yield* SubscriptionRef.get(follower.pending)).has(B)).toBe(false);
+        }),
+    ),
+  );
 });

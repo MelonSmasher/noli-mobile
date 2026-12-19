@@ -5,7 +5,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { type NodeStatus, NoliMesh } from "../../../modules/noli-mesh";
+import type { NodeStatus } from "../../../modules/noli-mesh";
 import { Button } from "../../components/ui/Button";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -15,6 +15,7 @@ import { environmentCatalog } from "../../connection/catalog";
 import {
   confirmForgetMachine,
   forgetMachine,
+  forgetPairedMachine,
   handOverMachine,
   pendingMachinesAtom,
   retryMachine,
@@ -80,6 +81,7 @@ function MachineRow(props: {
   const { row, commands } = props;
   const state = row.state;
   const forget = useAtomCommand(forgetMachine, "mesh forget");
+  const forgetPaired = useAtomCommand(forgetPairedMachine, "mesh forget paired machine");
   const retry = useAtomCommand(retryMachine, "mesh retry");
   const retryPaired = useAtomCommand(retryPairedMachine, "mesh retry paired machine");
   const setEnabled = useAtomCommand(setMachineEnabled, "mesh machine switch");
@@ -106,7 +108,7 @@ function MachineRow(props: {
       row.name,
       () =>
         void commands.run("forget", async () => {
-          await NoliMesh.forget(row.instanceId);
+          await settled(forgetPaired(row.instanceId));
           props.onForgotten(gt`${{ machine: row.name }} was forgotten.`);
         }),
     );

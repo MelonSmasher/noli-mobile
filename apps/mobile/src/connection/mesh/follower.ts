@@ -193,6 +193,21 @@ export interface MeshFollower {
    * machine connects once that session lets its listener forward.
    */
   readonly retry: (environmentId: EnvironmentId) => Effect.Effect<void>;
+  /**
+   * Forget for a paired machine by its instance: one with no registration yet loses its pairing
+   * in Mesh Core; a stored one is forgotten as `forget` does.
+   */
+  readonly forgetPaired: (
+    instanceId: string,
+  ) => Effect.Effect<
+    void,
+    | MeshNativeCallError
+    | MeshMachineStoreError
+    | EnvironmentNotRegisteredError
+    | PlatformEnvironmentRemovalError
+    | ConnectionPersistenceError
+    | ConnectionAttemptError
+  >;
   /** Retry for a paired machine that has no registration yet, by its instance. */
   readonly retryMachine: (instanceId: string) => Effect.Effect<void>;
   /**
@@ -1731,6 +1746,32 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
 
+  const forgetPaired: MeshFollower["forgetPaired"] = Effect.fn("mobile.mesh.forgetPaired")(
+    function* (instanceId) {
+      yield* requireSeeded;
+      yield* holdingAll(
+        [instanceId],
+        Effect.gen(function* () {
+          // Learned meanwhile (the loop the hold ended may have read its descriptor): forgotten
+          // with its environment.
+          const learned = yield* machineFor(instanceId);
+          if (learned !== undefined) {
+            yield* forgetHeld(learned.environmentId, new Set([instanceId]));
+            return;
+          }
+          if (forwardedDial === undefined) yield* ensureStarted;
+          yield* call(() => native.forget(instanceId)).pipe(
+            Effect.catchIf(
+              (error) => error.code === "not_paired",
+              () => Effect.void,
+            ),
+          );
+          yield* startsClean(instanceId);
+        }),
+      );
+    },
+  );
+
   const handOver: MeshFollower["handOver"] = Effect.fn("mobile.mesh.handOver")(
     function* (instanceId) {
       yield* requireSeeded;
@@ -1877,6 +1918,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     forget,
     setEnabled,
     retry,
+    forgetPaired,
     retryMachine,
     handOver,
     turnOff,
