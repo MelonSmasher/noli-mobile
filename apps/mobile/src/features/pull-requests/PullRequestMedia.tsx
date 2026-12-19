@@ -21,7 +21,8 @@ import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { VideoAttachmentTile } from "../../components/VideoAttachmentTile";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/ui/VideoPreviewModal";
-import { ThirdPartyImageLink, ThreadMarkdownImageView } from "../threads/ThreadMarkdownImage";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
+import { ThreadMarkdownImageView } from "../threads/ThreadMarkdownImage";
 import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import {
   FilePreviewModal,

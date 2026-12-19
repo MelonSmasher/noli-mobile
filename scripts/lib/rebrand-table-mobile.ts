@@ -81,6 +81,7 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   // Push, Live Activities and widgets (O8).
   "src/features/agent-awareness/",
   "src/features/settings/SettingsNotificationsRouteScreen.tsx",
+  "src/features/settings/SettingsRouteScreen.logic.ts",
   "src/widgets/",
   "modules/t3-agent-notifications/",
   "modules/t3-subscription-widget/",

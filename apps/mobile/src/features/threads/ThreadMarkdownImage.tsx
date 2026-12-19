@@ -22,8 +22,8 @@ import { useAssetUrlState } from "../../state/assets";
 import { WorkspaceMutationIdContext } from "./workspaceMutationIdContext";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { assetImageCacheKey } from "../../lib/assetImageSource";
-import { tryOpenWebLink } from "../../lib/openExternalUrl";
-import { isThirdPartyMediaUrl, thirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
+import { isThirdPartyMediaUrl, withoutThirdPartySvgReferences } from "../../lib/thirdPartyMedia";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import {
   decodeDataUriComponent,
@@ -84,7 +84,7 @@ const svgDocumentAtom = Atom.family((uri: string) =>
       try: async (signal): Promise<SvgDocument> => {
         const xml = await readSvgXml(uri, signal);
         signal.throwIfAborted();
-        const ast = parse(xml);
+        const ast = parse(xml, withoutThirdPartySvgReferences);
         if (!ast) throw new Error("SVG has no root element");
         return { ast, size: resolveSvgImageSize(ast.props) };
       },
@@ -114,26 +114,6 @@ export function ThreadMarkdownImageView(props: ThreadMarkdownImageViewProps) {
     <ThirdPartyImageLink uri={props.uri} alt={props.alt} />
   ) : (
     <LoadedMarkdownImageView {...props} />
-  );
-}
-
-/** An image from a host other than a paired machine: its link, opened in the browser on tap. */
-export function ThirdPartyImageLink(props: { readonly uri: string; readonly alt: string | null }) {
-  const gt = useGT();
-  const url = thirdPartyMediaUrl(props.uri);
-  if (url === null) return null;
-  const host = url.hostname;
-  return (
-    <Text
-      accessibilityRole="link"
-      accessibilityHint={gt`Opens in your browser`}
-      className="text-accent"
-      onPress={() => void tryOpenWebLink(url.toString(), "markdown-link")}
-    >
-      {props.alt?.trim()
-        ? gt`Image: ${{ alt: props.alt.trim() }} (${{ host }})`
-        : gt`Image on ${{ host }}`}
-    </Text>
   );
 }
 

@@ -174,7 +174,7 @@ const config: ExpoConfig = {
         "UIInterfaceOrientationLandscapeRight",
       ],
       NSLocalNetworkUsageDescription:
-        "Allow Noli to connect to Noli servers on your local network or tailnet.",
+        "Noli connects directly to your machines on this network when possible. Otherwise it uses Tailscale relays.",
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
       NSPhotoLibraryAddUsageDescription:

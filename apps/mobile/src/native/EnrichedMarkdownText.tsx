@@ -34,6 +34,8 @@ import { attachComposerContextClipboard } from "../lib/composerContextClipboard"
 import { notifyClipboardWriteStart } from "../lib/clipboardWriteObserver";
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
+import { isThirdPartyMediaUrl, withoutThirdPartyImages } from "../lib/thirdPartyMedia";
+import { ThirdPartyImageLink } from "../components/ThirdPartyImageLink";
 import type { HighlightScheme } from "../lib/highlights";
 import {
   ENRICHED_INLINE_FILE_LINK_REGEX,
@@ -232,6 +234,21 @@ function codeBlockElement(
   return undefined;
 }
 
+/** A third-party image shows as its link even where the caller renders no images itself. */
+function imageRenderer(renderImage: SelectableMarkdownTextProps["renderImage"]) {
+  return (block: MarkdownImageBlock) => {
+    if (isThirdPartyMediaUrl(block.url)) {
+      return <ThirdPartyImageLink uri={block.url} alt={block.altText || null} />;
+    }
+    const element = renderImage?.({
+      href: block.url,
+      alt: block.altText || null,
+      title: block.title || null,
+    });
+    return isValidElement(element) ? element : undefined;
+  };
+}
+
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
@@ -402,16 +419,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
     [baseMarkdownStyle, linkVariants],
   );
   const renderers = {
-    image: renderImage
-      ? (block: MarkdownImageBlock) => {
-          const element = renderImage({
-            href: block.url,
-            alt: block.altText || null,
-            title: block.title || null,
-          });
-          return isValidElement(element) ? element : undefined;
-        }
-      : undefined,
+    image: imageRenderer(renderImage),
     code: (block: MarkdownCodeBlock) =>
       codeBlockElement(
         block,
@@ -423,7 +431,9 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         selectionMenuConfig,
       ),
   };
-  const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
+  const resolveNativeImageSource = useRetryingImageSource(
+    useMemo(() => withoutThirdPartyImages(resolveImageSource), [resolveImageSource]),
+  );
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu

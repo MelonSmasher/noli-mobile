@@ -1,7 +1,6 @@
 import {
   AssetSourceControlMediaUrlValidationError,
   AssetWorkspaceAssetNotFoundError,
-  SOURCE_CONTROL_MEDIA_ASSET,
 } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { msg, useGT } from "gt-react-native";
@@ -16,6 +15,7 @@ import {
 } from "../../lib/attachmentDownload";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { m } from "../../i18n/messages";
+import { thirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import { refreshAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,
@@ -52,6 +52,11 @@ const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 const isUnproxiedMediaError = Schema.is(AssetSourceControlMediaUrlValidationError);
 
 function remotePreviewFailureMessage(error: unknown): string {
+  if (isUnproxiedMediaError(error)) {
+    return m(
+      msg("This machine does not fetch media from that host. Open its link in your browser."),
+    );
+  }
   if (!isAssetNotFoundError(error)) {
     return m(
       msg("Reconnect to this environment and try again. The file may have been moved or deleted."),
@@ -70,7 +75,17 @@ async function resolvePreviewUri(
   item: FilePreviewItem,
   signal: AbortSignal,
 ): Promise<ResolvedPreviewUri | null> {
-  if ("uri" in item) return { uri: item.uri };
+  if ("uri" in item) {
+    const host = thirdPartyMediaUrl(item.uri)?.hostname;
+    // Nothing from a third-party host loads in the app (section 10.1 of .noli-port/PORT-PLAN.md).
+    if (host !== undefined) {
+      throw new PreviewResolutionError({
+        cause: new Error("Third-party media does not load in the app."),
+        fallbackMessage: m(msg`This file is on ${{ host }}. Open its link in your browser.`),
+      });
+    }
+    return { uri: item.uri };
+  }
   if ("attachment" in item) {
     return loadLocalAttachmentPreview(item.attachment, signal).catch((error: unknown) => {
       throw new PreviewResolutionError({
@@ -86,11 +101,7 @@ async function resolvePreviewUri(
       return value;
     })
     .catch((error: unknown) => {
-      // The server cannot fetch this host (an older release, or the host turned off), so the
-      // inline image loaded it directly; the preview does the same.
-      if (item.resource._tag === SOURCE_CONTROL_MEDIA_ASSET && isUnproxiedMediaError(error)) {
-        return item.resource.url;
-      }
+      // Media the paired machine will not fetch is not loaded from its host either.
       throw new PreviewResolutionError({
         cause: error,
         fallbackMessage: remotePreviewFailureMessage(error),

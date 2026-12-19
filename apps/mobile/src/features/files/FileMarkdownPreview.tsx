@@ -20,8 +20,8 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { ThirdPartyImageLink } from "../../components/ThirdPartyImageLink";
 import {
-  ThirdPartyImageLink,
   ThreadMarkdownImage,
   ThreadMarkdownImageView,
   ThreadMarkdownImageUnavailable,

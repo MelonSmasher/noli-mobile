@@ -12,7 +12,11 @@ vi.mock("expo-secure-store", () => ({
   setItemAsync: vi.fn(),
 }));
 
+import { BearerConnectionCredential, CredentialStore } from "@noli/client-runtime/connection";
+import * as Option from "effect/Option";
+
 import { CONNECTION_CATALOG_KEY, make } from "./catalog-store";
+import * as ConnectionStorage from "./storage";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 
 function makeStorage(initial: Readonly<Record<string, string>>) {
@@ -58,6 +62,25 @@ describe("mobile connection catalog storage", () => {
 
       expect((yield* catalog.read).targets).toHaveLength(0);
       expect(memory.deleted).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps a bearer in memory only, so a new launch cannot read it", () =>
+    Effect.gen(function* () {
+      const memory = makeStorage({});
+      const launch = Effect.service(CredentialStore.ConnectionCredentialStore).pipe(
+        Effect.provide(ConnectionStorage.layer),
+        Effect.provideService(MobileSecureStorage.MobileSecureStorage, memory.storage),
+      );
+      const bearer = new BearerConnectionCredential({ token: "mesh-grant" });
+
+      const first = yield* launch;
+      yield* first.put("mesh:instance-1", bearer);
+      expect(yield* first.get("mesh:instance-1")).toEqual(Option.some(bearer));
+      expect([...memory.values.values()].some((value) => value.includes("mesh-grant"))).toBe(false);
+
+      const second = yield* launch;
+      expect(yield* second.get("mesh:instance-1")).toEqual(Option.none());
     }),
   );
 });
