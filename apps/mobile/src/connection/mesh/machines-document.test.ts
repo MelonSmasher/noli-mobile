@@ -30,6 +30,27 @@ describe("the stored Mesh machines", () => {
     });
   });
 
+  it("keeps every environment of a record with a machine or an environment twice", () => {
+    const first = machine("a", "environment-a", true);
+    const again = machine("a", "environment-b", false);
+    const claimed = machine("c", "environment-a", true);
+    const retired = { instanceId: "d", environmentId: "environment-a", label: "Old" };
+    const raw = JSON.stringify({
+      machines: [first, again, claimed],
+      retired: [retired],
+      forgetting: [{ instanceId: "a", environmentId: "environment-b", label: "Studio" }],
+    });
+    expect(readMachinesDocument(raw)).toEqual({
+      document: {
+        machines: [first],
+        retired: [
+          { instanceId: "a", environmentId: "environment-b", label: "Studio", enabled: false },
+        ],
+      },
+      whole: false,
+    });
+  });
+
   it("starts empty from a record that is not JSON, and says it was not whole", () => {
     expect(readMachinesDocument("{not json")).toEqual({
       document: { machines: [], retired: [] },

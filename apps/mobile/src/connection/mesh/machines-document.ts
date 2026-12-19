@@ -72,20 +72,70 @@ export function readMachinesDocument(raw: string): {
   readonly document: MeshMachinesDocument;
   readonly whole: boolean;
 } {
-  const document = decodeDocument(raw);
-  if (Option.isSome(document)) return { document: document.value, whole: true };
+  const decoded = decodeDocument(raw);
+  if (Option.isSome(decoded)) {
+    const { document, changed } = consistent(decoded.value);
+    return { document, whole: !changed };
+  }
   const value = Option.getOrUndefined(decodeJson(raw));
   const forgetting = entries(value, "forgetting", decodeRetired);
-  return {
-    document: withForgetting(
+  const { document } = consistent(
+    withForgetting(
       {
         machines: entries(value, "machines", decodeMachine),
         retired: entries(value, "retired", decodeRetired),
       },
       forgetting,
     ),
-    whole: false,
-  };
+  );
+  return { document, whole: false };
+}
+
+/**
+ * One binding per machine and one per environment, as the follower writes them. A record that
+ * breaks that loses no environment: a machine's second binding is kept retired, and a second
+ * claim on an environment goes, its data staying with the first.
+ */
+function consistent(document: MeshMachinesDocument): {
+  readonly document: MeshMachinesDocument;
+  readonly changed: boolean;
+} {
+  const instances = new Set<string>();
+  const environments = new Set<string>();
+  const machines: StoredMachine[] = [];
+  const retired: RetiredBinding[] = [];
+  const forgetting: RetiredBinding[] = [];
+  let changed = false;
+  for (const machine of document.machines) {
+    if (environments.has(machine.environmentId)) {
+      changed = true;
+      continue;
+    }
+    environments.add(machine.environmentId);
+    if (!instances.has(machine.instanceId)) {
+      instances.add(machine.instanceId);
+      machines.push(machine);
+      continue;
+    }
+    changed = true;
+    const { instanceId, environmentId, label, enabled } = machine;
+    retired.push({ instanceId, environmentId, label, ...(enabled ? {} : { enabled: false }) });
+  }
+  for (const [list, kept] of [
+    [document.retired, retired],
+    [forgettingOf(document), forgetting],
+  ] as const) {
+    for (const binding of list) {
+      if (environments.has(binding.environmentId)) {
+        changed = true;
+        continue;
+      }
+      environments.add(binding.environmentId);
+      kept.push(binding);
+    }
+  }
+  if (!changed) return { document, changed };
+  return { document: withForgetting({ machines, retired }, forgetting), changed };
 }
 
 export class MeshMachineStoreError extends Schema.TaggedError<MeshMachineStoreError>()(

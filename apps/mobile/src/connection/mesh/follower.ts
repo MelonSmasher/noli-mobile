@@ -239,10 +239,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Ending a machine's loop and starting the next is one step: two never run for one machine. */
   const loopLock = yield* Semaphore.make(1);
   /**
-   * Machines the user asked again (Retry, or switching on): their next grant clears a verdict the
-   * connection reached itself, whatever verdict of the follower's stood when they asked.
+   * Machines whose next grant clears a verdict the connection reached itself: the user asked again
+   * (Retry, or switching on), or a new token showed a restarted server. Kept until that grant.
    */
-  const retried = new Set<string>();
+  const recheck = new Set<string>();
   /** How often each machine's forwarding was stopped: a turn that forwards checks none came between. */
   const stops = new Map<string, number>();
   const loops = yield* FiberMap.make<string>();
@@ -796,8 +796,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // this build's own limit, so it is the verdict shown.
     if (!forwardedDial) return yield* settle(machine, { _tag: "noForwardedDial" });
 
-    const renewed = (yield* routeOf(instanceId)).token !== answer.token;
-    if (renewed) {
+    if ((yield* routeOf(instanceId)).token !== answer.token) {
+      recheck.add(instanceId);
       // A new token, the first included, can mean the server was restarted or recreated under a
       // new environment since the descriptor was read: it is read again before the token is used.
       // Until then it forwards no more, whatever ends this turn: the listener would lead to a
@@ -823,9 +823,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (!(yield* ensureInstalled(machine))) {
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
-    // A new token means a restarted server, perhaps an updated one, and a retry asks again: what
-    // the connection last found wrong with it is asked again.
-    if (retried.delete(instanceId) || renewed) yield* clearConnectionVerdict(machine);
+    // A restarted server is perhaps an updated one, and a retry asks again: what the connection
+    // last found wrong with it is asked again.
+    if (recheck.has(instanceId)) {
+      yield* clearConnectionVerdict(machine);
+      recheck.delete(instanceId);
+    }
     const stopsBefore = stops.get(instanceId) ?? 0;
     const forwarding = yield* call(() => {
       const asked = native.setForwarding(instanceId, true);
@@ -937,7 +940,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // A foreground asks a version skew again, as the machine may have been updated meanwhile.
     if (how === "retry") {
       yield* toggle(settled, instanceId, false);
-      retried.add(instanceId);
+      recheck.add(instanceId);
     } else if ((yield* Ref.get(settled)).has(instanceId)) return;
     yield* loopLock.withPermits(1)(
       Effect.gen(function* () {
@@ -1330,11 +1333,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     pendingOff.delete(environmentId);
     yield* apply.pipe(
       // Taken over meanwhile by a machine paired again: it is that machine's now, not to remove.
+      // Done once the stored record no longer lists it, too: until then a claimant waits.
       Effect.andThen(
         Effect.zipWith(
           registered(environmentId),
           holderOf(environmentId),
-          (still, holder) => still && holder === undefined,
+          (still, holder) => (still && holder === undefined) || removing.has(environmentId),
         ),
       ),
       Effect.flatMap((still) =>
@@ -1402,7 +1406,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           yield* toggle(absent, machine.instanceId, false);
           waits.delete(machine.instanceId);
           readyIn.delete(machine.instanceId);
-          retried.delete(machine.instanceId);
+          recheck.delete(machine.instanceId);
           pendingOff.delete(environmentId);
           yield* Ref.update(pairedNames, (all) => {
             const next = new Map(all);
@@ -1480,18 +1484,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     found: StoredMachine,
     environmentId: EnvironmentId,
   ) {
-    // Looked up again: the loop the hold ended may have moved it to another environment, and
-    // then the switch is the retired binding's.
+    // Looked up again: the loop the hold ended may have moved it to another environment. The
+    // switch is then the environment's holder's now (a retired binding, or a machine that took
+    // it over), and is set as such.
     const machine = yield* holderOf(environmentId);
-    if (machine?.instanceId !== found.instanceId) {
-      yield* saveDocument((current) => ({
-        ...current,
-        retired: current.retired.map((binding) =>
-          binding.environmentId === environmentId ? { ...binding, enabled: false } : binding,
-        ),
-      }));
-      return yield* switchOffInRegistry(environmentId);
-    }
+    if (machine?.instanceId !== found.instanceId) return yield* setEnabled(environmentId, false);
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
         if (machine.enabled) {

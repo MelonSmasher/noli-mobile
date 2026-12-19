@@ -3219,4 +3219,25 @@ describe("the Mesh route follower", () => {
       );
     },
   );
+
+  it.live("reports Forget done only once the stored record no longer lists the removal", () => {
+    let saves = 0;
+    return run(
+      fake({
+        session: () => new Promise(() => undefined),
+        // The save that drops the finished removal from the record fails once.
+        beforeSave: () => {
+          saves += 1;
+          return saves === 2 ? Promise.reject(new Error("busy")) : Promise.resolve();
+        },
+      }),
+      stored(),
+      ({ follower, stored: current }) =>
+        Effect.gen(function* () {
+          yield* follower.forget(envA);
+          expect(current()).toEqual({ machines: [], retired: [] });
+        }),
+      quickBackoff,
+    );
+  });
 });
