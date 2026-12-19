@@ -20,11 +20,12 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { ControlPill } from "../../components/ui/ControlPill";
-import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
+import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 import { BrowserPreviewButton } from "../browser/browser-preview-button";
 import { DevicePreviewButton } from "../devices/device-preview-button";
 import type { FloatingStatusAction, FloatingWorkingStatus } from "./floating-working-status";
 import { ShimmeringWorkContent } from "./thread-work-log";
+import { useFloatingShadow } from "../../lib/useFloatingShadow";
 
 const CONTROL_HEIGHT = 44;
 const CONTROL_GAP = 10;
@@ -74,6 +75,7 @@ export function FloatingWorkingControl(props: {
   readonly onOpenQueue: () => void;
   readonly lift?: SharedValue<number>;
 }) {
+  const floatingShadow = useFloatingShadow();
   const gt = useGT();
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
@@ -83,7 +85,7 @@ export function FloatingWorkingControl(props: {
   const [extensionWidth, setExtensionWidth] = useState(0);
   const extensionStatus = props.extensionStatus ?? null;
   const extensionOnly = props.status?.kind === "extension";
-  const useGlass = NATIVE_LIQUID_GLASS_SUPPORTED && !extensionOnly;
+  const useGlass = APP_DRAWN_LIQUID_GLASS && !extensionOnly;
   const actions: ReadonlyArray<FloatingStatusAction> =
     props.status?.kind === "goal"
       ? props.status.actions
@@ -332,7 +334,7 @@ export function FloatingWorkingControl(props: {
             glassEffectStyle="regular"
             isInteractive={capsuleInteractive}
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center rounded-full"
+            className="h-11 items-center justify-center rounded-sm"
             style={capsuleStyle}
           >
             {capsuleContent}
@@ -345,7 +347,7 @@ export function FloatingWorkingControl(props: {
             pointerEvents={props.showScrollToEnd ? "auto" : "none"}
             accessibilityElementsHidden={!props.showScrollToEnd}
             importantForAccessibility={props.showScrollToEnd ? "auto" : "no-hide-descendants"}
-            className="h-11 w-11 items-center justify-center rounded-full"
+            className="h-11 w-11 items-center justify-center rounded-sm"
             style={arrowTransformStyle}
           >
             <Animated.View style={arrowContentStyle}>
@@ -357,8 +359,8 @@ export function FloatingWorkingControl(props: {
         <View pointerEvents="box-none" className="flex-row items-center gap-4">
           <Animated.View
             pointerEvents={capsuleInteractive ? "box-none" : "none"}
-            className="h-11 items-center justify-center overflow-hidden rounded-full border border-border bg-glass-fallback shadow-md shadow-black/10"
-            style={capsuleStyle}
+            className="h-11 items-center justify-center overflow-hidden rounded-2xl border border-border bg-glass-fallback"
+            style={[capsuleStyle, floatingShadow]}
           >
             {capsuleContent}
           </Animated.View>
@@ -369,31 +371,35 @@ export function FloatingWorkingControl(props: {
             importantForAccessibility={props.showScrollToEnd ? "auto" : "no-hide-descendants"}
             style={[arrowTransformStyle, arrowContentStyle]}
           >
-            <ControlPill
-              accessibilityLabel={gt`Scroll to end`}
-              className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
-              disabled={!props.showScrollToEnd}
-              icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-              onPress={props.onScrollToEnd}
-            />
+            <View className="rounded-2xl" style={floatingShadow}>
+              <ControlPill
+                accessibilityLabel={gt`Scroll to end`}
+                className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
+                disabled={!props.showScrollToEnd}
+                icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+                onPress={props.onScrollToEnd}
+              />
+            </View>
           </Animated.View>
         </View>
-      ) : NATIVE_LIQUID_GLASS_SUPPORTED ? (
+      ) : APP_DRAWN_LIQUID_GLASS ? (
         <UniwindGlassView
           colorScheme={props.colorScheme}
           glassEffectStyle="regular"
           isInteractive
-          className="h-11 w-11 items-center justify-center rounded-full"
+          className="h-11 w-11 items-center justify-center rounded-sm"
         >
           <ScrollToEndButton onPress={props.onScrollToEnd} />
         </UniwindGlassView>
       ) : (
-        <ControlPill
-          accessibilityLabel={gt`Scroll to end`}
-          className="h-11 w-11 android:h-11 android:w-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
-          icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-          onPress={props.onScrollToEnd}
-        />
+        <View className="rounded-2xl" style={floatingShadow}>
+          <ControlPill
+            accessibilityLabel={gt`Scroll to end`}
+            className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
+            icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+            onPress={props.onScrollToEnd}
+          />
+        </View>
       )}
     </Animated.View>
   );

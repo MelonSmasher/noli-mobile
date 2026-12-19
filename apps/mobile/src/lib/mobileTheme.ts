@@ -619,12 +619,13 @@ export function createMobileThemeVariables(
   ];
   return {
     "--color-screen": c.canvas,
-    "--color-sheet": withAlpha(c.chrome, 0.98),
+    // Noli's surfaces are opaque: nothing app-drawn lets the content show through.
+    "--color-sheet": c.chrome,
     "--color-sheet-solid": c.chrome,
     "--color-card": c.surface,
     "--color-grouped-card": groupedCard,
     "--color-card-alt": c.surfaceRaised,
-    "--color-card-translucent": withAlpha(c.surface, 0.8),
+    "--color-card-translucent": c.surface,
     "--color-thread-canvas": c.canvas,
     "--color-thread-selected": c.sidebarRowActive,
     "--color-thread-selected-foreground": themeColorWithContrast(
@@ -637,11 +638,8 @@ export function createMobileThemeVariables(
     ),
     "--color-thread-hover": c.sidebarRowHover,
     "--color-row-hover": c.toolbarControlHover,
-    "--color-composer-panel": themeColorWithAlpha(c.canvas, appearance === "dark" ? 0.92 : 0.88),
-    "--color-composer-surface": themeColorWithAlpha(
-      groupedCard,
-      appearance === "dark" ? 0.9 : 0.94,
-    ),
+    "--color-composer-panel": c.canvas,
+    "--color-composer-surface": groupedCard,
     "--color-composer-border": themeColorWithAlpha(
       c.border,
       groupedCard === c.surface ? (appearance === "dark" ? 0.46 : 0.54) : 0.8,
@@ -707,11 +705,11 @@ export function createMobileThemeVariables(
     "--color-icon": c.text,
     "--color-icon-muted": c.iconMuted,
     "--color-icon-subtle": c.secondaryLabel,
-    "--color-header": withAlpha(c.toolbar, 0.97),
+    "--color-header": c.toolbar,
     "--color-header-foreground": c.toolbarForeground,
     "--color-header-border": c.toolbarBorder,
-    "--color-glass-surface": withAlpha(c.surfaceOverlay, 0.74),
-    "--color-glass-fallback": themeColorWithAlpha(groupedCard, appearance === "dark" ? 0.9 : 0.94),
+    "--color-glass-surface": flattenThemeColor(c.surfaceOverlay, c.canvas),
+    "--color-glass-fallback": groupedCard,
     "--color-glass-tint": withAlpha(c.surfaceOverlay, 0.22),
     "--color-status-bar": c.canvas,
     "--color-md-body": c.text,

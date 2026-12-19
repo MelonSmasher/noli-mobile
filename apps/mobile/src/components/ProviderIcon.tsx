@@ -18,6 +18,7 @@ import {
   openRouterIcon,
   xaiIcon,
 } from "@noli/client-runtime/provider-clients";
+import { NOLI_RADIUS } from "../lib/designLanguage";
 
 type ProviderIconProps = {
   readonly provider: string | null | undefined;
@@ -160,7 +161,7 @@ export function ProviderInstanceIcon(props: {
               height: 12,
               minWidth: 12,
               paddingHorizontal: 2,
-              borderRadius: 999,
+              borderRadius: NOLI_RADIUS.control,
               borderWidth: 1,
               ...(props.surfaceColor ? { borderColor: props.surfaceColor } : {}),
               // An undefined inline key still overrides the className color when styles merge.

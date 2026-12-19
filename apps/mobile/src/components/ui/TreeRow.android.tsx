@@ -128,7 +128,7 @@ function AndroidCompactStopButton(props: {
     >
       <View
         className={cn(
-          "size-7 items-center justify-center rounded-full",
+          "size-7 items-center justify-center rounded-sm",
           disabled ? "bg-subtle-strong" : "bg-danger",
         )}
       >

@@ -122,11 +122,10 @@ function PaletteRow(props: {
   readonly searchQuery: string;
   readonly onSelect: () => void;
 }) {
-  const foregroundClassName = props.selected
-    ? "text-thread-selected-foreground"
-    : "text-foreground";
+  // The highlighted row is inverse video: the lit fill with its own ink (Noli's design language).
+  const foregroundClassName = props.selected ? "text-instrument-lit-foreground" : "text-foreground";
   const mutedForegroundClassName = props.selected
-    ? "text-thread-selected-foreground-muted"
+    ? "text-instrument-lit-foreground"
     : "text-foreground-muted";
   const m = useMessages();
   const detail = props.searchMatch ? (
@@ -134,13 +133,17 @@ function PaletteRow(props: {
       match={props.searchMatch}
       query={props.searchQuery}
       selected={props.selected}
+      inverse={props.selected}
       compact
     />
   ) : props.item.matchHint ? (
     <Text numberOfLines={1} className={cn("text-sm", mutedForegroundClassName)}>
       {searchMatchHintLabel(props.item.matchHint.field, m)}:{" "}
       {splitSearchText(props.item.matchHint.text, props.item.matchHint.ranges).map((part) => (
-        <Text key={part.start} className={cn("text-sm", part.highlighted && "font-noli-bold")}>
+        <Text
+          key={part.start}
+          className={cn("text-sm", mutedForegroundClassName, part.highlighted && "font-noli-bold")}
+        >
           {part.text}
         </Text>
       ))}
@@ -155,11 +158,13 @@ function PaletteRow(props: {
     <RowPressable
       accessibilityRole="button"
       interactionOpacity={props.selected ? 0 : 1}
+      // The highlighted row is lit, so its focus mark takes the row's ink, as the desktop's does.
+      focusClassName={props.selected ? "border-instrument-lit-foreground" : undefined}
       accessibilityState={{ selected: props.selected }}
       onPress={props.onSelect}
       className={cn(
-        "mx-2 flex-row items-center gap-3 rounded-xl px-3 py-1",
-        props.selected && "bg-thread-selected",
+        "mx-2 flex-row items-center gap-3 rounded-sm px-3 py-1",
+        props.selected && "bg-instrument-lit",
       )}
       style={{ minHeight: ROW_MIN_HEIGHT }}
     >
@@ -180,7 +185,7 @@ function PaletteRow(props: {
                 name={itemIcon(props.item)}
                 size={20}
                 tintColorClassName={
-                  props.selected ? "accent-thread-selected-foreground" : "accent-icon"
+                  props.selected ? "accent-instrument-lit-foreground" : "accent-icon"
                 }
               />
             )}
@@ -191,7 +196,11 @@ function PaletteRow(props: {
                 ? splitSearchText(props.item.title, props.item.titleRanges).map((part) => (
                     <Text
                       key={part.start}
-                      className={cn("text-base", part.highlighted && "font-noli-bold")}
+                      className={cn(
+                        "text-base",
+                        foregroundClassName,
+                        part.highlighted && "font-noli-bold",
+                      )}
                     >
                       {part.text}
                     </Text>

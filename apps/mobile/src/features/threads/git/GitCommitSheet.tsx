@@ -9,9 +9,8 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { formatDiffCount } from "@noli/client-runtime/diff-count";
 
-import { SymbolView } from "../../../components/ui/AppSymbol";
+import { CrossCheckbox } from "../../../components/ui/CrossCheckbox";
 import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
-import { cn } from "../../../lib/cn";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
   gitRepositoryTargetFromRoute,
@@ -311,20 +310,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
                   })
                 }
               >
-                <View
-                  className={cn(
-                    "size-5 items-center justify-center rounded-full",
-                    included ? "bg-primary" : "border border-input-border",
-                  )}
-                >
-                  {included ? (
-                    <SymbolView
-                      name="checkmark"
-                      size={13}
-                      tintColorClassName="accent-primary-foreground"
-                    />
-                  ) : null}
-                </View>
+                <CrossCheckbox checked={included} size={20} />
                 <View className="flex-1 gap-1">
                   <Text
                     numberOfLines={1}

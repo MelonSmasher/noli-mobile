@@ -290,7 +290,7 @@ function ListRow(props: {
         <View
           className={
             props.selected
-              ? "h-7 w-7 items-center justify-center rounded-full bg-primary"
+              ? "h-7 w-7 items-center justify-center rounded-sm bg-primary"
               : "h-7 w-7 items-center justify-center"
           }
         >

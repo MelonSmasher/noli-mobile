@@ -495,7 +495,7 @@ function RemoveCheckoutAction(props: {
       accessibilityLabel={gt`Remove checkout ${{ path: props.member.workspaceRoot }}`}
       disabled={props.disabled || !canRemove}
       onPress={props.onPress}
-      className="self-start rounded-full border border-border bg-card px-3 py-1.5 disabled:opacity-40"
+      className="self-start rounded-sm border border-border bg-card px-3 py-1.5 disabled:opacity-40"
     >
       <Text className="font-noli-medium text-xs text-danger-foreground">
         <T>Remove checkout</T>

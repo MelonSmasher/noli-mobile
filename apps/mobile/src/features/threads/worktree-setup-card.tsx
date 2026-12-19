@@ -159,7 +159,7 @@ export function WorktreeSetupFoldChip(props: WorktreeSetupCardProps & SetupDetai
       accessibilityLabel={gt`Background setup is still running: ${{ scriptName }}. Show setup progress.`}
       onPress={props.onOpenDetails}
       hitSlop={8}
-      className="ml-2 min-w-0 max-w-[55%] flex-row items-center gap-1 rounded-full border border-border px-2 py-1 active:opacity-70"
+      className="ml-2 min-w-0 max-w-[55%] flex-row items-center gap-1 rounded-sm border border-border px-2 py-1 active:opacity-70"
     >
       <AppActivityIndicator
         size={Platform.OS === "android" ? 12 : "small"}

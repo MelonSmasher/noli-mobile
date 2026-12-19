@@ -10,6 +10,8 @@ export function ThreadSearchMatchExcerpt(props: {
   readonly match: EnvironmentThreadSearchMatch;
   readonly query: string;
   readonly selected?: boolean;
+  /** Drawn on an inverse-video row: every run takes the lit fill's own ink. */
+  readonly inverse?: boolean;
   readonly compact?: boolean;
   readonly sidebar?: boolean;
 }) {
@@ -23,24 +25,28 @@ export function ThreadSearchMatchExcerpt(props: {
     <Text
       className={cn(
         props.compact ? "text-sm" : "text-xs",
-        props.selected
-          ? "text-thread-selected-foreground-muted"
-          : props.sidebar
-            ? "text-drawer-foreground-muted"
-            : "text-foreground-muted",
+        props.inverse
+          ? "text-instrument-lit-foreground"
+          : props.selected
+            ? "text-thread-selected-foreground-muted"
+            : props.sidebar
+              ? "text-drawer-foreground-muted"
+              : "text-foreground-muted",
       )}
       numberOfLines={1}
     >
       <Text
         className={cn(
           props.compact ? "text-sm font-noli-medium" : "text-xs font-noli-medium",
-          props.selected
-            ? "text-thread-selected-foreground"
-            : isUser
-              ? props.sidebar
-                ? "text-drawer-foreground-muted"
-                : "text-foreground-secondary"
-              : "text-adaptive-emerald-600-400",
+          props.inverse
+            ? "text-instrument-lit-foreground"
+            : props.selected
+              ? "text-thread-selected-foreground"
+              : isUser
+                ? props.sidebar
+                  ? "text-drawer-foreground-muted"
+                  : "text-foreground-secondary"
+                : "text-adaptive-emerald-600-400",
         )}
       >
         {isUser
@@ -52,15 +58,17 @@ export function ThreadSearchMatchExcerpt(props: {
           className={cn(
             props.compact ? "text-sm" : "text-xs",
             part.highlighted && "font-noli-bold",
-            props.selected
-              ? "text-thread-selected-foreground"
-              : part.highlighted
-                ? props.sidebar
-                  ? "text-drawer-foreground"
-                  : "text-foreground"
-                : props.sidebar
-                  ? "text-drawer-foreground-muted"
-                  : "text-foreground-muted",
+            props.inverse
+              ? "text-instrument-lit-foreground"
+              : props.selected
+                ? "text-thread-selected-foreground"
+                : part.highlighted
+                  ? props.sidebar
+                    ? "text-drawer-foreground"
+                    : "text-foreground"
+                  : props.sidebar
+                    ? "text-drawer-foreground-muted"
+                    : "text-foreground-muted",
           )}
           key={part.start}
         >

@@ -338,10 +338,10 @@ export function ThreadRowLayoutLanes(props: {
             liftedStyle,
           ]}
         >
-          <View className="rounded-full bg-grouped-card shadow-md">
+          <View className="rounded-sm bg-grouped-card shadow-md">
             <LayoutChip token={dragged} content={props.sample} />
           </View>
-          <View className="rounded-full bg-foreground px-2.5 py-1 shadow-md">
+          <View className="rounded-sm bg-foreground px-2.5 py-1 shadow-md">
             <Text className="text-xs font-noli-bold text-screen">{itemLabel(dragged)}</Text>
           </View>
         </Reanimated.View>
@@ -398,7 +398,7 @@ function LaneChip(props: {
         onAccessibilityAction={({ nativeEvent }) =>
           props.onAccessibilityAction(nativeEvent.actionName)
         }
-        className={cn("rounded-full", props.lifted && "border border-dashed border-border")}
+        className={cn("rounded-sm", props.lifted && "border border-dashed border-border")}
         style={{ opacity: props.lifted ? 0.45 : 1 }}
       >
         {props.children}
@@ -416,7 +416,7 @@ function LayoutChip(props: {
   const { token, content } = props;
   if (token.id === "spacer") {
     return (
-      <View className="h-[30px] flex-row items-center gap-1 rounded-full border border-dashed border-border px-3">
+      <View className="h-[30px] flex-row items-center gap-1 rounded-sm border border-dashed border-border px-3">
         <SymbolView
           name="arrow.left.arrow.right"
           size={14}
@@ -429,7 +429,7 @@ function LayoutChip(props: {
     );
   }
   return (
-    <View className="h-[30px] min-w-10 items-center justify-center rounded-full bg-subtle px-3">
+    <View className="h-[30px] min-w-10 items-center justify-center rounded-sm bg-subtle px-3">
       <View
         className="flex-row items-center gap-1.5"
         style={{ maxWidth: token.id === "title" ? 170 : 150 }}

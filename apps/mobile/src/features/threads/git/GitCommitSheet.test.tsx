@@ -85,6 +85,7 @@ vi.mock("../../../components/ui/FitSheet", () => ({
   ),
 }));
 vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../../components/ui/CrossCheckbox", () => ({ CrossCheckbox: () => null }));
 vi.mock("../../../components/ui/AppText", () => ({
   AppText: (props: { readonly accessibilityRole?: string; readonly children?: ReactNode }) => {
     state.texts.push(props);
