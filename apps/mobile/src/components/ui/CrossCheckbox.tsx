@@ -6,16 +6,16 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
 
 /**
  * Noli's checkbox: a square box that shows `[×]` when checked (noli/docs/internals/11_design-language.md),
- * drawn the way the desktop's is, a square-capped cross in the lit colour inside a lit border.
+ * drawn the way the desktop's is: a square-capped cross in the primary colour inside a primary border.
  */
 export function CrossCheckbox(props: { readonly checked: boolean; readonly size?: number }) {
   const size = props.size ?? 22;
-  const lit = useAppearancePreferences().themeVariables["--color-instrument-lit"];
+  const ink = useAppearancePreferences().themeVariables["--color-primary"];
   return (
     <View
       className={cn(
         "items-center justify-center bg-transparent",
-        props.checked ? "border-instrument-lit" : "border-secondary-border",
+        props.checked ? "border-primary" : "border-secondary-border",
       )}
       style={{ width: size, height: size, borderRadius: 1, borderWidth: 1.75 }}
     >
@@ -23,7 +23,7 @@ export function CrossCheckbox(props: { readonly checked: boolean; readonly size?
         <Svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none">
           <Path
             d="M5 5L19 19M19 5L5 19"
-            stroke={lit}
+            stroke={ink}
             strokeWidth={3.5}
             strokeLinecap="square"
             strokeLinejoin="miter"

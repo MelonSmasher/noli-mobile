@@ -1,5 +1,5 @@
 import { useEffectEvent, useState } from "react";
-import { Pressable, View } from "react-native";
+import { I18nManager, Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
 import { cn } from "../../lib/cn";
@@ -23,11 +23,16 @@ export function RockerSwitch(props: ThemedSwitchProps) {
   const on = Boolean(props.value);
   const [pressed, setPressed] = useState(false);
   const focus = useFocusMark({});
-  // The gesture is built once (as upstream's drag handles are); it reads the switch's latest
-  // state through an effect event.
-  const onDragEnd = useEffectEvent((translationX: number) => {
-    const next = translationX > 0;
-    if (!props.disabled && next !== on) props.onValueChange?.(next);
+  // A drag sets the switch by its direction from where the finger first touched (the pan's own
+  // translation restarts when it activates), mirrored in RTL as the key is. The gesture is built
+  // once (as upstream's drag handles are); its callbacks run on JS and reach the switch's latest
+  // state through React state and an effect event, not a shared closure.
+  const [dragStartX, setDragStartX] = useState(0);
+  const onDragEnd = useEffectEvent((x: number) => {
+    const displacementX = x - dragStartX;
+    if (props.disabled || displacementX === 0) return;
+    const next = I18nManager.isRTL ? displacementX < 0 : displacementX > 0;
+    if (next !== on) props.onValueChange?.(next);
   });
   const [drag] = useState(() =>
     Gesture.Pan()
@@ -35,7 +40,10 @@ export function RockerSwitch(props: ThemedSwitchProps) {
       .failOffsetY([-12, 12])
       .hitSlop(HIT_SLOP)
       .runOnJS(true)
-      .onEnd((event) => onDragEnd(event.translationX)),
+      .onBegin((event) => setDragStartX(event.x))
+      .onEnd((event, success) => {
+        if (success) onDragEnd(event.x);
+      }),
   );
   return (
     <GestureDetector gesture={drag}>
@@ -57,13 +65,13 @@ export function RockerSwitch(props: ThemedSwitchProps) {
         <View
           className={cn(
             "justify-center border p-px",
-            on ? "border-instrument-lit bg-screen" : "border-input-border bg-subtle",
+            on ? "border-primary/60 bg-screen" : "border-input-border bg-subtle",
             props.disabled && "opacity-60",
           )}
           style={{ width: TRACK_WIDTH, height: TRACK_HEIGHT, borderRadius: NOLI_RADIUS.control }}
         >
           <View
-            className={cn("overflow-hidden", on ? "bg-instrument-lit" : "bg-icon-muted")}
+            className={cn("overflow-hidden", on ? "bg-primary" : "bg-icon-muted")}
             style={{
               width: pressed ? THUMB + 3 : THUMB,
               height: THUMB,
