@@ -1,5 +1,5 @@
 import { msg } from "gt-react-native";
-import { StyleSheet, Text, useColorScheme, View } from "react-native";
+import { ScrollView, StyleSheet, Text, useColorScheme } from "react-native";
 
 import { m } from "../i18n/messages";
 
@@ -11,7 +11,12 @@ export function StorageStuckScreen() {
   const dark = useColorScheme() === "dark";
   const colors = dark ? DARK : LIGHT;
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]} testID="storage-stuck">
+    // Scrolls, so the whole message stays reachable at large text sizes.
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={styles.screen}
+      testID="storage-stuck"
+    >
       <Text accessibilityRole="header" style={[styles.title, { color: colors.title }]}>
         {m(msg("Noli can’t open its data"))}
       </Text>
@@ -22,7 +27,7 @@ export function StorageStuckScreen() {
           ),
         )}
       </Text>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -30,7 +35,7 @@ const LIGHT = { background: "#f4f4f0", title: "#1c1c1e", body: "#5c5c60" };
 const DARK = { background: "#111113", title: "#f2f2f4", body: "#a4a4aa" };
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
+  screen: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
   title: { fontSize: 20, fontWeight: "600", textAlign: "center" },
   body: { fontSize: 16, lineHeight: 22, textAlign: "center", maxWidth: 420 },
 });

@@ -80,7 +80,8 @@ function nativeSteps(): StorageGateSteps<OpenedStorage> {
           ),
         ),
       );
-      // The app never loads: once the alert is gone, the launch root shows the same words, still.
+      // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
+      // until then, or a relaunch, the launch root shows the same words once the alert is gone.
       markStorageStuck();
     },
     warn: (message, cause) => console.warn(message, cause),
