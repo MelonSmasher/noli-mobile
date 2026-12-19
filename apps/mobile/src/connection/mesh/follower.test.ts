@@ -4811,3 +4811,92 @@ describe("the Mesh route follower", () => {
     ),
   );
 });
+
+describe("whether this phone has a paired machine", () => {
+  it.effect("is false with nothing stored, and with only a retired environment", () =>
+    Effect.gen(function* () {
+      yield* run(fake({ ports: new Map() }), { machines: [], retired: [] }, ({ follower }) =>
+        Effect.gen(function* () {
+          expect(yield* follower.hasMachines).toBe(false);
+        }),
+      );
+      yield* run(
+        fake({ ports: new Map() }),
+        {
+          machines: [],
+          retired: [{ instanceId: A, environmentId: envA, label: "Studio" }],
+        },
+        ({ follower }) =>
+          Effect.gen(function* () {
+            expect(yield* follower.hasMachines).toBe(false);
+          }),
+      );
+    }),
+  );
+
+  it.effect("is true with a stored machine, switched off too", () =>
+    Effect.gen(function* () {
+      for (const enabled of [true, false]) {
+        yield* run(fake(), stored(enabled), ({ follower }) =>
+          Effect.gen(function* () {
+            expect(yield* follower.hasMachines).toBe(true);
+          }),
+        );
+      }
+    }),
+  );
+
+  it.effect("is true with a paired machine whose descriptor has not answered yet", () => {
+    let asked: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: () => {
+          asked();
+          return new Promise(() => undefined);
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          expect(yield* follower.hasMachines).toBe(false);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* Effect.promise(() => reading);
+          expect(yield* follower.hasMachines).toBe(true);
+        }),
+    );
+  });
+
+  it.effect("fails, never false, while the stored machines cannot be read", () =>
+    run(fake({ unreadable: 100 }), stored(), ({ follower }) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(follower.hasMachines);
+        expect(error._tag).toBe("MeshMachineStoreError");
+      }),
+    ),
+  );
+
+  it.effect("is true with a paired machine that denied this phone", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: () => Promise.reject(nativeFailure("denied")),
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          expect(yield* follower.hasMachines).toBe(false);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* SubscriptionRef.changes(follower.pending).pipe(
+            Stream.filter((all) => all.has(B)),
+            Stream.runHead,
+          );
+          expect(yield* follower.hasMachines).toBe(true);
+        }),
+      quickBackoff,
+    ),
+  );
+});

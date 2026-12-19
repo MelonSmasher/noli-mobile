@@ -20,6 +20,8 @@ export function MachinePicker(props: {
   readonly status: NodeStatus;
   readonly commands: MeshCommands;
   readonly onPair: (peerId: string) => void;
+  /** Offers "Scan a pairing code" when set. */
+  readonly onScanCode?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const { commands } = props;
@@ -102,6 +104,14 @@ export function MachinePicker(props: {
             label={gt`Look for machines again`}
             disabled={commands.busy !== null}
             onPress={discover}
+          />
+        )}
+        {props.onScanCode === undefined ? null : (
+          <ListActionRow
+            icon="qrcode.viewfinder"
+            label={gt`Scan a pairing code`}
+            disabled={commands.busy === "pair"}
+            onPress={props.onScanCode}
           />
         )}
       </SettingsSection>
