@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/speech/SpeechModule.kt b/android/src/main/java/expo/modules/speech/SpeechModule.kt
-index af958a5..0c78f71 100644
+index af958a5..ba72311 100644
 --- a/android/src/main/java/expo/modules/speech/SpeechModule.kt
 +++ b/android/src/main/java/expo/modules/speech/SpeechModule.kt
 @@ -8,8 +8,6 @@ import expo.modules.kotlin.Promise
@@ -11,6 +11,15 @@ index af958a5..0c78f71 100644
  import java.util.Queue
  
  const val speakingStartedEvent = "Exponent.speakingStarted"
+@@ -84,7 +82,7 @@ class SpeechModule : Module() {
+ 
+   private fun getVoices(): List<VoiceRecord> {
+     val nativeVoices = try {
+-      textToSpeech.voices.toList()
++      textToSpeech.voices.orEmpty().toList()
+     } catch (err: Exception) {
+       throw SpeechUnableToGetVoicesException(err)
+     }
 @@ -100,39 +98,25 @@ class SpeechModule : Module() {
          identifier = it.name,
          name = it.name,
@@ -62,16 +71,18 @@ index af958a5..0c78f71 100644
      val params = Bundle().apply {
        options.volume?.let {
          val volume = it.coerceAtLeast(0.0f).coerceAtMost(1.0f)
-@@ -222,3 +206,22 @@ class SpeechModule : Module() {
+@@ -222,3 +206,24 @@ class SpeechModule : Module() {
    // do not refer to this - it's only needed when initializing `textToSpeech`
    private var _textToSpeech: TextToSpeech? = null
  }
 +
-+// Not a voice that needs the network, one whose data is not installed, or Google's per-language
++// Not a voice that needs the network, one that synthesizes on a server (an engine from before
++// voices reports that only as a feature), one whose data is not installed, or Google's per-language
 +// voice, which stands for whatever voice setLanguage would pick, including a server voice.
 +internal fun Voice.speaksOnDevice(): Boolean {
 +  val features = features ?: emptySet()
 +  return !isNetworkConnectionRequired &&
++    TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS !in features &&
 +    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features &&
 +    "legacySetLanguageVoice" !in features
 +}
@@ -99,10 +110,10 @@ index 480ce46..0d61529 100644
  ) : Record
 diff --git a/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt b/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt
 new file mode 100644
-index 0000000..e580efd
+index 0000000..01ebf63
 --- /dev/null
 +++ b/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,80 @@
 +package expo.modules.speech
 +
 +import android.speech.tts.TextToSpeech
@@ -130,7 +141,14 @@ index 0000000..e580efd
 +
 +  @Test
 +  fun setsAnInstalledOfflineVoice() {
-+    val local = voice("en-us-x-iob-local")
++    // Google's on-device voices list these network settings too; they do not make a voice online.
++    val local = voice(
++      "en-us-x-iob-local",
++      voiceFeatures = setOf(
++        TextToSpeech.Engine.KEY_FEATURE_NETWORK_TIMEOUT_MS,
++        TextToSpeech.Engine.KEY_FEATURE_NETWORK_RETRIES_COUNT
++      )
++    )
 +    val tts = engine(setOf(local))
 +    assertTrue(selectVoiceOnDevice(tts, "en-us-x-iob-local"))
 +    verify(exactly = 1) { tts.setVoice(local) }
@@ -150,8 +168,20 @@ index 0000000..e580efd
 +      voiceFeatures = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
 +    )
 +    val perLanguage = voice("en-US-language", voiceFeatures = setOf("legacySetLanguageVoice"))
-+    val tts = engine(setOf(network, notInstalled, perLanguage))
-+    for (name in listOf("ja-jp-x-htm-network", "ru-ru-x-rud-local", "en-US-language", "absent")) {
++    val serverSynthesis = voice(
++      "old-engine-voice",
++      voiceFeatures = setOf(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS)
++    )
++    val tts = engine(setOf(network, notInstalled, perLanguage, serverSynthesis))
++    for (
++      name in listOf(
++        "ja-jp-x-htm-network",
++        "ru-ru-x-rud-local",
++        "en-US-language",
++        "old-engine-voice",
++        "absent"
++      )
++    ) {
 +      assertFalse(selectVoiceOnDevice(tts, name))
 +    }
 +    assertFalse(selectVoiceOnDevice(tts, null))

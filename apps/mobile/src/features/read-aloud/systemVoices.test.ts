@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { systemVoiceFor, usableSystemVoices, type SystemVoice } from "./systemVoices";
+import {
+  languageAndRegion,
+  systemVoiceFor,
+  usableSystemVoices,
+  type SystemVoice,
+} from "./systemVoices";
 
 const voice = (
   identifier: string,
@@ -60,6 +65,18 @@ describe("systemVoiceFor", () => {
     expect(systemVoiceFor(android, "android", "", "en_AU")).toBe("en-gb-x-gbb-local");
   });
 
+  it("matches a device tag with a script or Android 14's extensions by language and region", () => {
+    expect(systemVoiceFor(android, "android", "", "en-US-u-mu-celsius")).toBe("en-us-x-iol-local");
+    expect(systemVoiceFor(android, "android", "", "en-Latn-US")).toBe("en-us-x-iol-local");
+  });
+
+  it("matches voices that Java still labels with retired language codes", () => {
+    const hebrew = [voice("he-il-x-local", "iw-IL", false)];
+    expect(systemVoiceFor(hebrew, "android", "", "he-IL")).toBe("he-il-x-local");
+    const indonesian = [voice("id-id-x-local", "in-ID", false)];
+    expect(systemVoiceFor(indonesian, "android", "", "id")).toBe("id-id-x-local");
+  });
+
   it("finds no Android voice when only network or unflagged voices read the language", () => {
     expect(systemVoiceFor(android, "android", "", "de-DE")).toBeNull();
     expect(systemVoiceFor(android, "android", "", "fr")).toBeNull();
@@ -72,5 +89,15 @@ describe("systemVoiceFor", () => {
     expect(systemVoiceFor(android, "ios", "de-de-x-deb-network", "en-US")).toBe(
       "de-de-x-deb-network",
     );
+  });
+});
+
+describe("languageAndRegion", () => {
+  it("keeps language and region, and drops scripts and extensions", () => {
+    expect(languageAndRegion("zh-Hant-TW")).toEqual({ language: "zh", region: "tw" });
+    expect(languageAndRegion("en_US")).toEqual({ language: "en", region: "us" });
+    expect(languageAndRegion("es-419")).toEqual({ language: "es", region: "419" });
+    expect(languageAndRegion("de-DE-u-fw-mon-x-private")).toEqual({ language: "de", region: "de" });
+    expect(languageAndRegion("ji")).toEqual({ language: "yi", region: null });
   });
 });

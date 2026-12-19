@@ -236,10 +236,11 @@ export function ReadAloudSection() {
         ? gt`${{ environment: providerEnvironment?.label ?? gt`This environment` }} has no ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} API key. Add one under Speech API key.`
         : gt`${{ environment: providerEnvironment?.label ?? gt`This environment` }} has no ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} API key. Ask an administrator there to add one.`
       : "";
-  // Android reads only with a voice that speaks on the phone; with none for the language, say so.
+  // Android's system voices are only those that speak on the phone (systemVoices.ts).
+  const offlineSystemVoices = Platform.OS === "android" && settings.provider === "system";
+  // With none for the language, say so.
   const noOfflineVoice =
-    Platform.OS === "android" &&
-    settings.provider === "system" &&
+    offlineSystemVoices &&
     voices !== null &&
     systemVoiceFor(voices, Platform.OS, settings.voice, readAloudLanguage(settings)) === null;
   // Only the preview's failure belongs here; a reply's shows where it was read.
@@ -311,7 +312,7 @@ export function ReadAloudSection() {
                 detail={
                   voiceChoices.find((voice) => voice.id === settings.voice)?.name ||
                   // An Android voice that needs the network is never used, so it is not named.
-                  (Platform.OS === "android" ? "" : settings.voice) ||
+                  (offlineSystemVoices ? "" : settings.voice) ||
                   gt({ context: "default voice" })`Default`
                 }
                 onPress={() => setSheet("voice")}
@@ -628,7 +629,7 @@ export function ReadAloudSection() {
                   model.install ? (model.recommended ? gt`Recommended` : undefined) : model.id
                 }
               />
-            ) : voiceChoices.length === 0 && Platform.OS !== "android" ? (
+            ) : voiceChoices.length === 0 && !offlineSystemVoices ? (
               <ListSection>
                 <View className="p-4">
                   <TextInput
