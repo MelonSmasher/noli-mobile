@@ -111,6 +111,9 @@ import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFil
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerStopFilled from "@tabler/icons-react-native/IconPlayerStopFilled";
+import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
+import IconRadio from "@tabler/icons-react-native/IconRadio";
+import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconQrcode from "@tabler/icons-react-native/IconQrcode";
@@ -288,7 +291,10 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "star.fill": IconStarFilled,
   "sun.max": IconSun,
   "stop.fill": IconPlayerStopFilled,
+  "forward.end.fill": IconPlayerTrackNextFilled,
+  radio: IconRadio,
   "speaker.wave.2": IconVolume,
+  "speaker.slash": IconVolumeOff,
   target: IconTarget,
   terminal: IconTerminal2,
   "text.alignleft": IconAlignLeft,

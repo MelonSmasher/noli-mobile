@@ -28,6 +28,13 @@
       ]
     },
     {
+      "name": "hermes-agent desktop radio (Radio's presets, search and artist links)",
+      "bundles": ["mobile"],
+      "license": "MIT",
+      "sourceUrl": "https://github.com/NousResearch/hermes-agent",
+      "noticeFile": "apps/mobile/src/features/radio/LICENSE.hermes-agent"
+    },
+    {
       "name": "opencode Office viewers",
       "bundles": ["web"],
       "license": "MIT",
@@ -187,6 +194,14 @@
       "noticeFile": "apps/mobile/modules/noli-vault/licences/openssl-3.3.2.txt",
       "sourceUrl": "https://github.com/openssl/openssl",
       "version": "3.3.2"
+    },
+    {
+      "bundles": ["mobile"],
+      "license": "Apache-2.0",
+      "name": "AndroidX Media3 (Radio's player on Android)",
+      "noticeFile": "apps/mobile/modules/noli-radio/android/licences/apache-2.0.txt",
+      "sourceUrl": "https://github.com/androidx/media",
+      "version": "1.9.1"
     },
     {
       "bundles": ["mobile"],

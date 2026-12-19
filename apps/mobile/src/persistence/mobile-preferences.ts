@@ -167,6 +167,11 @@ export interface Preferences {
    * leaves it set, so an empty Home then leads to the pairing sheet.
    */
   readonly firstRunCompleted?: boolean;
+  /**
+   * Radio's settings on this device (on, favourites, last station, volume), as the radio writes
+   * them; `features/radio/settings.ts` validates them when the radio reads them.
+   */
+  readonly radio?: string;
   readonly collapsedProjectGroups?: readonly string[];
   readonly dismissedDatabaseStorageNotices?: readonly string[];
   /** Per host, when the newest Noli Connect device this phone has announced first signed in. */
@@ -280,6 +285,7 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
     connectionTracesEnabled?: boolean;
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     firstRunCompleted?: boolean;
+    radio?: string;
     collapsedProjectGroups?: readonly string[];
     dismissedDatabaseStorageNotices?: readonly string[];
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
@@ -404,6 +410,10 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.firstRunCompleted === "boolean") {
     preferences.firstRunCompleted = parsed.firstRunCompleted;
+  }
+  // Far above 200 favourite stations; a larger value is dropped, as the radio would ignore it.
+  if (typeof parsed.radio === "string" && parsed.radio.length <= 256 * 1024) {
+    preferences.radio = parsed.radio;
   }
   if (Array.isArray(parsed.connectOnboardingOptOutAccounts)) {
     preferences.connectOnboardingOptOutAccounts = parsed.connectOnboardingOptOutAccounts.filter(

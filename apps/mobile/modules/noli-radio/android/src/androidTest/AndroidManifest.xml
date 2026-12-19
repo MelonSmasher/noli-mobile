@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The self-instrumenting test APK hosts the radio service itself. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

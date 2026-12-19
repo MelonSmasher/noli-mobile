@@ -150,6 +150,7 @@ import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
 import { SettingsLabsRouteScreen } from "./features/settings/ThreadSettingsSections";
+import { RadioSheet } from "./features/radio/RadioSheet";
 import { SettingsEnvironmentFilterProvider } from "./features/settings/settings-environment-filter";
 import { openSettings, settingsOpenIn } from "./features/settings/settings-navigation";
 import { DEFAULT_SETTINGS_PAGE } from "./features/layout/workspace/workspace-tab-navigation";
@@ -211,6 +212,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsOpenSourceLicense: msg("License notice"),
   SettingsUsage: msg("Usage"),
   ComponentCatalog: msg("UI components"),
+  RadioPlayer: msg("Radio"),
   NewTaskProject: msg("Choose project"),
   NewTaskEnvironment: msg("Environment"),
   NewTaskBranch: msg("Branch"),
@@ -595,6 +597,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
     PullRequestFiles: createNativeStackScreen({
       screen: PullRequestFilesSheet,
       options: sheetRoute({ detent: 0.6 }),
+    }),
+    RadioPlayer: createNativeStackScreen({
+      screen: RadioSheet,
+      linking: "radio",
+      options: sheetRoute({ detent: 0.75, android: "fullScreen" }),
     }),
     PullRequestReviewers: createNativeStackScreen({
       screen: PullRequestReviewersScreen,

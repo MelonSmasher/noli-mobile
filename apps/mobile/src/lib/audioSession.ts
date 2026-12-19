@@ -9,6 +9,13 @@ type AudioSessionToken = {
 
 let owner: AudioSessionToken | null = null;
 let pending = Promise.resolve();
+// Radio plays from its own native engine on the shared iOS session and ducks under dictation, so a
+// released recording leaves the session active while the radio holds it.
+let sessionHolder: () => boolean = () => false;
+
+export function setAudioSessionHolder(holder: () => boolean): void {
+  sessionHolder = holder;
+}
 
 // Native session calls are async. Finish an old activation before releasing it
 // or configuring its successor, so it cannot reactivate a released session.
@@ -95,7 +102,7 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
       if (token.kind === "recording") await setAudioModeAsync({ allowsRecording: false });
     } finally {
       if (owner === token) {
-        if (token.kind === "recording") await setIsAudioActiveAsync(false);
+        if (token.kind === "recording" && !sessionHolder()) await setIsAudioActiveAsync(false);
         // Expo pause releases the native session without disabling its global playback gate.
         // Repeat it after any pending activation, even if playback never started.
         token.onRelease?.();

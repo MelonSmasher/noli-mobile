@@ -28,6 +28,7 @@ import { VoiceInputSession } from "./voiceInputSession";
 import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import { voiceRouteAtom } from "./voiceDestination";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
+import { setDictationRecording } from "../radio/recording-signal";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -129,6 +130,8 @@ export const voiceInputAtom = Atom.make((get) => {
     configureRecording: async () => {
       const token = acquireAudioSession("recording");
       audioToken = token;
+      // Radio, if it plays, ducks while the microphone is open.
+      setDictationRecording(true);
       try {
         const current = registry.get(mobilePreferencesAtom);
         const preferences = AsyncResult.isSuccess(current)
@@ -145,11 +148,13 @@ export const voiceInputAtom = Atom.make((get) => {
           Platform.OS === "ios" && recordingMicrophoneOrder?.[0]?.kind === "builtIn";
         await activateAudioSession(token, { allowBluetoothRecording: !builtInMicFirst });
       } catch (error) {
+        setDictationRecording(false);
         await releaseAudioSession(token).catch(() => {});
         throw error;
       }
     },
     releaseRecording: async () => {
+      setDictationRecording(false);
       if (audioToken) await releaseAudioSession(audioToken);
       audioToken = null;
     },
