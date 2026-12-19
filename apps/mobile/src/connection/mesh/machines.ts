@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@noli/contracts";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -14,7 +15,11 @@ export const setMachineEnabled = environmentCatalog.setEnabled;
 export const retryMachine = environmentCatalog.retryNow;
 
 /** Asks before Forget. The follower's version first says how many unsent items Forget deletes. */
-export function confirmForgetMachine(label: string, forget: () => void): void {
+export function confirmForgetMachine(
+  machine: { readonly environmentId: EnvironmentId; readonly label: string },
+  forget: () => void,
+): void {
+  const label = machine.label;
   Dialog.alert(
     m(msg("Remove from this device?")),
     m(

@@ -3,7 +3,6 @@ import { Wakeups } from "@noli/client-runtime/connection";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
 import Constants from "expo-constants";
 import * as Network from "expo-network";
 import { AppState } from "react-native";
@@ -25,7 +24,7 @@ const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 
 const layerWakeups = Wakeups.layer({
-  changes: Stream.merge(MeshPlatform.applicationWakeups, networkPathChanges),
+  changes: MeshPlatform.connectionWakeups(networkPathChanges),
 });
 
 const layerCapabilities = Layer.succeedContext(

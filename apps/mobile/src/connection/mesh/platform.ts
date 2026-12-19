@@ -21,11 +21,21 @@ export const layer = Layer.succeed(
 );
 
 /**
- * When client-runtime retries after the app returns. The follower drives these from the native
- * resume events once each listener is bound again; until then they come from AppState, as
- * upstream's did.
+ * The follower's own work once the environment registry exists, such as compatibility after a
+ * fresh session and suspension across background and resume (section 5.2). Nothing until then.
  */
-export const applicationWakeups: Stream.Stream<Wakeups.ConnectionWakeup> = Stream.callback<
+export const layerLifecycle: Layer.Layer<never> = Layer.empty;
+
+/**
+ * Every wakeup client-runtime acts on: network path changes, and the app's return to the
+ * foreground. The follower drives the second from the native resume events once each listener is
+ * bound again; until then it comes from AppState, as upstream's did.
+ */
+export const connectionWakeups = (
+  networkPathChanges: Stream.Stream<Wakeups.ConnectionWakeup>,
+): Stream.Stream<Wakeups.ConnectionWakeup> => Stream.merge(applicationWakeups, networkPathChanges);
+
+const applicationWakeups: Stream.Stream<Wakeups.ConnectionWakeup> = Stream.callback<
   "application-active-probe" | "application-active-long"
 >((queue) =>
   Effect.acquireRelease(
