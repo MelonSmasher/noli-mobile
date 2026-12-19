@@ -245,7 +245,9 @@ function RetiredSection(props: {
                     props.onForgotten(
                       outcome === "takenOver"
                         ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
-                        : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+                        : outcome === "changed"
+                          ? gt`That environment changed meanwhile, so nothing was deleted.`
+                          : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
                     );
                   }),
               ),

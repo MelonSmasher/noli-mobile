@@ -147,6 +147,12 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
           "This phone couldn't finish deleting yet. It tries again, at the latest when the app next starts.",
         ),
       );
+    case "claimant_unreachable":
+      return resolve(
+        msg(
+          "The machine waiting for the data could not be reached, so nothing was handed over. Try again once it is online.",
+        ),
+      );
     case "targets_changed":
       return resolve(
         msg("What this would delete changed since you were asked, so nothing was done. Try again."),

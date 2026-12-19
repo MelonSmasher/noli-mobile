@@ -104,7 +104,7 @@ export class MeshTargetsChangedError extends Schema.TaggedError<MeshTargetsChang
  */
 export class MeshHandOverError extends Schema.TaggedError<MeshHandOverError>()(
   "MeshHandOverError",
-  { reason: Schema.Literals(["not_waiting", "holder_online"]) },
+  { reason: Schema.Literals(["not_waiting", "holder_online", "claimant_unreachable"]) },
 ) {}
 
 export interface MeshLifecycle {
@@ -225,7 +225,7 @@ export interface MeshFollower {
   readonly forgetRetired: (
     binding: MeshBinding,
   ) => Effect.Effect<
-    "forgotten" | "takenOver",
+    "forgotten" | "takenOver" | "changed",
     MeshMachineStoreError | PlatformEnvironmentRemovalError
   >;
   /** Retry for a paired machine that has no registration yet, by its instance. */
@@ -1326,8 +1326,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     // A denial is the machine answering as itself, held or not: kept for any hand-over first.
     if (event.reason === "denied") yield* answered(event.instanceId);
-    // A machine a Forget or a switch-off holds is left to it: no event settles or restarts it.
-    if ((yield* Ref.get(held)).has(event.instanceId)) return;
+    // A machine a command holds is left to it: no event settles or restarts it. A lost guard or
+    // a denial still suspends it, as its listener refuses already and nothing else would.
+    if ((yield* Ref.get(held)).has(event.instanceId)) {
+      if (event.reason === "guard_lost" || event.reason === "denied") {
+        const machine = yield* machineFor(event.instanceId);
+        if (machine !== undefined) yield* exclusive(event.instanceId)(markStopped(machine));
+      }
+      return;
+    }
     const machine = yield* machineFor(event.instanceId);
     if (machine === undefined) {
       // Not learned yet: no registration to suspend, but its listener is bound again all the same.
@@ -1661,7 +1668,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     const current = yield* Ref.get(document);
     if (current.retired.some((binding) => binding.environmentId === environmentId)) {
-      return yield* forgetRetiredBinding(environmentId);
+      const outcome = yield* forgetRetiredBinding(environmentId);
+      return outcome === "changed" ? ("forgotten" as const) : outcome;
     }
     // Dropped by an earlier Forget whose registry removal did not finish: tried again, registered
     // first if this process has not had it.
@@ -1711,6 +1719,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
     // Taken back by a machine meanwhile: its data is in use again, and nothing was deleted.
     if (!removed && (yield* holderOf(environmentId)) !== undefined) return "takenOver" as const;
+    // Not there as the user was shown it (another machine's, or gone): nothing was deleted.
+    if (!removed) return "changed" as const;
     return "forgotten" as const;
   });
 
@@ -1976,7 +1986,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         if (!paired.includes(instanceId)) {
           return yield* new MeshHandOverError({ reason: "not_waiting" });
         }
-        const claimant = readDescriptor(yield* call(() => native.descriptor(instanceId)));
+        // A read of the waiting machine that gets nowhere is that machine's, not the holder's.
+        const claimant = readDescriptor(
+          yield* call(() => native.descriptor(instanceId)).pipe(
+            Effect.catchTags({
+              MeshNativeCallError: () =>
+                Effect.fail(new MeshHandOverError({ reason: "claimant_unreachable" })),
+            }),
+          ),
+        );
         if (Option.isNone(claimant) || claimant.value.environmentId !== environmentId) {
           return yield* new MeshHandOverError({ reason: "not_waiting" });
         }

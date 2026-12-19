@@ -4437,4 +4437,56 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("deletes nothing when the earlier environment shown is now another machine's", () => {
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({ session: () => new Promise(() => undefined), cleaned }),
+      // B's earlier environment now; the user was shown A's.
+      { machines: [], retired: [{ instanceId: B, environmentId: envA, label: "Laptop" }] },
+      ({ follower, stored: current }) =>
+        Effect.gen(function* () {
+          expect(yield* follower.forgetRetired({ instanceId: A, environmentId: envA })).toBe(
+            "changed",
+          );
+          expect(cleaned.has(envA)).toBe(false);
+          expect(current().retired).toHaveLength(1);
+        }),
+    );
+  });
+
+  it.effect("offers no hand-over to a stored machine that reports another's environment", () => {
+    let readA: () => void = () => undefined;
+    const aRead = new Promise<void>((resolve) => (readA = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [C, 50_003],
+        ]),
+        // A, stored under its own environment, now reports C's.
+        descriptor: async (instanceId) => {
+          if (instanceId === A) readA();
+          return descriptor(envC, instanceId === A ? "Studio" : "Laptop");
+        },
+        session: () => new Promise(() => undefined),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ follower, saves }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => aRead);
+          // Its claim is checked in a save; once that has run, A is not listed as waiting.
+          yield* Queue.take(saves);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect((yield* SubscriptionRef.get(follower.pending)).has(A)).toBe(false);
+        }),
+    );
+  });
 });
