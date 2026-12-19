@@ -71,7 +71,10 @@ describe("requestServerUpdate", () => {
 });
 
 /** Answers the scripted views in turn, the last again once they run out, counting each ask. */
-const scripted = (views: ReadonlyArray<ServerUpdateView>, started?: ServerUpdateView) =>
+const scripted = (
+  views: ReadonlyArray<ServerUpdateView>,
+  options?: Parameters<typeof followServerUpdate>[2],
+) =>
   Effect.gen(function* () {
     const asked = yield* Ref.make(0);
     const ended = yield* Ref.make(0);
@@ -84,7 +87,7 @@ const scripted = (views: ReadonlyArray<ServerUpdateView>, started?: ServerUpdate
       follow: followServerUpdate(
         ask,
         Ref.update(ended, (n) => n + 1),
-        started,
+        options,
       ),
     };
   });
@@ -143,7 +146,7 @@ describe("followServerUpdate", () => {
       const offline = yield* askServerUpdate(rejected("unavailable"));
       const updated = view({ canUpdate: true });
       const started = readServerUpdate(answer(202, running));
-      const { asked, ended, follow } = yield* scripted([offline, updated], started);
+      const { asked, ended, follow } = yield* scripted([offline, updated], { started });
       const fiber = yield* Effect.forkChild(Stream.runCollect(follow));
       for (let poll = 0; poll < 2; poll++) yield* TestClock.adjust(SERVER_UPDATE_POLL_INTERVAL);
       expect(yield* Fiber.join(fiber)).toEqual([started, updated]);
@@ -170,6 +173,23 @@ describe("followServerUpdate", () => {
       expect(yield* Fiber.join(given)).toEqual([view(running), offline]);
       expect(yield* Ref.get(gone.asked)).toBe(SERVER_UPDATE_MISSES + 1);
       expect(yield* Ref.get(gone.ended)).toBe(1);
+    }),
+  );
+
+  it.effect("asks for a session when the machine was updated meanwhile, and not otherwise", () =>
+    Effect.gen(function* () {
+      // `view` answers version 0.2.0: refused as 0.1.9, it was updated while nobody watched.
+      const updated = yield* scripted([view({ canUpdate: true })], { refusedVersion: "0.1.9" });
+      yield* Stream.runCollect(updated.follow);
+      expect(yield* Ref.get(updated.ended)).toBe(1);
+
+      const same = yield* scripted([view(offer)], { refusedVersion: "0.2.0" });
+      yield* Stream.runCollect(same.follow);
+      // A refusal that named no version says nothing about one.
+      const unnamed = yield* scripted([view(offer)], { refusedVersion: "" });
+      yield* Stream.runCollect(unnamed.follow);
+      expect(yield* Ref.get(same.ended)).toBe(0);
+      expect(yield* Ref.get(unnamed.ended)).toBe(0);
     }),
   );
 });

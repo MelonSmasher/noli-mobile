@@ -1173,8 +1173,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* Ref.get(held)).has(instanceId)) return;
     // A machine the user switched off is left alone: no sessions, and its listener refuses.
     if ((yield* machineFor(instanceId))?.enabled === false) return;
-    // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on).
-    // A foreground asks a version skew again, as the machine may have been updated meanwhile.
+    // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on)
+    // or an update the phone saw end retries it. A foreground asks a version skew again.
     if (how === "retry") {
       yield* toggle(settled, instanceId, false);
       recheck.add(instanceId);

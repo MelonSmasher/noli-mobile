@@ -18,6 +18,8 @@ import { serverUpdateText } from "./server-update-text";
 interface ServerUpdateProps {
   readonly environmentId: EnvironmentId;
   readonly instanceId: string;
+  /** The version its session refused, as its version skew names it. */
+  readonly refusedVersion: string;
   readonly machine: string;
   readonly commands: MeshCommands;
 }
@@ -36,7 +38,7 @@ function FollowedServerUpdate(props: ServerUpdateProps) {
   const gt = useGT();
   const resolve = useMessages();
   const registry = useContext(RegistryContext);
-  const atom = serverUpdateAtom(props.environmentId, props.instanceId);
+  const atom = serverUpdateAtom(props.environmentId, props.instanceId, props.refusedVersion);
   const result = useAtomValue(atom);
   const request = useAtomCommand(requestMachineUpdate, { reportFailure: false });
   // Commands run one at a time, but only this machine's button shows it is the one asked.

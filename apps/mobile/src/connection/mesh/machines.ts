@@ -192,21 +192,25 @@ export const requestMachineUpdate = createRuntimeCommand(connectionAtomRuntime, 
   }),
 });
 
-// Atom.family needs a primitive key; environment and instance ids hold no NUL.
+// Atom.family needs a primitive key; environment and instance ids and versions hold no NUL.
 const KEY_DELIMITER = "\u0000";
 
 const serverUpdateFamily = Atom.family((key: string) => {
-  const [environmentId = "", instanceId = ""] = key.split(KEY_DELIMITER);
+  const [environmentId = "", instanceId = "", refusedVersion = ""] = key.split(KEY_DELIMITER);
   const follow = Effect.sync(() => {
     const started = startedUpdates.get(instanceId);
     startedUpdates.delete(instanceId);
     return followServerUpdate(
       askServerUpdate(() => liveServerUpdate.status(instanceId)),
-      // The server restarted as part of it: a fresh session lifts the version skew it settled.
+      // A fresh session lifts the version skew it settled. Apart from this atom, which the row
+      // going away interrupts: a retry cut short would leave the machine with no loop.
       MeshFollowerService.pipe(
-        Effect.flatMap((follower) => follower.retry(environmentId as EnvironmentId)),
+        Effect.flatMap((follower) =>
+          Effect.forkDetach(follower.retry(environmentId as EnvironmentId)),
+        ),
+        Effect.asVoid,
       ),
-      started,
+      { ...(started === undefined ? {} : { started }), refusedVersion },
     );
   });
   return connectionAtomRuntime
@@ -214,9 +218,15 @@ const serverUpdateFamily = Atom.family((key: string) => {
     .pipe(Atom.withLabel(`mesh-server-update:${instanceId}`));
 });
 
-/** A paired server's update, asked while something shows it and followed while it runs. */
-export const serverUpdateAtom = (environmentId: EnvironmentId, instanceId: string) =>
-  serverUpdateFamily(`${environmentId}${KEY_DELIMITER}${instanceId}`);
+/**
+ * A paired server's update, asked while something shows it and followed while it runs.
+ * `refusedVersion`: the version its session refused, so an update made meanwhile is noticed.
+ */
+export const serverUpdateAtom = (
+  environmentId: EnvironmentId,
+  instanceId: string,
+  refusedVersion: string,
+) => serverUpdateFamily([environmentId, instanceId, refusedVersion].join(KEY_DELIMITER));
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 

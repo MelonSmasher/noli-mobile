@@ -175,7 +175,7 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       );
     case "update_refused":
       return resolve(
-        msg("The machine didn't start an update. Update Noli on that machine itself."),
+        msg("The machine didn't start the update. Its row now shows what it answered."),
       );
     case "update_forbidden":
       return resolve(

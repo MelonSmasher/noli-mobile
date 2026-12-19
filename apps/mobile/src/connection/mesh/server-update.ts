@@ -109,18 +109,31 @@ type Page = readonly [ReadonlyArray<ServerUpdateView>, Option.Option<number>];
  */
 export const followServerUpdate = <R>(
   ask: Effect.Effect<ServerUpdateView, never, R>,
-  /** Runs once when an update this followed ends, however it ended. */
+  /**
+   * Runs once when an update this followed ends, however it ended, and when the first answer
+   * names a version other than `refusedVersion` (the one its session refused): updated meanwhile.
+   */
   ended: Effect.Effect<void, never, R>,
-  started?: ServerUpdateView,
+  options: { readonly started?: ServerUpdateView; readonly refusedVersion?: string } = {},
 ): Stream.Stream<ServerUpdateView, never, R> => {
   const following = (view: ServerUpdateView): Page => [
     [view],
     serverUpdateRunning(view) ? Option.some(0) : Option.none(),
   ];
+  const { started, refusedVersion } = options;
+  const updatedMeanwhile = (view: ServerUpdateView) =>
+    view._tag === "status" &&
+    !serverUpdateRunning(view) &&
+    refusedVersion !== undefined &&
+    refusedVersion !== "" &&
+    view.status.version !== refusedVersion;
   const first =
     started !== undefined && serverUpdateRunning(started)
       ? Effect.succeed(following(started))
-      : ask.pipe(Effect.map(following));
+      : ask.pipe(
+          Effect.tap((view) => (updatedMeanwhile(view) ? ended : Effect.void)),
+          Effect.map(following),
+        );
   return Stream.paginate<number | null, ServerUpdateView, never, R>(null, (misses) => {
     if (misses === null) return first;
     return Effect.sleep(SERVER_UPDATE_POLL_INTERVAL).pipe(

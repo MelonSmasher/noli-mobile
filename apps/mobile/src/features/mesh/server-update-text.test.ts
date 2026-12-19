@@ -47,6 +47,16 @@ describe("serverUpdateText", () => {
     ).toContain("noli update");
   });
 
+  it("offers to update again after an update that failed before switching anything", () => {
+    const failed = { phase: "failed", to: "0.2.1" };
+    expect(
+      serverUpdateText(view({ canUpdate: true, offer: { version: "0.2.1" }, attempt: failed })),
+    ).toContain("Update again");
+    expect(serverUpdateText(view({ canUpdate: true, attempt: failed }))).not.toContain(
+      "Update again",
+    );
+  });
+
   it("adds nothing for an offline machine or a pairing that may not update it", () => {
     expect(serverUpdateText({ _tag: "unanswered", code: "unavailable" })).toBeNull();
     expect(serverUpdateText({ _tag: "notAllowed" })).toBeNull();
@@ -59,7 +69,7 @@ describe("an update that did not start", () => {
     const problem = (code: string) =>
       describeProblem("update", new ServerUpdateNotStartedError({ code }));
     expect(problem("unavailable").detail).toContain("The machine didn't answer");
-    expect(problem("update_refused").detail).toContain("on that machine itself");
+    expect(problem("update_refused").detail).toContain("Its row now shows");
     expect(problem("update_forbidden").detail).toContain("noli update");
     expect(problem("update_forbidden").title).toBe("Couldn't start the update");
   });

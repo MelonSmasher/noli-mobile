@@ -22,8 +22,14 @@ export function serverUpdateText(
   const status = view.status;
   const { attempt, offer } = status;
   if (attempt !== undefined) {
-    return meshUpdateRunning(status)
-      ? resolve(msg`Updating to Noli ${{ version: attempt.to }}…`)
+    if (meshUpdateRunning(status)) {
+      return resolve(msg`Updating to Noli ${{ version: attempt.to }}…`);
+    }
+    // `failed` ended before anything was switched, so updating again is fine.
+    return attempt.phase === "failed" && status.canUpdate && offer !== undefined
+      ? resolve(
+          msg`The update to Noli ${{ version: attempt.to }} did not finish. Update again, or run ${{ command: "noli update" }} on that machine to see why.`,
+        )
       : resolve(
           msg`The update to Noli ${{ version: attempt.to }} did not finish. Run ${{ command: "noli update" }} on that machine to see why.`,
         );

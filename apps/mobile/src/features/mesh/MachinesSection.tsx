@@ -1,8 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { ConnectionVersionSkew } from "@noli/client-runtime/connection";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { type NodeStatus, NoliMesh } from "../../../modules/noli-mesh";
@@ -21,6 +21,7 @@ import {
   pendingMachinesAtom,
   retryMachine,
   retryPairedMachine,
+  serverUpdateAtom,
   setMachineEnabled,
 } from "../../connection/mesh/machines";
 import type { MessageResolver } from "../../i18n/messages";
@@ -85,6 +86,7 @@ function MachineRow(props: {
   const retryPaired = useAtomCommand(retryPairedMachine, "mesh retry paired machine");
   const setEnabled = useAtomCommand(setMachineEnabled, "mesh machine switch");
   const handOver = useAtomCommand(handOverMachine, "mesh hand over");
+  const registry = useContext(RegistryContext);
   const busy = commands.busy !== null;
 
   const forgetRow = () => {
@@ -125,7 +127,16 @@ function MachineRow(props: {
     buttons.push({
       key: "retry",
       label: gt`Retry`,
-      onPress: () => void commands.run("retry", () => settled(retry(state.environmentId))),
+      onPress: () =>
+        void commands.run("retry", async () => {
+          await settled(retry(state.environmentId));
+          // Back online, or with a newer release found meanwhile, it may offer an update now.
+          if (props.skew !== undefined) {
+            registry.refresh(
+              serverUpdateAtom(state.environmentId, row.instanceId, props.skew.serverVersion),
+            );
+          }
+        }),
     });
   }
   if (state.kind === "registered" && props.showDetails) {
@@ -181,6 +192,7 @@ function MachineRow(props: {
             <ServerUpdate
               environmentId={state.environmentId}
               instanceId={row.instanceId}
+              refusedVersion={props.skew.serverVersion}
               machine={row.name}
               commands={commands}
             />
