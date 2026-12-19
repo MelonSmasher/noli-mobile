@@ -127,7 +127,8 @@ final class ShareIntoViewController: UIViewController {
         return ["kind": "text", "text": text]
       }
     }
-    return nil
+    // A provider that could not be loaded is listed, so Noli names it rather than losing it.
+    return ["kind": "unreadable", "name": provider.suggestedName ?? "Shared item"]
   }
 
   private static func loadItem(_ provider: NSItemProvider, _ type: UTType) async -> NSSecureCoding? {
