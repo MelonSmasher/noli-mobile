@@ -30,12 +30,17 @@ export function useFirstRunLaunch(): boolean {
     sharesKnown: !share.isLoading,
     pendingShare: share.pendingShare !== null,
   });
+  const machinesUnreadable = AsyncResult.isFailure(hasMachines) ? hasMachines.cause : null;
   const decided = useRef(false);
 
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- chooses the first route once, as upstream's welcome did, even when loading outlasts the native splash
   useLayoutEffect(() => {
     if (decided.current || decision === "waiting") return;
     decided.current = true;
+    if (machinesUnreadable !== null) {
+      // Home's empty state still leads to pairing; this says why the first run didn't open.
+      console.warn("[first-run] the stored Mesh machines could not be read", machinesUnreadable);
+    }
     if (decision === "paired") void save({ firstRunCompleted: true });
     if (decision !== "show") return;
     whenRootNavigationReady(() => {
@@ -43,7 +48,7 @@ export function useFirstRunLaunch(): boolean {
         rootNavigationRef.navigate("FirstRun");
       }
     });
-  }, [decision, save]);
+  }, [decision, machinesUnreadable, save]);
 
   return decision === "waiting";
 }

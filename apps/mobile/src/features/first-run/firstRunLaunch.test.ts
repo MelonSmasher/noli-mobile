@@ -32,8 +32,11 @@ describe("the first run at launch", () => {
     expect(decideFirstRunLaunch({ ...fresh, hasMachines: "failed" })).toBe("done");
   });
 
-  it("lets a waiting share open first", () => {
+  it("lets a waiting share open first, and opens on the next launch without one", () => {
+    // The share opens as a new-task draft, whose empty state leads to the pairing sheet; nothing
+    // marks the first run done, so it is still there next time.
     expect(decideFirstRunLaunch({ ...fresh, pendingShare: true })).toBe("share");
+    expect(decideFirstRunLaunch({ ...fresh, pendingShare: false })).toBe("show");
   });
 
   it("keeps a route a link or notification chose", () => {
