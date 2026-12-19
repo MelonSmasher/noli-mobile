@@ -232,6 +232,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
   const scope = yield* Effect.scope;
+  // The follower going away leaves no listener forwarding behind it.
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      for (const instanceId of yield* Ref.get(live)) {
+        yield* call(() => native.setForwarding(instanceId, false)).pipe(Effect.ignore);
+      }
+    }),
+  );
   const seedLock = yield* Semaphore.make(1);
   const startLock = yield* Semaphore.make(1);
   /** Whether the linked Mesh Core has the forwarded dial, once a started node has said. */
@@ -328,6 +336,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         ...current.retired.map(retiredRegistration),
       ]);
       for (const environmentId of pendingOff) yield* switchOffInRegistry(environmentId);
+      // A removal this snapshot finished frees its environment for a machine waiting to claim it.
+      for (const environmentId of removing) {
+        if (!(yield* registered(environmentId))) removing.delete(environmentId);
+      }
     }),
   );
 
@@ -375,10 +387,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * The registration is suspended (offline), then the listener refuses: the entry is never
    * connectable while its listener refuses.
    */
-  const stopForwarding = Effect.fnUntraced(function* (machine: StoredMachine) {
-    yield* markStopped(machine);
-    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
-  });
+  const stopForwarding = (machine: StoredMachine) =>
+    // One step: an interruption never leaves it marked stopped while its listener still forwards.
+    markStopped(machine).pipe(
+      Effect.andThen(
+        call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore),
+      ),
+      Effect.uninterruptible,
+    );
 
   /** Counted, no longer live, and suspended; the listener is left as it is. */
   const markStopped = Effect.fnUntraced(function* (machine: StoredMachine) {
@@ -436,6 +452,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     let claimed = false;
     yield* saveAndApply((latest) => {
       if (
+        removing.has(environmentId) ||
         latest.machines.some(
           (machine) => machine.instanceId !== instanceId && machine.environmentId === environmentId,
         )
@@ -511,12 +528,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     machine: StoredMachine,
     verdict: Verdict,
   ) {
-    // Suspended, then blocked, then refusing: never connectable while its listener refuses, and
-    // still suspended if the verdict is cleared later. The registry shows the verdict first.
-    yield* markStopped(machine);
+    // Suspended and refusing, in one step, before the verdict: never connectable while its
+    // listener refuses, and still suspended if the verdict is cleared later.
+    yield* stopForwarding(machine);
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
     yield* apply;
-    yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
     // An install the registry could not finish is tried again apart, without asking the machine.
     if (!(yield* installed(machine))) yield* Effect.forkIn(installVerdict(machine), scope);
     // Recorded here, while the turn is still under way: a lost guard in between restarts nothing.
@@ -680,7 +696,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // Until then it forwards no more, whatever ends this turn: the listener would lead to a
       // server nobody has read.
       yield* toggle(verified, instanceId, false);
-      if ((yield* Ref.get(live)).has(instanceId)) yield* stopForwarding(machine);
+      yield* stopForwarding(machine);
       const unverified = yield* verify(instanceId, name);
       if (unverified !== null) return unverified;
       if ((yield* machineFor(instanceId))?.environmentId !== machine.environmentId) {
@@ -914,7 +930,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const onLifecycle = Effect.fn("mobile.mesh.onLifecycle")(function* (event: MeshLifecycle) {
+    const first = (yield* Ref.get(epoch)) === -1n;
     if (!(yield* fresh(event))) return;
+    // Listeners outlive a JavaScript reload, and may still forward: each is told to refuse first,
+    // whether or not the stored machines can be read, until a fresh session here says otherwise.
+    if (first) {
+      for (const listener of event.listeners) {
+        yield* call(() => native.setForwarding(listener.instanceId, false)).pipe(Effect.ignore);
+      }
+    }
     if (event.phase === "foreground") yield* onForeground(event);
     else yield* onBackground;
   });
@@ -1058,9 +1082,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   };
 
   const startup = Effect.gen(function* () {
-    // Seed first, from what was stored: cached threads show before the node is even open. The
-    // node opens at the first foreground, never in a cold start in the background.
-    yield* ensureSeeded(3);
+    // Events first, so a listener a reload left forwarding is told to refuse at once, even while
+    // the stored machines cannot be read. Seeding runs alongside: whatever needs the machines
+    // waits for it. The node opens at the first foreground, never in a cold start in the background.
     yield* Stream.runForEach(events, (event) =>
       handle(event).pipe(
         // One event's failure is logged; the follower goes on with the next.
@@ -1077,6 +1101,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
       Effect.forkScoped,
     );
+    // From what was stored: cached threads show as soon as it is read.
+    yield* ensureSeeded(3);
   });
   yield* startup.pipe(
     Effect.tapCause((cause) =>
@@ -1156,13 +1182,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // Once Mesh Core has forgotten it, the rest is one step an interruption cannot split.
       yield* Effect.uninterruptible(
         Effect.gen(function* () {
+          // Reserved before it leaves the store: no other machine claims it, with its data, until
+          // the registry has let it go.
+          removing.add(environmentId);
           yield* saveDocument((current) => ({
             ...current,
             machines: current.machines.filter(
               (other) =>
                 other.instanceId !== machine.instanceId || other.environmentId !== environmentId,
             ),
-          }));
+          })).pipe(Effect.tapError(() => Effect.sync(() => removing.delete(environmentId))));
           // Paired again, it starts clean: no verdict, no token, nothing settled or verified.
           yield* setRoute(machine.instanceId, (route) => ({ ...route, token: "", verdict: null }));
           yield* toggle(settled, machine.instanceId, false);
@@ -1233,7 +1262,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // then the switch is the retired binding's.
     const machine = yield* holderOf(environmentId);
     if (machine?.instanceId !== found.instanceId) {
-      return yield* registry.setEnabled(environmentId, false);
+      yield* saveDocument((current) => ({
+        ...current,
+        retired: current.retired.map((binding) =>
+          binding.environmentId === environmentId ? { ...binding, enabled: false } : binding,
+        ),
+      }));
+      return yield* switchOffInRegistry(environmentId);
     }
     yield* Effect.uninterruptible(
       Effect.gen(function* () {

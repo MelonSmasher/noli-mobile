@@ -67,6 +67,8 @@ interface Fake {
   keptRemovals?: number;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
+  /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
+  inherited?: ReadonlyArray<string>;
 }
 
 /** Whether a session answer carries the forwarded guard, as the native transport reads it. */
@@ -85,7 +87,8 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   /** Listeners forwarding now, as the native transport has them. */
   const forwarding = new Set<string>();
   /** Fresh guarded grants this foreground: forwarding needs one, as the native module does. */
-  const grants = new Set<string>();
+  const grants = new Set<string>(fake.inherited);
+  for (const instanceId of fake.inherited ?? []) forwarding.add(instanceId);
   let started = false;
   /** Listeners that failed (`unbound`): a session asked on one is cancelled until it is bound again. */
   const failed = new Set<string>();
@@ -540,7 +543,11 @@ describe("the Mesh route follower", () => {
     run(fake(), stored(), ({ driver, snapshots, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        expect(driver.calls).toEqual(["session a", "forward a true"]);
+        // Refusals aside (the listener told to refuse at launch, and before a new token's check).
+        expect(driver.calls.filter((call) => call !== "forward a false")).toEqual([
+          "session a",
+          "forward a true",
+        ]);
         let latest = yield* Queue.take(snapshots);
         while (machineIn(latest, envA)?.credential.token !== "fresh")
           latest = yield* Queue.take(snapshots);
@@ -791,7 +798,10 @@ describe("the Mesh route follower", () => {
         yield* until(changes, `disable ${envA}`);
         yield* follower.setEnabled(envA, true);
         yield* until(changes, `resume ${envA}`);
-        expect(driver.calls).toEqual(["session a", "forward a true"]);
+        expect(driver.calls.filter((call) => call !== "forward a false")).toEqual([
+          "session a",
+          "forward a true",
+        ]);
       }),
     ),
   );
@@ -892,6 +902,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
           yield* Effect.promise(() => driver.pairedReady);
+          const before = driver.calls.length;
           driver.emitPaired([]);
           yield* until(changes, `suspend ${envA}`);
           expect(current().machines).toHaveLength(1);
@@ -899,7 +910,9 @@ describe("the Mesh route follower", () => {
           driver.emitPaired([{ instanceId: B, name: "laptop" }]);
           yield* until(changes, `resume ${envB}`);
           expect(driver.calls.filter((call) => call === "session a")).toHaveLength(1);
-          expect(driver.calls.filter((call) => call === "forward a false")).toHaveLength(1);
+          expect(
+            driver.calls.slice(before).filter((call) => call === "forward a false"),
+          ).toHaveLength(1);
         }),
     ),
   );
@@ -1955,7 +1968,7 @@ describe("the Mesh route follower", () => {
         beforeSave: save.beforeSave,
       }),
       stored(),
-      ({ follower, changes }) =>
+      ({ follower, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
           yield* follower.retry(envA);
@@ -1968,6 +1981,10 @@ describe("the Mesh route follower", () => {
           save.release();
           yield* Fiber.join(switching);
           yield* until(changes, `resume ${envB}`);
+          // The switch is the retiring environment's, and it is stored with it.
+          expect(current().retired).toEqual([
+            { instanceId: A, environmentId: envA, label: "Studio", enabled: false },
+          ]);
         }),
     );
   });
@@ -2554,4 +2571,70 @@ describe("the Mesh route follower", () => {
       ({ changes }) => until(changes, `disable ${envA}`).pipe(Effect.asVoid),
     ),
   );
+
+  it.effect(
+    "tells an inherited listener to refuse at once, though the store cannot be read",
+    () => {
+      let refused: () => void = () => undefined;
+      const told = new Promise<void>((resolve) => (refused = resolve));
+      return run(
+        fake({
+          // A JavaScript reload left A's listener forwarding; the phone is locked, too.
+          inherited: [A],
+          unreadable: 100,
+          setForwarding: async (_instanceId, on) => {
+            if (!on) refused();
+          },
+        }),
+        stored(),
+        ({ driver }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => told);
+            // The fake marks it refusing once that call returns.
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            expect(driver.forwarding.has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
+  it.effect("lets no machine claim an environment whose removal is still under way", () => {
+    let asked: () => void = () => undefined;
+    const claimRead = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // B, paired while A is being forgotten, reports A's environment.
+        descriptor: async (instanceId) => {
+          if (instanceId === B) asked();
+          return descriptor(envA, "Studio");
+        },
+        session: () => new Promise(() => undefined),
+        // The registry keeps the forgotten entry through every try.
+        keptRemovals: 100,
+      }),
+      stored(),
+      ({ follower, driver, saves, stored: current }) =>
+        Effect.gen(function* () {
+          const forgetting = yield* follower.forget(envA).pipe(Effect.flip, Effect.forkChild);
+          // A has left the store; its registry entry is still there, and Forget is backing off.
+          let latest = yield* Queue.take(saves);
+          while (latest.machines.length > 0) latest = yield* Queue.take(saves);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* Effect.promise(() => claimRead);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(current().machines).toEqual([]);
+          yield* TestClock.adjust("1 minute");
+          expect(yield* Fiber.join(forgetting)).toMatchObject({
+            _tag: "PlatformEnvironmentRemovalError",
+          });
+        }),
+    );
+  });
 });
