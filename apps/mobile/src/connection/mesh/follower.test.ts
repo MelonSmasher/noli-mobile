@@ -4024,4 +4024,117 @@ describe("the Mesh route follower", () => {
       }),
     ),
   );
+
+  it.effect("hands nothing over from a machine that answered earlier this foreground", () => {
+    let readsOfA = 0;
+    let sessionsOfA = 0;
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // A works, then its refresh brings a new token and A stops answering.
+        waitReady: (instanceId) =>
+          instanceId === A && readsOfA >= 2
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
+        descriptor: (instanceId) => {
+          if (instanceId === B) return Promise.resolve(descriptor(envA, "Studio"));
+          readsOfA += 1;
+          return readsOfA <= 2
+            ? Promise.resolve(descriptor(envA, "Studio"))
+            : Promise.reject(nativeFailure("unavailable"));
+        },
+        session: (instanceId) => {
+          if (instanceId !== A) return new Promise(() => undefined);
+          sessionsOfA += 1;
+          return Promise.resolve(
+            sessionsOfA === 1
+              ? guardedGrant
+              : { ...guardedGrant, body: guardedGrant.body.replace("fresh", "rotated") },
+          );
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `suspend ${envA}`);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
+
+  it.effect("hands nothing over once the app left the foreground during the command", () => {
+    let fail: () => void = () => undefined;
+    let waitsOfA = 0;
+    let probing: () => void = () => undefined;
+    const probeAsked = new Promise<void>((resolve) => (probing = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) => {
+          if (instanceId !== A) return Promise.resolve();
+          waitsOfA += 1;
+          if (waitsOfA === 1) return Promise.reject(nativeFailure("unavailable"));
+          probing();
+          return new Promise<void>(
+            (_, reject) => (fail = () => reject(nativeFailure("unavailable"))),
+          );
+        },
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const handing = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip, Effect.forkChild);
+          yield* Effect.promise(() => probeAsked);
+          // Away and back while the probe waits.
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [
+              { instanceId: A, port: 50_001 },
+              { instanceId: B, port: 50_002 },
+            ],
+          });
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          fail();
+          expect(yield* Fiber.join(handing)).toMatchObject({
+            _tag: "MeshNativeCallError",
+            code: "background",
+          });
+          expect(current().machines).toEqual(stored().machines);
+          expect(driver.calls).not.toContain("forget a");
+        }),
+    );
+  });
 });

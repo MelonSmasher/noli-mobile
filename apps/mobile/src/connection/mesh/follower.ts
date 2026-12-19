@@ -340,6 +340,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** The lifecycle epoch in which each machine was last found ready: refreshes then skip the wait. */
   const readyIn = new Map<string, bigint>();
   /**
+   * The lifecycle epoch in which each machine last answered as itself (its descriptor, a denial,
+   * a forward): a hand-over never takes a record whose machine answered this foreground.
+   */
+  const answeredIn = new Map<string, bigint>();
+  const answered = (instanceId: string) =>
+    Ref.get(epoch).pipe(Effect.tap((now) => Effect.sync(() => answeredIn.set(instanceId, now))));
+  /**
    * Machines with a turn under way, each marked by its own loop: an event lets that turn's answer
    * decide rather than end it, and a loop that ends clears only its own mark.
    */
@@ -854,6 +861,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
     if (learned === true) {
+      yield* answered(instanceId);
       yield* toggle(verified, instanceId, true);
       return null;
     }
@@ -861,6 +869,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // machine that refused this phone is denied, one Mesh Core does not reach waits for status.
     const stored = yield* machineFor(instanceId);
     if (learned === "denied") {
+      yield* answered(instanceId);
       if (stored !== undefined) return yield* settle(stored, { _tag: "denied" });
       // Not learned yet: the denial is kept by instance, so a foreground does not ask again.
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: { _tag: "denied" } }));
@@ -928,7 +937,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.catch((error) => Effect.succeed(error)),
     );
     if (isNativeCallError(answer)) {
-      if (answer.code === "denied") return yield* settle(machine, { _tag: "denied" });
+      if (answer.code === "denied") {
+        yield* answered(instanceId);
+        return yield* settle(machine, { _tag: "denied" });
+      }
       if (answer.code === "cancelled") {
         return { _tag: "again", after: "backoff" } satisfies Step as Step;
       }
@@ -1006,6 +1018,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         Effect.gen(function* () {
           if ((stops.get(instanceId) ?? 0) !== stopsBefore) return false;
           yield* toggle(live, instanceId, true);
+          yield* answered(instanceId);
           yield* suspend(machine.environmentId, false);
           return true;
         }).pipe(Effect.uninterruptible),
@@ -1892,19 +1905,23 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* holdingAll(
       [holderInstanceId, instanceId],
       Effect.gen(function* () {
-        // Checked once both are held, in the foreground only. A holder that answers as itself is
-        // another machine, and keeps its record: one that forwarded or had its descriptor read
-        // this foreground, or one that answers a descriptor read now.
+        // Checked once both are held, in one foreground throughout. A holder that answers as
+        // itself is another machine, and keeps its record: one that answered at any time this
+        // foreground (a descriptor, a denial, a forward), or one that answers a read now.
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
-        if (!(yield* Ref.get(foreground))) {
+        const began = yield* Ref.get(epoch);
+        /** The command's foreground still holds: the app has not left it, even for a moment. */
+        const stillForeground = Effect.gen(function* () {
+          if ((yield* Ref.get(foreground)) && (yield* Ref.get(epoch)) === began) return;
           return yield* new MeshNativeCallError({ code: "background" });
+        });
+        yield* stillForeground;
+        if (answeredIn.get(holderInstanceId) === began) {
+          return yield* new MeshHandOverError({ reason: "holder_online" });
         }
-        const answered =
-          (yield* Ref.get(live)).has(holderInstanceId) ||
-          (yield* Ref.get(verified)).has(holderInstanceId);
-        if (answered) return yield* new MeshHandOverError({ reason: "holder_online" });
         if (forwardedDial === undefined) yield* ensureStarted;
         if ((yield* probeHolder(holderInstanceId)) === "answers") {
+          yield* answered(holderInstanceId);
           return yield* new MeshHandOverError({ reason: "holder_online" });
         }
         // The waiting machine, as it is now: still paired, and still reporting the environment
@@ -1920,6 +1937,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         const old = yield* machineFor(holderInstanceId);
         if (old === undefined) return yield* new MeshHandOverError({ reason: "not_waiting" });
         yield* stopForwarding(old);
+        // Checked again right before what cannot be undone, and after it nothing waits.
+        yield* stillForeground;
+        if (answeredIn.get(holderInstanceId) === began) {
+          return yield* new MeshHandOverError({ reason: "holder_online" });
+        }
         // The old pin goes from Mesh Core: it would come back with the next status as a claim.
         if (paired.includes(holderInstanceId)) {
           yield* call(() => native.forget(holderInstanceId)).pipe(
@@ -1956,6 +1978,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         if (!taken) return yield* new MeshHandOverError({ reason: "not_waiting" });
         yield* startsClean(holderInstanceId);
         yield* startsClean(instanceId);
+        // Other machines that waited on the same environment wait on the new holder now.
+        yield* Effect.forkIn(releaseClaims, scope);
       }),
     );
   });
@@ -2106,11 +2130,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.gen(function* () {
         const gone = yield* unpairedBindings;
         yield* within(gone, expected);
-        const chosen = (binding: MeshBinding) =>
-          gone.some(sameBinding(binding)) && confirmedIn(expected)(binding);
         for (const machine of (yield* Ref.get(document)).machines) {
-          if (chosen(machine)) yield* stopForwarding(machine);
+          if (gone.some(sameBinding(machine))) yield* stopForwarding(machine);
         }
+        // Asked of the node again once they are stopped: a machine paired again meanwhile (its
+        // pairing confirmed while this ran) keeps its binding and its data.
+        const stillGone = yield* unpairedBindings;
+        const chosen = (binding: MeshBinding) =>
+          gone.some(sameBinding(binding)) &&
+          stillGone.some(sameBinding(binding)) &&
+          confirmedIn(expected)(binding);
         yield* forgetBindings(chosen);
       }),
     );
