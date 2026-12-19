@@ -8,8 +8,8 @@ import java.io.File
 
 /**
  * `NoliStorage` on Android: the bounded copy of a shared file into the share
- * inbox (src/features/sharing/native-inbox.ts). The no-backup directory is
- * set by plugins/withNoBackupStorage.cjs, so that half is iOS only.
+ * inbox, for M1b's share inbox. The no-backup directory is set by
+ * plugins/withNoBackupStorage.cjs, so that half is iOS only.
  */
 class NoliStorageModule : Module() {
     override fun definition() =

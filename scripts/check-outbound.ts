@@ -95,6 +95,8 @@ const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /t3\.codes/i,
   /axiom\.co\b/i,
   /u\.expo\.dev/i,
+  // The rename turns T3's hosts into noli.codes ones; only thread links may name that domain.
+  /\b(?:relay|clerk|ingest|api)\.noli\.codes\b/i,
   /managedRelay|relay[_-]?(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer|Host)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.(?:t3|noli)/i,
   /clerk/i,
 ];
