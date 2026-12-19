@@ -432,6 +432,9 @@ const threadVisitTracker = createThreadVisitTracker({
 const COMPOSER_HEIGHT_SETTLE_MS = 220;
 // Android's default long-press timeout, when a TextView starts its selection.
 const ANDROID_LONG_PRESS_MS = 400;
+/** A provider waits on it: a message declines it to redirect the turn. */
+const isLiveApproval = (approval: PendingApproval) => approval.responseCapability === "live";
+
 const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
   Atom.withLabel("mobile-thread-run-stop:empty"),
 );
@@ -1068,12 +1071,17 @@ function ThreadDetailBody(
     jumpMessageLoaded,
     selectedThreadKey,
   ]);
+  // An approval a message declines owns the composer: a Docker approval the server holds never does.
+  const composerApproval =
+    props.activePendingApproval !== null && isLiveApproval(props.activePendingApproval)
+      ? props.activePendingApproval
+      : null;
   // A queued-run edit, question or approval owns the composer, and its send carries no fresh session.
   const freshSessionAvailable =
     !props.draftMode &&
     props.canOperateThread &&
     props.queuedRunEdit === null &&
-    props.activePendingApproval === null &&
+    composerApproval === null &&
     props.activePendingUserInput === null &&
     props.selectedThread.latestRun != null &&
     props.serverConfig?.environment.capabilities.freshContext === true;
@@ -1402,12 +1410,15 @@ function ThreadDetailBody(
       : [];
   })();
 
+  // A Docker approval the server holds isn't declined by a message, so it never shapes the send.
   const currentPendingApprovals = () =>
     props.selectedThreadDetailRef === null
       ? []
-      : (appAtomRegistry.get(
-          environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
-        )?.approvals ?? []);
+      : (
+          appAtomRegistry.get(
+            environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
+          )?.approvals ?? []
+        ).filter(isLiveApproval);
   const handleSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
@@ -1419,7 +1430,7 @@ function ThreadDetailBody(
     );
     // Runs only once the send path has validated the draft and is about to deliver it, so an
     // empty submit, a queued-message edit, or `/feedback` leaves approvals alone.
-    const approvalsToDecline = props.activePendingApprovals;
+    const approvalsToDecline = props.activePendingApprovals.filter(isLiveApproval);
     const declineBeforeDispatch =
       approvalsToDecline.length > 0 && props.activePendingUserInput === null
         ? async (text: string, hasAttachmentsOrContext: boolean) => {
@@ -2013,6 +2024,7 @@ function ThreadDetailBody(
                             <PendingApprovalCard
                               canOperateThread={props.canOperateThread}
                               approval={props.activePendingApproval}
+                              thread={props.selectedThreadDetailRef}
                               respondingApprovalId={props.respondingApprovalId}
                               onRespond={props.onRespondToApproval}
                             />
@@ -2102,14 +2114,14 @@ function ThreadDetailBody(
                         promptSuggestion={
                           props.draftMode ||
                           !props.canOperateThread ||
-                          props.activePendingApproval !== null ||
+                          composerApproval !== null ||
                           props.activePendingUserInput !== null
                             ? null
                             : (props.promptSuggestion ?? null)
                         }
                         placeholder={
-                          props.activePendingApproval
-                            ? props.activePendingApproval.supportsFeedback
+                          composerApproval
+                            ? composerApproval.supportsFeedback
                               ? gt`Send feedback to decline this request`
                               : gt`Send a message to decline and redirect the agent`
                             : gt`Ask anything`
@@ -2133,14 +2145,14 @@ function ThreadDetailBody(
                           !props.draftMode &&
                           props.canOperateThread &&
                           props.queuedRunEdit === null &&
-                          props.activePendingApproval === null &&
+                          composerApproval === null &&
                           props.activePendingUserInput === null
                         }
                         serverConfig={props.serverConfig}
                         queueCount={props.selectedThreadQueueCount}
                         activeThreadBusy={props.activeThreadBusy}
                         redirectsApproval={
-                          props.activePendingApprovals.length > 0 &&
+                          props.activePendingApprovals.some(isLiveApproval) &&
                           props.activePendingUserInput === null
                         }
                         canStopThread={props.canStopThread}
@@ -2160,7 +2172,7 @@ function ThreadDetailBody(
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}
                         followUpBehavior={
-                          props.activePendingApprovals.length > 0 &&
+                          props.activePendingApprovals.some(isLiveApproval) &&
                           props.activePendingUserInput === null
                             ? "steer"
                             : props.followUpBehavior

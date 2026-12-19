@@ -12526,5 +12526,20 @@
   "48ccf4190b671dc7": ["Réinitialisation ", ["time"]],
   "d476966d0432c477": ["Réinitialisé ", ["time"]],
   "46119b67f9a0235a": ["Reprise ", ["time"]],
-  "80dfbd830cae1af9": "Heure de réinitialisation indisponible ; réessayez manuellement"
+  "80dfbd830cae1af9": "Heure de réinitialisation indisponible ; réessayez manuellement",
+  "e7afa80cd7612584": "Approbation Docker",
+  "b4707ca271ed6492": "Refuser",
+  "4222a1f88e11aacb": "Toujours pour ce projet",
+  "53ba69bbc26f9ad6": "Autoriser pour ce fil",
+  "173c8f4c7ea2e6c9": "Toujours pour Docker dans ce projet",
+  "a2bf0a2fd737c8ab": "Répondre aux requêtes Docker nécessite un accès terminal à cette machine.",
+  "4ab63dac213f3c11": [
+    "La sandbox de Codex bloque Docker. Exécuter ",
+    { "i": 1, "v": "v" },
+    " en dehors ? Noli vérifie ce qu’elle envoie par le socket Docker de ce fil, mais hors de la sandbox elle peut aussi écrire des fichiers hors de l’espace de travail (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

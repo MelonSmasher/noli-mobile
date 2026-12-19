@@ -12513,5 +12513,20 @@
   "48ccf4190b671dc7": ["Wird ", ["time"], " zurückgesetzt"],
   "d476966d0432c477": ["Wurde ", ["time"], " zurückgesetzt"],
   "46119b67f9a0235a": ["Wird ", ["time"], " fortgesetzt"],
-  "80dfbd830cae1af9": "Zeitpunkt der Zurücksetzung nicht verfügbar; manuell erneut versuchen"
+  "80dfbd830cae1af9": "Zeitpunkt der Zurücksetzung nicht verfügbar; manuell erneut versuchen",
+  "e7afa80cd7612584": "Docker-Genehmigung",
+  "b4707ca271ed6492": "Ablehnen",
+  "4222a1f88e11aacb": "Immer für dieses Projekt",
+  "53ba69bbc26f9ad6": "Für diesen Thread erlauben",
+  "173c8f4c7ea2e6c9": "Immer für Docker in diesem Projekt",
+  "a2bf0a2fd737c8ab": "Zum Beantworten von Docker-Anfragen ist Terminalzugriff auf diesen Rechner nötig.",
+  "4ab63dac213f3c11": [
+    "Die Sandbox von Codex blockiert Docker. ",
+    { "i": 1, "v": "v" },
+    " außerhalb davon ausführen? Noli prüft, was über den Docker-Socket dieses Threads gesendet wird, aber außerhalb der Sandbox kann der Befehl auch Dateien außerhalb des Workspace schreiben (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

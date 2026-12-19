@@ -12498,5 +12498,20 @@
   "48ccf4190b671dc7": ["Se restablece ", ["time"]],
   "d476966d0432c477": ["Se restableció ", ["time"]],
   "46119b67f9a0235a": ["Se reanuda ", ["time"]],
-  "80dfbd830cae1af9": "Hora de restablecimiento no disponible; vuelve a intentarlo manualmente"
+  "80dfbd830cae1af9": "Hora de restablecimiento no disponible; vuelve a intentarlo manualmente",
+  "e7afa80cd7612584": "Aprobación de Docker",
+  "b4707ca271ed6492": "Rechazar",
+  "4222a1f88e11aacb": "Siempre en este proyecto",
+  "53ba69bbc26f9ad6": "Permitir para este hilo",
+  "173c8f4c7ea2e6c9": "Siempre para Docker en este proyecto",
+  "a2bf0a2fd737c8ab": "Responder solicitudes de Docker requiere acceso de terminal a esta máquina.",
+  "4ab63dac213f3c11": [
+    "La sandbox de Codex bloquea Docker. ¿Ejecutar ",
+    { "i": 1, "v": "v" },
+    " fuera de ella? Noli revisa lo que envía por el socket de Docker de este hilo, pero fuera de la sandbox también puede escribir archivos fuera del espacio de trabajo (",
+    { "t": "Code", "i": 2, "c": "docker cp" },
+    ", ",
+    { "t": "Code", "i": 3, "c": "build -o" },
+    ")."
+  ]
 }

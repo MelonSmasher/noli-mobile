@@ -3,6 +3,7 @@ import type {
   ProviderApprovalDecision,
   ProviderApprovalOption,
   RuntimeRequestId,
+  ScopedThreadRef,
 } from "@noli/contracts";
 import {
   type ApprovalTextPart,
@@ -18,10 +19,14 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
+import { DockerApprovalActions, DockerCodexQuestion } from "./DockerApproval";
+import { DOCKER_APPROVAL_LABEL } from "./docker-approval";
 
 export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;
   readonly approval: PendingApproval;
+  /** The thread the approval belongs to: a Docker approval is answered through it. */
+  readonly thread: ScopedThreadRef | null;
   readonly respondingApprovalId: RuntimeRequestId | null;
   readonly onRespond: (
     requestId: RuntimeRequestId,
@@ -42,23 +47,37 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   ];
   const warning = options.find((option) => option.warning)?.warning;
   const canRespond = props.approval.responseCapability === "live";
+  // The server holds a Docker approval itself: it outlives the provider process.
+  const serverHeld = props.approval.responseCapability === "server";
   const disabled = !canRespond || props.respondingApprovalId === props.approval.requestId;
   const [explanationOpen, setExplanationOpen] = useState(false);
   // Noli's own question reads as the app asking: a plain sentence, then what it names.
-  const { pushHooks } = props.approval;
-  const detail =
-    !pushHooks && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
+  const { pushHooks, docker } = props.approval;
+  // The server's sentence for a Docker call names what the agent chose (volumes, paths), so it is
+  // shown as any request is, with characters a screen would not draw named.
+  const detailText = pushHooks
+    ? undefined
+    : docker === undefined
+      ? props.approval.detail
+      : docker.source === "codex"
+        ? undefined
+        : props.approval.detail || docker.operation;
+  const detail = detailText ? approvalTextParts(detailText) : null;
   return (
     <View className="gap-2.5 rounded-xl border border-border bg-card-alt p-4">
       <Text className="font-chrome-bold text-chrome-sm uppercase tracking-[1.1px] text-foreground-secondary">
         <T>Approval needed</T>
       </Text>
       <Text className="font-noli-bold text-lg text-foreground">
-        {pushHooks
-          ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-          : (props.approval.appName ?? props.approval.requestKind)}
+        {props.approval.requestKind === "docker"
+          ? m(DOCKER_APPROVAL_LABEL)
+          : pushHooks
+            ? m(PUSH_HOOKS_APPROVAL_QUESTION)
+            : (props.approval.appName ?? props.approval.requestKind)}
       </Text>
-      {pushHooks ? (
+      {docker?.source === "codex" ? (
+        <DockerCodexQuestion operation={docker.operation} />
+      ) : pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- rows never reorder and two hooks may read alike
@@ -111,7 +130,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
           ) : null}
         </Pressable>
       ) : null}
-      {!canRespond ? (
+      {!canRespond && !serverHeld ? (
         <Text className="font-sans text-sm leading-5 text-foreground-muted">
           <T>
             The provider process for this request is no longer available. Interrupt or restart the
@@ -122,25 +141,35 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       {warning ? (
         <Text className="font-sans text-xs leading-normal text-warning-foreground">{warning}</Text>
       ) : null}
-      <View className="gap-2">
-        {options.map((option) => (
-          <Button
-            key={option.decision}
-            label={option.label}
-            tone={
-              option.decision === "accept"
-                ? "primary"
-                : option.decision === "decline"
-                  ? "danger"
-                  : "secondary"
-            }
-            disabled={disabled || !props.canOperateThread}
-            onPress={() => void props.onRespond(props.approval.requestId, option.decision)}
-            fullWidth
+      {serverHeld ? (
+        docker && props.thread !== null ? (
+          <DockerApprovalActions
+            thread={props.thread}
+            requestId={props.approval.requestId}
+            detail={docker}
           />
-        ))}
-      </View>
-      {!props.canOperateThread ? (
+        ) : null
+      ) : (
+        <View className="gap-2">
+          {options.map((option) => (
+            <Button
+              key={option.decision}
+              label={option.label}
+              tone={
+                option.decision === "accept"
+                  ? "primary"
+                  : option.decision === "decline"
+                    ? "danger"
+                    : "secondary"
+              }
+              disabled={disabled || !props.canOperateThread}
+              onPress={() => void props.onRespond(props.approval.requestId, option.decision)}
+              fullWidth
+            />
+          ))}
+        </View>
+      )}
+      {!props.canOperateThread && !serverHeld ? (
         <Text className="font-sans text-xs text-foreground-muted">
           <T>This connection cannot respond to approvals.</T>
         </Text>

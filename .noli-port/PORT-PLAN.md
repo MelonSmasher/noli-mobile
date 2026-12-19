@@ -599,6 +599,7 @@ Most of this arrives by compiling against `noli/packages/client-runtime` and `co
 | Plan first                                                 | The composer's `planFirst` and the "This task may go better planned first" banner, where upstream's composer shows its plan toggle. Settings: "Plan on", "Implement on", "Automatic".                                                                                             |
 | Accounts and Routing                                       | Settings → Providers: per-provider accounts, Routing schedules, "When an account reaches its limit", the "Any Claude account" picker entry.<br>Sign-in uses upstream's `provider.auth.*` flows.                                                                                     |
 | Mesh server update                                         | "Update Noli on {machine}" for a paired server that must update. The phone calls `GET`/`POST /api/mesh/update` through `exchange()` and decodes `MeshUpdateStatus` from `@noli/contracts`. The `mesh.*` update RPCs need a scope Mesh sessions never get (`noli:packages/contracts/src/clientRpcPermissions.ts:35`), so they are not used. The status is asked only while the machine's row shows, and every 3 s while an update runs. When a followed update ends, the machine is asked for a session again. |
+| Docker agent environments                                  | Docker approvals: the phone advertises them before it connects (`advertiseDockerApprovals()`) and shows them in its approval card and child-thread approvals, as `noli:apps/web/src/components/chat/DockerApproval.tsx` does. That is the server's sentence, or Codex's reworded run-outside-the-sandbox question, and only the answers the session's scopes allow, through `docker.answerApproval`: terminal operate, and access write too for "Always for this project". A chat-only phone sees the approval and why it cannot answer, with no answer buttons. A server-held approval never puts the composer in redirect mode, and a redirect never declines it. Later in 0.2: a read-only Docker block in a thread's details (its containers with state, CPU and memory, and Stop and Start where terminal operate allows), without the desktop's schematic. |
 | Skills, thread references, forge profiles, agent instructions | Only where upstream mobile already has the matching surface and it compiles. Otherwise defer, by rule O7.                                                                                                                                                                       |
 
 **Deferred past v1.** Each adds work across repositories or an admin surface that the phone does not need in order to drive agents:
@@ -607,7 +608,8 @@ Most of this arrives by compiling against `noli/packages/client-runtime` and `co
 - the "Review changes" and "Council review" palette entries;
 - managed-tools administration;
 - fleet settings markers;
-- Interface texture.
+- Interface texture;
+- Docker administration: Settings › Agents › Docker (the stack map, Prune and Clean up, Access, the volume browser), the Docker palette commands, container logs, and the deletion prompt's Docker preview.
 
 ## 9. Design and carried features
 

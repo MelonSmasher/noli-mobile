@@ -1,4 +1,4 @@
-import { Connection } from "@noli/client-runtime/connection";
+import { advertiseDockerApprovals, Connection } from "@noli/client-runtime/connection";
 import { ShellSnapshotLoader } from "@noli/client-runtime/state/shell";
 import { PullRequestDiffLoader } from "@noli/client-runtime/state/pull-requests";
 import {
@@ -18,6 +18,10 @@ import * as MeshPlatform from "./mesh/platform";
 import * as ConnectionPlatform from "./platform";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
+
+// Before any connection: the phone renders and answers Docker approvals, so the server sends them
+// here instead of a notice that only a desktop can answer.
+advertiseDockerApprovals();
 
 const layerProvidedConnectionPlatform = ConnectionPlatform.layer.pipe(Layer.provide(Runtime.layer));
 

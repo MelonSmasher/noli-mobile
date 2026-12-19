@@ -219,7 +219,12 @@ export function useSelectedThreadRequests() {
   const [respondingUserInputId, setRespondingUserInputId] = useState<RuntimeRequestId | null>(null);
 
   const activePendingApprovals = pendingRequests?.approvals ?? EMPTY_PENDING_REQUESTS.approvals;
-  const activePendingApproval = activePendingApprovals[0] ?? null;
+  // A provider's approval first: one the server holds (Docker) may be one this session cannot
+  // answer, and the card shows one approval at a time.
+  const activePendingApproval =
+    activePendingApprovals.find((approval) => approval.responseCapability === "live") ??
+    activePendingApprovals[0] ??
+    null;
   const activePendingUserInputs = pendingRequests?.userInputs ?? EMPTY_PENDING_REQUESTS.userInputs;
   const activePendingUserInput = activePendingUserInputs[0] ?? null;
   const questionServerConfig = useEnvironmentServerConfig(
