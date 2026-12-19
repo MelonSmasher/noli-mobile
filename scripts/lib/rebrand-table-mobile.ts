@@ -133,8 +133,8 @@ export const KEPT_PATHS: ReadonlyArray<RegExp> = [
   /^\.noli-port\//,
   // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts.
   /^apps\/mobile\/deps\/README\.md$/,
-  // Vendored code and third-party notices, kept byte for byte. Noli's own kept paths match only
-  // LICENSE* and NOTICE*. A module's copy follows its renamed folder (below).
+  // Vendored code and third-party notices, kept byte for byte. Of licence and notice files, Noli's
+  // kept paths cover only LICENSE* and NOTICE*. A module's copy follows its renamed folder (below).
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
   /^apps\/mobile\/(?:modules\/[^/]+|assets\/fonts)\/THIRD_PARTY_NOTICES\.md$/,
 ];
