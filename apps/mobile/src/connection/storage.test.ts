@@ -13,11 +13,18 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import { BearerConnectionCredential, CredentialStore } from "@noli/client-runtime/connection";
+import {
+  ConnectionCatalogDocument,
+  EMPTY_CONNECTION_CATALOG_DOCUMENT,
+} from "@noli/client-runtime/platform";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { CONNECTION_CATALOG_KEY, make } from "./catalog-store";
 import * as ConnectionStorage from "./storage";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
+
+const encodeCatalog = Schema.encodeEffect(Schema.fromJsonString(ConnectionCatalogDocument));
 
 function makeStorage(initial: Readonly<Record<string, string>>) {
   const values = new Map(Object.entries(initial));
@@ -81,6 +88,29 @@ describe("mobile connection catalog storage", () => {
 
       const second = yield* launch;
       expect(yield* second.get("mesh:instance-1")).toEqual(Option.none());
+    }),
+  );
+
+  it.effect("never stores a bearer in the catalog, and drops one an earlier build stored", () =>
+    Effect.gen(function* () {
+      const bearer = new BearerConnectionCredential({ token: "stored-grant" });
+      const withBearer = {
+        ...EMPTY_CONNECTION_CATALOG_DOCUMENT,
+        credentials: [{ connectionId: "mesh:instance-1", credential: bearer }],
+      };
+      const memory = makeStorage({
+        [CONNECTION_CATALOG_KEY]: yield* encodeCatalog(withBearer),
+      });
+      const catalog = yield* make().pipe(
+        Effect.provideService(MobileSecureStorage.MobileSecureStorage, memory.storage),
+      );
+
+      expect((yield* catalog.read).credentials).toEqual([]);
+      expect(memory.values.get(CONNECTION_CATALOG_KEY)).not.toContain("stored-grant");
+
+      yield* catalog.update(() => withBearer);
+      expect((yield* catalog.read).credentials).toEqual([]);
+      expect(memory.values.get(CONNECTION_CATALOG_KEY)).not.toContain("stored-grant");
     }),
   );
 });

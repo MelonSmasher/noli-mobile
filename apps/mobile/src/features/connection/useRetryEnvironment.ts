@@ -2,12 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@noli/contracts";
 
 import { environmentCatalog } from "../../connection/catalog";
-import { setMachineEnabled } from "../../connection/mesh/machines";
+import { retryMachine, setMachineEnabled } from "../../connection/mesh/machines";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function useRetryEnvironment() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
+  const retryNow = useAtomCommand(retryMachine, "environment retry");
   const setEnabled = useAtomCommand(setMachineEnabled, "environment toggle");
 
   return (environmentId: EnvironmentId) =>

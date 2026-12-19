@@ -15,7 +15,7 @@ import {
 } from "../../lib/attachmentDownload";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { m } from "../../i18n/messages";
-import { thirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
+import { isThirdPartyMediaUrl, thirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import { refreshAssetUrl } from "../../state/assets";
 import {
   filePreviewGallery,
@@ -26,6 +26,7 @@ import {
 import { FilePreviewGallery } from "./FilePreviewGallery";
 import type { MediaActionsSource } from "../../lib/mediaActionsSource";
 import type {
+  FilePreviewImage,
   FilePreviewItem,
   FilePreviewModalProps,
   FilePreviewSource,
@@ -110,6 +111,19 @@ async function resolvePreviewUri(
   return { uri: url + (item.srcFragment ?? "") };
 }
 
+/** A third-party URL goes through resolution, which refuses it, so the viewer never gets it. */
+function loadsDirectly(item: FilePreviewItem): item is Extract<FilePreviewItem, { uri: string }> {
+  return "uri" in item && !isThirdPartyMediaUrl(item.uri);
+}
+
+function withoutThirdPartyUri(item: FilePreviewItem): FilePreviewImage {
+  if ("uri" in item && isThirdPartyMediaUrl(item.uri)) {
+    const { uri: _thirdParty, ...metadata } = item;
+    return metadata;
+  }
+  return item;
+}
+
 // Shares from the unresolved item so remote URLs refresh and draft files take their own lease.
 function pdfActionsSource(item: FilePreviewItem): MediaActionsSource {
   const metadata = {
@@ -139,7 +153,7 @@ function ResolvedFilePreview(
   const selectedIndex = items.findIndex((item) => filePreviewKey(item) === selectedKey);
   // Undefined while resolving, null once it cannot be.
   const [uris, setUris] = useState<readonly (string | null | undefined)[]>(() =>
-    items.map((item) => ("uri" in item ? item.uri : undefined)),
+    items.map((item) => (loadsDirectly(item) ? item.uri : undefined)),
   );
   const onResolutionError = useEffectEvent((error: PreviewResolutionError) => {
     if (props.onOpenError) props.onOpenError(error.cause);
@@ -154,7 +168,7 @@ function ResolvedFilePreview(
     const settle = (index: number, uri: string | null) =>
       setUris((current) => current.map((value, at) => (at === index ? uri : value)));
     items.forEach((item, index) => {
-      if ("uri" in item) return;
+      if (loadsDirectly(item)) return;
       void resolvePreviewUri(item, controller.signal).then(
         (resolved) => {
           if (controller.signal.aborted) return resolved?.dispose?.();
@@ -185,7 +199,7 @@ function ResolvedFilePreview(
     const images = items.map((item, index) => {
       const uri = uris[index];
       return {
-        ...item,
+        ...withoutThirdPartyUri(item),
         name: filePreviewName(item),
         sourceIdentifier: filePreviewSourceIdentifier(item),
         ...(uri ? { uri } : uri === null ? { failed: true } : {}),

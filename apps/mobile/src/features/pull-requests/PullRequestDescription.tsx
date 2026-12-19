@@ -54,16 +54,13 @@ export function PullRequestDescription(props: {
       attachments: content.attachments.filter((attachment) => !isBotBadgeImage(attachment.uri)),
     };
   }, [props.markdown, messages]);
-  const gallery: FilePreviewItem[] = content.attachments
-    .filter((attachment) => attachment.kind === "image")
-    .map((attachment) => {
-      return {
-        ...pullRequestImageSource(attachment.uri, mediaContext),
-        name: mediaReferenceFileName({ kind: "url", url: attachment.uri }) || gt`Image`,
-      };
-    })
-    // Without a machine to fetch it, an image would load from its host.
-    .filter((item) => !("uri" in item && isThirdPartyMediaUrl(item.uri)));
+  const images = content.attachments.filter((attachment) => attachment.kind === "image");
+  const imageSources: FilePreviewItem[] = images.map((attachment) => ({
+    ...pullRequestImageSource(attachment.uri, mediaContext),
+    name: mediaReferenceFileName({ kind: "url", url: attachment.uri }) || gt`Image`,
+  }));
+  // Without a machine to fetch it, an image would load from its host.
+  const gallery = imageSources.filter((item) => !("uri" in item && isThirdPartyMediaUrl(item.uri)));
   const canCollapse = collapse !== undefined && bodyHeight > COLLAPSED_HEIGHT;
   const collapsed = canCollapse && !expanded;
   return (
@@ -185,13 +182,7 @@ export function PullRequestDescription(props: {
                   key={attachment.uri}
                   url={attachment.uri}
                   caption={attachment.caption}
-                  source={
-                    gallery[
-                      content.attachments
-                        .filter((item) => item.kind === "image")
-                        .indexOf(attachment)
-                    ]!
-                  }
+                  source={imageSources[images.indexOf(attachment)]!}
                   gallery={gallery}
                 />
               ),

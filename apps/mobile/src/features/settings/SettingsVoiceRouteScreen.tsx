@@ -141,9 +141,11 @@ function saveDestination(id: EnvironmentId | null) {
 function EnvironmentChoice({
   environment,
   selected,
+  onDevice,
 }: {
   environment: EnvironmentPresentation;
   selected: boolean;
+  onDevice: boolean;
 }) {
   const gt = useGT();
   const usable = useAtomValue(voiceConnectionAtom(environment.environmentId)) !== null;
@@ -157,14 +159,17 @@ function EnvironmentChoice({
           ? gt`Not connected`
           : !usable
             ? gt`Transcription unavailable`
-            : (environment.displayUrl ?? gt`Send finished recordings to this environment.`)
+            : gt`Send finished recordings to this environment.`
       }
       separated
       onPress={() => {
         if (selected) return;
         Dialog.confirm({
           title: gt`Send microphone audio to ${{ environment: environment.label }}?`,
-          message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to This device at any time.`,
+          // A Mesh route's address is the phone's own loopback, so the machine is named instead.
+          message: onDevice
+            ? gt`Finished recordings will be sent to ${{ destination: environment.label }} for transcription. You can switch back to This device at any time.`
+            : gt`Finished recordings will be sent to ${{ destination: environment.label }} for transcription. You can turn voice input off at any time.`,
           confirmText: gt`Use environment`,
           onConfirm: () => saveDestination(environment.environmentId),
         });
@@ -272,6 +277,7 @@ export function SettingsVoiceRouteScreen() {
                 key={environment.environmentId}
                 environment={environment}
                 selected={grant?.destination.environmentId === environment.environmentId}
+                onDevice={transcriber !== null}
               />
             ))}
           {isReady && grant && !grantEnvironment ? (

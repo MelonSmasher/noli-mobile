@@ -54,6 +54,14 @@ const encodeCatalog = Effect.fn("mobile.connectionStorage.encodeCatalog")(functi
   );
 });
 
+/**
+ * Every bearer is a Noli Mesh grant held in memory only (sections 5.2 and 5.6 of
+ * .noli-port/PORT-PLAN.md), so the catalog never stores one, and drops any an earlier build stored.
+ */
+function withoutCredentials(catalog: ConnectionCatalogDocumentType): ConnectionCatalogDocumentType {
+  return catalog.credentials.length === 0 ? catalog : { ...catalog, credentials: [] };
+}
+
 interface CatalogStore {
   readonly read: Effect.Effect<ConnectionCatalogDocumentType, ConnectionTransientError>;
   readonly update: (
@@ -80,7 +88,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
     const raw = yield* getItem(CONNECTION_CATALOG_KEY);
     let catalog: ConnectionCatalogDocumentType;
     if (raw !== null && raw.trim() !== "") {
-      catalog = yield* decodeCatalog(raw).pipe(
+      const decoded = yield* decodeCatalog(raw).pipe(
         Effect.catch((error) =>
           Effect.logWarning("Discarding corrupt mobile connection catalog", error).pipe(
             Effect.andThen(deleteItem(CONNECTION_CATALOG_KEY)),
@@ -88,6 +96,9 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
           ),
         ),
       );
+      catalog = withoutCredentials(decoded);
+      if (catalog !== decoded)
+        yield* setItem(CONNECTION_CATALOG_KEY, yield* encodeCatalog(catalog));
     } else {
       // Nothing carries over from an earlier install (decision O10 in .noli-port/PORT-PLAN.md).
       catalog = EMPTY_CONNECTION_CATALOG_DOCUMENT;
@@ -101,7 +112,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
     function* (transform) {
       yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          const next = transform(yield* loadUnlocked());
+          const next = withoutCredentials(transform(yield* loadUnlocked()));
           const encoded = yield* encodeCatalog(next);
           yield* setItem(CONNECTION_CATALOG_KEY, encoded);
           yield* Ref.set(state, Option.some(next));

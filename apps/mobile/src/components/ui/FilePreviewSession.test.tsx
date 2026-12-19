@@ -262,8 +262,8 @@ it("closes the preview when the selected image cannot be resolved", async () => 
 });
 
 it("loads a workspace PDF when retried after reconnecting through a new address", async () => {
-  const unavailableUrl = "https://previous.test/manual.pdf";
-  const currentUrl = "https://reconnected.test/manual.pdf";
+  const unavailableUrl = "http://127.0.0.1:4321/manual.pdf";
+  const currentUrl = "http://127.0.0.1:4322/manual.pdf";
   const localPdf = "file:///cache/manual.pdf";
   const resource = {
     _tag: "workspace-file",
@@ -291,4 +291,36 @@ it("loads a workspace PDF when retried after reconnecting through a new address"
   )!;
   await act(async () => retry.click());
   expect(preview.container.textContent).toBe("Project manual");
+});
+
+it("never hands a third-party URL to the viewer, selected or in the gallery", async () => {
+  const machine: FilePreviewItem = {
+    kind: "image",
+    name: "a.png",
+    uri: "http://127.0.0.1:4321/a.png",
+  };
+  const external: FilePreviewItem = {
+    kind: "image",
+    name: "p.gif",
+    uri: "https://tracker.example/p.gif",
+  };
+  const shownUris = () =>
+    (harness.previews as { images?: { uri?: string }[]; uri?: string }[]).flatMap(
+      (preview) => preview.images?.map((image) => image.uri) ?? [preview.uri],
+    );
+  {
+    await using preview = await openGallery(machine, [external, machine], true);
+    expect(shownUris()).toContain("http://127.0.0.1:4321/a.png");
+    expect(shownUris()).not.toContain("https://tracker.example/p.gif");
+    expect(preview.onRequestClose).not.toHaveBeenCalled();
+  }
+  {
+    await using preview = await openGallery(external, [external, machine], true);
+    expect(shownUris()).not.toContain("https://tracker.example/p.gif");
+    expect(harness.alert).toHaveBeenCalledWith(
+      "Could not open preview",
+      expect.stringContaining("tracker.example"),
+    );
+    expect(preview.onRequestClose).toHaveBeenCalled();
+  }
 });

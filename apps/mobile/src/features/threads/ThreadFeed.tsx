@@ -29,6 +29,7 @@ import {
   ThreadMediaVisibleContext,
 } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
+import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
 import {
   enrichedContextLinkCustomization,
   enrichedThreadLinkCustomization,
@@ -3757,7 +3758,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
 
     if (presentation.href) {
-      if (/^https?:\/\//i.test(presentation.href) && isPdfFile({ name: presentation.href })) {
+      // A PDF from a third-party host opens in the browser, like any other link (section 10.1).
+      if (
+        /^https?:\/\//i.test(presentation.href) &&
+        isPdfFile({ name: presentation.href }) &&
+        !isThirdPartyMediaUrl(presentation.href)
+      ) {
         openPreview(markdownLinkScope, {
           file: { kind: "pdf", uri: presentation.href, name: "Document.pdf" },
         });

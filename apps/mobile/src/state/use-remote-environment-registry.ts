@@ -1,10 +1,7 @@
-import * as Dialog from "../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@noli/contracts";
-import { msg } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 
-import { m } from "../i18n/messages";
 import { useConnectionController } from "../features/connection/useConnectionController";
 import { useRetryEnvironment } from "../features/connection/useRetryEnvironment";
 import { environmentPresentations } from "./presentation";
@@ -14,6 +11,7 @@ import { appAtomRegistry } from "./atom-registry";
 import type { ConnectedEnvironmentSummary, EnvironmentRuntimeState } from "./remote-runtime-types";
 import { environmentSession } from "./session";
 import { environmentCatalog } from "../connection/catalog";
+import { confirmForgetMachine } from "../connection/mesh/machines";
 import {
   createRemoteEnvironmentProjectionAtoms,
   createSavedEnvironmentLabelsAtom,
@@ -129,20 +127,9 @@ export function useRemoteConnections() {
     if (!environment) {
       return;
     }
-    const remove = {
-      text: m(msg("Remove")),
-      style: "destructive",
-      onPress: () => {
-        void controller.removeEnvironment(environmentId);
-      },
-    } as const;
-    Dialog.alert(
-      m(msg("Remove from this device?")),
-      m(
-        msg`Forget ${{ name: environment.environmentLabel }} and its cached threads on this device. Switch it off instead to keep it saved.`,
-      ),
-      [{ text: m(msg("Cancel")), style: "cancel" }, remove],
-    );
+    confirmForgetMachine(environment.environmentLabel, () => {
+      void controller.removeEnvironment(environmentId);
+    });
   };
 
   return {

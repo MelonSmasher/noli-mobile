@@ -181,6 +181,8 @@ function enrichedStyle(
   };
 }
 
+const loadNoImage = () => ({ uri: "" });
+
 /**
  * Diagram and math fences, as web draws them, and code enriched-markdown cannot colour.
  * Diagrams and math stay native until the library reports them complete; fallback code keeps one block throughout.
@@ -207,6 +209,8 @@ function codeBlockElement(
         markdown={`$$\n${block.code.replace(/\n\s*\n/g, "\n").trim()}\n$$`}
         markdownStyle={markdownStyle}
         md4cFlags={{ latexMath: true }}
+        // Math holds no images; one the fence's text smuggles in must not load (section 10.1).
+        resolveImageSource={loadNoImage}
         containerStyle={{ flexShrink: 1, minWidth: 0 }}
         flavor="github"
         selectable
@@ -234,13 +238,18 @@ function codeBlockElement(
   return undefined;
 }
 
-/** A third-party image shows as its link even where the caller renders no images itself. */
+/**
+ * A caller's renderer decides on the source it resolves, since a paired machine may serve a
+ * forge's image. Without one, a third-party image shows as its link.
+ */
 function imageRenderer(renderImage: SelectableMarkdownTextProps["renderImage"]) {
   return (block: MarkdownImageBlock) => {
-    if (isThirdPartyMediaUrl(block.url)) {
-      return <ThirdPartyImageLink uri={block.url} alt={block.altText || null} />;
+    if (!renderImage) {
+      return isThirdPartyMediaUrl(block.url) ? (
+        <ThirdPartyImageLink uri={block.url} alt={block.altText || null} />
+      ) : undefined;
     }
-    const element = renderImage?.({
+    const element = renderImage({
       href: block.url,
       alt: block.altText || null,
       title: block.title || null,
