@@ -196,8 +196,11 @@ export function machineDescription(
     case "denied":
       return join(presence, resolve(msg("This machine no longer accepts this phone.")));
     case "waiting": {
+      // No holder: the environment is being removed by a Forget, and it is let in once it has.
+      if (state.holder === null) {
+        return resolve(msg("Waiting while this phone deletes what it kept for this environment."));
+      }
       const waiting = resolve(msg("Waiting: an older record of this machine holds its data."));
-      if (state.holder === null) return waiting;
       return state.holderOnline
         ? join(
             waiting,

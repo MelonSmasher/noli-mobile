@@ -81,7 +81,7 @@ export interface PendingMachine {
     readonly instanceId: string;
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    /** Whether Mesh Core still pairs the holder: only one it no longer pairs can be handed over. */
+    /** Whether Mesh Core still pairs the holder (a reinstalled machine's old pin stays paired). */
     readonly paired: boolean;
   };
 }
@@ -244,7 +244,7 @@ export interface MeshFollower {
   readonly turnOff: Effect.Effect<void, MeshNativeCallError>;
   readonly turnOn: Effect.Effect<void, MeshNativeCallError>;
   /** The environments a reset of this phone's identity deletes: every stored binding's. */
-  readonly resetTargets: Effect.Effect<ReadonlyArray<MeshBinding>>;
+  readonly resetTargets: Effect.Effect<ReadonlyArray<MeshBinding>, MeshMachineStoreError>;
   /**
    * Every machine stopped, the phone's identity reset, then the bindings the user was told of
    * forgotten, and only those, each as it was (a machine's environment, or a retired one). A
@@ -263,7 +263,10 @@ export interface MeshFollower {
    * The environments acknowledging a state reset deletes: the bindings of machines Mesh Core no
    * longer pairs (the reset dropped their pairings), not those paired since.
    */
-  readonly stateResetTargets: Effect.Effect<ReadonlyArray<MeshBinding>, MeshNativeCallError>;
+  readonly stateResetTargets: Effect.Effect<
+    ReadonlyArray<MeshBinding>,
+    MeshNativeCallError | MeshMachineStoreError
+  >;
   /** Those bindings forgotten, then the reset acknowledged; `expected` as for `resetIdentity`. */
   readonly acknowledgeStateReset: (
     expected: ReadonlyArray<MeshBinding>,
@@ -1344,7 +1347,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       cleared ||= (yield* routeOf(instanceId)).verdict !== null;
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
     }
-    // A waiting machine's holder can be handed over only once Mesh Core no longer pairs it.
+    // Whether each waiting machine's holder is still paired, as the status says.
     yield* SubscriptionRef.update(pending, (all) => {
       let next: Map<string, PendingMachine> | undefined;
       for (const [instanceId, machine] of all) {
@@ -1847,6 +1850,31 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     },
   );
 
+  /**
+   * Whether the older record's machine answers as itself. Its node is waited for first, a little:
+   * a path not up yet (just back in the foreground) says nothing. Unreachable, or not paired, lets
+   * a hand-over go on; an answer, a denial among them, refuses it; anything else (cancelled,
+   * busy) decides nothing, and fails it.
+   */
+  const probeHolder = Effect.fnUntraced(function* (holderInstanceId: string) {
+    const unreachable = (error: MeshNativeCallError) =>
+      error.code === "unavailable" || error.code === "not_paired";
+    const answering = (error: MeshNativeCallError) =>
+      ["denied", "protocol", "too_large"].includes(error.code);
+    const ready = yield* call(() => native.waitReady(holderInstanceId, 10_000)).pipe(
+      Effect.as("ready" as const),
+      Effect.catchIf(unreachable, () => Effect.succeed("unreachable" as const)),
+      Effect.catchIf(answering, () => Effect.succeed("answers" as const)),
+    );
+    if (ready !== "ready") return ready;
+    // Its node answers; the descriptor says whether the machine behind it is this record's.
+    return yield* call(() => native.descriptor(holderInstanceId)).pipe(
+      Effect.as("answers" as const),
+      Effect.catchIf(unreachable, () => Effect.succeed("unreachable" as const)),
+      Effect.catchIf(answering, () => Effect.succeed("answers" as const)),
+    );
+  });
+
   const handOver: MeshFollower["handOver"] = Effect.fn("mobile.mesh.handOver")(function* (claim) {
     yield* requireSeeded;
     const { instanceId, holderInstanceId, environmentId } = claim;
@@ -1864,31 +1892,19 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* holdingAll(
       [holderInstanceId, instanceId],
       Effect.gen(function* () {
-        // Checked once both are held. A holder that answers is another machine, and keeps its
-        // record: one that answered this foreground (it forwarded, or its readiness or
-        // descriptor came back), or one that answers a descriptor read now.
+        // Checked once both are held, in the foreground only. A holder that answers as itself is
+        // another machine, and keeps its record: one that forwarded or had its descriptor read
+        // this foreground, or one that answers a descriptor read now.
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
+        if (!(yield* Ref.get(foreground))) {
+          return yield* new MeshNativeCallError({ code: "background" });
+        }
         const answered =
           (yield* Ref.get(live)).has(holderInstanceId) ||
-          (yield* Ref.get(verified)).has(holderInstanceId) ||
-          readyIn.get(holderInstanceId) === (yield* Ref.get(epoch));
+          (yield* Ref.get(verified)).has(holderInstanceId);
         if (answered) return yield* new MeshHandOverError({ reason: "holder_online" });
         if (forwardedDial === undefined) yield* ensureStarted;
-        // Asked now. Only an answer that it cannot be reached (or is not paired) lets the
-        // hand-over go on; a denial is an answer, and anything else (cancelled, busy) decides
-        // nothing, so the hand-over fails with it.
-        const probe = yield* call(() => native.descriptor(holderInstanceId)).pipe(
-          Effect.as("answers" as const),
-          Effect.catchIf(
-            (error) => error.code === "unavailable" || error.code === "not_paired",
-            () => Effect.succeed("unreachable" as const),
-          ),
-          Effect.catchIf(
-            (error) => error.code === "denied",
-            () => Effect.succeed("answers" as const),
-          ),
-        );
-        if (probe === "answers") {
+        if ((yield* probeHolder(holderInstanceId)) === "answers") {
           return yield* new MeshHandOverError({ reason: "holder_online" });
         }
         // The waiting machine, as it is now: still paired, and still reporting the environment
@@ -2029,7 +2045,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     expected.some(sameBinding(binding));
 
   const resetTargets: MeshFollower["resetTargets"] = Effect.gen(function* () {
-    yield* ensureSeeded(1);
+    yield* requireSeeded;
     return (yield* storedBindings).map(toTarget);
   });
 
@@ -2054,7 +2070,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               (error) => Effect.logWarning("The Mesh identity reset did not finish", error),
             ),
           );
-          yield* forgetBindings(confirmedIn(expected));
+          // The reset has happened: a removal that does not finish stays listed and is tried again
+          // later, so it is not the user's to repeat.
+          yield* forgetBindings(confirmedIn(expected)).pipe(
+            Effect.catchTags({
+              PlatformEnvironmentRemovalError: (error) =>
+                warnRarely("A Mesh removal after the reset did not finish yet", error),
+            }),
+          );
         }),
       );
     },
@@ -2067,7 +2090,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const stateResetTargets: MeshFollower["stateResetTargets"] = Effect.gen(function* () {
-    yield* ensureSeeded(1);
+    yield* requireSeeded;
     return (yield* unpairedBindings).map(toTarget);
   });
 

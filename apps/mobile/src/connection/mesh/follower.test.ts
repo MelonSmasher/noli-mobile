@@ -3626,24 +3626,32 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("hands nothing over while the older record's machine answers a descriptor read", () =>
-    run(
+  it.effect("hands nothing over while the older record's machine answers a descriptor read", () => {
+    let waitsOfA = 0;
+    return run(
       fake({
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
         ]),
         // A has not answered this foreground, but answers when asked.
+        // A's loop finds it unreachable at first; the hand-over's own wait finds its node up.
         waitReady: (instanceId) =>
-          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+          instanceId === A && (waitsOfA += 1) === 1
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
         descriptor: async () => descriptor(envA, "Studio"),
       }),
       stored(),
       ({ follower, driver, stored: current }) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
-          driver.emitPaired([{ instanceId: B, name: "studio" }]);
-          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          // A is still paired: its old pin, or a live machine.
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
             .pipe(Effect.flip);
@@ -3651,8 +3659,8 @@ describe("the Mesh route follower", () => {
           expect(current().machines).toEqual(stored().machines);
           expect(driver.calls).not.toContain("forget a");
         }),
-    ),
-  );
+    );
+  });
 
   it.effect("keeps a machine paired since the state reset when it is acknowledged", () => {
     const cleaned = new Set<EnvironmentId>();
@@ -3831,15 +3839,19 @@ describe("the Mesh route follower", () => {
     );
   });
 
-  it.effect("hands nothing over when the probe of the older machine decides nothing", () =>
-    run(
+  it.effect("hands nothing over when the probe of the older machine decides nothing", () => {
+    let waitsOfA = 0;
+    return run(
       fake({
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
         ]),
+        // A's loop finds it unreachable at first; the hand-over's own wait finds its node up.
         waitReady: (instanceId) =>
-          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+          instanceId === A && (waitsOfA += 1) === 1
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
         // A's probe is cut short (the node busy); B reports A's environment.
         descriptor: (instanceId) =>
           instanceId === A
@@ -3850,7 +3862,11 @@ describe("the Mesh route follower", () => {
       ({ follower, driver, stored: current }) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
-          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          // A is still paired: its old pin, or a live machine.
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
@@ -3858,18 +3874,22 @@ describe("the Mesh route follower", () => {
           expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "busy" });
           expect(current().machines).toEqual(stored().machines);
         }),
-    ),
-  );
+    );
+  });
 
-  it.effect("counts a denial from the older machine as an answer", () =>
-    run(
+  it.effect("counts a denial from the older machine as an answer", () => {
+    let waitsOfA = 0;
+    return run(
       fake({
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
         ]),
+        // A's loop finds it unreachable at first; the hand-over's own wait finds its node up.
         waitReady: (instanceId) =>
-          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+          instanceId === A && (waitsOfA += 1) === 1
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(),
         descriptor: (instanceId) =>
           instanceId === A
             ? Promise.reject(nativeFailure("denied"))
@@ -3879,7 +3899,11 @@ describe("the Mesh route follower", () => {
       ({ follower, driver, stored: current }) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
-          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          // A is still paired: its old pin, or a live machine.
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
@@ -3887,8 +3911,8 @@ describe("the Mesh route follower", () => {
           expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
           expect(current().machines).toEqual(stored().machines);
         }),
-    ),
-  );
+    );
+  });
 
   it.effect("hands nothing over to a waiting machine that reports another environment now", () => {
     let bReads = 0;
@@ -3941,4 +3965,63 @@ describe("the Mesh route follower", () => {
       quickBackoff,
     );
   });
+
+  it.effect("waits for the older machine's path before it decides that machine is gone", () => {
+    let waitsOfA = 0;
+    let pathUp = false;
+    let up: () => void = () => undefined;
+    const path = new Promise<void>((resolve) => (up = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // Just back in the foreground: A's path is not up yet, and comes up during the wait.
+        waitReady: (instanceId) => {
+          if (instanceId !== A) return Promise.resolve();
+          waitsOfA += 1;
+          return waitsOfA === 1 ? Promise.reject(nativeFailure("unavailable")) : path;
+        },
+        descriptor: (instanceId) =>
+          instanceId === A && !pathUp
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const handing = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip, Effect.forkChild);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          pathUp = true;
+          up();
+          expect(yield* Fiber.join(handing)).toMatchObject({
+            _tag: "MeshHandOverError",
+            reason: "holder_online",
+          });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
+
+  it.effect("deletes nothing when a state reset would delete more than the user was told", () =>
+    run(fake({ pairedNow: [] }), stored(), ({ follower, driver, changes, stored: current }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        const failed = yield* follower.acknowledgeStateReset([]).pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "MeshTargetsChangedError" });
+        expect(driver.calls).not.toContain("acknowledge");
+        expect(current().machines).toEqual(stored().machines);
+      }),
+    ),
+  );
 });
