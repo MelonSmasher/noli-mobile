@@ -12,6 +12,7 @@ import {
   type StorageOpening,
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
+import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
 const STORAGE_DIRECTORY = "noli-storage";
@@ -70,6 +71,9 @@ function nativeSteps(): StorageGateSteps<OpenedStorage> {
     onStuck: () => {
       if (asked) return;
       asked = true;
+      // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
+      // until then, or a relaunch, the launch root shows the same words once the alert is gone.
+      markStorageStuck();
       // The system alert, not the app's Dialog: its host mounts with the app, after the gate.
       Alert.alert(
         m(msg("Noli can’t open its data")),
