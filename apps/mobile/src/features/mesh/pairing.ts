@@ -187,6 +187,15 @@ export function pairingStep(input: {
 }
 
 /**
+ * The pairing on screen that this flow did not start, if one is: left from before a JavaScript
+ * reload, say. The flow takes it as its own, so leaving cancels it.
+ */
+export function leftoverOf(step: PairingStep, started: ReadonlySet<string>): string | null {
+  if (step.step !== "compare" || started.has(step.pairing.request_id)) return null;
+  return step.pairing.request_id;
+}
+
+/**
  * The step the pairing flow reports to a frame around it: section 7's steps, with comparing split
  * by the machine's answer. `approve` waits for the machine to approve this phone (the pairing is
  * `pending`); `confirm` waits for the user to compare the emoji and confirm (it is `approved`),

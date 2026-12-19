@@ -73,6 +73,7 @@ export function problemCode(error: unknown): string | null {
   if (typeof error !== "object" || error === null) return null;
   if ("_tag" in error && error._tag === "MeshTargetsChangedError") return "targets_changed";
   if ("_tag" in error && error._tag === "PlatformEnvironmentRemovalError") return "removal";
+  if ("_tag" in error && error._tag === "MeshMachineStoreError") return "store";
   if ("code" in error && typeof error.code === "string") return error.code;
   if ("reason" in error && typeof error.reason === "string") return error.reason;
   return null;
@@ -153,6 +154,16 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
           "The machine waiting for the data could not be reached, so nothing was handed over. Try again once it is online.",
         ),
       );
+    case "store":
+      // A hand-over that could not save may already have unpaired the older machine in Mesh Core;
+      // running it again finds it unpaired and finishes.
+      return action === "handOver"
+        ? resolve(
+            msg(
+              "This phone couldn't save the hand-over. It's safe to try again: the hand-over picks up where it stopped.",
+            ),
+          )
+        : resolve(msg("This phone couldn't save its list of machines. Try again."));
     case "targets_changed":
       return resolve(
         msg("What this would delete changed since you were asked, so nothing was done. Try again."),

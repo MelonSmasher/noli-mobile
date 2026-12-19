@@ -10,6 +10,7 @@ import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
 import {
   flowStepOf,
+  leftoverOf,
   pairingOutcomes,
   pairingOwnership,
   pairingStep,
@@ -96,6 +97,12 @@ export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: Pairing
     ownership.enter();
     return () => ownership.leave();
   }, [ownership]);
+
+  const leftover = leftoverOf(step, started);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- takes a pairing on screen that this flow did not start as its own, so leaving cancels it
+  useEffect(() => {
+    if (leftover !== null) ownership.started(leftover);
+  }, [leftover, ownership]);
 
   const dismiss = (requestId: string) =>
     setDismissed((current) => new Set([...current, requestId]));
