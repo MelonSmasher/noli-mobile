@@ -1,6 +1,7 @@
 name: CI
 # The per-PR checks of Noli Mobile 0.2 (section 10.5 of .noli-port/PORT-PLAN.md): only the
-# nearly free static checks. Native builds, the suites and the dynamic gates run at promotion.
+# nearly free static checks (format, workspace, identity, typecheck, lint). Native builds, the
+# suites and the dynamic gates run at promotion.
 on:
   push:
     branches: [staging]
@@ -58,3 +59,5 @@ jobs:
       - run: pnpm exec vp fmt --check
       - run: pnpm check:workspace
       - run: pnpm check:identity
+      - run: pnpm typecheck
+      - run: pnpm lint

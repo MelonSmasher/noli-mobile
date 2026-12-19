@@ -1,0 +1,9 @@
+{
+  // This repository's own scripts, configs and lint rules; apps/mobile has its own tsconfig.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ESNext", "esnext.disposable"]
+  },
+  "include": ["scripts/**/*.ts", "oxlint-plugin-noli-mobile/**/*.ts", "vite.config.ts"]
+}
