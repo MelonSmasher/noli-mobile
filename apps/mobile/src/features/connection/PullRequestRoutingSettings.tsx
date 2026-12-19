@@ -3,7 +3,6 @@ import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  connectionCatalogDisplayUrl,
   pullRequestRoutingConnectionKey,
   pullRequestRoutingPermissionFor,
   type PullRequestRoutingPermission,
@@ -73,7 +72,7 @@ export function PullRequestRoutingSettings() {
                     {entry.target.label}
                   </Text>
                   <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                    {connectionCatalogDisplayUrl(entry) ?? "Noli Connect"}
+                    {gt`Noli Mesh`}
                   </Text>
                 </View>
                 <Text className="text-sm text-foreground-muted">

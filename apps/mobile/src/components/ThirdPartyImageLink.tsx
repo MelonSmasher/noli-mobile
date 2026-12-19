@@ -14,7 +14,7 @@ export function ThirdPartyImageLink(props: { readonly uri: string; readonly alt:
     <Text
       accessibilityRole="link"
       accessibilityHint={gt`Opens in your browser`}
-      className="text-accent"
+      className="text-md-link"
       onPress={() => void tryOpenWebLink(url.toString(), "markdown-link")}
     >
       {props.alt?.trim()

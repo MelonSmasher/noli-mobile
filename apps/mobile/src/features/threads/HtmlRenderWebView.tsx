@@ -34,13 +34,11 @@ export function htmlRenderRowHeight(frameHeight: number) {
 }
 
 export function useHtmlRenderTheme() {
-  const { themeId, themeAppearance, themeVariables, systemColorsActive } =
-    useAppearancePreferences();
+  const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
   return mobileHtmlRenderTheme({
     themeId,
     appearance: themeAppearance,
     variables: themeVariables,
-    systemColors: systemColorsActive,
     platform: Platform.OS,
   });
 }
@@ -142,6 +140,10 @@ export function HtmlRenderWebView(props: {
       }
     >
       <WebView<object>
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
+        // No link previews: a long press would load the page before any tap.
+        allowsLinkPreview={false}
         key={generation}
         ref={webView}
         source={source}

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <provider
+      android:name="codes.noli.mobile.storage.PipeProvider"
+      android:authorities="codes.noli.mobile.storage.test.pipe"
+      android:exported="false" />
+  </application>
+</manifest>

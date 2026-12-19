@@ -314,10 +314,10 @@ export function ComposerEditor({
     },
     [nativeEventSnapshotsRef],
   );
-  const { systemColorsActive, fontFamilies } = useAppearancePreferences();
+  const { fontFamilies } = useAppearancePreferences();
   const themeJson = JSON.stringify({
     ...createNativeComposerTheme(theme),
-    selection: Platform.OS === "android" || systemColorsActive ? theme["--color-focus"] : null,
+    selection: Platform.OS === "android" ? theme["--color-focus"] : null,
   });
   const resolvedTextStyle = StyleSheet.flatten(textStyle) ?? {};
   const regularFontFamily = fontFamilies.regular;

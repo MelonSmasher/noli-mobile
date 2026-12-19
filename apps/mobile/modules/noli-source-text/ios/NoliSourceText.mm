@@ -117,7 +117,7 @@ NoliSourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
   return coordinator;
 }
 
-@interface NoliSourceText () <RCTT3SourceTextViewProtocol, UITextViewDelegate,
+@interface NoliSourceText () <RCTNoliSourceTextViewProtocol, UITextViewDelegate,
                             NoliSourceTextOutsideTapTarget>
 @end
 

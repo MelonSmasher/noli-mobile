@@ -2,9 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   BUILT_IN_THEMES,
   NOLI_CHAT_THEME,
-  NOLI_CODE_LIGHT_THEME_COLORS,
-  NOLI_CODE_DARK_THEME_COLORS,
-  MOBILE_THEME_IDS,
   getThemeColorsForAppearance,
 } from "@noli/shared/themePalettes";
 import {
@@ -18,8 +15,10 @@ import {
   DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,
   getMobileThemeVariables,
+  MOBILE_THEME_IDS,
   resolveMobileThemeIds,
   themeColorWithAlpha,
+  themeColorWithContrast,
   themeColorToNativeColor,
 } from "./mobileTheme";
 
@@ -54,12 +53,8 @@ describe("mobile themes", () => {
 
   it.each(MOBILE_THEME_IDS)("uses the web color roles for %s in both appearances", (themeId) => {
     for (const appearance of ["light", "dark"] as const) {
-      const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
-      const colors = theme
-        ? getThemeColorsForAppearance(theme, appearance)!
-        : appearance === "dark"
-          ? NOLI_CODE_DARK_THEME_COLORS
-          : NOLI_CODE_LIGHT_THEME_COLORS;
+      const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId)!;
+      const colors = getThemeColorsForAppearance(theme, appearance)!;
       const variables =
         themeId === DEFAULT_MOBILE_THEME_ID
           ? readDefaultMobileThemeVariables(appearance)
@@ -77,15 +72,15 @@ describe("mobile themes", () => {
       expect(variables["--color-thread-selected"]).toBe(
         themeColorToNativeColor(colors.sidebarRowActive),
       );
+      // The palette's own foreground, unless it needs darkening or lightening to read on the row.
       expect(variables["--color-thread-selected-foreground"]).toBe(
-        themeColorToNativeColor(colors.sidebarForeground),
+        themeColorWithContrast(
+          themeColorToNativeColor(colors.sidebarForeground),
+          themeColorToNativeColor(colors.sidebarRowActive),
+        ),
       );
       expect(variables["--color-primary"]).toBe(themeColorToNativeColor(colors.messageAction));
-      if (themeId !== DEFAULT_MOBILE_THEME_ID) {
-        expect(variables["--color-user-bubble"]).toBe(
-          themeColorToNativeColor(colors.messageSurface),
-        );
-      }
+      expect(variables["--color-user-bubble"]).toBe(themeColorToNativeColor(colors.messageSurface));
       expect(
         contrastRatio(variables["--color-foreground"], variables["--color-screen"]),
       ).toBeGreaterThanOrEqual(4.5);
@@ -96,6 +91,7 @@ describe("mobile themes", () => {
         ["--color-drawer-foreground-muted", "--color-thread-hover"],
         ["--color-thread-selected-foreground-muted", "--color-thread-selected"],
         ["--color-primary-foreground", "--color-primary"],
+        ["--color-prominent-action-foreground", "--color-prominent-action"],
         ["--color-primary-text", "--color-screen"],
         ["--color-primary-text", "--color-card"],
         ["--color-primary-text", "--color-card-alt"],

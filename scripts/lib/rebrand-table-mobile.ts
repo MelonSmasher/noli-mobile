@@ -22,6 +22,9 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/connection/connectDeviceApproval.test.ts",
   "src/features/connection/connectDeviceApproval.ts",
   "src/features/settings/SettingsAuthRouteScreen.tsx",
+  "modules/t3-native-controls/ios/T3DpopKeys.swift",
+  "modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3DpopKeys.kt",
+  "modules/t3-native-controls/android/src/test/java/expo/modules/t3nativecontrols/T3DpopKeysTest.kt",
   // Upstream's hosted GitHub app sign-in, which Noli removed.
   "src/features/projects/suggestAppAccess.ts",
   "src/features/pull-requests/SourceControlAppAccessNotice.tsx",
@@ -60,8 +63,6 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/threads/useCanShareWithGuest.ts",
   "src/features/threads/ComposerFeedback.tsx",
   "src/features/threads/ChatGptSharingStatus.tsx",
-  // Cloud voice destinations (section 3.3).
-  "src/features/settings/CloudVoiceSection.tsx",
   // Google's ML Kit speech engine on Android (section 10.1); recordings still decode for a machine.
   ...[
     "main/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriber.kt",
@@ -102,6 +103,18 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "scripts/upload-sourcemaps.mts",
   // EAS cloud builds and project: this repository builds with xcodebuild and Gradle.
   "eas.json",
+  // Android's Material You; the theme is always Noli's (section 9.1).
+  "src/lib/materialYouPalette.android.ts",
+  "src/lib/materialYouPalette.ts",
+  "src/lib/materialYouTheme.android.ts",
+  "src/lib/materialYouTheme.ts",
+  // Upstream's welcome art and Android icon backgrounds; Noli's mark replaces them (section 9.1).
+  "assets/welcome-motion/",
+  "assets/welcome.jpg",
+  "src/components/ui/WelcomeIntro.tsx",
+  "assets/android-icon-background-dev.png",
+  "assets/android-icon-background-nightly.png",
+  "assets/android-notification-icon.png",
   // Store screenshots come from the brand gallery instead.
   "src/features/showcase/",
 ].map(mobile);
@@ -121,11 +134,17 @@ export const KEPT_PATHS: ReadonlyArray<RegExp> = [
   /^\.noli-port\//,
   // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts.
   /^apps\/mobile\/deps\/README\.md$/,
+  // Vendored code, kept byte for byte; it follows its module's renamed folder (below).
+  /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
 ];
 
-/** A module's licence follows its renamed folder; its name and text stay upstream's. */
+/**
+ * A module's licence and vendored code follow its renamed folder; their names and text stay
+ * upstream's (generated C names a macro parameter `t3`).
+ */
 export const KEPT_PATHS_FOLLOWING_DIRECTORY: ReadonlyArray<RegExp> = [
   /^apps\/mobile\/modules\/[^/]+\/(?:.+\/)?(?:LICENSE|NOTICE)[^/]*$/,
+  /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
 ];
 
 const appConfig = /^apps\/mobile\/app\.config\.ts$/;
@@ -138,6 +157,8 @@ const appManifest = /^apps\/mobile\/package\.json$/;
  * of them survives (`scripts/import-upstream-mobile.ts`).
  */
 export const EXTRA_RULES: ReadonlyArray<Noli.ContentRule> = [
+  // React Native codegen prefixes a component's protocol with `RCT`, so its name runs into ours.
+  { pattern: /\bRCTT3(?=[A-Z])/g, replacement: "RCTNoli", onlyIn: /^apps\/mobile\// },
   // Exactly 9 bytes, like `localhost`: the tunnel swaps it inside plain-HTTP byte streams.
   // Without this rule, `t3(?=[a-z])` would make it `nolilo.test`.
   { pattern: /(?<![A-Za-z0-9])t3lo\.test(?![A-Za-z0-9])/g, replacement: "noli.test" },

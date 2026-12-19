@@ -137,13 +137,11 @@ export function ThreadMcpApp(props: {
   const [closed, setClosed] = useState(false);
   const [presentedFullscreen, setPresentedFullscreen] = useState(false);
 
-  const { themeId, themeAppearance, themeVariables, systemColorsActive } =
-    useAppearancePreferences();
+  const { themeId, themeAppearance, themeVariables } = useAppearancePreferences();
   const theme = mobileHtmlRenderTheme({
     themeId,
     appearance: themeAppearance,
     variables: themeVariables,
-    systemColors: systemColorsActive,
     platform: Platform.OS,
   });
   const resource = {
@@ -604,6 +602,10 @@ export function ThreadMcpApp(props: {
         </View>
       ) : source !== null && !crashed ? (
         <WebView<object>
+          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+          allowsPictureInPictureMediaPlayback={false}
+          // No link previews: a long press would load the page before any tap.
+          allowsLinkPreview={false}
           key={documentIdentity.id}
           ref={attachWebView}
           onContentProcessDidTerminate={restart}

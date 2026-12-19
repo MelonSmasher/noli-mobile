@@ -4,6 +4,8 @@ import "./src/features/development/behavior-probe-entry";
 // Before anything that can load GT and capture Hermes's Intl constructors.
 import "./src/i18n/intl-polyfills";
 import "./src/features/files/text-decoder-polyfill";
+// Keeps the app's directories out of backups before anything writes to them.
+import "./src/lib/storageBackstop";
 // Pin the splash screen and start storage/connection startup before evaluating App's UI graph.
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";

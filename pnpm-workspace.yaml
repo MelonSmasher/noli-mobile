@@ -193,6 +193,7 @@ overrides:
   "@react-native/normalize-colors": 0.88.1
   expo-audio: 58.0.12
   expo-network: 58.0.5
+  expo-dev-launcher: 58.0.21
   expo-sharing: 58.0.23
   "@react-native-menu/menu": 2.0.0
   "@react-navigation/native-stack": 7.21.0
@@ -266,6 +267,8 @@ patchedDependencies:
   expo-audio@58.0.12: patches/expo-audio@58.0.12.patch
   expo-video@58.0.14: patches/expo-video@58.0.14.patch
   expo-network@58.0.5: patches/expo-network@58.0.5.patch
+  # Xcode 27.0 compiles the dev launcher's iOS 27.1 toolbar call without the SDK that defines it.
+  expo-dev-launcher@58.0.21: patches/expo-dev-launcher@58.0.21.patch
   expo-sharing@58.0.23: patches/expo-sharing@58.0.23.patch
   # Android: an RNHostView without a scrolling descendant (an app bar's buttons) is no longer the
   # scroll target a Material bottom sheet picks, so sheet content can sit below its header.

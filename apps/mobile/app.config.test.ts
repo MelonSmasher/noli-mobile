@@ -32,3 +32,12 @@ it.each([
   expect(config.ios?.associatedDomains).toBeUndefined();
   expect(config.android?.intentFilters).toBeUndefined();
 });
+
+it("numbers store builds from the version, within what both stores accept", async () => {
+  const { storeBuildNumber } = await import("./app.config.ts");
+  expect(storeBuildNumber("0.2.0")).toBe(200);
+  expect(storeBuildNumber("1.12.3")).toBe(11203);
+  expect(() => storeBuildNumber("0.0.0")).toThrow("outside the stores");
+  expect(() => storeBuildNumber("210001.0.0")).toThrow("outside the stores");
+  expect(() => storeBuildNumber("0.100.0")).toThrow("major.minor.patch");
+});

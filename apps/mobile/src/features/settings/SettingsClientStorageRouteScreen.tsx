@@ -61,7 +61,7 @@ export function SettingsClientStorageRouteScreen() {
   const confirmClearAll = () => {
     Dialog.confirm({
       title: gt`Clear all client caches?`,
-      message: gt`This removes offline data for every environment. Connections, credentials, account data, and app preferences stay intact.`,
+      message: gt`This removes offline data for every environment. Connections, credentials and app preferences stay intact.`,
       confirmText: gt`Clear All Caches`,
       destructive: true,
       onConfirm: () => clearCache({ type: "all" }),
@@ -154,8 +154,8 @@ export function SettingsClientStorageRouteScreen() {
           </SettingsSection>
           <Text className="px-2 text-sm leading-normal text-foreground-muted">
             <T>
-              Clearing caches never removes environment connections, credentials, account data, or
-              appearance preferences.
+              Clearing caches never removes environment connections, credentials or appearance
+              preferences.
             </T>
           </Text>
           {AsyncResult.isFailure(summaryResult) || AsyncResult.isFailure(clearResult) ? (

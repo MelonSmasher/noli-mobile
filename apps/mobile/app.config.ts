@@ -12,15 +12,41 @@ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
 const isIosPersonalTeamBuild = repoEnv.NOLI_IOS_PERSONAL_TEAM === "1";
-const runtimeVersionPolicy =
-  process.env.MOBILE_VERSION_POLICY ??
-  (APP_VARIANT === "development" ? "appVersion" : "fingerprint");
+
+/** The app's version (CFBundleShortVersionString, Android versionName), matching the desktop's. */
+export const APP_VERSION = "0.2.0";
+
+/**
+ * The store build number for a version: major * 10000 + minor * 100 + patch, so 0.2.0 is 200.
+ * Android's versionCode and iOS's CFBundleVersion both use it. Each store refuses a number it has
+ * already seen and Play refuses a lower one, so minor and patch stay below 100 and pre-release
+ * versions have no number. (Old Noli Mobile's formula, kept for the existing store listings.)
+ */
+export function storeBuildNumber(version: string): number {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(version);
+  if (!match) {
+    throw new Error(
+      `The app version must be major.minor.patch with minor and patch at most 99; got ${JSON.stringify(version)}.`,
+    );
+  }
+  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const number = major * 10000 + minor * 100 + patch;
+  // Both stores need at least 1, and Google Play's largest versionCode is 2100000000.
+  if (number < 1 || number > 2_100_000_000) {
+    throw new Error(
+      `${version} gives build number ${number}, outside the stores' 1 to 2100000000.`,
+    );
+  }
+  return number;
+}
 
 const personalTeamBundleIdentifier = repoEnv.NOLI_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
+// Noli's mark (scripts/generate-android-icons.mts) on its icon's field colour, in every variant.
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
+const NOLI_MARK_FIELD = "#1D2021";
 
 if (
   isIosPersonalTeamBuild &&
@@ -36,33 +62,24 @@ const DEVELOPMENT_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIconComposerProject),
   androidAdaptiveForeground,
-  androidAdaptiveBackgroundColor: "#347FF8",
-  androidAdaptiveBackgroundImage: "./assets/android-icon-background-dev.png",
+  androidAdaptiveBackgroundColor: NOLI_MARK_FIELD,
   androidMonochromeIcon: "./assets/android-icon-mark.png",
-  androidNotificationIcon: "./assets/android-notification-icon.png",
-  androidNotificationColor: "#00639B",
 } as const;
 
 const PREVIEW_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
   androidAdaptiveForeground,
-  androidAdaptiveBackgroundColor: "#111533",
-  androidAdaptiveBackgroundImage: "./assets/android-icon-background-nightly.png",
+  androidAdaptiveBackgroundColor: NOLI_MARK_FIELD,
   androidMonochromeIcon: "./assets/android-icon-mark.png",
-  androidNotificationIcon: "./assets/android-notification-icon.png",
-  androidNotificationColor: "#7565C7",
 } as const;
 
 const RELEASE_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIconComposerProject),
   androidAdaptiveForeground,
-  androidAdaptiveBackgroundColor: "#000000",
-  androidAdaptiveBackgroundImage: undefined,
+  androidAdaptiveBackgroundColor: NOLI_MARK_FIELD,
   androidMonochromeIcon: "./assets/android-icon-mark.png",
-  androidNotificationIcon: "./assets/android-notification-icon.png",
-  androidNotificationColor: "#FFFFFF",
 } as const;
 
 const VARIANT_CONFIG = {
@@ -149,11 +166,7 @@ const config: ExpoConfig = {
   slug: "noli-mobile",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.NOLI_MOBILE_VERSION ?? "2.5.0",
-  runtimeVersion: {
-    // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
-    policy: runtimeVersionPolicy,
-  },
+  version: APP_VERSION,
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
@@ -162,6 +175,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     requireFullScreen: process.env.NOLI_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
+    buildNumber: String(storeBuildNumber(APP_VERSION)),
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
     ...(repoEnv.NOLI_IOS_TEAM_ID ? { appleTeamId: repoEnv.NOLI_IOS_TEAM_ID } : {}),
     entitlements: {
@@ -179,7 +193,7 @@ const config: ExpoConfig = {
       UIViewControllerBasedStatusBarAppearance: true,
       NSPhotoLibraryAddUsageDescription:
         "Allow Noli to save images and videos to your photo library.",
-      // For Radio, which plays in the background (section 3.3 of .noli-port/PORT-PLAN.md).
+      // For read aloud and Radio, which play in the background (section 3.3 of PORT-PLAN.md).
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
       // Capture builds disable multitasking because iPadOS otherwise ignores orientation requests.
@@ -198,11 +212,11 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    versionCode: storeBuildNumber(APP_VERSION),
+    // Cloud and adb backup; device-to-device transfer is excluded by withNoBackupStorage's rules.
+    allowBackup: false,
     adaptiveIcon: {
       backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
-      ...(variant.assets.androidAdaptiveBackgroundImage
-        ? { backgroundImage: variant.assets.androidAdaptiveBackgroundImage }
-        : {}),
       foregroundImage: variant.assets.androidAdaptiveForeground,
       monochromeImage: variant.assets.androidMonochromeIcon,
     },
@@ -259,7 +273,9 @@ const config: ExpoConfig = {
         },
       },
     ],
-    "expo-secure-store",
+    // Excludes every Android backup domain. expo-secure-store's own plugin would set the same
+    // manifest attributes, so it is not listed (section 4.1 of .noli-port/PORT-PLAN.md).
+    "./plugins/withNoBackupStorage.cjs",
     "expo-sqlite",
     ...(isIosPersonalTeamBuild
       ? [sharingPlugin]
@@ -272,9 +288,6 @@ const config: ExpoConfig = {
           shortcut_icon: {
             foregroundImage: variant.assets.androidAdaptiveForeground,
             backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
-            ...(variant.assets.androidAdaptiveBackgroundImage
-              ? { backgroundImage: variant.assets.androidAdaptiveBackgroundImage }
-              : {}),
           },
         },
       },
@@ -284,8 +297,8 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow Noli to use your microphone for voice input.",
         recordAudioAndroid: true,
-        // No picture in picture: Noli Mesh suspends in the background.
-        enableBackgroundPlayback: false,
+        // Read aloud and Radio keep playing in the background; picture in picture stays cut.
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
@@ -311,9 +324,10 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#ffffff",
+        // Evergruv's canvas, so the splash hands over to the first screen without a flash.
+        backgroundColor: "#f5f5f2",
         dark: {
-          backgroundColor: "#0a0a0a",
+          backgroundColor: "#1d2021",
         },
       },
     ],
@@ -321,12 +335,10 @@ const config: ExpoConfig = {
       "expo-build-properties",
       {
         android: {
-          minSdkVersion: 24,
-          // SDK 58 lacks Kotlin 2.3's runtime-inert annotation. R8 needs explicit InputMerger constructors for widgets.
-          extraProguardRules: [
-            "-dontwarn kotlin.MustUseReturnValues",
-            "-keep class * extends androidx.work.InputMerger { <init>(); }",
-          ].join("\n"),
+          // Mesh Core's floor (decision 8 of .noli-port/PORT-PLAN.md).
+          minSdkVersion: 26,
+          // SDK 58 lacks Kotlin 2.3's runtime-inert annotation.
+          extraProguardRules: "-dontwarn kotlin.MustUseReturnValues",
         },
         ios: {
           deploymentTarget: "18.0",
@@ -337,6 +349,7 @@ const config: ExpoConfig = {
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
+    "./plugins/withoutCameraDocumentScanner.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",

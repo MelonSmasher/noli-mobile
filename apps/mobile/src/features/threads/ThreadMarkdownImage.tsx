@@ -338,7 +338,7 @@ export function ThreadMarkdownImage(props: {
       unavailable={assetUrl._tag === "Failure"}
       unavailableDetail={
         assetUrl._tag === "Failure" && assetUrl.reason === "missing-file-access"
-          ? gt`This connection cannot read host files. Pair again with a new link to view it.`
+          ? gt`This phone may not read files on that machine. Allow it in the machine's Noli Mesh settings.`
           : undefined
       }
       knownSize={assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined}
