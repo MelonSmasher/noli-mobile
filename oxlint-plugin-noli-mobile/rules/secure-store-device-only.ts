@@ -32,6 +32,13 @@ const namesModule = (node: ESTree.Node | null | undefined) =>
 
 type Named = ESTree.Node & { readonly name: string };
 
+// A name in a type: `SecureStore.SecureStoreOptions` as a type, or `typeof SecureStore`.
+function typeOnly(identifier: ESTree.Node): boolean {
+  let parent = identifier.parent;
+  while (parent?.type === "TSQualifiedName") parent = parent.parent;
+  return parent?.type === "TSTypeReference" || parent?.type === "TSTypeQuery";
+}
+
 // `{ … } as const` and `{ … } satisfies T` are still the object.
 function unwrapped(node: ESTree.Node): ESTree.Node {
   return node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression"
@@ -58,10 +65,12 @@ export default defineRule({
     const imports: Variable[] = [];
     const calls: Array<{ node: ESTree.CallExpression; method: string }> = [];
 
+    // The variable a name refers to, as scope analysis resolved it (values and types apart); null
+    // for a global.
     const variableOf = (identifier: Named): Variable | null => {
       for (let scope: Scope | null = sourceCode.getScope(identifier); scope; scope = scope.upper) {
-        const variable = scope.set.get(identifier.name);
-        if (variable) return variable;
+        const reference = scope.references.find((entry) => entry.identifier === identifier);
+        if (reference) return reference.resolved;
       }
       return null;
     };
@@ -113,22 +122,40 @@ export default defineRule({
       return name !== null && DEVICE_ONLY_CLASSES.has(name);
     };
 
+    // An identifier passed as the options of a storage call.
+    const isOptionsArgument = (identifier: ESTree.Node): boolean => {
+      const call = identifier.parent;
+      if (call?.type !== "CallExpression") return false;
+      const method = exportName(call.callee as ESTree.Node);
+      const index = method === null ? undefined : OPTIONS_ARGUMENT.get(method);
+      return index !== undefined && call.arguments[index] === identifier;
+    };
+
     const keepsToDevice = (argument: ESTree.Node | undefined): boolean => {
       if (!argument) return false;
       const options = unwrapped(argument);
       if (options.type === "ObjectExpression") return objectKeepsToDevice(options);
       if (options.type !== "Identifier") return false;
-      // The one binding the name resolves to must be a const object literal.
-      const definitions = variableOf(options)?.defs ?? [];
+      // The one binding the name resolves to: a const name bound to an object literal, used only as
+      // the options of storage calls, so nothing can change it after its declaration.
+      const variable = variableOf(options);
+      const definitions = variable?.defs ?? [];
       const definition = definitions[0];
-      if (definitions.length !== 1 || definition?.type !== "Variable") return false;
+      if (!variable || definitions.length !== 1 || definition?.type !== "Variable") return false;
       const declarator = definition.node;
       const declaration = definition.parent;
       if (
         declarator.type !== "VariableDeclarator" ||
+        declarator.id.type !== "Identifier" ||
         declaration?.type !== "VariableDeclaration" ||
         declaration.kind !== "const" ||
-        !declarator.init
+        !declarator.init ||
+        !variable.references.every(
+          (reference) =>
+            reference.init ||
+            typeOnly(reference.identifier as ESTree.Node) ||
+            isOptionsArgument(reference.identifier as ESTree.Node),
+        )
       ) {
         return false;
       }
@@ -136,10 +163,11 @@ export default defineRule({
       return init.type === "ObjectExpression" && objectKeepsToDevice(init);
     };
 
-    // A reference to a storage function, or to the namespace, other than a direct call.
+    // A reference to a storage function, or to the namespace, other than a direct call. A cast or
+    // `satisfies` around one is a value too, so only type positions are exempt.
     const escapes = (identifier: ESTree.Node, namespace: boolean): boolean => {
       const parent = identifier.parent;
-      if (!parent || parent.type.startsWith("TS")) return false;
+      if (!parent || typeOnly(identifier)) return false;
       if (!namespace) return !(parent.type === "CallExpression" && parent.callee === identifier);
       if (parent.type !== "MemberExpression" || parent.object !== identifier || parent.computed) {
         return true;
@@ -155,10 +183,18 @@ export default defineRule({
         imports.push(...sourceCode.getDeclaredVariables(node));
       },
       ExportNamedDeclaration(node) {
-        if (namesModule(node.source)) context.report({ node, message: LOAD_MESSAGE });
+        const typesOnly =
+          node.exportKind === "type" ||
+          (node.specifiers.length > 0 &&
+            node.specifiers.every((specifier) => specifier.exportKind === "type"));
+        if (namesModule(node.source) && !typesOnly) {
+          context.report({ node, message: LOAD_MESSAGE });
+        }
       },
       ExportAllDeclaration(node) {
-        if (namesModule(node.source)) context.report({ node, message: LOAD_MESSAGE });
+        if (namesModule(node.source) && node.exportKind !== "type") {
+          context.report({ node, message: LOAD_MESSAGE });
+        }
       },
       ImportExpression(node) {
         if (namesModule(node.source as ESTree.Node))
@@ -168,6 +204,7 @@ export default defineRule({
         if (
           node.callee.type === "Identifier" &&
           node.callee.name === "require" &&
+          variableOf(node.callee) === null &&
           namesModule(node.arguments[0] as ESTree.Node)
         ) {
           context.report({ node, message: LOAD_MESSAGE });

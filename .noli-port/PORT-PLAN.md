@@ -706,8 +706,8 @@ So both wait behind one gate, which runs in order:
 - Elsewhere upstream passes none (`t3:apps/mobile/src/persistence/mobile-secure-storage.ts:39-41`), so its items can travel in device backups and migrations.
 - These classes keep an item from migrating to another device through a backup or restore; it can still be backed up and restored to this one. The class takes effect on iOS writes (expo-secure-store applies it when it adds or updates an item, so an existing item takes it on its next write). Reads and deletes pass the same options for consistency. Android ignores it: `withNoBackupStorage` and Keystore keys that cannot be exported cover that side.
 - The lint rule `noli-mobile/secure-store-device-only` (M1a) reports, anywhere in `apps/mobile` outside tests:
-  - any expo-secure-store read, write or delete that does not pass one of these two classes in an inline or `const` object literal without spreads or computed keys;
-  - any use of its storage functions other than a direct call;
+  - any expo-secure-store read, write or delete that does not pass one of these two classes in an inline object literal, or a `const` one used only as storage options, without spreads or computed keys;
+  - any use of its storage functions or namespace other than a direct call, casts included;
   - a re-export, `require()` or `import()` of the module.
   So a call that upstream adds cannot fall back to the default.
 

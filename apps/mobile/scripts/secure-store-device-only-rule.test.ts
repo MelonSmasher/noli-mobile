@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 // The lint rule that keeps expo-secure-store items on this device
@@ -67,8 +68,45 @@ export const adapter = { getItem: SecureStore.getItemAsync };`,
     source: `export { setItemAsync } from "expo-secure-store";
 export * from "expo-secure-store";
 export const a = () => require("expo-secure-store");
-export const b = () => import("expo-secure-store");`,
+export const b = () => import("expo-secure-store");
+export type { SecureStoreOptions } from "expo-secure-store";
+export function local(require: (name: string) => unknown) {
+  return require("expo-secure-store");
+}`,
     reports: 4,
+  },
+  "wrappers.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+import { setItemAsync as save } from "expo-secure-store";
+const write = save as (key: string, value: string) => Promise<void>;
+export const a = () => write("key", "value");
+export const b = () => (SecureStore as typeof SecureStore).setItemAsync("key", "value");
+export const c = () => save satisfies unknown;`,
+    reports: 3,
+  },
+  "mutation.ts": {
+    source: `import * as SecureStore from "expo-secure-store";
+export function a() {
+  const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+  options.keychainAccessible = SecureStore.WHEN_UNLOCKED;
+  return SecureStore.setItemAsync("key", "value", options);
+}
+export function b() {
+  const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+  Object.assign(options, { keychainAccessible: SecureStore.WHEN_UNLOCKED });
+  return SecureStore.setItemAsync("key", "value", options);
+}
+export function c() {
+  const { options } = {
+    options: { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY },
+  };
+  return SecureStore.setItemAsync("key", "value", options);
+}
+export function d() {
+  const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+  return [SecureStore.getItemAsync("key", options), SecureStore.deleteItemAsync("key", options)];
+}`,
+    reports: 3,
   },
   "scope.ts": {
     source: `import * as SecureStore from "expo-secure-store";
@@ -87,8 +125,13 @@ export function third(shared: object) {
 let mutable = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 export const fourth = () => SecureStore.setItemAsync("key", "value", mutable);
 export const used = shared;
-mutable = {};`,
-    reports: 3,
+mutable = {};
+export function fifth() {
+  type SecureStore = string;
+  const label: SecureStore = "key";
+  return SecureStore.setItemAsync(label, "value");
+}`,
+    reports: 4,
   },
   "overrides.ts": {
     source: `import * as SecureStore from "expo-secure-store";
@@ -172,11 +215,29 @@ function lintFixtures(): Map<string, number> {
 }
 
 describe("noli-mobile/secure-store-device-only", () => {
-  it("is on for the app's own source in the root lint config", () => {
-    const config = NodeFS.readFileSync(NodePath.join(ROOT, "vite.config.ts"), "utf8");
-    expect(config).toMatch(
-      /files: \["apps\/mobile\/\*\*"\],\s*excludeFiles: \["\*\*\/\*\.test\.\{ts,tsx\}"\],\s*rules: \{ "noli-mobile\/secure-store-device-only": "error" \}/,
-    );
+  it("is on for the app's own source in the root lint config", async () => {
+    const { default: config } = (await import(
+      NodeURL.pathToFileURL(NodePath.join(ROOT, "vite.config.ts")).href
+    )) as {
+      default: {
+        lint: {
+          jsPlugins: ReadonlyArray<unknown>;
+          overrides: ReadonlyArray<{
+            files: ReadonlyArray<string>;
+            excludeFiles?: ReadonlyArray<string>;
+            rules?: Record<string, unknown>;
+          }>;
+        };
+      };
+    };
+    expect(config.lint.jsPlugins).toContain("./oxlint-plugin-noli-mobile/index.ts");
+    expect(
+      config.lint.overrides.filter(
+        (override) =>
+          override.rules?.["noli-mobile/secure-store-device-only"] === "error" &&
+          override.files.includes("apps/mobile/**"),
+      ),
+    ).toHaveLength(1);
   });
 
   it("reports every read, write and delete without a class that stays on this device", () => {
