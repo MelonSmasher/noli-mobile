@@ -145,7 +145,7 @@ describe("the runtime's storage", () => {
       runLegacyWipe: () => wipe.promise,
       openStorage: async () => ({
         state: "ready",
-        storage: { database: {} as never, discarded: null },
+        storage: { database: {} as never, discarded: null, sealedDirectoryUri: "file:///sealed" },
       }),
       onRetrySignal: () => ({ remove: () => {} }),
       onStuck: () => {},

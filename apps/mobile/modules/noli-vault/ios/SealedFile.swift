@@ -29,7 +29,7 @@ enum SealedFile {
         /// Records up to and including this one.
         let count: UInt32
     }
-    /// Upper bound for one record (the attachment store writes ≤ 256 KiB chunks).
+    /// Upper bound for one record (`sealFile` writes `fileRecord`, 4 MiB, per record).
     static let maxRecord = 64 * 1024 * 1024
     private static let overhead = 12 + 16
     private static let dataKind: UInt8 = 0
@@ -79,6 +79,125 @@ enum SealedFile {
             plain.append(opened)
             offset = next
             index += 1
+        }
+        // No end record: cut short (or only the magic).
+        throw SealedFileError.unreadable
+    }
+
+    /// The plaintext each record of `sealFile` holds.
+    static let fileRecord = 4 * 1024 * 1024
+
+    /// Seals the whole of `source` into `url`, `fileRecord` bytes per record, so memory stays bounded
+    /// by one record. It is written beside `url` and moved into place only once every record and the
+    /// end record are in, so a read that fails part way leaves no shorter file.
+    static func sealFile(_ source: URL, to url: URL, key: SymmetricKey) throws {
+        let part = URL(fileURLWithPath: url.path + ".sealing")
+        do {
+            let input: FileHandle
+            do {
+                input = try FileHandle(forReadingFrom: source)
+            } catch {
+                throw SealedFileError.ioFailure
+            }
+            defer { try? input.close() }
+            guard
+                FileManager.default.createFile(
+                    atPath: part.path, contents: magic,
+                    attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]),
+                let output = try? FileHandle(forWritingTo: part)
+            else {
+                throw SealedFileError.ioFailure
+            }
+            defer { try? output.close() }
+            try output.seekToEnd()
+            var index: UInt32 = 0
+            var total: UInt64 = 0
+            while true {
+                let more: Bool = try autoreleasepool {
+                    // Nil is the end of the file; a failed read throws.
+                    let chunk = try input.read(upToCount: fileRecord) ?? Data()
+                    if chunk.isEmpty { return false }
+                    try output.write(contentsOf: try seal(chunk, index: index, kind: dataKind, key: key))
+                    index += 1
+                    total += UInt64(chunk.count)
+                    // Only an empty read ends the file: a short one never ends it early.
+                    return true
+                }
+                if !more { break }
+            }
+            try output.write(contentsOf: try seal(lengthBytes(total), index: index, kind: endKind, key: key))
+            try output.synchronize()
+            // rename(2) replaces an earlier seal in one step: it is never gone without its successor.
+            guard rename(part.path, url.path) == 0 else { throw SealedFileError.ioFailure }
+        } catch let error as SealedFileError {
+            try? FileManager.default.removeItem(at: part)
+            throw error
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            throw SealedFileError.ioFailure
+        }
+    }
+
+    /// Decrypts `url` into `destination` one record at a time, so memory stays bounded by one record
+    /// whatever the file's size. `destination` is replaced; after a failure it may hold part of the
+    /// plaintext, and the caller deletes it.
+    static func restore(_ url: URL, to destination: URL, key: SymmetricKey) throws {
+        let input: FileHandle
+        let size: UInt64
+        do {
+            input = try FileHandle(forReadingFrom: url)
+            size = try input.seekToEnd()
+            try input.seek(toOffset: 0)
+        } catch {
+            throw SealedFileError.ioFailure
+        }
+        defer { try? input.close() }
+        guard (try? input.read(upToCount: magic.count)) == magic else { throw SealedFileError.unreadable }
+        guard FileManager.default.createFile(atPath: destination.path, contents: nil),
+            let output = try? FileHandle(forWritingTo: destination)
+        else {
+            throw SealedFileError.ioFailure
+        }
+        defer { try? output.close() }
+        var offset = UInt64(magic.count)
+        var index: UInt32 = 0
+        var total: UInt64 = 0
+        while offset < size {
+            let done: Bool = try autoreleasepool {
+                guard size - offset >= 4, let header = try? input.read(upToCount: 4), header.count == 4 else {
+                    throw SealedFileError.unreadable
+                }
+                let length = Int(bigEndian(header))
+                let start = offset + 4
+                guard length >= overhead, length <= maxRecord + overhead, size - start >= UInt64(length),
+                    let record = try? input.read(upToCount: length), record.count == length
+                else {
+                    throw SealedFileError.unreadable
+                }
+                let isLast = start + UInt64(length) == size
+                let opened = try open(record, index: index, kind: isLast ? endKind : dataKind, key: key)
+                if isLast {
+                    guard opened.count == 8, total == bigEndian64(opened) else { throw SealedFileError.unreadable }
+                    return true
+                }
+                do {
+                    try output.write(contentsOf: opened)
+                } catch {
+                    throw SealedFileError.ioFailure
+                }
+                total += UInt64(opened.count)
+                offset = start + UInt64(length)
+                index += 1
+                return false
+            }
+            if done {
+                do {
+                    try output.synchronize()
+                } catch {
+                    throw SealedFileError.ioFailure
+                }
+                return
+            }
         }
         // No end record: cut short (or only the magic).
         throw SealedFileError.unreadable

@@ -36,4 +36,12 @@ describe("owned attachment paths", () => {
       ),
     ).toBeNull();
   });
+
+  it("keys a sealed attachment's working copy the same after an iOS container move", () => {
+    const working = (container: string) =>
+      `file:///var/mobile/Containers/Data/Application/${container}/Library/Caches/noli-cache/noli-composer-attachments/${FILE_NAME}`;
+    expect(composerAttachmentFileReferenceKey(working(OLD_CONTAINER))).toBe(
+      composerAttachmentFileReferenceKey(working(CURRENT_CONTAINER)),
+    );
+  });
 });

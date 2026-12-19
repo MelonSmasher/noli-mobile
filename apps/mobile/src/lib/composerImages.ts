@@ -19,11 +19,11 @@ import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { estimateBase64ByteSize } from "./base64";
 import {
-  COMPOSER_ATTACHMENT_DIRECTORY,
   isComposerAttachmentFileRetained,
-  resolveOwnedComposerAttachmentFileUri,
   isDocumentPickerCacheFile,
 } from "./composerAttachmentFiles";
+import { composerAttachmentStore } from "./composerAttachmentStore";
+import { holdWhileInUse } from "./purgedCacheFiles";
 import { imageMimeType, imageMimeTypeFromBytes } from "@noli/shared/image";
 import { videoMimeType } from "@noli/shared/video";
 import {
@@ -72,11 +72,13 @@ export async function createPastedTextComposerAttachment(input: {
     throw new Error(fileAttachmentTooLargeMessage(input.name, input.maxBytes, m));
   }
 
-  const { Directory, File, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, COMPOSER_ATTACHMENT_DIRECTORY);
+  const { Directory, File } = await import("expo-file-system");
+  const store = composerAttachmentStore();
+  const { root, name } = store.directory();
+  const directory = new Directory(root, name);
   directory.create({ idempotent: true, intermediates: true });
   const file = new File(directory, `${uuidv4()}-${input.name}`);
-  await writeFileAtomically(file, input.text);
+  await keepSealed(file, () => writeFileAtomically(file, input.text));
   return {
     id: uuidv4(),
     type: "file",
@@ -149,13 +151,41 @@ function safeComposerAttachmentName(name: string): string {
   return name.replace(/[^\w. -]/g, "-") || "file";
 }
 
+/**
+ * Writes an attachment file the app owns, then seals it (section 9.3 of .noli-port/PORT-PLAN.md).
+ * It is held through purges until sealed; a failed write or seal leaves nothing behind.
+ */
+async function keepSealed(
+  file: { readonly uri: string; readonly exists: boolean; delete(): void },
+  write: () => Promise<void>,
+): Promise<void> {
+  const store = composerAttachmentStore();
+  const release = holdWhileInUse(file.uri);
+  try {
+    await write();
+    await store.seal(file.uri);
+  } catch (error) {
+    try {
+      if (file.exists) file.delete();
+      await store.remove(file.uri);
+    } catch (cleanupError) {
+      console.warn("[composer-attachments] could not remove a partial attachment", cleanupError);
+    }
+    throw error;
+  } finally {
+    release();
+  }
+}
+
 export async function persistComposerAttachmentFile(
   uri: string,
   name: string,
   maxBytes?: number,
 ): Promise<string> {
-  const { Directory, File, FileMode, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, COMPOSER_ATTACHMENT_DIRECTORY);
+  const { Directory, File } = await import("expo-file-system");
+  const store = composerAttachmentStore();
+  const folder = store.directory();
+  const directory = new Directory(folder.root, folder.name);
   directory.create({ idempotent: true, intermediates: true });
   const prefix = `${uuidv4()}-`;
   // The basename is ASCII. Keep its tail for the extension within the 255-byte filesystem limit.
@@ -164,76 +194,65 @@ export async function persistComposerAttachmentFile(
     directory,
     prefix + safeComposerAttachmentName(name).slice(-nameBudget),
   );
-  const source = new File(uri);
+  // A copy from another attachment of this app reads its working copy, written again if purged.
+  const lease = await store.acquire(uri);
+  try {
+    const source = new File(lease?.uri ?? uri);
+    await keepSealed(destination, () => copyAttachmentFile(source, destination, name, maxBytes));
+  } finally {
+    lease?.release();
+  }
+  return destination.uri;
+}
+
+async function copyAttachmentFile(
+  source: InstanceType<typeof import("expo-file-system").File>,
+  destination: InstanceType<typeof import("expo-file-system").File>,
+  name: string,
+  maxBytes: number | undefined,
+): Promise<void> {
+  const { FileMode } = await import("expo-file-system");
   const sourceSize = source.size;
   if (
     maxBytes !== undefined &&
-    (sourceSize === null || (sourceSize === 0 && uri.startsWith("content:")))
+    (sourceSize === null || (sourceSize === 0 && source.uri.startsWith("content:")))
   ) {
     destination.create();
+    const reader = source.open(FileMode.ReadOnly);
     try {
-      const reader = source.open(FileMode.ReadOnly);
+      const writer = destination.open(FileMode.WriteOnly);
       try {
-        const writer = destination.open(FileMode.WriteOnly);
-        try {
-          let copiedBytes = 0;
-          while (true) {
-            const chunk = await reader.readBytes(
-              Math.min(ATTACHMENT_COPY_CHUNK_BYTES, maxBytes - copiedBytes + 1),
-            );
-            if (chunk.byteLength === 0) {
-              break;
-            }
-            copiedBytes += chunk.byteLength;
-            if (copiedBytes > maxBytes) {
-              throw new Error(fileAttachmentTooLargeMessage(name, maxBytes, m));
-            }
-            await writer.writeBytes(chunk);
+        let copiedBytes = 0;
+        while (true) {
+          const chunk = await reader.readBytes(
+            Math.min(ATTACHMENT_COPY_CHUNK_BYTES, maxBytes - copiedBytes + 1),
+          );
+          if (chunk.byteLength === 0) {
+            break;
           }
-        } finally {
-          writer.close();
+          copiedBytes += chunk.byteLength;
+          if (copiedBytes > maxBytes) {
+            throw new Error(fileAttachmentTooLargeMessage(name, maxBytes, m));
+          }
+          await writer.writeBytes(chunk);
         }
       } finally {
-        reader.close();
+        writer.close();
       }
-    } catch (error) {
-      if (destination.exists) {
-        destination.delete();
-      }
-      throw error;
+    } finally {
+      reader.close();
     }
-    return destination.uri;
+    return;
   }
-
   if (maxBytes !== undefined && sourceSize !== null && sourceSize > maxBytes) {
     throw new Error(fileAttachmentTooLargeMessage(name, maxBytes, m));
   }
-  try {
-    await source.copy(destination);
-  } catch (error) {
-    // Failed copies may leave untracked partial files; delete before surfacing failure.
-    try {
-      if (destination.exists) {
-        destination.delete();
-      }
-    } catch (cleanupError) {
-      console.warn("[composer-attachments] could not remove a partial copy", cleanupError);
-    }
-    throw error;
-  }
+  await source.copy(destination);
   // Android content streams may exceed reported size; validate the persisted copy.
   const copiedSize = destination.size;
   if (maxBytes !== undefined && copiedSize !== null && copiedSize > maxBytes) {
-    try {
-      if (destination.exists) {
-        destination.delete();
-      }
-    } catch (cleanupError) {
-      console.warn("[composer-attachments] could not remove an oversized copy", cleanupError);
-    }
     throw new Error(fileAttachmentTooLargeMessage(name, maxBytes, m));
   }
-  return destination.uri;
 }
 
 async function ownedComposerImageAttachment(input: {
@@ -268,15 +287,10 @@ async function ownedComposerImageAttachment(input: {
 
 export async function removePersistedComposerAttachmentFile(uri: string): Promise<void> {
   try {
-    const { File, Paths } = await import("expo-file-system");
-    const ownedUri = resolveOwnedComposerAttachmentFileUri(uri, Paths.document.uri);
-    if (ownedUri === null || isComposerAttachmentFileRetained(ownedUri)) {
+    if (isComposerAttachmentFileRetained(uri)) {
       return;
     }
-    const file = new File(ownedUri);
-    if (file.exists) {
-      file.delete();
-    }
+    await composerAttachmentStore().remove(uri);
   } catch (error) {
     console.warn("[composer-attachments] could not remove local file", error);
   }
@@ -411,17 +425,20 @@ export async function pickComposerFiles(input: {
           const candidate = await fitComposerImageFile({ uri: fileUri, mimeType }).catch(() => {
             throw new Error(m(msg`'${{ name }}' is empty or could not be read.`));
           });
-          const fitted =
-            candidate !== null && candidate.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-              ? candidate
-              : null;
-          if (fitted !== null) {
-            fileUri = await persistComposerAttachmentFile(
-              fitted.uri,
-              name,
-              PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-            );
-            await removePersistedComposerAttachmentFile(attachment.fileUri);
+          try {
+            if (candidate !== null && candidate.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+              fileUri = await persistComposerAttachmentFile(
+                candidate.uri,
+                name,
+                PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+              );
+              await removePersistedComposerAttachmentFile(attachment.fileUri);
+            }
+          } finally {
+            // Every resized copy, kept or not, is plaintext outside the purged cache directory.
+            if (candidate !== null && candidate.uri !== attachment.fileUri) {
+              await removeTemporaryPhoto(candidate.uri);
+            }
           }
         } catch (cause) {
           await removePersistedComposerAttachmentFile(attachment.fileUri);

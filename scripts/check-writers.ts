@@ -147,7 +147,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "iOS file write",
-    /\.(?:createFile|copyItem|moveItem|replaceItem(?:At)?|linkItem|createDirectory|createSymbolicLink)\(|\.write\(\s*to(?:File)?:|\bFileHandle\(\s*forWriting|\bOutputStream\(\s*(?:url|toFileAtPath)|\bwriteTo(?:File|URL):|\bfopen\(/g,
+    /\.(?:createFile|copyItem|moveItem|replaceItem(?:At)?|linkItem|createDirectory|createSymbolicLink)\(|\.write\(\s*to(?:File)?:|\bFileHandle\(\s*forWriting|\bOutputStream\(\s*(?:url|toFileAtPath)|\bwriteTo(?:File|URL):|\b(?:fopen|rename)\(/g,
     [
       "FileManager.default.createFile(atPath: path, contents: data)",
       "try FileManager.default.copyItem(at: a, to: b)",
@@ -157,6 +157,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "FileHandle(forWritingTo: url)",
       "[data writeToFile:path atomically:YES]",
       'fopen(path, "w")',
+      "rename(part.path, url.path)",
     ],
   ],
   [
@@ -337,8 +338,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/SealedFile.kt`,
     "Android file write",
-    6,
-    "sealed files",
+    10,
+    "sealed files (sealed whole from a file and published by rename), and their plaintext restored into the purged cache directory",
   ],
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/VaultKeyStore.kt`,
@@ -352,7 +353,19 @@ const ALLOWED: ReadonlyArray<
     1,
     "creates the vault's storage directory",
   ],
-  [`${APP}/modules/noli-vault/ios/SealedFile.swift`, "iOS file write", 1, "sealed files"],
+  [
+    `${APP}/modules/noli-vault/ios/SealedFile.swift`,
+    "iOS file write",
+    6,
+    "sealed files (sealed whole from a file and published by rename), and their plaintext restored into the purged cache directory",
+  ],
+  // Composer attachment files earlier 0.2 builds left in Documents, sealed and then deleted.
+  [
+    `${APP}/src/lib/composerAttachmentVaultNative.ts`,
+    "Paths.document",
+    1,
+    "seals the attachment files earlier 0.2 builds left in Documents, then deletes them",
+  ],
   // WebViews keep nothing: their website data stores are non-persistent.
   [
     `${APP}/modules/noli-preview-tunnel/ios/NoliTunnelWebView.swift`,
@@ -452,31 +465,6 @@ const ALLOWED: ReadonlyArray<
     "Paths.document",
     1,
     "opt-in diagnostics turned on at bundle time; ids and hashes only, never source or payloads",
-  ],
-  // Composer attachment files, which the next M1b PR seals through the vault.
-  [
-    `${APP}/src/lib/composerImages.ts`,
-    "Paths.document",
-    3,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/components/ComposerAttachmentStrip.tsx`,
-    "Paths.document",
-    1,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/lib/attachmentUpload.ts`,
-    "Paths.document",
-    2,
-    "composer attachment files (sealed in the next M1b PR)",
-  ],
-  [
-    `${APP}/src/lib/localAttachmentPreview.ts`,
-    "Paths.document",
-    1,
-    "composer attachment files (sealed in the next M1b PR)",
   ],
   // The share inbox, which the share inbox PR moves to Shares-v2 and the vault.
   [

@@ -7,12 +7,15 @@ import { imageMimeType } from "@noli/shared/image";
 import { videoMimeType } from "@noli/shared/video";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { Paths } from "expo-file-system";
 import { Image, Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
 import { AppActivityIndicator } from "./ui/AppActivityIndicator";
-import { MaterializedPreviewKey, materializedPreviewAtom } from "../lib/composerImagePreview";
+import {
+  MaterializedPreviewKey,
+  composerAttachmentWorkingCopyAtom,
+  materializedPreviewAtom,
+} from "../lib/composerImagePreview";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import {
   isFileBackedComposerAttachment,
@@ -20,7 +23,6 @@ import {
   type DraftComposerFileAttachment,
   type DraftComposerImageAttachment,
 } from "../lib/composerImages";
-import { resolveOwnedComposerAttachmentFileUri } from "../lib/composerAttachmentFiles";
 import { rememberDraftImage } from "../lib/sentImageHandoff";
 import { VideoAttachmentTile } from "./VideoAttachmentTile";
 import { type MediaActionsSource } from "../lib/mediaActionsSource";
@@ -122,15 +124,16 @@ function useComposerImagePreviewUri(attachment: DraftComposerImageAttachment): s
   const { fileUri, previewUri } = attachment;
   const inlinePreview = fileUri === undefined && previewUri.startsWith("data:");
   const materialized = useAtomValue(
-    inlinePreview
-      ? materializedPreviewAtom(new MaterializedPreviewKey(attachment))
-      : noMaterializedPreview,
+    fileUri !== undefined
+      ? composerAttachmentWorkingCopyAtom(fileUri)
+      : inlinePreview
+        ? materializedPreviewAtom(new MaterializedPreviewKey(attachment))
+        : noMaterializedPreview,
   );
   if (fileUri !== undefined) {
-    // Reinstalls move the app container, so a stored file URI may point at the old one.
-    const owned = resolveOwnedComposerAttachmentFileUri(fileUri, Paths.document.uri);
-    if (owned !== null) return owned;
-    return previewUri.startsWith("data:") ? fileUri : previewUri;
+    // The working copy, written again from the sealed file when a purge removed it.
+    if (!AsyncResult.isSuccess(materialized)) return null;
+    return materialized.value ?? (previewUri.startsWith("data:") ? fileUri : previewUri);
   }
   if (inlinePreview) {
     if (!AsyncResult.isSuccess(materialized)) return null;

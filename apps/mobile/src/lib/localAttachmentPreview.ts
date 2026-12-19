@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { Atom, AsyncResult } from "effect/reactivity";
 
 import type { FileBackedComposerAttachment } from "./composerImages";
-import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
+import { composerAttachmentStore, type ComposerAttachmentLease } from "./composerAttachmentStore";
 import { shareLocalAttachment, type AttachmentPreviewFile } from "./attachmentDownload";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 
@@ -20,17 +20,21 @@ export async function loadLocalAttachmentPreview(
   signal: AbortSignal,
 ): Promise<AttachmentPreviewFile | null> {
   if (signal.aborted) return null;
-  const release = retainComposerAttachmentFileForPreview(attachment);
+  const retention = retainComposerAttachmentFileForPreview(attachment);
+  // The working copy is held through purges while the preview shows it.
+  let lease: ComposerAttachmentLease | null = null;
+  const release = () => {
+    lease?.release();
+    retention();
+  };
   try {
-    const { File, Paths } = await import("expo-file-system");
+    const { File } = await import("expo-file-system");
     if (signal.aborted) {
       release();
       return null;
     }
-    const uri =
-      resolveOwnedComposerAttachmentFileUri(attachment.fileUri, Paths.document.uri) ??
-      attachment.fileUri;
-    const file = new File(uri);
+    lease = await composerAttachmentStore().acquire(attachment.fileUri);
+    const file = new File(lease?.uri ?? attachment.fileUri);
     if (!file.exists) {
       throw new Error("The local attachment file is missing.");
     }

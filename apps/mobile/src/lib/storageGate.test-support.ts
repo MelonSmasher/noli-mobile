@@ -13,7 +13,11 @@ export function openStorageGateForTests(database: unknown): Promise<void> {
     runLegacyWipe: async () => "already-done",
     openStorage: async () => ({
       state: "ready",
-      storage: { database: database as SQLiteDatabase, discarded: null },
+      storage: {
+        database: database as SQLiteDatabase,
+        discarded: null,
+        sealedDirectoryUri: "file:///sealed",
+      },
     }),
     onRetrySignal: () => ({ remove: () => {} }),
     onStuck: () => {},

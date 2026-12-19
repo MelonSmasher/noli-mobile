@@ -244,6 +244,69 @@ final class CacheVaultTests: XCTestCase {
         }
     }
 
+    func testRestoreDecryptsRecordByRecordIntoAFile() throws {
+        try seed()
+        let chunks = (0..<5).map { index in Data(repeating: UInt8(index), count: 70_000) }
+        for (index, chunk) in chunks.enumerated() {
+            try vault.sealedWrite(name: "big", bytes: chunk, append: index > 0)
+        }
+        let restored = attachments.deletingLastPathComponent().appendingPathComponent("restored.bin")
+        try vault.sealedRestore(name: "big", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), chunks.reduce(Data(), +))
+
+        let url = attachments.appendingPathComponent("big")
+        var bytes = try Data(contentsOf: url)
+        bytes[bytes.count - 1] ^= 0x01
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try vault.sealedRestore(name: "big", to: restored)) {
+            XCTAssertEqual($0 as? SealedFileError, .unreadable)
+        }
+    }
+
+    func testSealsAWholeFileInRecordsAndRestoresIt() throws {
+        try seed()
+        let source = attachments.deletingLastPathComponent().appendingPathComponent("source.bin")
+        let bytes = Data((0..<(SealedFile.fileRecord * 2 + 1234)).map { UInt8($0 % 251) })
+        try bytes.write(to: source)
+        try vault.sealedWriteFile(name: "whole", from: source)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("whole.sealing").path))
+        let (_, records) = sealedRecords(try Data(contentsOf: attachments.appendingPathComponent("whole")))
+        XCTAssertEqual(records.count, 4, "three data records and the end record")
+        let restored = attachments.deletingLastPathComponent().appendingPathComponent("whole.out")
+        try vault.sealedRestore(name: "whole", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), bytes)
+
+        let missing = attachments.deletingLastPathComponent().appendingPathComponent("missing.bin")
+        // A seal that fails leaves the earlier one whole.
+        XCTAssertThrowsError(try vault.sealedWriteFile(name: "whole", from: missing))
+        try vault.sealedRestore(name: "whole", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), bytes)
+        XCTAssertThrowsError(try vault.sealedWriteFile(name: "never", from: missing))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("never").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("never.sealing").path))
+    }
+
+    func testSealsFilesEndingOnARecordBoundaryAndEmptyFiles() throws {
+        try seed()
+        let folder = attachments.deletingLastPathComponent()
+        for (name, size) in [("exact", SealedFile.fileRecord), ("empty", 0)] {
+            let source = folder.appendingPathComponent("\(name).bin")
+            let bytes = Data((0..<size).map { UInt8($0 % 13) })
+            try bytes.write(to: source)
+            try vault.sealedWriteFile(name: name, from: source)
+            let restored = folder.appendingPathComponent("\(name).out")
+            try vault.sealedRestore(name: name, to: restored)
+            XCTAssertEqual(try Data(contentsOf: restored), bytes, name)
+        }
+        // A new seal replaces an earlier one whole.
+        let source = folder.appendingPathComponent("again.bin")
+        try Data("second".utf8).write(to: source)
+        try vault.sealedWriteFile(name: "exact", from: source)
+        let restored = folder.appendingPathComponent("again.out")
+        try vault.sealedRestore(name: "exact", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), Data("second".utf8))
+    }
+
     func testSealedRecordsCannotBeReordered() throws {
         try seed()
         try vault.sealedWrite(name: "r", bytes: Data("aaaa".utf8), append: false)

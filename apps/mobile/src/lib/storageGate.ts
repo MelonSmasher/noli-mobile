@@ -153,6 +153,8 @@ export function createStorageGate<Opened>(): StorageGate<Opened> {
 /** What the app's gate opens: the SQLCipher database, and why an unreadable one was replaced. */
 export interface OpenedStorage {
   readonly database: SQLiteDatabase;
+  /** The vault's sealed files (composer attachments), as a file URL. */
+  readonly sealedDirectoryUri: string;
   readonly discarded: CacheDiscard | null;
 }
 

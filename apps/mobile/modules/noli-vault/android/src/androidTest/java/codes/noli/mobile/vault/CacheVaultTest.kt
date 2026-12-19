@@ -225,6 +225,59 @@ class CacheVaultTest {
     }
 
     @Test
+    fun restoreDecryptsRecordByRecordIntoAFile() {
+        seed()
+        val chunks = (0 until 5).map { index -> ByteArray(70_000) { index.toByte() } }
+        chunks.forEachIndexed { index, chunk -> vault.sealedWrite("big", chunk, append = index > 0) }
+        val restored = File(directory, "restored.bin")
+        vault.sealedRestore("big", restored)
+        assertArrayEquals(chunks.reduce { all, chunk -> all + chunk }, restored.readBytes())
+
+        val file = File(attachments, "big")
+        val bytes = file.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
+        file.writeBytes(bytes)
+        assertThrows<SealedFileUnreadable> { vault.sealedRestore("big", restored) }
+    }
+
+    @Test
+    fun sealsAWholeFileInRecordsAndRestoresIt() {
+        seed()
+        val source = File(directory, "source.bin")
+        val bytes = ByteArray(SealedFile.FILE_RECORD * 2 + 1234) { (it % 251).toByte() }
+        source.writeBytes(bytes)
+        vault.sealedWriteFile("whole", source)
+        assertFalse(File(attachments, "whole.sealing").exists())
+        val (_, records) = sealedRecords(File(attachments, "whole").readBytes())
+        assertEquals("three data records and the end record", 4, records.size)
+        val restored = File(directory, "whole.out")
+        vault.sealedRestore("whole", restored)
+        assertArrayEquals(bytes, restored.readBytes())
+
+        // A seal that fails leaves the earlier one whole.
+        assertThrows<java.io.FileNotFoundException> { vault.sealedWriteFile("whole", File(directory, "missing.bin")) }
+        vault.sealedRestore("whole", restored)
+        assertArrayEquals(bytes, restored.readBytes())
+        assertThrows<java.io.FileNotFoundException> { vault.sealedWriteFile("never", File(directory, "missing.bin")) }
+        assertFalse(File(attachments, "never").exists())
+        assertFalse(File(attachments, "never.sealing").exists())
+    }
+
+    @Test
+    fun sealsFilesEndingOnARecordBoundaryAndEmptyFiles() {
+        seed()
+        for ((name, size) in listOf("exact" to SealedFile.FILE_RECORD, "empty" to 0)) {
+            val source = File(directory, "$name.bin")
+            val bytes = ByteArray(size) { (it % 13).toByte() }
+            source.writeBytes(bytes)
+            vault.sealedWriteFile(name, source)
+            val restored = File(directory, "$name.out")
+            vault.sealedRestore(name, restored)
+            assertArrayEquals(name, bytes, restored.readBytes())
+        }
+    }
+
+    @Test
     fun sealedRecordsCannotBeReordered() {
         seed()
         vault.sealedWrite("r", "aaaa".toByteArray(), append = false)

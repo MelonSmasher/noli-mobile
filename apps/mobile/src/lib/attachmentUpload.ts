@@ -24,7 +24,7 @@ import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession, readEnvironmentScope } from "../state/session";
-import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
+import { composerAttachmentStore } from "./composerAttachmentStore";
 import {
   holdWhileInUse,
   purgedCacheDirectoryUri,
@@ -200,12 +200,14 @@ async function composerImageAttachmentDataUrl(
   }
   const release = retainComposerAttachmentFileForPreview(attachment);
   try {
-    const { File, Paths } = await import("expo-file-system");
-    const uri =
-      resolveOwnedComposerAttachmentFileUri(attachment.fileUri, Paths.document.uri) ??
-      attachment.fileUri;
-    const base64 = await new File(uri).base64();
-    return `data:${attachment.mimeType};base64,${base64}`;
+    const { File } = await import("expo-file-system");
+    const lease = await composerAttachmentStore().acquire(attachment.fileUri);
+    try {
+      const base64 = await new File(lease?.uri ?? attachment.fileUri).base64();
+      return `data:${attachment.mimeType};base64,${base64}`;
+    } finally {
+      lease?.release();
+    }
   } finally {
     release();
   }
@@ -221,7 +223,7 @@ async function uploadFileBytes(
   onProgress?: (progress: number) => void,
   onTransportFailure?: () => void,
 ): Promise<void> {
-  const { File, Paths, UploadType } = await import("expo-file-system");
+  const { File, UploadType } = await import("expo-file-system");
   if (signal.aborted) throw new Error("Upload cancelled.");
   if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
     throw new Error(m(msg("This connection cannot upload attachments.")));
@@ -231,18 +233,19 @@ async function uploadFileBytes(
   if (fileUri === undefined && inlineDataUrl === undefined) {
     throw new Error(`'${attachment.name}' is no longer available. Attach the image again.`);
   }
-  // Staging waits for the unlock first: the purged cache directory is protected `complete`.
-  if (fileUri === undefined) {
-    await untilPurgedCacheWritable(signal).catch(() => {
-      throw new Error("Upload cancelled.");
-    });
-  }
+  // Waits for the unlock first: staged copies and attachment working copies are written into the
+  // purged cache directory, which is protected `complete`.
+  await untilPurgedCacheWritable(signal).catch(() => {
+    throw new Error("Upload cancelled.");
+  });
+  // An attachment file is read from its working copy, held (like a staged copy) through a purge on
+  // going to the background while the upload runs.
+  const lease = fileUri === undefined ? null : await composerAttachmentStore().acquire(fileUri);
   const file =
     fileUri === undefined
       ? new File(purgedCacheDirectoryUri(), `noli-upload-${uuidv4()}`)
-      : new File(resolveOwnedComposerAttachmentFileUri(fileUri, Paths.document.uri) ?? fileUri);
-  // A staged copy is kept through a purge on going to the background while the upload runs.
-  const release = fileUri === undefined ? holdWhileInUse(file.uri) : undefined;
+      : new File(lease?.uri ?? fileUri);
+  const release = fileUri === undefined ? holdWhileInUse(file.uri) : lease?.release;
   try {
     if (fileUri === undefined && inlineDataUrl !== undefined) {
       file.create();

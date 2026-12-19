@@ -126,6 +126,8 @@ export interface IncomingShareFileReader {
   readonly removeOwnedFile: (uri: string) => Promise<void> | void;
   readonly persistFile?: (uri: string, name: string) => Promise<string>;
   readonly readSize?: (uri: string) => Promise<number | null>;
+  /** Deletes a resized copy this app rendered, which is plaintext outside the purged cache. */
+  readonly removeTemporaryFile?: (uri: string) => Promise<void>;
 }
 
 export function selectIncomingShareAttachments(input: {
@@ -437,6 +439,7 @@ export async function buildIncomingShareDraft(input: {
 
     let persistedImageUri: string | undefined;
     let retainedImageUri: string | undefined;
+    let renderedUri: string | undefined;
     try {
       const sharedBase64 = await input.fileReader.readBase64(uri);
       // Use already-read bytes because native image loaders may not read the provider's file.
@@ -445,6 +448,7 @@ export async function buildIncomingShareDraft(input: {
         mimeType,
         base64: sharedBase64,
       });
+      renderedUri = fitted?.uri;
       const base64 = fitted?.base64 ?? sharedBase64;
       const decodedSize = estimateBase64ByteSize(base64);
       if (decodedSize <= 0) {
@@ -498,6 +502,9 @@ export async function buildIncomingShareDraft(input: {
           (candidate) => candidate !== retainedImageUri,
         ),
       );
+      if (renderedUri !== undefined && renderedUri !== uri) {
+        await input.fileReader.removeTemporaryFile?.(renderedUri).catch(() => {});
+      }
     }
   }
 
