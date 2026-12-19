@@ -2,6 +2,7 @@ import {
   type ConnectionBlockedError,
   EnvironmentNotRegisteredError,
   EnvironmentRegistry,
+  meshConnectionId,
   PlatformEnvironmentRemovalError,
 } from "@noli/client-runtime/connection";
 import type { ConnectionPersistenceError } from "@noli/client-runtime/platform";
@@ -10,7 +11,6 @@ import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FiberHandle from "effect/FiberHandle";
 import * as FiberMap from "effect/FiberMap";
 import * as Option from "effect/Option";
@@ -200,6 +200,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * earlier epoch ends `cancelled`, so a new one is asked.
    */
   const waits = new Map<string, { readonly epoch: bigint; readonly done: Promise<void> }>();
+  /** The lifecycle epoch in which each machine was last found ready: refreshes then skip the wait. */
+  const readyIn = new Map<string, bigint>();
   /**
    * Machines with a turn under way, each marked by its own loop: an event lets that turn's answer
    * decide rather than end it, and a loop that ends clears only its own mark.
@@ -443,6 +445,30 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     return true;
   });
 
+  /**
+   * Whether the registry holds the machine's own registration for its environment (and its
+   * verdict, if it has one). An install the registry could not finish leaves the previous entry,
+   * which may be a retired binding: nothing is resumed on it.
+   */
+  const installed = (machine: StoredMachine, blocked: boolean) =>
+    SubscriptionRef.get(registry.entries).pipe(
+      Effect.map((all) => {
+        const entry = all.get(machine.environmentId);
+        return (
+          entry?.target._tag === "BearerConnectionTarget" &&
+          entry.target.connectionId === meshConnectionId(machine.instanceId) &&
+          (!blocked || entry.unsupportedReason !== undefined)
+        );
+      }),
+    );
+
+  /** As `installed`, after one more apply if needed: an identical snapshot tries the install again. */
+  const ensureInstalled = Effect.fnUntraced(function* (machine: StoredMachine, blocked: boolean) {
+    if (yield* installed(machine, blocked)) return true;
+    yield* apply;
+    return yield* installed(machine, blocked);
+  });
+
   /** Records a verdict: the machine stays registered and blocked, which alone keeps it disconnected. */
   const settle = Effect.fn("mobile.mesh.settle")(function* (
     machine: StoredMachine,
@@ -453,7 +479,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
     yield* apply;
     yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
-    yield* suspend(machine.environmentId, false);
+    // Its suspension ends only once the registry shows the verdict; until then it shows offline.
+    if (yield* ensureInstalled(machine, true)) yield* suspend(machine.environmentId, false);
     return { _tag: "settled" } satisfies Step as Step;
   });
 
@@ -462,6 +489,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * listener does; otherwise its listener refuses and it is suspended until a fresh session.
    */
   const offline = Effect.fnUntraced(function* (machine: StoredMachine, transient: boolean) {
+    readyIn.delete(machine.instanceId);
     if (transient && (yield* Ref.get(live)).has(machine.instanceId)) {
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
@@ -531,23 +559,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* keepStarting;
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
+    // Waited for once per foreground (section 5.2), and again after the machine was unreachable.
     const now = yield* Ref.get(epoch);
-    const ready = yield* call(() => waitReady(instanceId, now)).pipe(
-      Effect.as(null),
-      Effect.catch((error) => Effect.succeed(error.code)),
-    );
-    if (ready !== null && IDLE.has(ready)) return yield* idle(instanceId);
-    if (ready !== null) return { _tag: "again", after: "backoff" } satisfies Step as Step;
+    if (readyIn.get(instanceId) !== now) {
+      const ready = yield* call(() => waitReady(instanceId, now)).pipe(
+        Effect.as(null),
+        Effect.catch((error) => Effect.succeed(error.code)),
+      );
+      if (ready !== null && IDLE.has(ready)) return yield* idle(instanceId);
+      if (ready !== null) return { _tag: "again", after: "backoff" } satisfies Step as Step;
+      readyIn.set(instanceId, now);
+    }
 
-    /** Whether this turn read the descriptor: a new token is used only after such a read. */
-    let checked = false;
     if (
       !(yield* Ref.get(verified)).has(instanceId) ||
       (yield* machineFor(instanceId)) === undefined
     ) {
       const unverified = yield* verify(instanceId, name);
       if (unverified !== null) return unverified;
-      checked = true;
     }
     const machine = yield* machineFor(instanceId);
     if (machine === undefined) return { _tag: "again", after: "backoff" } satisfies Step as Step;
@@ -586,9 +615,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // this build's own limit, so it is the verdict shown.
     if (!forwardedDial) return yield* settle(machine, { _tag: "noForwardedDial" });
 
-    if ((yield* routeOf(instanceId)).token !== answer.token && !checked) {
-      // A new token can mean the machine's server was restarted, or recreated under a new
-      // environment, since the descriptor was read: it is read again, once, before the token is used.
+    if ((yield* routeOf(instanceId)).token !== answer.token) {
+      // A new token, the first included, can mean the server was restarted or recreated under a
+      // new environment since the descriptor was read: it is read again before the token is used.
       yield* toggle(verified, instanceId, false);
       const unverified = yield* verify(instanceId, name);
       if (unverified !== null) return unverified;
@@ -610,6 +639,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.catch((error) => Effect.succeed(error.code)),
     );
     if (forwarding === null) {
+      // Not installed as this machine's own registration: it stays suspended, and is asked again.
+      if (!(yield* ensureInstalled(machine, false))) {
+        return { _tag: "again", after: "backoff" } satisfies Step as Step;
+      }
       // Marked live and resumed in one step, unless something stopped it meanwhile (a lost guard,
       // say): then it stays suspended until it is asked again, soon.
       const resumed = yield* exclusive(instanceId)(
@@ -829,19 +862,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (!underway) yield* startLoop(event.instanceId, machine.label);
       return;
     }
-    // Its loop ends first: no turn still out acts on what the transport has just undone.
+    // Its loop ends first: no turn still out acts on what the transport has just undone. It is
+    // looked up again after: that loop may have moved it to another environment.
     yield* FiberMap.remove(loops, event.instanceId);
+    const current = yield* machineFor(event.instanceId);
+    if (current === undefined) return;
     if (event.reason === "denied") {
       // A denied dial is final (section 5.2's error table): no session asks it again.
-      yield* settle(machine, { _tag: "denied" });
+      yield* settle(current, { _tag: "denied" });
       yield* toggle(settled, event.instanceId, true);
       return;
     }
     // Unbound: the listener refuses on port 0. Suspend, bind it again, then let a fresh session decide.
-    yield* stopForwarding(machine);
+    yield* stopForwarding(current);
     yield* rebind(event.instanceId);
     yield* apply;
-    yield* startLoop(event.instanceId, machine.label);
+    yield* startLoop(event.instanceId, current.label);
   });
 
   const onPairedMachines = Effect.fnUntraced(function* (paired: ReadonlyArray<PairedMachine>) {
@@ -1094,8 +1130,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           Effect.ensuring(toggle(held, machine.instanceId, false)),
           Effect.exit,
         );
-        // Not saved, it is still on, and followed again.
-        if (Exit.isFailure(done)) yield* startLoop(machine.instanceId, machine.label);
+        // Still on (not saved, or it moved to another environment while held): followed again.
+        yield* startLoop(machine.instanceId, machine.label);
         return yield* done;
       }
       // On: the registry first, so a switch it refuses is never saved as on; a save that fails

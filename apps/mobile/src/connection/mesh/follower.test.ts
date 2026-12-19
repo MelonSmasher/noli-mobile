@@ -64,6 +64,8 @@ interface Fake {
   beforeResume?: () => Promise<void>;
   /** How many snapshots keep an entry they leave out, as a removal the registry could not finish does. */
   keptRemovals?: number;
+  /** How many installs of a new connection id keep the previous entry, as a failed install does. */
+  keptReplacements?: number;
 }
 
 /** Whether a session answer carries the forwarded guard, as the native transport reads it. */
@@ -203,11 +205,22 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
 const makeRegistry = (
   forwarding: ReadonlySet<string>,
   refusing: { check: (instanceId: string) => void },
-  { beforeResume, keptRemovals = 0 }: Pick<Fake, "beforeResume" | "keptRemovals">,
+  {
+    beforeResume,
+    keptRemovals = 0,
+    keptReplacements = 0,
+  }: Pick<Fake, "beforeResume" | "keptRemovals" | "keptReplacements">,
 ) =>
   Effect.gen(function* () {
     let keeping = keptRemovals;
-    const listed = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, unknown>>(new Map());
+    let replacing = keptReplacements;
+    // What the follower reads back: each entry's target and whether it carries a verdict.
+    const listed = yield* SubscriptionRef.make<
+      ReadonlyMap<
+        EnvironmentId,
+        { target: { _tag: string; connectionId: string }; unsupportedReason?: string }
+      >
+    >(new Map());
     const snapshots = yield* Queue.unbounded<ReadonlyArray<PlatformConnectionRegistration>>();
     const changes = yield* Queue.unbounded<string>();
     const violations: string[] = [];
@@ -247,6 +260,14 @@ const makeRegistry = (
             const id = registration.target.environmentId;
             seen.add(id);
             const previous = entries.get(id);
+            if (
+              previous !== undefined &&
+              previous.connectionId !== registration.target.connectionId &&
+              replacing > 0
+            ) {
+              replacing -= 1;
+              continue;
+            }
             entries.set(id, {
               connectionId: registration.target.connectionId,
               suspended: previous?.suspended ?? registration.suspended === true,
@@ -258,7 +279,18 @@ const makeRegistry = (
           if (left.length > 0 && keeping > 0) keeping -= 1;
           else for (const id of left) entries.delete(id);
           for (const id of entries.keys()) check(id);
-          yield* SubscriptionRef.set(listed, new Map(entries));
+          yield* SubscriptionRef.set(
+            listed,
+            new Map(
+              [...entries].map(([id, entry]) => [
+                id,
+                {
+                  target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
+                  ...(entry.blocked ? { unsupportedReason: "blocked" } : {}),
+                },
+              ]),
+            ),
+          );
           yield* Queue.offer(snapshots, registrations);
         }),
       setPlatformSuspended: (environmentId: EnvironmentId, suspended: boolean) =>
@@ -711,7 +743,8 @@ describe("the Mesh route follower", () => {
     let descriptorsRead = 0;
     return run(
       fake({
-        // The second session's new token says the server restarted, and its descriptor moved.
+        // The second session's new token says the server restarted, and its descriptor moved
+        // (the first grant is checked against a second read, still the same environment).
         session: async () => {
           sessionsAsked += 1;
           return sessionsAsked === 1
@@ -720,7 +753,7 @@ describe("the Mesh route follower", () => {
         },
         descriptor: async () => {
           descriptorsRead += 1;
-          return descriptor(descriptorsRead === 1 ? envA : envB, "Studio");
+          return descriptor(descriptorsRead <= 2 ? envA : envB, "Studio");
         },
       }),
       stored(),
@@ -764,7 +797,8 @@ describe("the Mesh route follower", () => {
       fake({
         descriptor: async () => {
           descriptorsRead += 1;
-          return descriptor(descriptorsRead === 1 ? envB : envA, "Studio");
+          // Two reads for the first grant (before the session and after it), then it is back.
+          return descriptor(descriptorsRead <= 2 ? envB : envA, "Studio");
         },
       }),
       stored(),
@@ -953,8 +987,9 @@ describe("the Mesh route follower", () => {
             let latest = yield* Queue.take(snapshots);
             while (machineIn(latest, envA)?.credential.token !== "t2")
               latest = yield* Queue.take(snapshots);
+            // One read for the rotation, after the two that checked the first grant.
             expect(sessionsAsked).toBe(2);
-            expect(descriptorsRead).toBe(2);
+            expect(descriptorsRead).toBe(3);
           }),
       );
     },
@@ -1755,19 +1790,172 @@ describe("the Mesh route follower", () => {
         },
       }),
       stored(),
+      ({ sessions, saves }) =>
+        Effect.gen(function* () {
+          // The first grant finds it moved; asked again at once, it is found moved back.
+          yield* Queue.take(sessions);
+          yield* Queue.take(saves);
+          yield* Queue.take(sessions);
+          yield* Queue.take(saves);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          // Then it waits its backoff.
+          expect(yield* Queue.size(sessions)).toBe(0);
+          expect(descriptorsRead).toBe(3);
+        }),
+    );
+  });
+
+  /** Sessions that answer with a new token from the second on, as a restarted server does. */
+  const rotating = () => {
+    let asked = 0;
+    return async () => {
+      asked += 1;
+      return asked === 1
+        ? guardedGrant
+        : { ...guardedGrant, body: guardedGrant.body.replace("fresh", `t${asked}`) };
+    };
+  };
+
+  /** A save that waits for the test, and says when it has begun. */
+  const heldSave = () => {
+    let begun: () => void = () => undefined;
+    let release: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (begun = resolve));
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    return {
+      started,
+      release,
+      beforeSave: () => {
+        if (!first) return Promise.resolve();
+        first = false;
+        begun();
+        return released;
+      },
+    };
+  };
+
+  it.effect("settles a denial on the machine's current environment when it moves meanwhile", () => {
+    let descriptorsRead = 0;
+    const save = heldSave();
+    return run(
+      fake({
+        session: rotating(),
+        // The rotated token finds the machine's server recreated under another environment.
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead <= 2 ? envA : envB, "Studio");
+        },
+        beforeSave: save.beforeSave,
+      }),
+      stored(),
+      ({ follower, driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          // A denial while the move is being saved: settled on the new binding; the retired one
+          // stays suspended (the registry fake records any resume of it).
+          yield* Effect.promise(() => save.started);
+          driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          save.release();
+          let latest = yield* Queue.take(snapshots);
+          while (machineIn(latest, envB)?.unsupported === undefined)
+            latest = yield* Queue.take(snapshots);
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
+  it.effect("resumes a machine only on its own registration, never on one left in its place", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => descriptor(envA, "Studio"),
+        // Taking the retired environment over: the registry keeps the retired entry twice.
+        keptReplacements: 2,
+      }),
+      { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          // Resumed once the registry holds B's own registration; never while the retired one stood.
+          yield* until(changes, `resume ${envA}`);
+        }),
+    ),
+  );
+
+  it.effect("keeps following a machine that moved while it was being switched off", () => {
+    let descriptorsRead = 0;
+    const save = heldSave();
+    return run(
+      fake({
+        session: rotating(),
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead <= 2 ? envA : envB, "Studio");
+        },
+        beforeSave: save.beforeSave,
+      }),
+      stored(),
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          yield* Effect.promise(() => save.started);
+          // The switch is for the environment that is retiring; the machine, now elsewhere, goes on.
+          const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+          // It holds the machine and waits for its loop, which is still saving the move.
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          save.release();
+          yield* Fiber.join(switching);
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
+  it.effect("checks a first grant against a descriptor read after it", () => {
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        // The server is recreated between the descriptor read and the session.
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead === 1 ? envA : envB, "Studio");
+        },
+      }),
+      stored(),
+      ({ changes, stored: current }) =>
+        Effect.gen(function* () {
+          const seen = yield* until(changes, `resume ${envB}`);
+          expect(seen).not.toContain(`resume ${envA}`);
+          expect(current().retired.map((binding) => binding.environmentId)).toEqual([envA]);
+        }),
+    );
+  });
+
+  it.effect("waits for a machine to be ready once a foreground, not at every refresh", () => {
+    let waitsAsked = 0;
+    return run(
+      fake({
+        waitReady: async () => {
+          waitsAsked += 1;
+        },
+      }),
+      stored(),
       ({ changes, sessions }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
           yield* Queue.take(sessions);
-          // The refresh finds it moved, asks again at once, and finds it moved back.
           yield* TestClock.adjust("20 seconds");
           yield* Queue.take(sessions);
+          yield* TestClock.adjust("20 seconds");
           yield* Queue.take(sessions);
-          yield* until(changes, `suspend ${envB}`);
-          yield* Effect.yieldNow;
-          yield* Effect.yieldNow;
-          expect(yield* Queue.size(sessions)).toBe(0);
-          expect(descriptorsRead).toBe(3);
+          expect(waitsAsked).toBe(1);
         }),
     );
   });
