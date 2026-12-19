@@ -53,6 +53,21 @@ function makePreferencesState(
   );
 }
 
+describe("stored mobile preferences", () => {
+  it("keep the first run's completion, and drop one that isn't a boolean", () => {
+    expect(MobilePreferences.sanitizePreferences({ firstRunCompleted: true })).toEqual({
+      firstRunCompleted: true,
+    });
+    expect(
+      MobilePreferences.sanitizePreferences({
+        firstRunCompleted: "yes",
+      } as unknown as MobilePreferences.Preferences),
+    ).toEqual({});
+    // A fresh install or the wipe stores nothing, so the first run reads as not done.
+    expect(MobilePreferences.sanitizePreferences({}).firstRunCompleted).toBeUndefined();
+  });
+});
+
 describe("mobile preferences state", () => {
   it.effect("keeps both favorites when the React command sends updates before a render", () =>
     Effect.gen(function* () {
