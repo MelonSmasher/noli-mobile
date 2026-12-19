@@ -124,6 +124,9 @@ import {
   type SidebarRowToken,
 } from "@noli/client-runtime/thread-row-layout";
 import { CrossCheckbox } from "../../components/ui/CrossCheckbox";
+import { STATUS_GLYPHS } from "@noli/shared/brand/glyphs";
+import { BrailleGlyph } from "../../components/brand/BrailleGlyph";
+import { BrailleSpinner } from "../../components/brand/BrailleSpinner";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -131,55 +134,72 @@ interface StatusLabel {
   readonly icon: AppSymbolName;
   readonly className: string;
   readonly iconTintClassName: string;
+  /** Noli's braille mark for this status, drawn in place of `icon` (11_design-language.md). */
+  readonly glyph?: StatusGlyph;
 }
+type StatusGlyph =
+  | {
+      readonly pattern: string;
+      readonly held?: boolean;
+      readonly halo?: boolean;
+    }
+  | { readonly spinner: true };
 const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListV2Status, StatusLabel>> = {
   connecting: {
     label: msg({ context: "connection status" })`Connecting`,
     icon: "wifi.slash",
     className: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
+    glyph: { pattern: STATUS_GLYPHS.offline },
   },
   reconnecting: {
     label: msg({ context: "connection status" })`Reconnecting`,
     icon: "wifi.slash",
     className: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
+    glyph: { pattern: STATUS_GLYPHS.offline },
   },
   offline: {
     label: msg({ context: "connection status" })`Offline`,
     icon: "wifi.slash",
     className: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
+    glyph: { pattern: STATUS_GLYPHS.offline },
   },
   approval: {
     label: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield",
     className: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
+    glyph: { pattern: STATUS_GLYPHS.approval, held: true, halo: true },
   },
   input: {
     label: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.bubble",
     className: "text-adaptive-indigo-600-300",
     iconTintClassName: "accent-adaptive-indigo-600-300",
+    glyph: { pattern: STATUS_GLYPHS.input, held: true },
   },
   request: {
     label: msg({ context: "thread status, a guest request is waiting" })`Request`,
     icon: "person.crop.circle",
     className: "text-adaptive-fuchsia-600-300",
     iconTintClassName: "accent-adaptive-fuchsia-600-300",
+    glyph: { pattern: STATUS_GLYPHS.request },
   },
   preparing: {
     label: msg({ context: "thread status, its workspace is being set up" })`Setting up`,
     icon: "circle.dashed",
     className: "text-adaptive-sky-600-400",
     iconTintClassName: "accent-adaptive-sky-600-400",
+    glyph: { spinner: true },
   },
   working: {
     label: msg({ context: "thread status" })`Working`,
     icon: "circle.dashed",
     className: "text-adaptive-sky-600-400",
     iconTintClassName: "accent-adaptive-sky-600-400",
+    glyph: { spinner: true },
   },
   waiting: {
     label: msg({ context: "thread status" })`Waiting`,
@@ -192,12 +212,14 @@ const STATUS_LABEL_BY_STATUS: Partial<Record<ThreadListV2Status, StatusLabel>> =
     icon: "exclamationmark.circle",
     className: "text-danger-foreground",
     iconTintClassName: "accent-danger-foreground",
+    glyph: { pattern: STATUS_GLYPHS.failed },
   },
   limited: {
     label: msg({ context: "thread status, usage limit reached" })`Limited`,
     icon: "exclamationmark.circle",
     className: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
+    glyph: { pattern: STATUS_GLYPHS.limited },
   },
 };
 /** A row whose environment is checking in, so its content can be out of date. */
@@ -207,6 +229,7 @@ const DONE_STATUS_LABEL: StatusLabel = {
   icon: "checkmark.circle",
   className: "text-adaptive-emerald-700-300",
   iconTintClassName: "accent-adaptive-emerald-700-300",
+  glyph: { pattern: STATUS_GLYPHS.done, halo: true },
 };
 
 // A running clock is chrome, and mono keeps a ticking timer from reflowing the row every second.
@@ -277,14 +300,13 @@ export function ThreadRowStatus(props: {
         onLongPress={() => undefined}
         style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
       >
-        <SymbolView
-          name="alarm"
+        <BrailleGlyph
+          pattern={STATUS_GLYPHS.woke}
           size={13}
+          halo
           tintColorClassName={
             selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
           }
-          type="monochrome"
-          weight="semibold"
         />
         <Text
           className={cn(
@@ -298,17 +320,28 @@ export function ThreadRowStatus(props: {
     );
   }
   const { label } = value;
+  const tint = selected ? selectedThreadRowColors.iconTintClassName : label.iconTintClassName;
   return (
     <View className="flex-row items-center gap-1">
-      <SymbolView
-        name={label.icon}
-        size={13}
-        tintColorClassName={
-          selected ? selectedThreadRowColors.iconTintClassName : label.iconTintClassName
-        }
-        type="monochrome"
-        weight="semibold"
-      />
+      {label.glyph === undefined ? (
+        <SymbolView
+          name={label.icon}
+          size={13}
+          tintColorClassName={tint}
+          type="monochrome"
+          weight="semibold"
+        />
+      ) : "spinner" in label.glyph ? (
+        <BrailleSpinner size={13} running tintColorClassName={tint} />
+      ) : (
+        <BrailleGlyph
+          pattern={label.glyph.pattern}
+          size={13}
+          held={label.glyph.held}
+          halo={label.glyph.halo}
+          tintColorClassName={tint}
+        />
+      )}
       <Text
         className={cn(
           "font-chrome-bold text-chrome-sm",
@@ -2231,15 +2264,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             )
           ) : !pendingSync && snoozedRow && snoozeWakeLabelText !== undefined ? (
             <View className="flex-row items-center gap-1">
-              <SymbolView
-                name="alarm"
+              <BrailleGlyph
+                pattern={STATUS_GLYPHS.snoozed}
                 size={12}
                 tintColorClassName={
                   selected
                     ? selectedThreadRowColors.mutedIconTintClassName
                     : "accent-adaptive-sky-600-400"
                 }
-                type="monochrome"
               />
               <Text
                 className={cn(

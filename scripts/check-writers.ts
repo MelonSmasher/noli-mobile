@@ -271,8 +271,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-storage/ios/LegacyWipe.swift`,
     "native database or key-value store",
-    1,
-    "the 0.1.x wipe removes the App Group's preferences",
+    2,
+    "the 0.1.x wipe removes the app's own preferences and the App Group's",
   ],
   [
     `${APP}/modules/noli-storage/ios/NoliStorageModule.swift`,

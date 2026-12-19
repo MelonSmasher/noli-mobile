@@ -30,7 +30,11 @@ export function WorkspaceTabToolbarButtons() {
     workspace.settingsOpen,
     hidden,
   );
-  const selectedTint = useControlTheme().colors["--color-primary"];
+  const { colors } = useControlTheme();
+  const selectedTint = colors["--color-primary"];
+  // The bar's own tint is the theme's primary too, so the other tabs take the icon ink to keep the
+  // selected one apart.
+  const tabTint = colors["--color-icon"];
   return (
     <>
       {visibleNavigationTabs(order, hidden).map((tab) => (
@@ -45,7 +49,7 @@ export function WorkspaceTabToolbarButtons() {
                 ? { type: "image", source: ISSUE_ICON, tinted: true }
                 : NAVIGATION_TAB_ICONS[tab]
           }
-          tintColor={selected === tab ? selectedTint : undefined}
+          tintColor={selected === tab ? selectedTint : tabTint}
           onPress={() => selectTab(tab)}
         />
       ))}
@@ -53,7 +57,7 @@ export function WorkspaceTabToolbarButtons() {
         identifier="workspace-tab-settings"
         accessibilityLabel={gt`Settings`}
         icon="gearshape"
-        tintColor={selected === "settings" ? selectedTint : undefined}
+        tintColor={selected === "settings" ? selectedTint : tabTint}
         onPress={() => selectTab("settings")}
       />
     </>

@@ -162,6 +162,7 @@ import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
 import { NATIVE_HEADER_TITLE_STYLE } from "./lib/fontFamilies";
+import { BrandClockHost } from "./components/brand/BrandClockHost";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -493,6 +494,7 @@ function RootStackLayout(props: {
               >
                 {props.children}
                 <HardwareKeyboardCommandOverlay />
+                <BrandClockHost />
               </AdaptiveWorkspaceLayout>
             </AndroidWorkspaceTabsProvider>
           </WorkspaceConnectionStatusProvider>
