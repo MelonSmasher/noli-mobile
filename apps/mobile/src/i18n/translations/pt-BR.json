@@ -10011,6 +10011,12 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "Não foi possível salvar as configurações",
   "ccebb91c05069165": "Não foi possível importar o conteúdo compartilhado.",
+  "25db7d1981068f6c": [
+    "O Noli não pôde manter ",
+    ["names"],
+    ": é grande demais ou não pôde ser lido."
+  ],
+  "df7e0cc2f2736610": "Não foi possível salvar os arquivos compartilhados. O conteúdo compartilhado foi mantido; tente novamente.",
   "e35396ecf826c594": "Não foi possível importar o conteúdo compartilhado",
   "e1b165f1d98ec781": "Parte do conteúdo compartilhado foi ignorada",
   "e081de9587c0d7b0": "Não foi possível salvar o conteúdo compartilhado.",

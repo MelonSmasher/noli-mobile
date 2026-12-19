@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { queuedShareCreatedMs, queuedSharePayloads } from "./share-queue-manifest";
+import {
+  ABANDONED_PARTIAL_MS,
+  UNREADABLE_SHARE_MS,
+  planShareQueue,
+  readQueuedShare,
+  type QueueFolder,
+} from "./share-queue-manifest";
 
 const DIRECTORY = "file:///group/Shares-v2/1b2c/";
+const ID = "3f2a9c1e-0000-4000-8000-000000000001";
 
 describe("the share extension's queue", () => {
-  it("turns a manifest into the payloads expo-sharing would give", () => {
+  it("turns a manifest into the payloads expo-sharing would give, and lists what was left out", () => {
     const manifest = JSON.stringify({
       version: 1,
-      id: "1b2c",
+      id: ID,
       createdMs: 1_700_000_000_000,
       items: [
         { kind: "text", text: "Look at this" },
@@ -23,42 +30,85 @@ describe("the share extension's queue", () => {
         },
         { kind: "file", file: "2.bin", name: "data", bytes: 3 },
         { kind: "unreadable", name: "Huge.mov", reason: "too_large" },
+        null,
+        "stray",
       ],
     });
-    expect(queuedShareCreatedMs(manifest)).toBe(1_700_000_000_000);
-    expect(queuedSharePayloads(manifest, DIRECTORY)).toEqual([
-      { shareType: "text", value: "Look at this", mimeType: "text/plain" },
-      { shareType: "url", value: "https://example.com/page", mimeType: "text/plain" },
-      {
-        shareType: "image",
-        value: "file:///group/Shares-v2/1b2c/0.heic",
-        mimeType: "image/heic",
-        originalName: "IMG_0001.HEIC",
-      },
-      {
-        shareType: "file",
-        value: "file:///group/Shares-v2/1b2c/1.pdf",
-        mimeType: "application/pdf",
-        originalName: "Report Q3.pdf",
-      },
-      { shareType: "file", value: "file:///group/Shares-v2/1b2c/2.bin", originalName: "data" },
-    ]);
+    expect(readQueuedShare(manifest, DIRECTORY)).toEqual({
+      id: ID,
+      createdMs: 1_700_000_000_000,
+      payloads: [
+        { shareType: "text", value: "Look at this", mimeType: "text/plain" },
+        { shareType: "url", value: "https://example.com/page", mimeType: "text/plain" },
+        {
+          shareType: "image",
+          value: "file:///group/Shares-v2/1b2c/0.heic",
+          mimeType: "image/heic",
+          originalName: "IMG_0001.HEIC",
+        },
+        {
+          shareType: "file",
+          value: "file:///group/Shares-v2/1b2c/1.pdf",
+          mimeType: "application/pdf",
+          originalName: "Report Q3.pdf",
+        },
+        { shareType: "file", value: "file:///group/Shares-v2/1b2c/2.bin", originalName: "data" },
+      ],
+      leftOut: [{ name: "Huge.mov", reason: "too_large" }],
+    });
   });
 
   it("never names a file outside its share's folder", () => {
     const manifest = JSON.stringify({
       version: 1,
+      id: ID,
       items: [
         { kind: "file", file: "../../Library/secret", name: "x" },
         { kind: "file", file: "a/b", name: "y" },
       ],
     });
-    expect(queuedSharePayloads(manifest, DIRECTORY)).toEqual([]);
+    expect(readQueuedShare(manifest, DIRECTORY)?.payloads).toEqual([]);
   });
 
   it("refuses a manifest it cannot read", () => {
-    expect(queuedSharePayloads("{", DIRECTORY)).toBeNull();
-    expect(queuedSharePayloads(JSON.stringify({ version: 2, items: [] }), DIRECTORY)).toBeNull();
-    expect(queuedShareCreatedMs("{")).toBeNull();
+    expect(readQueuedShare("{", DIRECTORY)).toBeNull();
+    expect(readQueuedShare("null", DIRECTORY)).toBeNull();
+    expect(
+      readQueuedShare(JSON.stringify({ version: 2, id: ID, items: [] }), DIRECTORY),
+    ).toBeNull();
+    expect(readQueuedShare(JSON.stringify({ version: 1, items: [] }), DIRECTORY)).toBeNull();
+    expect(
+      readQueuedShare(JSON.stringify({ version: 1, id: "../x", items: [] }), DIRECTORY),
+    ).toBeNull();
+  });
+});
+
+describe("planning the queue", () => {
+  const NOW = 1_800_000_000_000;
+  const manifest = (id: string, createdMs: number) =>
+    JSON.stringify({ version: 1, id, createdMs, items: [{ kind: "text", text: id }] });
+  const plan = (folders: ReadonlyArray<QueueFolder>) =>
+    planShareQueue(folders, NOW, (folder) => `file:///group/Shares-v2/${folder}`);
+
+  it("imports the oldest share and leaves a write in progress alone", () => {
+    const result = plan([
+      { name: "b", modifiedMs: NOW, manifest: manifest("b", 2) },
+      { name: "a", modifiedMs: NOW, manifest: manifest("a", 1) },
+      { name: ".partial-c", modifiedMs: NOW - 1000, manifest: null },
+    ]);
+    expect(result.next?.folder).toBe("a");
+    expect(result.next?.share.id).toBe("a");
+    expect(result.remove).toEqual([]);
+  });
+
+  it("deletes what a killed extension left, and keeps an unreadable share for a while", () => {
+    const result = plan([
+      { name: ".partial-old", modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1, manifest: null },
+      { name: "no-manifest", modifiedMs: NOW - ABANDONED_PARTIAL_MS - 1, manifest: null },
+      { name: "newer", modifiedMs: NOW - 1000, manifest: JSON.stringify({ version: 2 }) },
+      { name: "stale", modifiedMs: NOW - UNREADABLE_SHARE_MS - 1, manifest: "{" },
+    ]);
+    expect(result.next).toBeNull();
+    expect(result.remove).toEqual([".partial-old", "no-manifest", "stale"]);
   });
 });

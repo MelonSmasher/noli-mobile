@@ -99,10 +99,23 @@ final class ShareIntoViewController: UIViewController {
         return ["kind": "url", "url": url.absoluteString]
       }
     }
+    // A selection of text (Notes, Mail, a web page) also offers rich text or HTML; with plain text
+    // on offer and no file behind it, it is shared as text, not as an .rtf or .html attachment.
+    let offersPlainText = types.contains { $0.conforms(to: .plainText) }
     let fileType = types.first(where: { $0.conforms(to: .image) })
-      ?? types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .plainText) })
+      ?? types.first(where: {
+        $0.conforms(to: .data) && !$0.conforms(to: .url) && !(offersPlainText && !isFile && $0.conforms(to: .text))
+      })
     if let type = fileType {
       return await copyFile(provider, type: type, index: index, into: directory)
+    }
+    if isFile, let url = await loadItem(provider, .fileURL) as? URL, url.isFileURL {
+      // Only a file URL on offer: copy the file it names, inside its security scope.
+      let scoped = url.startAccessingSecurityScopedResource()
+      defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+      let type = UTType(filenameExtension: url.pathExtension) ?? .data
+      return copy(url, name: provider.suggestedName.map { Self.withExtension($0, of: url) } ?? url.lastPathComponent,
+                  type: type, index: index, into: directory)
     }
     if types.contains(where: { $0.conforms(to: .plainText) }) {
       if let text = await loadItem(provider, .plainText) as? String, !text.isEmpty {
@@ -137,26 +150,34 @@ final class ShareIntoViewController: UIViewController {
         }
         let name = provider.suggestedName.map { Self.withExtension($0, of: url) }
           ?? url.lastPathComponent
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= maxFileBytes else {
-          continuation.resume(returning: ["kind": "unreadable", "name": name, "reason": "too_large"])
-          return
-        }
-        let ext = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension.lowercased())"
-        let file = "\(index)\(ext)"
-        let target = directory.appendingPathComponent(file)
-        do {
-          try FileManager.default.copyItem(at: url, to: target)
-          try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: target.path)
-          let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
-            ?? type.preferredMIMEType
-          var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": size]
-          if let mime { item["mimeType"] = mime }
-          continuation.resume(returning: item)
-        } catch {
-          continuation.resume(returning: ["kind": "unreadable", "name": name])
-        }
+        continuation.resume(returning: copy(url, name: name, type: type, index: index, into: directory))
       }
+    }
+  }
+
+  /// Copies one file into the share's folder; a folder or package (Pages, a folder from Files), or a
+  /// file over the size limit, is listed as unreadable instead.
+  private static func copy(_ url: URL, name: String, type: UTType, index: Int, into directory: URL) -> [String: Any] {
+    let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+    if values?.isDirectory == true {
+      return ["kind": "unreadable", "name": name, "reason": "not_a_file"]
+    }
+    let size = values?.fileSize ?? 0
+    guard size <= maxFileBytes else {
+      return ["kind": "unreadable", "name": name, "reason": "too_large"]
+    }
+    let ext = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension.lowercased())"
+    let file = "\(index)\(ext)"
+    let target = directory.appendingPathComponent(file)
+    do {
+      try FileManager.default.copyItem(at: url, to: target)
+      try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: target.path)
+      let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? type.preferredMIMEType
+      var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": size]
+      if let mime { item["mimeType"] = mime }
+      return item
+    } catch {
+      return ["kind": "unreadable", "name": name]
     }
   }
 

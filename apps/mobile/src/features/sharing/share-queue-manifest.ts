@@ -3,7 +3,8 @@ import type { SharePayload } from "expo-sharing";
 /**
  * The share extension's queue (plugins/share-extension/ShareIntoViewController.swift): each share
  * is `Shares-v2/<id>/` in the App Group, with its files and a `manifest.json` written last, so a
- * folder with a manifest is whole. This turns a manifest into the payloads expo-sharing would give.
+ * folder with a manifest is whole. This reads a manifest into the payloads expo-sharing would give,
+ * and decides what the app does with each folder.
  */
 interface ManifestItem {
   readonly kind?: unknown;
@@ -12,6 +13,21 @@ interface ManifestItem {
   readonly file?: unknown;
   readonly name?: unknown;
   readonly mimeType?: unknown;
+  readonly reason?: unknown;
+}
+
+/** An item the extension listed but could not copy, such as a file over its size limit. */
+export interface LeftOutShareItem {
+  readonly name: string;
+  readonly reason: string;
+}
+
+export interface QueuedShare {
+  /** The extension's id for the share, stable across a crash before the app removes it. */
+  readonly id: string;
+  readonly createdMs: number;
+  readonly payloads: ReadonlyArray<SharePayload>;
+  readonly leftOut: ReadonlyArray<LeftOutShareItem>;
 }
 
 const isPlainFileName = (name: string) =>
@@ -24,51 +40,122 @@ function fileShareType(mimeType: string | undefined): SharePayload["shareType"] 
   return "file";
 }
 
-/** When the share was made, for taking the oldest first; null when the manifest is not one. */
-export function queuedShareCreatedMs(manifestJson: string): number | null {
-  try {
-    const manifest = JSON.parse(manifestJson) as { readonly createdMs?: unknown };
-    return typeof manifest.createdMs === "number" ? manifest.createdMs : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * The payloads of one queued share, whose folder is `directoryUri` (with a trailing slash or not).
- * Items the extension could not copy are left out. Null when the manifest cannot be read.
+ * One queued share, whose folder is `directoryUri` (with a trailing slash or not). Null when the
+ * manifest is not one this app reads (corrupt, or from a newer version).
  */
-export function queuedSharePayloads(
-  manifestJson: string,
-  directoryUri: string,
-): ReadonlyArray<SharePayload> | null {
-  let manifest: { readonly version?: unknown; readonly items?: unknown };
+export function readQueuedShare(manifestJson: string, directoryUri: string): QueuedShare | null {
+  let manifest: {
+    readonly version?: unknown;
+    readonly id?: unknown;
+    readonly createdMs?: unknown;
+    readonly items?: unknown;
+  };
   try {
     manifest = JSON.parse(manifestJson) as typeof manifest;
   } catch {
     return null;
   }
-  if (manifest.version !== 1 || !Array.isArray(manifest.items)) return null;
+  if (
+    manifest === null ||
+    typeof manifest !== "object" ||
+    manifest.version !== 1 ||
+    typeof manifest.id !== "string" ||
+    !/^[\w-]{1,64}$/.test(manifest.id) ||
+    !Array.isArray(manifest.items)
+  ) {
+    return null;
+  }
   const base = directoryUri.replace(/\/+$/, "");
-  return (manifest.items as ReadonlyArray<ManifestItem>).flatMap((item): SharePayload[] => {
+  const payloads: SharePayload[] = [];
+  const leftOut: LeftOutShareItem[] = [];
+  for (const entry of manifest.items as ReadonlyArray<unknown>) {
+    if (entry === null || typeof entry !== "object") continue;
+    const item = entry as ManifestItem;
     if (item.kind === "text" && typeof item.text === "string" && item.text !== "") {
-      return [{ shareType: "text", value: item.text, mimeType: "text/plain" }];
-    }
-    if (item.kind === "url" && typeof item.url === "string" && item.url !== "") {
-      return [{ shareType: "url", value: item.url, mimeType: "text/plain" }];
-    }
-    if (item.kind === "file" && typeof item.file === "string" && isPlainFileName(item.file)) {
+      payloads.push({ shareType: "text", value: item.text, mimeType: "text/plain" });
+    } else if (item.kind === "url" && typeof item.url === "string" && item.url !== "") {
+      payloads.push({ shareType: "url", value: item.url, mimeType: "text/plain" });
+    } else if (
+      item.kind === "file" &&
+      typeof item.file === "string" &&
+      isPlainFileName(item.file)
+    ) {
       const mimeType = typeof item.mimeType === "string" ? item.mimeType : undefined;
-      return [
-        {
-          shareType: fileShareType(mimeType),
-          value: `${base}/${encodeURIComponent(item.file)}`,
-          ...(mimeType ? { mimeType } : {}),
-          // The name the sending app gave it; the share model names the attachment by it.
-          ...(typeof item.name === "string" ? { originalName: item.name } : {}),
-        } as SharePayload,
-      ];
+      payloads.push({
+        shareType: fileShareType(mimeType),
+        value: `${base}/${encodeURIComponent(item.file)}`,
+        ...(mimeType ? { mimeType } : {}),
+        // The name the sending app gave it; the share model names the attachment by it.
+        ...(typeof item.name === "string" ? { originalName: item.name } : {}),
+      } as SharePayload);
+    } else if (item.kind === "unreadable") {
+      leftOut.push({
+        name: typeof item.name === "string" && item.name !== "" ? item.name : "Shared item",
+        reason: typeof item.reason === "string" ? item.reason : "unreadable",
+      });
     }
-    return [];
-  });
+  }
+  return {
+    id: manifest.id,
+    createdMs: typeof manifest.createdMs === "number" ? manifest.createdMs : 0,
+    payloads,
+    leftOut,
+  };
+}
+
+/** A folder in the queue, as the app finds it. */
+export interface QueueFolder {
+  readonly name: string;
+  readonly modifiedMs: number;
+  /** The manifest's text; null when there is none yet. */
+  readonly manifest: string | null;
+}
+
+/** A share the extension is still writing never takes this long; one left longer was killed. */
+export const ABANDONED_PARTIAL_MS = 60 * 60 * 1000;
+/** A share whose manifest this version cannot read is kept this long, for an update that can. */
+export const UNREADABLE_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface QueuePlan {
+  /** The oldest share to import now, with its folder's name. */
+  readonly next: { readonly folder: string; readonly share: QueuedShare } | null;
+  /** Folders to delete: abandoned partial writes, and unreadable shares past their keep. */
+  readonly remove: ReadonlyArray<string>;
+}
+
+/**
+ * What the app does with the queue's folders: import the oldest readable share; delete a `.partial-`
+ * write left past `ABANDONED_PARTIAL_MS` (a killed extension) and a share it cannot read left past
+ * `UNREADABLE_SHARE_MS`; leave everything else (a write in progress, an unreadable share kept for a
+ * later version) alone and out of the count of shares to import.
+ */
+export function planShareQueue(
+  folders: ReadonlyArray<QueueFolder>,
+  nowMs: number,
+  directoryUri: (folder: string) => string,
+): QueuePlan {
+  let next: QueuePlan["next"] = null;
+  const remove: string[] = [];
+  for (const folder of folders) {
+    const age = nowMs - folder.modifiedMs;
+    if (folder.name.startsWith(".")) {
+      if (folder.name.startsWith(".partial-") && age > ABANDONED_PARTIAL_MS)
+        remove.push(folder.name);
+      continue;
+    }
+    const share =
+      folder.manifest === null ? null : readQueuedShare(folder.manifest, directoryUri(folder.name));
+    if (share === null) {
+      // No manifest: a folder the extension never finished naming cannot occur, so it is debris.
+      if (age > (folder.manifest === null ? ABANDONED_PARTIAL_MS : UNREADABLE_SHARE_MS)) {
+        remove.push(folder.name);
+      }
+      continue;
+    }
+    if (next === null || share.createdMs < next.share.createdMs) {
+      next = { folder: folder.name, share };
+    }
+  }
+  return { next, remove };
 }

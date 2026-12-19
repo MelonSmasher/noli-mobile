@@ -9882,6 +9882,12 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "Could not save settings",
   "ccebb91c05069165": "Could not import shared content.",
+  "25db7d1981068f6c": [
+    "Noli could not keep ",
+    ["names"],
+    ": it is too large or could not be read."
+  ],
+  "df7e0cc2f2736610": "The shared files could not be saved. The share is kept; try again.",
   "e35396ecf826c594": "Could not import shared content",
   "e1b165f1d98ec781": "Some shared content was skipped",
   "e081de9587c0d7b0": "The shared content could not be saved.",
