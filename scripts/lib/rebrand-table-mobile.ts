@@ -110,6 +110,13 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/lib/materialYouPalette.ts",
   "src/lib/materialYouTheme.android.ts",
   "src/lib/materialYouTheme.ts",
+  // Upstream's welcome art and Android icon backgrounds; Noli's mark replaces them (section 9.1).
+  "assets/welcome-motion/",
+  "assets/welcome.jpg",
+  "src/components/ui/WelcomeIntro.tsx",
+  "assets/android-icon-background-dev.png",
+  "assets/android-icon-background-nightly.png",
+  "assets/android-notification-icon.png",
   // Store screenshots come from the brand gallery instead.
   "src/features/showcase/",
 ].map(mobile);
