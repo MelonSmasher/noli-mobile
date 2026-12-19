@@ -70,4 +70,16 @@ describe("the brand clock", () => {
     expect(controller.isRunning).toBe(false);
     expect(runs).toEqual([true, false, true, false, true, false]);
   });
+
+  it("tells motifs when reduced motion changes, so they draw their still frame", () => {
+    const controller = new BrandClockController();
+    let changes = 0;
+    const unsubscribe = controller.subscribe(() => (changes += 1));
+    controller.setReducedMotion(true);
+    controller.setReducedMotion(true);
+    controller.setReducedMotion(false);
+    unsubscribe();
+    controller.setReducedMotion(true);
+    expect(changes).toBe(2);
+  });
 });

@@ -4,6 +4,7 @@ import Svg, { Circle } from "react-native-svg";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useGlyphColor } from "./BrailleGlyph";
+import { brandClock } from "./clock";
 import { SPINNER_DOT_OPACITY } from "./motion";
 import { useMotif } from "./useMotif";
 
@@ -22,6 +23,7 @@ export function BrailleSpinner(props: {
 }) {
   const { themeVariables } = useAppearancePreferences();
   const tint = useGlyphColor(props.tintColorClassName);
+  const { animate } = useMotif();
   const color = props.color ?? tint ?? themeVariables["--color-instrument-lit"];
   const height = props.size ?? BRAILLE_CELL.height;
   return (
@@ -40,7 +42,8 @@ export function BrailleSpinner(props: {
           cy={cy}
           r={r}
           color={color}
-          running={props.running}
+          running={Boolean(props.running)}
+          animate={animate}
         />
       ))}
     </Svg>
@@ -53,12 +56,12 @@ function SpinnerDot(props: {
   readonly cy: number;
   readonly r: number;
   readonly color: string;
-  readonly running?: boolean;
+  readonly running: boolean;
+  readonly animate: boolean;
 }) {
-  const { animate, clock } = useMotif();
-  const dot = props.dot;
-  const running = Boolean(props.running);
+  const { dot, running, animate } = props;
   const animatedProps = useAnimatedProps(() => {
+    const clock = brandClock;
     const frame = animate ? (running ? clock.runningSpinner.value : clock.spinner.value) : 0;
     return { opacity: SPINNER_DOT_OPACITY[frame]?.[dot] ?? 0 };
   });

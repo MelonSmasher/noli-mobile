@@ -5,6 +5,7 @@ export class BrandClockController {
   private reducedMotion = false;
   private running = false;
   private driver: ((running: boolean) => void) | null = null;
+  private readonly listeners = new Set<() => void>();
 
   get isRunning(): boolean {
     return this.running;
@@ -33,8 +34,18 @@ export class BrandClockController {
   }
 
   setReducedMotion(reduced: boolean): void {
+    if (reduced === this.reducedMotion) return;
     this.reducedMotion = reduced;
     this.update();
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Calls `listener` whenever the reduced-motion setting changes. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   /** Registers one animating motif; the returned function releases it exactly once. */

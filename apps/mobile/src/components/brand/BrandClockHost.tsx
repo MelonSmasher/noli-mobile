@@ -45,6 +45,5 @@ export function useReducedMotionSetting(): boolean {
 }
 
 function subscribeReducedMotion(changed: () => void) {
-  const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", changed);
-  return () => subscription.remove();
+  return brandClockController.subscribe(changed);
 }
