@@ -162,12 +162,26 @@ object MeshExchange {
 /**
  * An incremental HTTP/1.1 response reader: Content-Length, chunked, or
  * close-delimited bodies, informational answers skipped, and a hard cap on
- * everything it buffers.
+ * everything it buffers. Progress is kept across feeds (where the head
+ * search stopped, which chunks were decoded), and the buffer grows
+ * geometrically, so however finely an answer arrives each byte is handled a
+ * bounded number of times.
  */
 internal class HttpResponseParser(
   private val limit: Int
 ) {
-  private var data = ByteArray(0)
+  private var data = ByteArray(minOf(limit, INITIAL_CAPACITY))
+  private var size = 0
+
+  /** Where the current head starts (past any 1xx answers), and where to resume looking for its end. */
+  private var headStart = 0
+  private var headScan = 0
+  private var head: Head? = null
+
+  /** Chunked bodies: where the next chunk-size line starts, and what was decoded. */
+  private var chunkCursor = 0
+  private val chunked = java.io.ByteArrayOutputStream()
+  private var lastChunkSeen = false
 
   private class Head(
     val status: Int,
@@ -180,65 +194,70 @@ internal class HttpResponseParser(
     bytes: ByteArray,
     count: Int
   ): MeshExchangeResponse? {
-    if (data.size + count > limit) throw MeshFailure.tooLarge()
-    data += bytes.copyOf(count)
+    if (size + count > limit) throw MeshFailure.tooLarge()
+    if (size + count >
+      data.size
+    ) {
+      data = data.copyOf(minOf(limit, maxOf(size + count, data.size * 2)))
+    }
+    System.arraycopy(bytes, 0, data, size, count)
+    size += count
     return parse(atEOF = false)
   }
 
   fun finish(): MeshExchangeResponse =
     parse(atEOF = true)
-      ?: throw MeshFailure.protocol(
-        "The paired machine closed the Mesh stream before answering."
-      )
+      ?: throw MeshFailure.protocol("The paired machine closed the Mesh stream before answering.")
 
   private fun cutShort(): Nothing = throw MeshFailure.protocol(
     "The paired machine's answer was cut short."
   )
 
-  @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
   private fun parse(atEOF: Boolean): MeshExchangeResponse? {
-    var start = 0
-    while (true) {
-      val head = head(start, atEOF) ?: return null
-      if (head.status in 100..199) {
-        // 1xx answers (other than a protocol switch, which no allowed path asks for) precede the real one.
-        if (head.status ==
+    while (head == null) {
+      val found = nextHead(atEOF) ?: return null
+      // 1xx answers (other than a protocol switch, which no allowed path asks for) precede the real one.
+      if (found.status < 200) {
+        if (found.status ==
           101
         ) {
           throw MeshFailure.protocol("The paired machine switched protocols.")
         }
-        start = head.bodyStart
+        headStart = found.bodyStart
+        headScan = found.bodyStart
         continue
       }
-      if (head.status == 204 ||
-        head.status == 304
-      ) {
-        return MeshExchangeResponse(head.status, "")
-      }
-      if (head.chunked) {
-        val body = dechunk(head.bodyStart) ?: if (atEOF) cutShort() else return null
-        return MeshExchangeResponse(head.status, text(body, 0, body.size))
-      }
-      val length = head.contentLength
-      if (length != null) {
-        if (length > limit) throw MeshFailure.tooLarge()
-        if (data.size - head.bodyStart < length) {
-          if (atEOF) cutShort()
-          return null
-        }
-        return MeshExchangeResponse(head.status, text(data, head.bodyStart, length))
-      }
-      // Delimited by the end of the stream (the request asked for Connection: close).
-      if (!atEOF) return null
-      return MeshExchangeResponse(
-        head.status,
-        text(
-          data,
-          head.bodyStart,
-          data.size - head.bodyStart
-        )
-      )
+      head = found
+      chunkCursor = found.bodyStart
     }
+    val current = head ?: return null
+    val text = body(current, atEOF) ?: if (atEOF) cutShort() else return null
+    return MeshExchangeResponse(current.status, text)
+  }
+
+  /** The body as text once complete, by its framing; null while more must arrive. */
+  private fun body(
+    head: Head,
+    atEOF: Boolean
+  ): String? {
+    if (head.status == 204 || head.status == 304) return ""
+    if (head.chunked) {
+      return if (dechunk()) {
+        chunked.toByteArray().let {
+          text(it, 0, it.size)
+        }
+      } else {
+        null
+      }
+    }
+    val length = head.contentLength
+    if (length != null) {
+      if (length > limit) throw MeshFailure.tooLarge()
+      if (size - head.bodyStart < length) return null
+      return text(data, head.bodyStart, length)
+    }
+    // Delimited by the end of the stream (the request asked for Connection: close).
+    return if (atEOF) text(data, head.bodyStart, size - head.bodyStart) else null
   }
 
   /** A body as UTF-8; anything else is not an answer this app reads. */
@@ -262,8 +281,8 @@ internal class HttpResponseParser(
     needle: ByteArray,
     from: Int
   ): Int {
-    var index = from
-    while (index <= data.size - needle.size) {
+    var index = maxOf(0, from)
+    while (index <= size - needle.size) {
       var match = true
       for (offset in needle.indices) {
         if (data[index + offset] != needle[offset]) {
@@ -277,17 +296,17 @@ internal class HttpResponseParser(
     return -1
   }
 
+  /** The next head once its blank line arrived; the search resumes where it stopped. */
   @Suppress("ThrowsCount", "CyclomaticComplexMethod")
-  private fun head(
-    start: Int,
-    atEOF: Boolean
-  ): Head? {
-    val end = find(HEAD_END, start)
+  private fun nextHead(atEOF: Boolean): Head? {
+    val end = find(HEAD_END, headScan)
     if (end < 0) {
+      // The needle may straddle two feeds.
+      headScan = maxOf(headStart, size - HEAD_END.size + 1)
       if (atEOF) cutShort()
       return null
     }
-    val lines = String(data, start, end - start, Charsets.ISO_8859_1).split("\r\n")
+    val lines = String(data, headStart, end - headStart, Charsets.ISO_8859_1).split("\r\n")
     val parts = lines.first().split(" ", limit = 3)
     val status = parts.getOrNull(1)?.takeIf { it.length == 3 }?.toIntOrNull()
     if (parts.size < 2 || !parts[0].startsWith("HTTP/1.") || status == null ||
@@ -330,49 +349,54 @@ internal class HttpResponseParser(
     return Head(status, end + HEAD_END.size, contentLength, chunked)
   }
 
-  /** The decoded body once the last chunk and its trailers arrived, else null. */
-  private fun dechunk(start: Int): ByteArray? {
-    val body = java.io.ByteArrayOutputStream()
-    var index = start
-    while (true) {
-      val lineEnd = find(CRLF, index)
-      if (lineEnd < 0) return null
+  /**
+   * Decodes whole chunks from [chunkCursor] on; true once the last chunk and
+   * its trailers arrived. Sizes are bounded before any offset arithmetic, so
+   * a peer's size can never overflow it.
+   */
+  private fun dechunk(): Boolean {
+    while (!lastChunkSeen) {
+      val lineEnd = find(CRLF, chunkCursor)
+      if (lineEnd < 0) return false
       val sizeText = String(
         data,
-        index,
-        lineEnd - index,
+        chunkCursor,
+        lineEnd - chunkCursor,
         Charsets.ISO_8859_1
       ).substringBefore(';').trim()
-      // Bounded before any offset arithmetic, so a peer's size can never overflow it.
-      val size =
+      val chunkSize =
         sizeText
           .takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c in HEX } }
           ?.toLong(16)
           ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
-      if (size > limit) throw MeshFailure.tooLarge()
-      index = lineEnd + 2
-      if (size == 0L) {
-        // Trailers, then an empty line.
-        while (true) {
-          val trailerEnd = find(CRLF, index)
-          if (trailerEnd < 0) return null
-          if (trailerEnd == index) return body.toByteArray()
-          index = trailerEnd + 2
-        }
+      if (chunkSize > limit) throw MeshFailure.tooLarge()
+      val start = lineEnd + 2
+      if (chunkSize == 0L) {
+        lastChunkSeen = true
+        chunkCursor = start
+        break
       }
-      val length = size.toInt()
-      if (data.size - index < length + 2) return null
-      body.write(data, index, length)
-      if (data[index + length] != CR || data[index + length + 1] != LF) {
+      val length = chunkSize.toInt()
+      if (size - start < length + 2) return false
+      if (data[start + length] != CR || data[start + length + 1] != LF) {
         throw MeshFailure.protocol("The answer has a malformed chunk.")
       }
-      index += length + 2
+      chunked.write(data, start, length)
+      chunkCursor = start + length + 2
+    }
+    // Trailers, then an empty line.
+    while (true) {
+      val lineEnd = find(CRLF, chunkCursor)
+      if (lineEnd < 0) return false
+      if (lineEnd == chunkCursor) return true
+      chunkCursor = lineEnd + 2
     }
   }
 
   private companion object {
     const val CR: Byte = 13
     const val LF: Byte = 10
+    const val INITIAL_CAPACITY = 64 * 1024
     val CRLF = byteArrayOf(CR, LF)
     val HEX = ('0'..'9').toSet() + ('a'..'f') + ('A'..'F')
     val HEAD_END = byteArrayOf(CR, LF, CR, LF)

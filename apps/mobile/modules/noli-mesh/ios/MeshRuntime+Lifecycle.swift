@@ -111,8 +111,8 @@ extension MeshRuntime {
     ///    finishes within the time iOS allows; the core keeps stopping past
     ///    the deadline and resume waits for it.
     func enterBackground() {
-        let epoch = transport.enterBackground()
-        announceLifecycle(LifecycleEvent(phase: "background", epoch: epoch, listeners: transport.listeners()))
+        let now = transport.enterBackground()
+        announceLifecycle(LifecycleEvent(phase: "background", epoch: now.epoch, listeners: now.listeners))
         let application = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
         task = application.beginBackgroundTask(withName: "Noli mesh suspend") {
@@ -173,11 +173,8 @@ extension MeshRuntime {
 
     /// Where the app is as the transport sees it, for a JavaScript runtime that starts (or reloads) late.
     func currentLifecycle() -> LifecycleEvent {
-        LifecycleEvent(
-            phase: transport.isForeground ? "foreground" : "background",
-            epoch: transport.currentEpoch,
-            listeners: transport.listeners()
-        )
+        let now = transport.snapshot()
+        return LifecycleEvent(phase: now.foreground ? "foreground" : "background", epoch: now.epoch, listeners: now.listeners)
     }
 
     private func announceLifecycle(_ event: LifecycleEvent) {

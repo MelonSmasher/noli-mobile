@@ -77,20 +77,36 @@ internal class MeshListener(
     }
   }
 
+  /**
+   * Accepts until the listener is closed. A failed accept on an open listener
+   * (descriptors running out, say) is retried with a growing pause, so the
+   * port, which this app keeps, never stops being served.
+   */
   private fun acceptLoop(server: ServerSocket) {
+    var pauseMs = 0L
     while (!server.isClosed) {
       val socket =
         try {
           server.accept()
         } catch (error: IOException) {
-          return
+          if (server.isClosed) return
+          pauseMs = (pauseMs * 2).coerceIn(MIN_PAUSE_MS, MAX_PAUSE_MS)
+          try {
+            Thread.sleep(pauseMs)
+          } catch (interrupted: InterruptedException) {
+            return
+          }
+          continue
         }
+      pauseMs = 0
       accept(socket)
     }
   }
 
   private companion object {
     const val BACKLOG = 50
+    const val MIN_PAUSE_MS = 10L
+    const val MAX_PAUSE_MS = 1_000L
     val LOOPBACK: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
   }
 }

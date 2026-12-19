@@ -14,6 +14,7 @@ import codes.noli.mobile.mesh.transport.MeshDialer
 import codes.noli.mobile.mesh.transport.MeshExchangeRequest
 import codes.noli.mobile.mesh.transport.MeshExchangeResponse
 import codes.noli.mobile.mesh.transport.MeshFailure
+import codes.noli.mobile.mesh.transport.MeshInstance
 import codes.noli.mobile.mesh.transport.MeshListenerInfo
 import codes.noli.mobile.mesh.transport.MeshListenerMode
 import codes.noli.mobile.mesh.transport.MeshMachineEvent
@@ -161,8 +162,8 @@ class NoliMeshRuntime internal constructor(
    * close before anything else runs; then the node suspends on the worker.
    */
   private fun enterBackground() {
-    val epoch = transport.enterBackground()
-    announceLifecycle(LifecycleEvent(BACKGROUND, epoch, transport.listeners()))
+    val (epoch, listeners) = transport.enterBackground()
+    announceLifecycle(LifecycleEvent(BACKGROUND, epoch, listeners))
     lifecycleState.set(SUSPENDING)
     submit { suspendNode() }
   }
@@ -370,18 +371,29 @@ class NoliMeshRuntime internal constructor(
      * and protected state never cross to JavaScript.
      */
     inner class Node internal constructor() {
-      /** Removes a paired server's pin and closes its streams; its grant stays on the server. */
+      /**
+       * Removes a paired server's pin and closes its streams; its grant stays on
+       * the server. First, whatever that machine granted this process no longer
+       * counts: its listener refuses until a session after a new pairing (also if
+       * the forget then fails).
+       */
       fun forget(
         instanceId: String,
         reply: Reply
       ) = command(reply) {
+        if (MeshInstance.isValid(instanceId)) transport.invalidate(instanceId)
         NoliMeshNative.forget(requireHandle(), instanceId.utf8())
         null
       }
 
-      /** Log out and reset: new identity, no pairings or enrolment, best-effort provider logout. */
+      /**
+       * Log out and reset: new identity, no pairings or enrolment, best-effort
+       * provider logout. Every listener refuses first: no grant made to the old
+       * identity counts afterwards, also when the reset fails part way.
+       */
       fun reset(reply: Reply) =
         command(reply) {
+          transport.invalidate(null)
           NoliMeshNative.reset(requireHandle())
           null
         }
@@ -424,16 +436,14 @@ class NoliMeshRuntime internal constructor(
 
       fun listeners(reply: Reply) = reply.resolve(transport.listeners().map(::listenerValue))
 
-      fun lifecycle(reply: Reply) =
+      fun lifecycle(reply: Reply) {
+        val (foreground, epoch, listeners) = transport.snapshot()
         reply.resolve(
           lifecycleValue(
-            LifecycleEvent(
-              if (transport.isForeground) FOREGROUND else BACKGROUND,
-              transport.currentEpoch,
-              transport.listeners(),
-            ),
-          ),
+            LifecycleEvent(if (foreground) FOREGROUND else BACKGROUND, epoch, listeners)
+          )
         )
+      }
 
       fun waitReady(
         instanceId: String,

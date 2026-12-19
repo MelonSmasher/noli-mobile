@@ -222,6 +222,49 @@ class ExchangeTest {
     }
   }
 
+  @Test fun anAnswerInTinyPiecesIsReadWhole() {
+    // One byte at a time, a chunked answer still decodes (the parser keeps its place).
+    val raw =
+      "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+        "4\r\nwiki\r\n5;x=1\r\npedia\r\n0\r\nTrailer: y\r\n\r\n"
+    val dialer = FakeDialer()
+    dialer.serve = { peer ->
+      readRequest(peer)
+      for (byte in raw.toByteArray()) peer.write(byteArrayOf(byte))
+      peer.close()
+    }
+    val response = MeshTransport(dialer) {
+    }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").getOrThrow()
+    assertEquals(200, response.status)
+    assertEquals("wikipedia", response.body)
+  }
+
+  @Test fun aMachineThatNeverFinishesTimesOutWhileItKeepsSending() {
+    val dialer = FakeDialer()
+    dialer.serve = { peer ->
+      readRequest(peer)
+      try {
+        peer.write("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n".toByteArray())
+        repeat(2_000) {
+          peer.write(byteArrayOf(0x41))
+          Thread.sleep(1)
+        }
+      } catch (ignored: java.io.IOException) {
+        // The exchange gave up.
+      }
+      peer.close()
+    }
+    val transport =
+      MeshTransport(dialer, MeshTransport.Options(exchange = MeshExchangeLimits(timeoutMs = 300))) {
+      }
+    val started = System.nanoTime()
+    assertEquals(
+      "unavailable",
+      transport.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+    )
+    assertTrue((System.nanoTime() - started) / 1_000_000 < 1_500)
+  }
+
   @Test fun aSilentMachineTimesOut() {
     val dialer = FakeDialer()
     dialer.serve = { peer ->
@@ -280,12 +323,16 @@ class ExchangeTest {
       "{\"a\":" + "[".repeat(100) + "]".repeat(100) + ",\"forwardedGuard\":true}",
       "{\"nested\":{\"forwardedGuard\":true}}",
       "{\"forwardedGuard\":true,\"forwardedGuard\":false}",
+      "{\"forwarded\\u+047uard\":true}",
+      "{\"forwarded\\u-047uard\":true}",
+      "{\"forwarded\\u004Guard\":true}",
     )) {
       assertFalse(body, MeshTransport.carriesGuard(body))
     }
     for (body in listOf(
       " {\"bearerToken\":\"t\\u00e9\\n\",\"protocolVersions\":[2,-1.5e3],\"x\":null,\"forwardedGuard\":true} ",
       "{\"forwardedGuard\":false,\"forwardedGuard\":true}",
+      "{\"forwarded\\u0047uard\":true}",
     )) {
       assertTrue(body, MeshTransport.carriesGuard(body))
     }

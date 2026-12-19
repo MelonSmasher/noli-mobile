@@ -2,6 +2,7 @@ package codes.noli.mobile.mesh.transport
 
 import java.io.IOException
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -34,6 +35,7 @@ class MeshForwarder(
   private val closed = AtomicBoolean(false)
   private val pumps = AtomicInteger(0)
   private val streamReleased = AtomicBoolean(false)
+  private val closeDone = CountDownLatch(1)
   private var bytesToMesh = 0L
 
   val isClosed: Boolean get() = closed.get()
@@ -90,15 +92,25 @@ class MeshForwarder(
   fun close() {
     val current =
       synchronized(lock) {
-        if (closing) return
-        closing = true
-        stream
+        if (closing) {
+          null
+        } else {
+          closing = true
+          stream ?: NO_STREAM
+        }
       }
+    if (current == null) {
+      // Another thread is closing it: return only once that close has finished,
+      // so a caller never goes on while this connection can still move a byte.
+      closeDone.await()
+      return
+    }
     closed.set(true)
     // Wake both pumps: a read on either side ends, a write fails.
-    current?.shutdown()
+    if (current !== NO_STREAM) current.shutdown()
     closeQuietly(socket)
-    if (current == null) streamReleased.set(true)
+    if (current === NO_STREAM) streamReleased.set(true)
+    closeDone.countDown()
     onClose(this)
   }
 
@@ -180,6 +192,26 @@ class MeshForwarder(
 
   private companion object {
     const val CHUNK = 32 * 1024
+
+    /** Stands for "no stream attached yet" in [close]. */
+    val NO_STREAM: MeshStream =
+      object : MeshStream {
+        override fun read(
+          buffer: ByteArray,
+          offset: Int,
+          length: Int
+        ) = -1
+
+        override fun write(
+          buffer: ByteArray,
+          offset: Int,
+          length: Int
+        ) = Unit
+
+        override fun shutdown() = Unit
+
+        override fun close() = Unit
+      }
 
     fun closeQuietly(socket: Socket) {
       try {

@@ -154,7 +154,9 @@ internal object StrictJson {
           if (index + 4 > text.length) throw Malformed()
           val hex = text.substring(index, index + 4)
           index += 4
-          hex.toIntOrNull(16)?.toChar() ?: throw Malformed()
+          // Exactly four ASCII hex digits: no sign, no other digit forms.
+          if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) throw Malformed()
+          hex.toInt(16).toChar()
         }
         else -> throw Malformed()
       }

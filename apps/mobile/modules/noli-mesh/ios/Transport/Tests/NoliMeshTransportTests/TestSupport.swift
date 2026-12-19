@@ -170,6 +170,15 @@ func readToEnd(_ fd: Int32) -> ([UInt8], ReadEnd) {
     return (bytes, end ?? .closed)
 }
 
+/// A result one thread sets and another reads.
+final class ResultBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Result<MeshExchangeResponse, MeshFailure>?
+
+    func set(_ result: Result<MeshExchangeResponse, MeshFailure>) { lock.withLock { value = result } }
+    func get() -> Result<MeshExchangeResponse, MeshFailure>? { lock.withLock { value } }
+}
+
 /// Bytes as UTF-8 text, for assertions.
 func utf8<C: Collection>(_ bytes: C) -> String where C.Element == UInt8 {
     String(bytes: bytes, encoding: .utf8) ?? "<not UTF-8>"

@@ -102,6 +102,13 @@ class MeshTransport(
   /** Serialises binds and rebinds. */
   private val bindLock = Any()
 
+  /** Tests only: runs after a listener stopped forwarding, before its connections close. */
+  private var beforeClosing: (() -> Unit)? = null
+
+  internal var beforeClosingForTests: (() -> Unit)?
+    get() = synchronized(lock) { beforeClosing }
+    set(value) = synchronized(lock) { beforeClosing = value }
+
   val currentEpoch: Long get() = synchronized(lock) { epoch }
 
   val isForeground: Boolean get() = synchronized(lock) { foreground }
@@ -127,9 +134,33 @@ class MeshTransport(
     }
   }
 
-  fun listeners(): List<MeshListenerInfo> = synchronized(lock) {
-    machines.values.map { info(it) }
-  }.sortedBy { it.instanceId }
+  fun listeners(): List<MeshListenerInfo> = synchronized(lock) { sortedListeners() }
+
+  /**
+   * Where the transport is, read in one step: a JavaScript runtime that
+   * starts late never sees a phase from one epoch with listeners from another.
+   */
+  fun snapshot(): Triple<Boolean, Long, List<MeshListenerInfo>> =
+    synchronized(lock) { Triple(foreground, epoch, sortedListeners()) }
+
+  /**
+   * The node forgot [instanceId] (or, with null, was reset to a new
+   * identity): whatever that machine granted no longer counts. Its listener
+   * stays bound and refuses, its connections close, and session answers still
+   * in flight change nothing.
+   */
+  fun invalidate(instanceId: String?) {
+    val closing =
+      synchronized(lock) {
+        val affected =
+          if (instanceId == null) machines.values.toList() else listOfNotNull(machines[instanceId])
+        affected.flatMap { machine ->
+          machine.mode = MeshListenerMode.REFUSING
+          lapse(machine)
+        }
+      }
+    closing.forEach { it.close() }
+  }
 
   /** Switches a bound listener. Forwarding is refused unless every rule holds; refusing always succeeds. */
   fun setForwarding(
@@ -152,10 +183,11 @@ class MeshTransport(
         closing = emptyList()
       } else {
         machine.mode = MeshListenerMode.REFUSING
-        closing = takeForwarders(machine)
+        closing = openForwarders(machine)
       }
       result = info(machine)
     }
+    if (closing.isNotEmpty()) synchronized(lock) { beforeClosing }?.invoke()
     closing.forEach { it.close() }
     return result
   }
@@ -164,10 +196,11 @@ class MeshTransport(
 
   /**
    * The app went to the background: synchronously, every listener refuses,
-   * every bridged connection closes, every guard lapses and work in flight
-   * is abandoned. Returns the new epoch.
+   * every bridged connection closes (including any another thread is
+   * closing at the same time), every guard lapses and work in flight is
+   * abandoned. Returns the new epoch and the listeners, read together.
    */
-  fun enterBackground(): Long {
+  fun enterBackground(): Pair<Long, List<MeshListenerInfo>> {
     val closing = ArrayList<MeshForwarder>()
     val now =
       synchronized(lock) {
@@ -175,10 +208,9 @@ class MeshTransport(
         foreground = false
         for (machine in machines.values) {
           machine.mode = MeshListenerMode.REFUSING
-          machine.guardEpoch = 0
-          closing += takeForwarders(machine)
+          closing += lapse(machine)
         }
-        epoch
+        epoch to sortedListeners()
       }
     closing.forEach { it.close() }
     return now
@@ -309,6 +341,10 @@ class MeshTransport(
       ?: 0
   }
 
+  internal fun forwardersForTests(instanceId: String): List<MeshForwarder> = synchronized(lock) {
+    machines[instanceId]?.forwarders?.toList().orEmpty()
+  }
+
   internal fun listenerForTests(instanceId: String): MeshListener? = synchronized(lock) {
     machines[instanceId]?.listener
   }
@@ -318,7 +354,7 @@ class MeshTransport(
     val all = synchronized(lock) { machines.values.toList().also { machines.clear() } }
     for (machine in all) {
       machine.listener.cancel()
-      synchronized(lock) { takeForwarders(machine) }.forEach { it.close() }
+      synchronized(lock) { openForwarders(machine) }.forEach { it.close() }
     }
   }
 
@@ -329,10 +365,27 @@ class MeshTransport(
     previousPort: Int? = null
   ) = MeshListenerInfo(machine.instanceId, machine.listener.port, machine.mode, previousPort)
 
+  /**
+   * Lock held. The machine's grant lapses and so does every session answer
+   * still in flight: only a session asked from now on can grant again.
+   * Returns the connections to close.
+   */
+  private fun lapse(machine: Machine): List<MeshForwarder> {
+    machine.guardEpoch = 0
+    machine.sessionApplied = machine.sessionsStarted
+    return openForwarders(machine)
+  }
+
+  /**
+   * Lock held. The machine's open connections. They stay listed until they
+   * have closed ([forget]), so any later teardown finds and waits for them.
+   */
+  private fun openForwarders(machine: Machine): List<MeshForwarder> = machine.forwarders.toList()
+
   /** Lock held. */
-  private fun takeForwarders(
-    machine: Machine
-  ): List<MeshForwarder> = machine.forwarders.toList().also { machine.forwarders.clear() }
+  private fun sortedListeners(): List<MeshListenerInfo> = machines.values.map {
+    info(it)
+  }.sortedBy { it.instanceId }
 
   /** Applies a finished exchange to the machine's guard, unless the epoch moved. */
   private fun settleExchange(
@@ -355,28 +408,27 @@ class MeshTransport(
         val failure = result.exceptionOrNull() as? MeshFailure
         when {
           response != null && request.isSession -> {
-            // Older than an answer already applied (or sent before the machine was bound): it changes nothing.
-            if (sequence <= machine.sessionApplied) return@synchronized result
+            // Older than an answer already applied, asked before a denial or a forget,
+            // or sent before the machine was bound: it grants nothing, and the caller
+            // must not act on it either.
+            if (sequence <= machine.sessionApplied) {
+              return@synchronized Result.failure(MeshFailure.cancelled())
+            }
             machine.sessionApplied = sequence
             if (guarded) {
               machine.guardEpoch = epoch
             } else {
               // The machine answered without the guard: whatever it granted before no longer counts.
-              machine.guardEpoch = 0
-              if (machine.mode == MeshListenerMode.FORWARDING) {
-                machine.mode = MeshListenerMode.REFUSING
-                closing = takeForwarders(machine)
-                event = MeshMachineEvent(info(machine), "guard_lost")
-              }
+              val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
+              machine.mode = MeshListenerMode.REFUSING
+              closing = lapse(machine)
+              if (wasForwarding) event = MeshMachineEvent(info(machine), "guard_lost")
             }
           }
 
           failure?.code == MeshFailure.DENIED -> {
-            machine.guardEpoch = 0
-            if (machine.mode == MeshListenerMode.FORWARDING) {
-              machine.mode = MeshListenerMode.REFUSING
-              closing = takeForwarders(machine)
-            }
+            machine.mode = MeshListenerMode.REFUSING
+            closing = lapse(machine)
             event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
           }
         }
@@ -452,11 +504,10 @@ class MeshTransport(
           val machine = machines[instanceId]
           if (epoch != started || machine == null) return@synchronized emptyList()
           current = true
-          machine.guardEpoch = 0
-          if (machine.mode != MeshListenerMode.FORWARDING) return@synchronized emptyList()
+          val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
           machine.mode = MeshListenerMode.REFUSING
-          event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
-          takeForwarders(machine).filter { it !== forwarder }
+          if (wasForwarding) event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
+          lapse(machine).filter { it !== forwarder }
         }
       if (current) forwarder.reject(denied = true) else forwarder.close()
       closing.forEach { it.close() }

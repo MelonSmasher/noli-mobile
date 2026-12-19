@@ -121,13 +121,20 @@ private struct BoundedIO {
     let deadline: UInt64
     let isCancelled: () -> Bool
 
+    /// Before every step, not only when one would block: a machine that keeps
+    /// the stream readable cannot outrun the deadline.
+    func check() throws {
+        if isCancelled() { throw MeshFailure.cancelled }
+        guard DispatchTime.now().uptimeNanoseconds < deadline else { throw MeshFailure.timedOut }
+    }
+
     /// Waits until `events` are ready, the deadline passes or the call is cancelled.
     func wait(_ events: Int16) throws {
         while true {
-            if isCancelled() { throw MeshFailure.cancelled }
+            try check()
             let now = DispatchTime.now().uptimeNanoseconds
-            guard now < deadline else { throw MeshFailure.timedOut }
-            let left = Int32(min(UInt64(MeshExchange.pollSliceMs), (deadline - now) / 1_000_000 + 1))
+            let remaining = deadline > now ? (deadline - now) / 1_000_000 + 1 : 1
+            let left = Int32(min(UInt64(MeshExchange.pollSliceMs), remaining))
             var entry = pollfd(fd: fd, events: events, revents: 0)
             let ready = poll(&entry, 1, left)
             if ready > 0 { return }
@@ -140,7 +147,7 @@ private struct BoundedIO {
     func writeAll(_ bytes: [UInt8]) throws {
         var written = 0
         while written < bytes.count {
-            if isCancelled() { throw MeshFailure.cancelled }
+            try check()
             let count = Posix.write(fd, bytes, from: written)
             if count > 0 {
                 written += count
@@ -155,7 +162,7 @@ private struct BoundedIO {
     /// Bytes read into `buffer`, or 0 at the end of the stream.
     func read(into buffer: inout [UInt8]) throws -> Int {
         while true {
-            if isCancelled() { throw MeshFailure.cancelled }
+            try check()
             let count = Posix.read(fd, into: &buffer)
             if count >= 0 { return count }
             guard errno == EAGAIN || errno == EINTR else {
@@ -192,8 +199,21 @@ struct HTTPResponseParser {
     let limit: Int
     private var data: [UInt8] = []
 
+    // Progress kept across feeds, so each byte is looked at a bounded number of
+    // times however finely the answer arrives.
+    /// Where the current head starts (past any 1xx answers).
+    private var headStart = 0
+    /// Where to resume looking for the end of the head.
+    private var headScan = 0
+    private var head: Head?
+    /// Chunked bodies: where the next chunk-size line starts, and what was decoded.
+    private var chunkCursor = 0
+    private var chunked: [UInt8] = []
+    private var lastChunkSeen = false
+
     init(limit: Int) {
         self.limit = limit
+        data.reserveCapacity(min(limit, 64 * 1024))
     }
 
     private struct Head {
@@ -205,41 +225,48 @@ struct HTTPResponseParser {
 
     /// Adds bytes; returns the response once it is complete.
     mutating func feed(_ bytes: ArraySlice<UInt8>) throws -> MeshExchangeResponse? {
+        guard data.count + bytes.count <= limit else { throw MeshFailure.tooLarge }
         data.append(contentsOf: bytes)
-        guard data.count <= limit else { throw MeshFailure.tooLarge }
         return try parse(atEOF: false)
     }
 
     /// The stream ended: the response as it stands, if it is complete.
-    func finish() throws -> MeshExchangeResponse {
+    mutating func finish() throws -> MeshExchangeResponse {
         guard let response = try parse(atEOF: true) else {
             throw MeshFailure.protocolError("The paired machine closed the Mesh stream before answering.")
         }
         return response
     }
 
-    private func parse(atEOF: Bool) throws -> MeshExchangeResponse? {
-        var start = 0
-        while true {
-            guard let head = try Self.head(data, from: start, atEOF: atEOF) else { return nil }
+    private static func cutShort() -> MeshFailure {
+        MeshFailure.protocolError("The paired machine's answer was cut short.")
+    }
+
+    private mutating func parse(atEOF: Bool) throws -> MeshExchangeResponse? {
+        while head == nil {
+            guard let found = try nextHead(atEOF: atEOF) else { return nil }
             // 1xx answers (other than a protocol switch, which no allowed path asks for) precede the real one.
-            guard head.status >= 200 else {
-                if head.status == 101 { throw MeshFailure.protocolError("The paired machine switched protocols.") }
-                start = head.bodyStart
+            guard found.status >= 200 else {
+                if found.status == 101 { throw MeshFailure.protocolError("The paired machine switched protocols.") }
+                headStart = found.bodyStart
+                headScan = found.bodyStart
                 continue
             }
-            guard let body = try body(of: head, atEOF: atEOF) else {
-                if atEOF { throw MeshFailure.protocolError("The paired machine's answer was cut short.") }
-                return nil
-            }
-            return MeshExchangeResponse(status: head.status, body: try Self.text(body))
+            head = found
+            chunkCursor = found.bodyStart
         }
+        guard let head else { return nil }
+        guard let body = try body(of: head, atEOF: atEOF) else {
+            if atEOF { throw Self.cutShort() }
+            return nil
+        }
+        return MeshExchangeResponse(status: head.status, body: try Self.text(body))
     }
 
     /// The body's bytes once complete, by its framing; nil while more must arrive.
-    private func body(of head: Head, atEOF: Bool) throws -> ArraySlice<UInt8>? {
+    private mutating func body(of head: Head, atEOF: Bool) throws -> ArraySlice<UInt8>? {
         if head.status == 204 || head.status == 304 { return [] }
-        if head.chunked { return try Self.dechunk(data, from: head.bodyStart, limit: limit).map { $0[...] } }
+        if head.chunked { return try dechunk() ? chunked[...] : nil }
         if let length = head.contentLength {
             guard length <= limit else { throw MeshFailure.tooLarge }
             guard data.count - head.bodyStart >= length else { return nil }
@@ -263,23 +290,27 @@ struct HTTPResponseParser {
     }
 
     private static let crlf: [UInt8] = [13, 10]
+    private static let headEnd: [UInt8] = [13, 10, 13, 10]
 
     private static func find(_ needle: [UInt8], in data: [UInt8], from: Int) -> Int? {
         guard data.count >= needle.count, from <= data.count - needle.count else { return nil }
-        var index = from
+        var index = max(0, from)
         while index <= data.count - needle.count {
-            if data[index] == needle[0] && Array(data[index..<(index + needle.count)]) == needle { return index }
+            if data[index] == needle[0] && data[index..<(index + needle.count)].elementsEqual(needle) { return index }
             index += 1
         }
         return nil
     }
 
-    private static func head(_ data: [UInt8], from start: Int, atEOF: Bool) throws -> Head? {
-        guard let end = find([13, 10, 13, 10], in: data, from: start) else {
-            if atEOF { throw MeshFailure.protocolError("The paired machine's answer was cut short.") }
+    /// The next head once its blank line arrived. The search resumes where it
+    /// stopped (less the needle's length, which may straddle two feeds).
+    private mutating func nextHead(atEOF: Bool) throws -> Head? {
+        guard let end = Self.find(Self.headEnd, in: data, from: headScan) else {
+            headScan = max(headStart, data.count - Self.headEnd.count + 1)
+            if atEOF { throw Self.cutShort() }
             return nil
         }
-        let lines = latin1(data[start..<end]).components(separatedBy: "\r\n")
+        let lines = Self.latin1(data[headStart..<end]).components(separatedBy: "\r\n")
         guard let statusLine = lines.first else { throw MeshFailure.protocolError("The answer has no status line.") }
         let parts = statusLine.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count >= 2, parts[0].hasPrefix("HTTP/1."), parts[1].count == 3,
@@ -329,15 +360,13 @@ struct HTTPResponseParser {
         }
     }
 
-    /// The decoded body once the last chunk and its trailers arrived, else nil.
-    /// Chunk sizes are bounded by the response limit before any offset
-    /// arithmetic, so a peer's size can never overflow it.
-    private static func dechunk(_ data: [UInt8], from start: Int, limit: Int) throws -> [UInt8]? {
-        var body: [UInt8] = []
-        var index = start
-        while true {
-            guard let lineEnd = find(crlf, in: data, from: index) else { return nil }
-            let sizeText = (latin1(data[index..<lineEnd]).split(separator: ";", maxSplits: 1).first ?? "")
+    /// Decodes whole chunks from `chunkCursor` on; true once the last chunk
+    /// and its trailers arrived. Chunk sizes are bounded by the response limit
+    /// before any offset arithmetic, so a peer's size can never overflow it.
+    private mutating func dechunk() throws -> Bool {
+        while !lastChunkSeen {
+            guard let lineEnd = Self.find(Self.crlf, in: data, from: chunkCursor) else { return false }
+            let sizeText = (Self.latin1(data[chunkCursor..<lineEnd]).split(separator: ";", maxSplits: 1).first ?? "")
                 .trimmingCharacters(in: .whitespaces)
             guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(Self.isHex),
                   let size = Int(sizeText, radix: 16)
@@ -345,28 +374,28 @@ struct HTTPResponseParser {
                 throw MeshFailure.protocolError("The answer has a malformed chunk.")
             }
             guard size <= limit else { throw MeshFailure.tooLarge }
-            index = lineEnd + 2
-            if size == 0 { return trailersEnd(data, from: index) == nil ? nil : body }
-            guard data.count - index >= size + 2 else { return nil }
-            body.append(contentsOf: data[index..<(index + size)])
-            guard data[index + size] == 13, data[index + size + 1] == 10 else {
+            let start = lineEnd + 2
+            if size == 0 {
+                lastChunkSeen = true
+                chunkCursor = start
+                break
+            }
+            guard data.count - start >= size + 2 else { return false }
+            guard data[start + size] == 13, data[start + size + 1] == 10 else {
                 throw MeshFailure.protocolError("The answer has a malformed chunk.")
             }
-            index += size + 2
+            chunked.append(contentsOf: data[start..<(start + size)])
+            chunkCursor = start + size + 2
         }
+        // Trailers, then an empty line.
+        while let lineEnd = Self.find(Self.crlf, in: data, from: chunkCursor) {
+            if lineEnd == chunkCursor { return true }
+            chunkCursor = lineEnd + 2
+        }
+        return false
     }
 
     private static func isHex(_ byte: UInt8) -> Bool {
         (48...57).contains(byte) || (65...70).contains(byte) || (97...102).contains(byte)
-    }
-
-    /// Where the trailers after the last chunk end (past their empty line), or nil while incomplete.
-    private static func trailersEnd(_ data: [UInt8], from start: Int) -> Int? {
-        var index = start
-        while let lineEnd = find(crlf, in: data, from: index) {
-            if lineEnd == index { return lineEnd + 2 }
-            index = lineEnd + 2
-        }
-        return nil
     }
 }

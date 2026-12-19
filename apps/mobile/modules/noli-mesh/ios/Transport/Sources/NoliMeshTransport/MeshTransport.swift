@@ -29,6 +29,13 @@ public struct MeshListenerInfo: Equatable, Sendable {
     public let previousPort: UInt16?
 }
 
+/// The transport's phase, epoch and listeners, read together.
+public struct MeshTransportSnapshot: Equatable, Sendable {
+    public let foreground: Bool
+    public let epoch: UInt64
+    public let listeners: [MeshListenerInfo]
+}
+
 /// A change the transport made on its own, without being asked.
 public struct MeshMachineEvent: Equatable, Sendable {
     public let listener: MeshListenerInfo
@@ -97,6 +104,13 @@ public final class MeshTransport: @unchecked Sendable {
     private var foreground = true
     /// Serialises binds and rebinds, which wait on Network.framework.
     private let bindLock = NSLock()
+    /// Tests only: runs after a listener stopped forwarding, before its connections close.
+    private var beforeClosing: (() -> Void)?
+
+    var beforeClosingForTests: (() -> Void)? {
+        get { lock.withLock { beforeClosing } }
+        set { lock.withLock { beforeClosing = newValue } }
+    }
 
     public init(dialer: MeshDialer, options: Options = Options(), onEvent: @escaping (MeshMachineEvent) -> Void) {
         self.dialer = dialer
@@ -140,8 +154,7 @@ public final class MeshTransport: @unchecked Sendable {
     }
 
     public func listeners() -> [MeshListenerInfo] {
-        lock.withLock { machines.values.map { info($0, previousPort: nil) } }
-            .sorted { $0.instanceId < $1.instanceId }
+        lock.withLock { sortedListeners() }
     }
 
     /// Switches a bound listener. Forwarding is refused unless every rule
@@ -155,7 +168,7 @@ public final class MeshTransport: @unchecked Sendable {
             }
             if !forwarding {
                 machine.mode = .refusing
-                return (info(machine, previousPort: nil), takeForwarders(machine))
+                return (info(machine, previousPort: nil), openForwarders(machine))
             }
             guard available else { throw MeshFailure.forwardedDialUnavailable }
             guard foreground else { throw MeshFailure.background }
@@ -163,6 +176,7 @@ public final class MeshTransport: @unchecked Sendable {
             machine.mode = .forwarding
             return (info(machine, previousPort: nil), [])
         }
+        if !closing.isEmpty { lock.withLock { beforeClosing }?() }
         for forwarder in closing { forwarder.close() }
         return result
     }
@@ -170,23 +184,52 @@ public final class MeshTransport: @unchecked Sendable {
     // MARK: - Lifecycle
 
     /// The app went to the background: synchronously, every listener
-    /// refuses, every bridged connection closes, every guard lapses and work
-    /// in flight is abandoned. Returns the new epoch.
+    /// refuses, every bridged connection closes (including any another
+    /// thread is closing at the same time), every guard lapses and work in
+    /// flight is abandoned. Returns the new epoch and the listeners, read
+    /// together.
     @discardableResult
-    public func enterBackground() -> UInt64 {
-        let (now, closing): (UInt64, [MeshForwarder]) = lock.withLock {
+    public func enterBackground() -> MeshTransportSnapshot {
+        let (now, closing): (MeshTransportSnapshot, [MeshForwarder]) = lock.withLock {
             epoch += 1
             foreground = false
             var closing: [MeshForwarder] = []
             for machine in machines.values {
                 machine.mode = .refusing
-                machine.guardEpoch = 0
-                closing += takeForwarders(machine)
+                closing += lapse(machine)
             }
-            return (epoch, closing)
+            return (currentSnapshot(), closing)
         }
         for forwarder in closing { forwarder.close() }
         return now
+    }
+
+    /// Where the transport is, read in one step: a JavaScript runtime that
+    /// starts late never sees a phase from one epoch with listeners from another.
+    public func snapshot() -> MeshTransportSnapshot {
+        lock.withLock { currentSnapshot() }
+    }
+
+    /// Lock held.
+    private func currentSnapshot() -> MeshTransportSnapshot {
+        MeshTransportSnapshot(foreground: foreground, epoch: epoch, listeners: sortedListeners())
+    }
+
+    /// The node forgot `instanceId` (or, with nil, was reset to a new
+    /// identity): whatever that machine granted no longer counts. Its
+    /// listener stays bound and refuses, its connections close, and session
+    /// answers still in flight change nothing.
+    public func invalidate(_ instanceId: String?) {
+        let closing: [MeshForwarder] = lock.withLock {
+            let affected = instanceId.map { machines[$0].map { [$0] } ?? [] } ?? Array(machines.values)
+            var closing: [MeshForwarder] = []
+            for machine in affected {
+                machine.mode = .refusing
+                closing += lapse(machine)
+            }
+            return closing
+        }
+        for forwarder in closing { forwarder.close() }
     }
 
     /// The app is back. With `rebind`, every listener is cancelled and bound
@@ -315,17 +358,31 @@ public final class MeshTransport: @unchecked Sendable {
     /// Lock held. The machine's grant lapses and its listener refuses; returns
     /// the connections to close and, if it was forwarding, the event to send.
     private func revoke(_ machine: Machine, reason: String) -> ([MeshForwarder], MeshMachineEvent?) {
-        machine.guardEpoch = 0
-        guard machine.mode == .forwarding else { return ([], nil) }
+        let wasForwarding = machine.mode == .forwarding
         machine.mode = .refusing
-        return (takeForwarders(machine), MeshMachineEvent(listener: info(machine, previousPort: nil), reason: reason))
+        let closing = lapse(machine)
+        guard wasForwarding else { return (closing, nil) }
+        return (closing, MeshMachineEvent(listener: info(machine, previousPort: nil), reason: reason))
+    }
+
+    /// Lock held. The machine's grant lapses, and so does every session answer
+    /// still in flight: only a session asked from now on can grant again.
+    /// Returns the connections to close.
+    private func lapse(_ machine: Machine) -> [MeshForwarder] {
+        machine.guardEpoch = 0
+        machine.sessionApplied = machine.sessionsStarted
+        return openForwarders(machine)
+    }
+
+    /// Lock held. The machine's open connections. They stay listed until they
+    /// have closed (`forget`), so any later teardown finds and waits for them.
+    private func openForwarders(_ machine: Machine) -> [MeshForwarder] {
+        Array(machine.forwarders.values)
     }
 
     /// Lock held.
-    private func takeForwarders(_ machine: Machine) -> [MeshForwarder] {
-        let taken = Array(machine.forwarders.values)
-        machine.forwarders.removeAll()
-        return taken
+    private func sortedListeners() -> [MeshListenerInfo] {
+        machines.values.map { info($0, previousPort: nil) }.sorted { $0.instanceId < $1.instanceId }
     }
 
     private static func failure(_ error: Error) -> MeshFailure {
@@ -349,8 +406,10 @@ public final class MeshTransport: @unchecked Sendable {
             guard let machine = machines[instanceId] else { return result }
             switch result {
             case .success where request.isSession:
-                // Older than an answer already applied (or sent before the machine was bound): it changes nothing.
-                guard sequence > machine.sessionApplied else { return result }
+                // Older than an answer already applied, asked before a denial or a forget, or
+                // sent before the machine was bound: it grants nothing, and the caller must
+                // not act on it either.
+                guard sequence > machine.sessionApplied else { return .failure(.cancelled) }
                 machine.sessionApplied = sequence
                 if guarded {
                     machine.guardEpoch = epoch
@@ -441,12 +500,9 @@ public final class MeshTransport: @unchecked Sendable {
             lock.withLock {
                 guard epoch == started, let machine = machines[instanceId] else { return }
                 current = true
-                machine.guardEpoch = 0
-                if machine.mode == .forwarding {
-                    machine.mode = .refusing
-                    closing = takeForwarders(machine).filter { $0 !== forwarder }
-                    event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied")
-                }
+                let revoked = revoke(machine, reason: "denied")
+                closing = revoked.0.filter { $0 !== forwarder }
+                event = revoked.1
             }
             if current {
                 forwarder.reject(denied: true)

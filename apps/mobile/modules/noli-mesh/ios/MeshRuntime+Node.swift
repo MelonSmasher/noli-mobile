@@ -6,12 +6,20 @@ import Foundation
 /// the core.
 extension MeshRuntime {
     /// Forgets a paired server: its pin goes and its streams close; its grant stays on the server.
+    /// First, whatever that machine granted this process no longer counts: its listener
+    /// refuses until a session after a new pairing (also if the forget then fails).
     func forget(instanceId: String) async throws {
+        if MeshInstance.isValid(instanceId) { transport.invalidate(instanceId) }
         try await command { try MeshCore.forget($0, instanceId: instanceId) }
     }
 
     /// Log out and reset: new identity, no pairings or enrolment, best-effort provider logout.
-    func reset() async throws { try await command(MeshCore.reset) }
+    /// Every listener refuses first: no grant made to the old identity counts afterwards,
+    /// also when the reset fails part way (`reset_incomplete` after it committed).
+    func reset() async throws {
+        transport.invalidate(nil)
+        try await command(MeshCore.reset)
+    }
 
     func acknowledgeStateReset() async throws { try await command(MeshCore.acknowledgeStateReset) }
 

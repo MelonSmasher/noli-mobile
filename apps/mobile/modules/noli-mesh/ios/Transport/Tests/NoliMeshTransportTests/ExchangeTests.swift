@@ -171,6 +171,40 @@ final class ExchangeTests: XCTestCase {
         }
     }
 
+    func testAnAnswerInTinyPiecesIsReadWhole() throws {
+        // One byte at a time, a chunked answer still decodes (the parser keeps its place).
+        let raw = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+            "4\r\nwiki\r\n5;x=1\r\npedia\r\n0\r\nTrailer: y\r\n\r\n"
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            _ = readRequest(dial.peer)
+            for byte in Array(raw.utf8) { writeAll(dial.peer, [byte]) }
+            close(dial.peer)
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        let response = try exchange(transport, machineA, "GET", "/api/mesh/update").get()
+        XCTAssertEqual(response.status, 200)
+        XCTAssertEqual(response.body, "wikipedia")
+    }
+
+    func testAMachineThatNeverFinishesTimesOutWhileItKeepsSending() throws {
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            _ = readRequest(dial.peer)
+            writeAll(dial.peer, Array("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n".utf8))
+            for _ in 0..<2000 where writeAll(dial.peer, [0x41]) { usleep(1000) }
+            close(dial.peer)
+        }
+        var options = MeshTransport.Options()
+        options.exchange.timeoutMs = 300
+        let transport = MeshTransport(dialer: dialer, options: options) { _ in }
+        defer { transport.shutdown() }
+        let started = Date()
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "unavailable")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5)
+    }
+
     func testASilentMachineTimesOut() throws {
         let dialer = FakeDialer()
         dialer.serve = { dial in

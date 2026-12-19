@@ -264,34 +264,141 @@ final class TransportTests: XCTestCase {
         dialer.releaseForwarded(machineA)
     }
 
+    /// Serves session requests by body: `{"n":1}` is parked until `first` is signalled, then
+    /// answered with `firstAnswer`; anything else is answered with `otherAnswer` at once.
+    private func parkFirstSession(_ dialer: FakeDialer, first: DispatchSemaphore, firstAnswer: String, otherAnswer: String) {
+        dialer.serve = { dial in
+            let request = readRequest(dial.peer)
+            if request.hasSuffix("{\"n\":1}") {
+                first.wait()
+                answer(dial, with: firstAnswer, alreadyRead: true)
+            } else {
+                answer(dial, with: otherAnswer, alreadyRead: true)
+            }
+        }
+    }
+
+    private func session(
+        _ transport: MeshTransport,
+        _ instanceId: String,
+        _ number: Int,
+        done: DispatchSemaphore
+    ) throws -> () -> Result<MeshExchangeResponse, MeshFailure>? {
+        let box = ResultBox()
+        transport.exchange(instanceId, try MeshExchangeRequest(
+            method: "POST", path: MeshExchangeRequest.sessionPath, body: "{\"n\":\(number)}"
+        )) {
+            box.set($0)
+            done.signal()
+        }
+        return { box.get() }
+    }
+
     func testSessionAnswersApplyInTheOrderTheyWereAsked() throws {
         // An older guarded answer that arrives after a newer one without the guard changes nothing.
         let dialer = FakeDialer()
         let transport = MeshTransport(dialer: dialer) { _ in }
         defer { transport.shutdown() }
         _ = try transport.bind(machineA)
-        dialer.serve = { dial in
-            let request = readRequest(dial.peer)
-            if request.hasSuffix("{\"n\":1}") {
-                Thread.sleep(forTimeInterval: 0.5)
-                answer(dial, with: grantResponse(guarded: true), alreadyRead: true)
-            } else {
-                answer(dial, with: grantResponse(guarded: false), alreadyRead: true)
-            }
-        }
-        let both = DispatchGroup()
-        for body in ["{\"n\":1}", "{\"n\":2}"] {
-            both.enter()
-            transport.exchange(machineA, try MeshExchangeRequest(method: "POST", path: MeshExchangeRequest.sessionPath, body: body)) { _ in
-                both.leave()
-            }
-            // The first is numbered before the second is asked.
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        XCTAssertEqual(both.wait(timeout: .now() + 5), .success)
+        let releaseFirst = DispatchSemaphore(value: 0)
+        parkFirstSession(dialer, first: releaseFirst, firstAnswer: grantResponse(guarded: true),
+                         otherAnswer: grantResponse(guarded: false))
+        let firstDone = DispatchSemaphore(value: 0)
+        let secondDone = DispatchSemaphore(value: 0)
+        let first = try session(transport, machineA, 1, done: firstDone)
+        let second = try session(transport, machineA, 2, done: secondDone)
+        XCTAssertEqual(secondDone.wait(timeout: .now() + 5), .success, "the newer answer lands first")
+        XCTAssertEqual(try second()?.get().status, 200)
+        releaseFirst.signal()
+        XCTAssertEqual(firstDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(first()?.failureCode, "cancelled", "the older answer is not handed on as current")
         XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
             XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
         }
+    }
+
+    func testASessionInFlightAcrossADenialGrantsNothing() throws {
+        for forwardedDenial in [false, true] {
+            let dialer = FakeDialer()
+            let transport = try forwardingTransport(dialer)
+            let releaseFirst = DispatchSemaphore(value: 0)
+            parkFirstSession(dialer, first: releaseFirst, firstAnswer: grantResponse(guarded: true),
+                             otherAnswer: grantResponse(guarded: true))
+            let firstDone = DispatchSemaphore(value: 0)
+            let first = try session(transport, machineA, 1, done: firstDone)
+            XCTAssertTrue(eventually { dialer.dials.count == 2 }, "the refresh is out")
+            // The machine denies this phone before the refresh's answer arrives.
+            if forwardedDenial {
+                dialer.failForwarded(machineA, with: MeshFailure.denied)
+                let client = try connectLoopback(transport.listeners()[0].port)
+                writeAll(client, Array("GET / HTTP/1.1\r\n\r\n".utf8))
+                _ = readToEnd(client)
+                close(client)
+            } else {
+                dialer.fail(machineA, with: MeshFailure.denied)
+                XCTAssertEqual(exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").failureCode, "denied")
+            }
+            XCTAssertTrue(eventually { transport.listeners()[0].mode == .refusing })
+            releaseFirst.signal()
+            XCTAssertEqual(firstDone.wait(timeout: .now() + 5), .success)
+            XCTAssertEqual(first()?.failureCode, "cancelled", "forwarded: \(forwardedDenial)")
+            XCTAssertThrowsError(try transport.setForwarding(machineA, true), "forwarded: \(forwardedDenial)") { error in
+                XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+            }
+            transport.shutdown()
+        }
+    }
+
+    func testABackgroundWaitsForATeardownAlreadyUnderWay() throws {
+        // One thread stops forwarding and is held between deciding and closing; the
+        // background on another thread must still close the connection before it returns.
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let peerReady = DispatchSemaphore(value: 0)
+        dialer.serve = { dial in
+            _ = readBytes(dial.peer, count: 1)
+            peerReady.signal()
+            _ = readToEnd(dial.peer)
+            close(dial.peer)
+        }
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertEqual(peerReady.wait(timeout: .now() + 5), .success)
+        let open = transport.forwardersForTests(machineA)
+        XCTAssertEqual(open.count, 1)
+        let held = DispatchSemaphore(value: 0)
+        let reached = DispatchSemaphore(value: 0)
+        transport.beforeClosingForTests = {
+            reached.signal()
+            held.wait()
+        }
+        let refusing = Thread { _ = try? transport.setForwarding(machineA, false) }
+        refusing.start()
+        XCTAssertEqual(reached.wait(timeout: .now() + 5), .success)
+        transport.beforeClosingForTests = nil
+        transport.enterBackground()
+        XCTAssertTrue(open.allSatisfy(\.isClosed), "the background returned with a connection still open")
+        held.signal()
+    }
+
+    func testInvalidatingAMachineDropsItsGrantAndConnections() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer, machines: [machineA, machineB])
+        defer { transport.shutdown() }
+        transport.invalidate(machineA)
+        let modes = Dictionary(uniqueKeysWithValues: transport.listeners().map { ($0.instanceId, $0.mode) })
+        XCTAssertEqual(modes[machineA], .refusing)
+        XCTAssertEqual(modes[machineB], .forwarding, "only the forgotten machine")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
+        transport.invalidate(nil)
+        XCTAssertTrue(transport.listeners().allSatisfy { $0.mode == .refusing }, "a reset drops every grant")
+        let snapshot = transport.snapshot()
+        XCTAssertTrue(snapshot.foreground)
+        XCTAssertEqual(snapshot.listeners.count, 2)
     }
 
     func testOneSlowMachineNeverHoldsUpAnother() throws {
