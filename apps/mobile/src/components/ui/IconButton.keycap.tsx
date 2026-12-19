@@ -35,14 +35,19 @@ export function IconButton(props: IconButtonProps) {
       accessibilityState={{ disabled: Boolean(props.disabled), selected: props.selected }}
       style={android ? { width: buttonSize, height: buttonSize } : undefined}
       className={cn(
-        "size-12 items-center justify-center overflow-hidden",
+        "size-12 items-center justify-center overflow-hidden active:opacity-70",
         props.disabled && variant !== "standard"
           ? "rounded-sm bg-subtle-strong"
           : containerClassName,
       )}
     >
       <SymbolView
-        name={props.icon}
+        // Android's overflow action is the vertical ellipsis, as its Material button drew it.
+        name={
+          android && props.icon === "ellipsis"
+            ? { ios: "ellipsis", android: "more_vert" }
+            : props.icon
+        }
         size={android ? iconSize * (props.iconScale ?? 1) : 24}
         tintColorClassName={
           props.disabled

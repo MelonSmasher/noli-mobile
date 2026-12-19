@@ -133,6 +133,7 @@ function PaletteRow(props: {
       match={props.searchMatch}
       query={props.searchQuery}
       selected={props.selected}
+      inverse={props.selected}
       compact
     />
   ) : props.item.matchHint ? (

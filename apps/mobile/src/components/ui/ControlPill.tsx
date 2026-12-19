@@ -7,6 +7,7 @@ import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { KeycapLip } from "./KeycapLip";
+import { FocusMark, useFocusMark } from "./FocusMark";
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -21,6 +22,7 @@ export function ControlPill(props: {
 }) {
   const variant = props.variant ?? "circle";
   const [pressed, setPressed] = useState(false);
+  const focus = useFocusMark({});
   const { smallIconSize } = useAndroidControlSizing();
 
   const iconTintClassName =
@@ -108,6 +110,8 @@ export function ControlPill(props: {
       disabled={props.disabled}
       className={containerClassName}
       style={props.style}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
     >
@@ -124,6 +128,7 @@ export function ControlPill(props: {
       {props.label ? <Text className={labelClassName}>{props.label}</Text> : null}
       {/* A keycap: its lip shows at rest and drops while pressed. */}
       <KeycapLip hidden={props.disabled || pressed} />
+      <FocusMark visible={focus.focused} />
     </Pressable>
   );
 }

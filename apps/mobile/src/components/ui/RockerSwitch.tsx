@@ -23,11 +23,12 @@ export function RockerSwitch(props: ThemedSwitchProps) {
   const on = Boolean(props.value);
   const [pressed, setPressed] = useState(false);
   const focus = useFocusMark({});
+  // The gesture is built once (as upstream's drag handles are); it reads the switch's latest
+  // state through an effect event.
   const onDragEnd = useEffectEvent((translationX: number) => {
     const next = translationX > 0;
     if (!props.disabled && next !== on) props.onValueChange?.(next);
   });
-  // Built once; the drag reads the switch's current state through the effect event.
   const [drag] = useState(() =>
     Gesture.Pan()
       .activeOffsetX([-8, 8])
