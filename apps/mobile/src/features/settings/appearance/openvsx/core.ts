@@ -21,6 +21,7 @@ const MAX_CHECKSUM_BYTES = 256;
 /** One unpacked file, and every unpacked file together. */
 const MAX_FILE_BYTES = 4 * MAX_JSON_BYTES;
 const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES = 4096;
 export const MAX_THEMES = 40;
 const MAX_INCLUDE_DEPTH = 8;
 /** Asked of Open VSX; icon themes and closed licences are filtered out below. */
@@ -358,9 +359,12 @@ export function readVariants(
     if (!colors["editor.background"] && !colors["editorPane.background"]) {
       throw new OpenVsxError({ code: "no-background", detail: contribution.path });
     }
-    let label = text(contribution.label, MAX_LABEL_LENGTH) || fallbackName;
-    // Labels are persisted as variant identities; disambiguate repeated contribution labels.
-    if (variants.some((v) => v.label === label)) label = `${label} (${contribution.path})`;
+    const base = text(contribution.label, MAX_LABEL_LENGTH) || fallbackName;
+    // Labels are persisted as variant identities: number repeats until each one is unique.
+    let label = base;
+    for (let copy = 2; variants.some((v) => v.label === label); copy += 1) {
+      label = `${base} (${copy})`;
+    }
     variants.push({ label, appearance: appearanceOf(colors, contribution.uiTheme), colors });
   }
   return variants;
@@ -373,22 +377,46 @@ function hex(bytes: ArrayBuffer | Uint8Array): string {
 /** Unpacks only the manifest and JSON files: themes never need anything else. */
 function unpack(bytes: Uint8Array): Record<string, Uint8Array> {
   let total = 0;
+  let entries = 0;
+  const declared = new Map<string, number>();
+  let files: Record<string, Uint8Array>;
   try {
-    return unzipSync(bytes, {
+    files = unzipSync(bytes, {
       filter: (file) => {
+        entries += 1;
+        if (entries > MAX_ARCHIVE_ENTRIES) {
+          throw new OpenVsxError({ code: "archive-unreadable", detail: "too many entries" });
+        }
         if (file.name !== "extension/package.json" && !/^extension\/.+\.jsonc?$/i.test(file.name)) {
           return false;
         }
-        total += file.originalSize;
-        if (file.originalSize > MAX_FILE_BYTES || total > MAX_UNPACKED_BYTES) {
-          throw new OpenVsxError({ code: "archive-unreadable", detail: "too large" });
+        // fflate copies a stored entry by its compressed size and inflates the others into the
+        // declared size: both count against the caps, and a stored entry's must agree.
+        const largest = Math.max(file.size, file.originalSize);
+        total += largest;
+        if (
+          (file.compression === 0 && file.size !== file.originalSize) ||
+          largest > MAX_FILE_BYTES ||
+          total > MAX_UNPACKED_BYTES
+        ) {
+          throw new OpenVsxError({
+            code: "archive-unreadable",
+            detail: "inconsistent or too large",
+          });
         }
+        declared.set(file.name, file.originalSize);
         return true;
       },
     });
   } catch (cause) {
     throw new OpenVsxError({ code: "archive-unreadable", detail: String(cause) });
   }
+  for (const [name, data] of Object.entries(files)) {
+    if (data.byteLength !== declared.get(name)) {
+      throw new OpenVsxError({ code: "archive-unreadable", detail: `${name}: size mismatch` });
+    }
+  }
+  return files;
 }
 
 export async function installTheme(
@@ -397,10 +425,24 @@ export async function installTheme(
   options: { readonly signal?: AbortSignal; readonly onProgress?: InstallProgress } = {},
 ): Promise<Theme> {
   const { signal, onProgress } = options;
-  const [bytes, checksum] = await Promise.all([
-    fetchCapped(host, listing.vsix, MAX_PACKAGE_BYTES, "package", signal, onProgress),
-    fetchCapped(host, listing.sha256, MAX_CHECKSUM_BYTES, "checksum", signal),
-  ]);
+  // Either request failing stops the other, so no download runs on behind a failure.
+  const both = new AbortController();
+  const stop = () => both.abort(signal?.reason);
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  let bytes: Uint8Array;
+  let checksum: Uint8Array;
+  try {
+    [bytes, checksum] = await Promise.all([
+      fetchCapped(host, listing.vsix, MAX_PACKAGE_BYTES, "package", both.signal, onProgress),
+      fetchCapped(host, listing.sha256, MAX_CHECKSUM_BYTES, "checksum", both.signal),
+    ]);
+  } catch (cause) {
+    both.abort(cause);
+    throw cause;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
   signal?.throwIfAborted();
   const expected = new TextDecoder().decode(checksum).trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   const actual = hex(await host.sha256(bytes));

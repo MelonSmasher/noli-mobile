@@ -216,6 +216,12 @@ describe("installing and removing", () => {
 describe("saved theme preferences", () => {
   const themes = serializeInstalledThemes([DRACULA, CATPPUCCIN]);
 
+  it("measures the saved themes in UTF-8 bytes, not characters", () => {
+    // Under 256 Ki characters, over 256 KiB once encoded (three bytes per character).
+    const themes = "\u20ac".repeat(100_000);
+    expect(sanitizeThemePreferences({ themes }).themes).toBeUndefined();
+  });
+
   it("keeps built-in ids and installed variants in slots of their appearance", () => {
     expect(
       sanitizeThemePreferences({

@@ -40,7 +40,8 @@ export function sanitizeThemePreferences(parsed: {
   readonly [K in keyof ThemePreferences]?: unknown;
 }): ThemePreferences {
   const themes =
-    typeof parsed.themes === "string" && parsed.themes.length <= MAX_THEMES_BYTES
+    typeof parsed.themes === "string" &&
+    new TextEncoder().encode(parsed.themes).byteLength <= MAX_THEMES_BYTES
       ? parsed.themes
       : undefined;
   const installed = readInstalledThemes(themes);

@@ -196,27 +196,15 @@ describe("installing", () => {
   });
 
   it("refuses packages whose JSON files total more than 64 MiB", async () => {
-    // Entries declaring 2 MiB each uncompressed in the central directory: the unzip filter sums
-    // declared sizes before inflating anything.
+    // Real 2 MiB entries (zeros deflate to a few KiB each): the filter sums them before inflating.
     const padded = (pads: number) => {
       const entries: Record<string, Uint8Array> = {
         "extension/package.json": json(manifest()),
         "extension/themes/night.json": json({ colors: NIGHT }),
       };
-      for (let i = 0; i < pads; i++) entries[`extension/themes/pad${i}.json`] = strToU8("{}");
-      const zip = zipSync(entries, { level: 0 }).slice();
-      const view = new DataView(zip.buffer);
-      let central = zip.byteLength - 22;
-      while (view.getUint32(central, true) !== 0x06054b50) central -= 1;
-      let offset = view.getUint32(central + 16, true);
-      for (let i = view.getUint16(central + 10, true); i > 0; i--) {
-        const nameLength = view.getUint16(offset + 28, true);
-        const name = new TextDecoder().decode(zip.subarray(offset + 46, offset + 46 + nameLength));
-        if (name.includes("/pad")) view.setUint32(offset + 24, 2 * MiB, true);
-        offset +=
-          46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
-      }
-      return zip;
+      const pad = new Uint8Array(2 * MiB);
+      for (let i = 0; i < pads; i++) entries[`extension/themes/pad${i}.json`] = pad;
+      return zipSync(entries).slice();
     };
     // 31 × 2 MiB plus the theme stays under 64 MiB; 32 × 2 MiB plus the theme does not.
     await expect((await install(served(padded(31)))).result).resolves.toMatchObject({
@@ -322,6 +310,7 @@ describe("installing", () => {
             themes: [
               { label: "Acme", path: "./themes/night.json" },
               { label: "Acme", path: "./themes/day.json" },
+              { label: "Acme", path: "./themes/day.json" },
             ],
           },
         }),
@@ -332,8 +321,33 @@ describe("installing", () => {
     const theme = await (await install(served(pkg))).result;
     expect(theme.variants.map((v) => [v.label, v.appearance])).toEqual([
       ["Acme", "dark"],
-      ["Acme (./themes/day.json)", "light"],
+      ["Acme (2)", "light"],
+      ["Acme (3)", "light"],
     ]);
+  });
+
+  it("refuses an archive whose stored entry declares a size it does not have", async () => {
+    const pkg = zipSync({
+      "extension/package.json": [json(manifest()), { level: 0 }],
+      "extension/themes/night.json": [json({ colors: NIGHT }), { level: 0 }],
+    }).slice();
+    // Rewrite the central directory's uncompressed size for the theme file.
+    const view = new DataView(pkg.buffer);
+    const name = strToU8("extension/themes/night.json");
+    let patched = false;
+    for (let at = 0; at + 46 < pkg.length && !patched; at += 1) {
+      if (view.getUint32(at, true) !== 0x02014b50) continue;
+      const length = view.getUint16(at + 28, true);
+      const entry = pkg.subarray(at + 46, at + 46 + length);
+      if (length === name.length && entry.every((byte, index) => byte === name[index])) {
+        view.setUint32(at + 24, 16, true);
+        patched = true;
+      }
+    }
+    expect(patched).toBe(true);
+    await expect((await install(served(pkg))).result).rejects.toMatchObject({
+      code: "archive-unreadable",
+    });
   });
 
   it("refuses a variant without an editor background", async () => {

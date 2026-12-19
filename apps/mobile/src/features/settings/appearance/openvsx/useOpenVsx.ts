@@ -14,6 +14,7 @@ import {
   type ThemeListing,
   type ThemeSort,
 } from "./core";
+import { OpenVsxError } from "./errors";
 import type { OpenVsxIo } from "./io";
 import { nativeOpenVsxIo } from "./native-io";
 import { installProblem, installThemePatch, removeThemePatch } from "./selection";
@@ -158,7 +159,7 @@ async function installAndSave(
   io: OpenVsxIo,
   listing: ThemeListing,
   options: { readonly signal: AbortSignal; readonly onProgress: InstallProgressListener },
-  save: (theme: InstalledTheme) => Promise<unknown>,
+  save: (theme: InstalledTheme) => Promise<AsyncResult.AsyncResult<unknown, unknown>>,
 ): Promise<InstallFailure | null> {
   let theme: InstalledTheme;
   try {
@@ -169,7 +170,10 @@ async function installAndSave(
   const stored = appAtomRegistry.get(mobilePreferencesAtom);
   const problem = installProblem(AsyncResult.isSuccess(stored) ? stored.value : {}, theme);
   if (problem) return { id: listing.id, kind: "storage", problem };
-  await save(theme);
+  const saved = await save(theme);
+  if (!AsyncResult.isSuccess(saved)) {
+    return { id: listing.id, kind: "error", cause: new OpenVsxError({ code: "save-failed" }) };
+  }
   return null;
 }
 

@@ -25,6 +25,7 @@ const OPEN_VSX_ERROR_CODES = [
   "path-unsafe",
   "path-escapes",
   "include-too-deep",
+  "save-failed",
 ] as const;
 
 export type OpenVsxErrorCode = (typeof OPEN_VSX_ERROR_CODES)[number];
@@ -65,6 +66,7 @@ const ERROR_MESSAGES: Readonly<Record<OpenVsxErrorCode, () => string>> = {
   "path-unsafe": () => m(msg("A theme path is not a safe relative path.")),
   "path-escapes": () => m(msg("A theme path escapes the extension package.")),
   "include-too-deep": () => m(msg("Theme includes are nested too deeply.")),
+  "save-failed": () => m(msg("The theme could not be saved on this phone.")),
 };
 
 /** Text for an Open VSX failure, or `fallback` for anything else. */
