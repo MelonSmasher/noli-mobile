@@ -131,10 +131,12 @@ describe("the Noli Mesh machines in Settings", () => {
     );
   });
 
-  it("offers the hand-over only once the older record is no longer paired", () => {
+  it("offers the hand-over only while the older record's machine is not online", () => {
+    // Still paired (a reinstalled machine's old pin stays), but offline: offered.
     const holder = { instanceId: A, environmentId: envA, label: "Studio", paired: true };
-    expect(canHandOver({ kind: "waiting", holder })).toBe(false);
-    expect(canHandOver({ kind: "waiting", holder: null })).toBe(false);
+    expect(canHandOver({ kind: "waiting", holder, holderOnline: false })).toBe(true);
+    expect(canHandOver({ kind: "waiting", holder, holderOnline: true })).toBe(false);
+    expect(canHandOver({ kind: "waiting", holder: null, holderOnline: false })).toBe(false);
     expect(canHandOver({ kind: "denied" })).toBe(false);
     expect(
       machineDescription(
@@ -143,11 +145,11 @@ describe("the Noli Mesh machines in Settings", () => {
           name: "studio",
           presence: "unknown",
           paired: true,
-          state: { kind: "waiting", holder },
+          state: { kind: "waiting", holder, holderOnline: true },
         },
         null,
       ),
-    ).toMatch(/Studio is still paired/);
+    ).toMatch(/Studio is online, so it is another machine/);
   });
 
   it("lists a machine's earlier environment under the machine's current name", () => {

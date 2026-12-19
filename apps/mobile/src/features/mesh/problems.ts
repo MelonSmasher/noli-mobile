@@ -123,10 +123,10 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       return resolve(msg("This phone isn't paired with that machine."));
     case "denied":
       return resolve(msg("That machine no longer accepts this phone."));
-    case "holder_paired":
+    case "holder_online":
       return resolve(
         msg(
-          "The older record's machine is still paired with this phone. Forget it first, or use it.",
+          "The older record's machine is online, so it is another machine, not this one reset. Nothing was handed over.",
         ),
       );
     case "not_waiting":

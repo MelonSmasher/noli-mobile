@@ -57,6 +57,7 @@ export function ComparePanel(props: {
   const gt = useGT();
   const { pairing, commands } = props;
   const [compared, setCompared] = useState(false);
+  const [confirmedHere, setConfirmedHere] = useState(false);
   const now = useNow();
   const machine = pairing.name;
   const emoji = comparisonEmoji(pairing.code);
@@ -130,12 +131,17 @@ export function ComparePanel(props: {
           <Button
             tone="primary"
             label={gt`Confirm`}
-            disabled={!approved || !compared || busy}
+            // Not once it has expired, nor again once confirmed: Mesh Core would refuse it.
+            disabled={!approved || !compared || busy || left === null || confirmedHere}
             loading={commands.busy === "confirm"}
             onPress={() =>
               void commands
                 .run("confirm", () => NoliMesh.pairConfirm(pairing.request_id))
-                .then((ok) => ok && props.onConfirmed(pairing.request_id))
+                .then((ok) => {
+                  if (!ok) return;
+                  setConfirmedHere(true);
+                  props.onConfirmed(pairing.request_id);
+                })
             }
           />
         ) : null}

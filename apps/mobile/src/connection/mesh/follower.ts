@@ -64,8 +64,11 @@ export interface MeshNative {
   readonly disconnect: () => Promise<void>;
   readonly reset: () => Promise<void>;
   readonly acknowledgeStateReset: () => Promise<void>;
-  /** The instances Mesh Core pairs now, read from the node rather than the status stream. */
-  readonly paired: () => Promise<ReadonlyArray<string>>;
+  /** The instances Mesh Core pairs, and those online, read from the node, not the status stream. */
+  readonly presence: () => Promise<{
+    readonly paired: ReadonlyArray<string>;
+    readonly online: ReadonlyArray<string>;
+  }>;
 }
 
 /**
@@ -92,10 +95,13 @@ export class MeshTargetsChangedError extends Schema.TaggedError<MeshTargetsChang
   {},
 ) {}
 
-/** A hand-over the follower cannot make: the machine waits for nothing, or its holder is paired. */
+/**
+ * A hand-over the follower cannot make: the machine no longer waits for that claim, or the
+ * holder's machine is online, so it is another machine.
+ */
 export class MeshHandOverError extends Schema.TaggedError<MeshHandOverError>()(
   "MeshHandOverError",
-  { reason: Schema.Literals(["not_waiting", "holder_paired"]) },
+  { reason: Schema.Literals(["not_waiting", "holder_online"]) },
 ) {}
 
 export interface MeshLifecycle {
@@ -223,7 +229,8 @@ export interface MeshFollower {
   readonly retryMachine: (instanceId: string) => Effect.Effect<void>;
   /**
    * The waiting machine takes the place of the stored record that holds its environment: the
-   * environment, its data and the switch. Only a holder Mesh Core no longer pairs is handed over.
+   * environment, its data and the switch. Not while the holder's machine is online; a pin Mesh
+   * Core keeps for it (a reinstalled machine's old key) is forgotten there.
    */
   readonly handOver: (claim: {
     readonly instanceId: string;
@@ -938,7 +945,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     // Checked after the answer, not before the session: a version skew or a denial says more than
     // this build's own limit, so it is the verdict shown.
-    if (!forwardedDial) return yield* settle(machine, { _tag: "noForwardedDial" });
+    if (forwardedDial === false) return yield* settle(machine, { _tag: "noForwardedDial" });
 
     if ((yield* routeOf(instanceId)).token !== answer.token) {
       recheck.add(instanceId);
@@ -1457,6 +1464,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     readyIn.delete(instanceId);
     recheck.delete(instanceId);
     yield* unpend(instanceId);
+    // Claims that named it as holder name nobody now: no hand-over is offered for them.
+    yield* SubscriptionRef.update(pending, (all) => {
+      let next: Map<string, PendingMachine> | undefined;
+      for (const [claimant, machine] of all) {
+        if (machine.holder?.instanceId !== instanceId) continue;
+        next ??= new Map(all);
+        const { holder: _gone, ...rest } = machine;
+        next.set(claimant, rest);
+      }
+      return next ?? all;
+    });
     yield* Ref.update(pairedNames, (all) => {
       const next = new Map(all);
       next.delete(instanceId);
@@ -1780,9 +1798,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.ensuring(
         Effect.gen(function* () {
           for (const instanceId of instanceIds) yield* toggle(held, instanceId, false);
+          const paired = yield* Ref.get(pairedNames);
           for (const instanceId of instanceIds) {
-            if ((yield* machineFor(instanceId)) !== undefined) {
-              yield* startLoop(instanceId, yield* nameOf(instanceId), "retry");
+            if ((yield* machineFor(instanceId)) !== undefined || paired.has(instanceId)) {
+              yield* startLoop(instanceId, yield* nameOf(instanceId));
             }
           }
         }),
@@ -1829,15 +1848,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* holdingAll(
       [holderInstanceId, instanceId],
       Effect.gen(function* () {
-        // Checked once both are held, and the pairing asked of the node itself, not the status
-        // stream: a holder Mesh Core pairs again keeps its record.
+        // Checked once both are held, and the holder's presence asked of the node itself, not
+        // the status stream: a holder online is another machine, and keeps its record.
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
-        if ((yield* call(() => native.paired())).includes(holderInstanceId)) {
-          return yield* new MeshHandOverError({ reason: "holder_paired" });
+        if (forwardedDial === undefined) yield* ensureStarted;
+        const presence = yield* call(() => native.presence());
+        if (presence.online.includes(holderInstanceId)) {
+          return yield* new MeshHandOverError({ reason: "holder_online" });
         }
         const old = yield* machineFor(holderInstanceId);
         if (old === undefined) return yield* new MeshHandOverError({ reason: "not_waiting" });
         yield* stopForwarding(old);
+        // The old pin goes from Mesh Core: it would come back with the next status as a claim.
+        if (presence.paired.includes(holderInstanceId)) {
+          yield* call(() => native.forget(holderInstanceId)).pipe(
+            Effect.catchIf(
+              (error) => error.code === "not_paired",
+              () => Effect.void,
+            ),
+          );
+        }
         const name = (yield* SubscriptionRef.get(pending)).get(instanceId)?.name ?? "";
         // The waiting machine takes the record's place, with its environment, data and switch,
         // checked again in the save. The entry stays suspended until the new machine's own grant.
@@ -1875,7 +1905,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* loopLock.withPermits(1)(FiberMap.clear(loops));
     for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
     yield* call(() => native.disconnect()).pipe(
-      Effect.tapError(() => Ref.set(off, false).pipe(Effect.andThen(followAll))),
+      Effect.onError(() => Ref.set(off, false).pipe(Effect.andThen(followAll))),
     );
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));
 
@@ -1976,7 +2006,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
-    const paired = new Set(yield* call(() => native.paired()));
+    const paired = new Set((yield* call(() => native.presence())).paired);
     return (yield* storedBindings).filter((binding) => !paired.has(binding.instanceId));
   });
 

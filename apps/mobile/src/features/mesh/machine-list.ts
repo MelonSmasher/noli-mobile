@@ -18,8 +18,15 @@ export type MachineState =
     }
   /** It refused this phone before its environment was known. */
   | { readonly kind: "denied" }
-  /** An older record of it holds the environment it names. */
-  | { readonly kind: "waiting"; readonly holder: NonNullable<PendingMachine["holder"]> | null }
+  /**
+   * An older record of it holds the environment it names. `holderOnline`: that record's machine is
+   * on the tailnet now, so it is another machine, not this one reset.
+   */
+  | {
+      readonly kind: "waiting";
+      readonly holder: NonNullable<PendingMachine["holder"]> | null;
+      readonly holderOnline: boolean;
+    }
   /** Paired, and its environment not read yet. */
   | { readonly kind: "settingUp" };
 
@@ -117,7 +124,13 @@ export function meshMachines(input: {
           ? { kind: "settingUp" }
           : pending.reason === "denied"
             ? { kind: "denied" }
-            : { kind: "waiting", holder: pending.holder ?? null },
+            : {
+                kind: "waiting",
+                holder: pending.holder ?? null,
+                holderOnline:
+                  pending.holder !== undefined &&
+                  presenceOf(pending.holder.instanceId) === "online",
+              },
     });
   }
   const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
@@ -129,9 +142,12 @@ export function meshMachines(input: {
   };
 }
 
-/** A waiting machine can take the older record's place once Mesh Core no longer pairs that one. */
+/**
+ * A waiting machine can take the older record's place unless that record's machine is online: a
+ * machine reset or reinstalled keeps no old key, so its old pin never comes online again.
+ */
 export const canHandOver = (state: MachineState): boolean =>
-  state.kind === "waiting" && state.holder !== null && !state.holder.paired;
+  state.kind === "waiting" && state.holder !== null && !state.holderOnline;
 
 /**
  * What a machine's row says under its name. `connection` is the registry's status line for a
@@ -169,11 +185,11 @@ export function machineDescription(
     case "waiting": {
       const waiting = resolve(msg("Waiting: an older record of this machine holds its data."));
       if (state.holder === null) return waiting;
-      return state.holder.paired
+      return state.holderOnline
         ? join(
             waiting,
             resolve(
-              msg`${{ label: state.holder.label }} is still paired. Forget it to let this one in, which deletes its data.`,
+              msg`${{ label: state.holder.label }} is online, so it is another machine. Forget the one that isn't yours.`,
             ),
           )
         : waiting;

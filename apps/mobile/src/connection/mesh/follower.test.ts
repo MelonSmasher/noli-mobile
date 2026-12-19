@@ -79,6 +79,8 @@ interface Fake {
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
   pairedNow?: ReadonlyArray<string>;
+  /** What the node itself reports as online. */
+  onlineNow?: ReadonlyArray<string>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -219,8 +221,11 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     acknowledgeStateReset: async () => {
       calls.push("acknowledge");
     },
-    // The node's own view; until a status names them, every machine counts as paired.
-    paired: async () => fake.pairedNow ?? (paired === null ? [] : [...paired]),
+    // The node's own view: what was last emitted, unless the test says otherwise.
+    presence: async () => ({
+      paired: fake.pairedNow ?? (paired === null ? [] : [...paired]),
+      online: fake.onlineNow ?? [],
+    }),
   };
   return {
     native,
@@ -3345,7 +3350,7 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("hands nothing over while Mesh Core still pairs the older record's machine", () =>
+  it.effect("hands over from an older record still paired but offline, forgetting its pin", () =>
     run(
       fake({
         ports: new Map([
@@ -3353,9 +3358,11 @@ describe("the Mesh route follower", () => {
           [B, 50_002],
         ]),
         descriptor: async () => descriptor(envA, "Studio"),
+        // A reinstalled machine's old pin stays paired, and never comes online again.
+        onlineNow: [B],
       }),
       stored(),
-      ({ follower, driver, stored: current }) =>
+      ({ follower, driver, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([
@@ -3363,11 +3370,12 @@ describe("the Mesh route follower", () => {
             { instanceId: B, name: "studio" },
           ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === true);
-          const failed = yield* follower
-            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
-            .pipe(Effect.flip);
-          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_paired" });
-          expect(current().machines).toEqual(stored().machines);
+          yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          expect(driver.calls).toContain("forget a");
+          expect(current().machines).toEqual([
+            { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
+          ]);
+          yield* until(changes, `resume ${envA}`);
         }),
     ),
   );
@@ -3378,11 +3386,11 @@ describe("the Mesh route follower", () => {
         yield* until(changes, `resume ${envA}`);
         yield* follower.turnOff;
         expect(driver.calls.slice(-2)).toEqual(["forward a false", "disconnect"]);
-        // A status meanwhile follows nothing.
+        // A status meanwhile follows nothing, however long it is off.
+        const off = driver.calls.length;
         driver.emitPaired([{ instanceId: A, name: "studio" }]);
-        yield* Effect.yieldNow;
-        yield* Effect.yieldNow;
-        expect(driver.calls.at(-1)).toBe("disconnect");
+        yield* TestClock.adjust("2 minutes");
+        expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
         yield* follower.turnOn;
         yield* until(changes, `resume ${envA}`);
       }),
@@ -3602,7 +3610,7 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("asks the node, not the status stream, whether the older machine is paired", () =>
+  it.effect("hands nothing over while the older record's machine is online, as the node says", () =>
     run(
       fake({
         ports: new Map([
@@ -3610,8 +3618,8 @@ describe("the Mesh route follower", () => {
           [B, 50_002],
         ]),
         descriptor: async () => descriptor(envA, "Studio"),
-        // A has paired again; its status has not arrived.
-        pairedNow: [A, B],
+        // A answers on the tailnet; the status stream has not caught up.
+        onlineNow: [A, B],
       }),
       stored(),
       ({ follower, driver, stored: current }) =>
@@ -3622,8 +3630,9 @@ describe("the Mesh route follower", () => {
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
             .pipe(Effect.flip);
-          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_paired" });
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
           expect(current().machines).toEqual(stored().machines);
+          expect(driver.calls).not.toContain("forget a");
         }),
     ),
   );
