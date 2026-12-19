@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliTerminalModule"],
+    "podspecPath": "NoliTerminalNative.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.noliterminal.NoliTerminalModule"]
+  }
+}
