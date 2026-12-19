@@ -23,10 +23,9 @@ const normalized = (tag: string) => tag.toLowerCase().replaceAll("_", "-");
 const primaryLanguage = (tag: string) => normalized(tag).split("-")[0];
 
 /**
- * The voice to read with: the chosen one when it is usable. Otherwise iOS takes the system
- * default (""), and Android the best usable voice for `language`: its exact tag before the same
- * language, an enhanced voice first. Null on Android when no usable voice reads the language, since
- * the engine's own default may be a network voice.
+ * The voice to read with: the chosen one when usable, in whatever language, since the user picked
+ * it. Otherwise iOS takes the system default (""), and Android the best usable voice for `language`
+ * (exact tag, then same language, enhanced first), or null: the engine's default may be online.
  */
 export function systemVoiceFor(
   voices: ReadonlyArray<SystemVoice>,

@@ -42,6 +42,12 @@ describe("systemVoiceFor", () => {
     );
   });
 
+  it("keeps a chosen offline voice in another language, since the user picked it", () => {
+    expect(systemVoiceFor(android, "android", "en-us-x-iol-local", "de-DE")).toBe(
+      "en-us-x-iol-local",
+    );
+  });
+
   it("never reads with a chosen network voice on Android, and picks an offline one instead", () => {
     expect(systemVoiceFor(android, "android", "en-us-x-iom-network", "en-US")).toBe(
       "en-us-x-iol-local",

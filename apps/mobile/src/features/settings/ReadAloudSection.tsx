@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Option from "effect/Option";
 import * as Speech from "expo-speech";
 import { plural, part, T, useGT } from "gt-react-native";
-import { Platform, ScrollView, TextInput, View } from "react-native";
+import { AppState, Platform, ScrollView, TextInput, View } from "react-native";
 import {
   AuthSettingsWriteScope,
   CLOUD_SPEECH_PROVIDER_NAMES,
@@ -105,19 +105,25 @@ export function ReadAloudSection() {
     void savePreferences({ readAloud: { ...settings, ...patch } });
   };
   const cloud = catalog.apiKeyProvider !== null;
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- Read installed system voices from the native speech engine.
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- Read installed system voices from the native speech engine, again on return from installing one in the system settings.
   useEffect(() => {
     let mounted = true;
-    void Speech.getAvailableVoicesAsync().then(
-      (value) => {
-        if (mounted) setVoices(value);
-      },
-      () => {
-        if (mounted) setVoices([]);
-      },
-    );
+    const load = () =>
+      void Speech.getAvailableVoicesAsync().then(
+        (value) => {
+          if (mounted) setVoices(value);
+        },
+        () => {
+          if (mounted) setVoices((current) => current ?? []);
+        },
+      );
+    load();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") load();
+    });
     return () => {
       mounted = false;
+      subscription.remove();
     };
   }, []);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- Load models and invalidate speech requests when their environment or provider changes.
