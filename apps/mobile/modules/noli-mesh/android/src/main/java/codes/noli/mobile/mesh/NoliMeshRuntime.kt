@@ -734,6 +734,9 @@ class NoliMeshRuntime internal constructor(
 
   // --- Helpers ---------------------------------------------------------
 
+  /** Tests only: queues [task] on the worker; what is queued after it waits behind it. */
+  internal fun onWorkerForTests(task: () -> Unit): Boolean = submit(task)
+
   private fun submit(task: () -> Unit): Boolean =
     try {
       worker.execute(task)
@@ -747,9 +750,12 @@ class NoliMeshRuntime internal constructor(
     reply: Reply,
     body: () -> Any?
   ) {
-    Thread({ deliver(reply, body) }, "noli-mesh-bind").apply {
-      isDaemon = true
-      start()
+    val thread = Thread({ deliver(reply, body) }, "noli-mesh-bind").apply { isDaemon = true }
+    try {
+      thread.start()
+    } catch (error: OutOfMemoryError) {
+      // No thread for it (threads exhausted): the bind fails, rather than never answering.
+      deliver(reply) { throw MeshFailure.bindFailed() }
     }
   }
 

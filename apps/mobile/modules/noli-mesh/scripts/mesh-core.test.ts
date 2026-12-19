@@ -8,8 +8,10 @@ import {
   APP_MINIMUM,
   CONSUMER,
   LOCK_FILE,
+  MOBILE_C_ABI,
   consumerArgs,
   fetchPackage,
+  main,
   readLock,
   resolveSource,
 } from "./mesh-core.mts";
@@ -28,10 +30,53 @@ describe("the committed lock", () => {
       `https://github.com/MelonSmasher/noli-mesh-core/releases/download/v${lock.version}`,
     );
     expect(lock.source_commit).toMatch(/^[0-9a-f]{40}$/);
-    // 1 until Mesh Core publishes the forwarded dial (mobile_c_abi 2); see MeshCore.swift.
-    expect([1, 2]).toContain(lock.mobile_c_abi);
+    expect(lock.mobile_c_abi).toBe(2);
+    expect(MOBILE_C_ABI).toBe(2);
     expect(lock.platforms.ios.targets).toEqual(["ios-arm64", "ios-arm64-simulator"]);
     expect(lock.platforms.android.targets).toEqual(["android-arm64-v8a", "android-x86_64"]);
+  });
+});
+
+describe("a lock for another mobile C ABI", () => {
+  it("is refused before anything is fetched", () => {
+    const lockFile = NodePath.join(scratch, "lock.json");
+    const lock = JSON.parse(NodeFS.readFileSync(LOCK_FILE, "utf8"));
+    NodeFS.writeFileSync(lockFile, JSON.stringify({ ...lock, mobile_c_abi: 1 }));
+    expect(() => readLock(lockFile)).toThrow(/mobile_c_abi 1; this module needs 2/);
+    const python = NodePath.join(scratch, "never.sh");
+    NodeFS.writeFileSync(python, "#!/bin/sh\nexit 0\n");
+    NodeFS.chmodSync(python, 0o755);
+    const dest = NodePath.join(scratch, "vendor", "ios");
+    expect(() =>
+      fetchPackage({
+        platform: "ios",
+        source: { kind: "registry" },
+        cache: NodePath.join(scratch, "cache"),
+        dest,
+        lockFile,
+        python,
+      }),
+    ).toThrow(/this module needs 2/);
+    expect(NodeFS.existsSync(dest)).toBe(false);
+  });
+});
+
+describe("the command line", () => {
+  it("refuses --from or --cache without a directory", () => {
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (message: string) => void errors.push(message);
+    try {
+      expect(main(["fetch", "ios", "--from"])).toBe(2);
+      expect(main(["fetch", "ios", "--cache"])).toBe(2);
+      expect(main(["fetch", "--from", "--offline", "ios"])).toBe(2);
+      expect(main(["fetch", "--cache", "", "ios"])).toBe(2);
+    } finally {
+      console.error = original;
+    }
+    expect(errors).toHaveLength(4);
+    expect(errors[0]).toMatch(/^--from needs a directory/);
+    expect(errors[1]).toMatch(/^--cache needs a directory/);
   });
 });
 

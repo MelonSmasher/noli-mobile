@@ -29,6 +29,9 @@ internal class MeshListener(
 
   val port: Int get() = synchronized(lock) { boundPort }
 
+  /** The last port it was bound on, also while unbound. */
+  val lastBoundPort: Int get() = synchronized(lock) { lastPort }
+
   /** Binds 127.0.0.1:[requested] (0 picks one) and starts accepting. */
   fun bind(requested: Int): Int {
     val created =
@@ -41,20 +44,33 @@ internal class MeshListener(
         throw MeshFailure.bindFailed()
       }
     val bound = created.localPort
+    val accepting = Thread({ acceptLoop(created) }, "noli-mesh-listener").apply { isDaemon = true }
+    try {
+      accepting.start()
+    } catch (error: OutOfMemoryError) {
+      // No thread to accept on (threads exhausted): the bind fails, and the port is let go.
+      try {
+        created.close()
+      } catch (ignored: IOException) {
+        // Closing anyway.
+      }
+      throw MeshFailure.bindFailed()
+    }
     synchronized(lock) {
       server = created
       boundPort = bound
       lastPort = bound
     }
-    Thread({ acceptLoop(created) }, "noli-mesh-listener").apply {
-      isDaemon = true
-      start()
-    }
     return bound
   }
 
+  /** Closes the listener. Its port reads 0 from now on; [lastBoundPort] keeps the one it had. */
   fun cancel() {
-    val current = synchronized(lock) { server.also { server = null } } ?: return
+    val current =
+      synchronized(lock) {
+        boundPort = 0
+        server.also { server = null }
+      } ?: return
     try {
       current.close()
     } catch (ignored: IOException) {

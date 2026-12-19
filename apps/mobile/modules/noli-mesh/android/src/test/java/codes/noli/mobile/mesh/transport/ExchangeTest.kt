@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -142,6 +143,21 @@ class ExchangeTest {
       }.exchangeNow(MACHINE_A, "GET", "/.well-known/noli/environment").getOrThrow()
       assertEquals(raw, status, response.status)
       assertEquals(raw, body, response.body)
+    }
+  }
+
+  @Test fun headerNamesReadTheSameInATurkishLocale() {
+    val previous = Locale.getDefault()
+    Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+    try {
+      val raw = "HTTP/1.1 200 OK\r\nTRANSFER-ENCODING: CHUNKED\r\n\r\n2\r\nhi\r\n0\r\n\r\n"
+      val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
+      val response = MeshTransport(dialer) {
+      }.exchangeNow(MACHINE_A, "GET", "/.well-known/noli/environment").getOrThrow()
+      assertEquals(200, response.status)
+      assertEquals("hi", response.body)
+    } finally {
+      Locale.setDefault(previous)
     }
   }
 
@@ -311,6 +327,22 @@ class ExchangeTest {
       }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
       assertTrue("$size: $code", code == "too_large" || code == "protocol")
     }
+  }
+
+  @Test fun aChunkThatCannotFitIsRefusedAtOnce() {
+    // Under the limit alone, but not after the head: refused before its data, while the machine
+    // keeps the stream open, rather than waiting for bytes that could never fit.
+    val dialer = FakeDialer().apply {
+      serve = { peer ->
+        val head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3fff0\r\nabc"
+        answerAndHold(peer, head)
+      }
+    }
+    val started = System.nanoTime()
+    val code = MeshTransport(dialer) {
+    }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+    assertEquals("too_large", code)
+    assertTrue("refused at once", System.nanoTime() - started < 3_000_000_000L)
   }
 
   @Test fun anAnswerInTinyPiecesIsReadWhole() {

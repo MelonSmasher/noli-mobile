@@ -983,6 +983,68 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(readToEnd(refused).1, .closed)
         close(refused)
     }
+
+    func testAMoveAForegroundCouldNotReportIsReportedByTheNext() throws {
+        let transport = MeshTransport(dialer: FakeDialer()) { _ in }
+        defer { transport.shutdown() }
+        let port = try transport.bind(machineA).port
+        transport.enterBackground()
+        transport.machineListenerForTests(machineA)?.cancel()
+        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
+        XCTAssertEqual(try squatter.bind(port: port), port)
+        // A background comes while the listener is being moved: that foreground does not commit.
+        transport.afterRebindForTests = { _ in transport.enterBackground() }
+        XCTAssertNil(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        transport.afterRebindForTests = nil
+        squatter.cancel()
+        let (_, listeners) = try XCTUnwrap(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        XCTAssertNotEqual(listeners[0].port, port)
+        XCTAssertEqual(listeners[0].previousPort, port, "the next foreground reports the port JavaScript knows")
+        transport.enterBackground()
+        let (_, after) = try XCTUnwrap(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        XCTAssertNil(after[0].previousPort, "a move is reported once")
+    }
+
+    func testABindAfterAnUnreportedMoveClearsIt() throws {
+        let transport = MeshTransport(dialer: FakeDialer()) { _ in }
+        defer { transport.shutdown() }
+        let port = try transport.bind(machineA).port
+        transport.enterBackground()
+        transport.machineListenerForTests(machineA)?.cancel()
+        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
+        XCTAssertEqual(try squatter.bind(port: port), port)
+        transport.afterRebindForTests = { _ in transport.enterBackground() }
+        XCTAssertNil(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        transport.afterRebindForTests = nil
+        squatter.cancel()
+        // The follower binds meanwhile, and so reads where the listener is now.
+        XCTAssertNotEqual(try transport.bind(machineA).port, port)
+        let (_, listeners) = try XCTUnwrap(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        XCTAssertNil(listeners[0].previousPort, "a move already read is not reported again")
+    }
+
+    func testACancelledListenerReadsUnbound() throws {
+        let listener = MeshListener(instanceId: machineA) { $0.cancel() }
+        let port = try listener.bind(port: 0)
+        listener.cancel()
+        XCTAssertEqual(listener.port, 0)
+        XCTAssertEqual(listener.lastBoundPort, port)
+    }
+
+    func testAListenerThatFailsInTheBackgroundIsNotReportedThen() throws {
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = MeshTransport(dialer: FakeDialer()) { event in lock.withLock { events.append(event) } }
+        defer { transport.shutdown() }
+        _ = try transport.bind(machineA)
+        transport.enterBackground()
+        transport.failListenerForTests(machineA)
+        XCTAssertEqual(transport.listeners()[0].port, 0)
+        XCTAssertEqual(transport.listeners()[0].mode, .refusing)
+        XCTAssertTrue(lock.withLock { events.isEmpty }, "nobody acts on it in the background")
+        let (_, listeners) = try XCTUnwrap(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        XCTAssertNotEqual(listeners[0].port, 0, "the foreground binds it again")
+    }
 }
 
 extension Result {

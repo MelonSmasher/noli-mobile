@@ -384,7 +384,9 @@ struct HTTPResponseParser {
             if chunkPending == nil {
                 guard let lineEnd = nextLineEnd() else { return false }
                 let size = try Self.chunkSize(data[chunkCursor..<lineEnd])
-                guard size <= limit else { throw MeshFailure.tooLarge }
+                // The chunk and its CRLF must fit in what the limit leaves after its size line: one
+                // that cannot is refused now, not once the limit is reached or the exchange times out.
+                guard size == 0 || size <= limit - (lineEnd + 2) - 2 else { throw MeshFailure.tooLarge }
                 chunkCursor = lineEnd + 2
                 lineScan = chunkCursor
                 if size == 0 {

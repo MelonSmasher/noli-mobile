@@ -16,6 +16,7 @@ import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { FirstRunWelcome } from "./FirstRunWelcome";
 import {
+  endedDoneGoes,
   FIRST_RUN_STEPS,
   pairedDuringFirstRun,
   railIndex,
@@ -26,7 +27,7 @@ import {
 import { useMeshStatus } from "../../../modules/noli-mesh";
 import { meshMachines } from "../mesh/machine-list";
 import { PairingFlow } from "../mesh/PairingFlow";
-import type { PairingFlowStep } from "../mesh/pairing";
+import type { PairingFlowStep, PairingOutcome } from "../mesh/pairing";
 import { StepRail, useStepLabels } from "./StepRail";
 
 /**
@@ -103,6 +104,8 @@ export function FirstRunRouteScreen() {
   });
   // Read without opening the node: on Welcome, Get started is still the consent to join.
   const status = useMeshStatus()?.status ?? null;
+  // The node's status, which the pairing flow reads too, so a pairing that ended paired counts here
+  // in the same render the flow shows it.
   const pairedAnyway = pairedDuringFirstRun(
     status?.pairings ?? [],
     pairedMachineCount(
@@ -169,24 +172,33 @@ function FirstRunPairing(props: {
   readonly onFinish: () => void;
 }) {
   const gt = useGT();
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState<PairingOutcome | null>(null);
+  const endedPaired = ended?.kind === "paired";
 
   return (
     <>
       <StepHeading
         step={props.paired ? undefined : FIRST_RUN_STEPS[props.rail]}
         index={props.rail}
-        ended={ended}
+        ended={ended !== null}
         paired={props.paired}
+        endedPaired={endedPaired}
       />
       <PairingFlow
-        onStep={(next: PairingFlowStep) => {
-          setEnded(next === "ended");
+        onStep={(next: PairingFlowStep, outcome?: PairingOutcome) => {
+          const nextEnded = next === "ended" ? (outcome ?? null) : null;
+          setEnded(nextEnded);
           props.onRail((previous) => railIndex(next, previous));
         }}
         onDone={props.onFinish}
+        // The ended panel's Done goes on to Chats once paired, and back to the machine list
+        // otherwise, as it does in the sheet.
+        onEndedDone={(outcome, back) =>
+          endedDoneGoes(outcome) === "chats" ? props.onFinish() : back()
+        }
       />
-      {props.paired ? (
+      {/* The paired panel's own Done finishes; this is the way on when the flow shows none. */}
+      {props.paired && !endedPaired ? (
         <Button label={gt`Continue to Chats`} tone="primary" fullWidth onPress={props.onFinish} />
       ) : null}
     </>
@@ -207,6 +219,8 @@ function StepHeading(props: {
   readonly index: number;
   readonly ended: boolean;
   readonly paired: boolean;
+  /** The flow's own paired panel is showing, with its heading and its Done. */
+  readonly endedPaired?: boolean;
 }) {
   const gt = useGT();
   const labels = useStepLabels();
@@ -215,7 +229,9 @@ function StepHeading(props: {
   const spoken =
     props.step === undefined
       ? props.paired
-        ? gt`Paired. Continue to Chats.`
+        ? props.endedPaired
+          ? gt`Paired. Done goes on to Chats.`
+          : gt`Paired. Continue to Chats.`
         : null
       : lit.length > 1
         ? gt`${{ label: labels[props.step] }}, steps ${{ from: lit[0] }} and ${{ to: lit[1] }} of ${{ total }}`
@@ -226,7 +242,8 @@ function StepHeading(props: {
     if (spoken !== null) announce(spoken);
   }, [spoken]);
   if (props.step === undefined) {
-    return props.paired ? (
+    // The paired panel below has its own heading; this one would only repeat it.
+    return props.paired && !props.endedPaired ? (
       <Text
         accessibilityRole="header"
         accessibilityLabel={spoken ?? undefined}

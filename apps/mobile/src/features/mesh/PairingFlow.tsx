@@ -10,11 +10,13 @@ import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
 import {
   flowStepOf,
+  leftoverOf,
   pairingOutcomes,
   pairingOwnership,
   pairingStep,
   requestIdOf,
   type PairingFlowStep,
+  type PairingOutcome,
 } from "./pairing";
 import { ComparePanel, EndedPanel } from "./PairingPanels";
 
@@ -28,15 +30,20 @@ export interface PairingFlowProps {
    */
   readonly onDone: (pairing: Pairing) => void;
   /**
-   * Called with each step the flow moves to, the first on mount, so a frame can follow along;
-   * see `PairingFlowStep`.
+   * Called with each step the flow moves to, the first on mount, so a frame can follow along (see
+   * `PairingFlowStep`). With `ended`, `outcome` says how, and a new ending is reported again.
    */
-  readonly onStep?: (step: PairingFlowStep) => void;
+  readonly onStep?: (step: PairingFlowStep, outcome?: PairingOutcome) => void;
   /**
    * Scanning a machine's pairing code. The machine list offers "Scan a pairing code" only when
    * this is set.
    */
   readonly onScanCode?: () => void;
+  /**
+   * Replaces what the ended panel's "Done" does, which is going back to the machine list: called
+   * with how the pairing ended, and `back` to go back to the list after all.
+   */
+  readonly onEndedDone?: (outcome: PairingOutcome, back: () => void) => void;
 }
 
 /**
@@ -45,7 +52,7 @@ export interface PairingFlowProps {
  * of its own: the pairing sheet and the first-run frame each put it in theirs, as a run of
  * sections for a scroll view. Removing it cancels the pairings it left unfinished.
  */
-export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
+export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: PairingFlowProps) {
   const gt = useGT();
   const view = useNodeView();
   const commands = useMeshCommands();
@@ -58,13 +65,20 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
   const step = pairingStep({ stage: view.stage, outcomes, started, confirmed });
   const doneRequest = step.step === "done" ? step.pairing.request_id : null;
   const reported = flowStepOf(step);
+  const ending =
+    step.step === "ended" ? `${step.outcome.kind}:${step.outcome.pairing.request_id}` : null;
 
   // Before onDone: a frame hears "done" first, then the pairing.
-  const report = useEffectEvent((at: PairingFlowStep) => onStep?.(at));
+  // `ending` names the ending, so a new one is reported though the step is still `ended`.
+  const report = useEffectEvent((at: PairingFlowStep, _ending: string | null) => {
+    if (onStep === undefined) return;
+    if (step.step === "ended") onStep(at, step.outcome);
+    else onStep(at);
+  });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tells the frame each step the flow moves to, so it can follow along
   useEffect(() => {
-    report(reported);
-  }, [reported]);
+    report(reported, ending);
+  }, [reported, ending]);
 
   // Once per pairing, even if status drops it and brings it back while the frame stays.
   const finished = useRef<string | null>(null);
@@ -84,7 +98,14 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
     return () => ownership.leave();
   }, [ownership]);
 
-  const dismiss = (requestId: string) => setDismissed(new Set([...dismissed, requestId]));
+  const leftover = leftoverOf(step, started);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- takes a pairing on screen that this flow did not start as its own, so leaving cancels it
+  useEffect(() => {
+    if (leftover !== null) ownership.started(leftover);
+  }, [leftover, ownership]);
+
+  const dismiss = (requestId: string) =>
+    setDismissed((current) => new Set([...current, requestId]));
   const pair = (peerId: string) =>
     void commands.run("pair", async () => {
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
@@ -118,7 +139,10 @@ export function PairingFlow({ onDone, onStep, onScanCode }: PairingFlowProps) {
             dismiss(step.outcome.pairing.request_id);
             pair(peerId);
           }}
-          onDismiss={dismiss}
+          onDismiss={(requestId) => {
+            if (onEndedDone === undefined) return dismiss(requestId);
+            onEndedDone(step.outcome, () => dismiss(requestId));
+          }}
         />
       ) : null}
       {step.step === "done" ? (

@@ -19,10 +19,10 @@ extension MeshRuntimeTests {
             _ = try runtime.setForwarding(Self.unpaired, true)
             XCTFail("a listener forwarded without a grant")
         } catch let failure as MeshFailure {
-            // Without the forwarded dial (mobile_c_abi 1) nothing can forward at all.
-            XCTAssertEqual(failure.code, info.forwardedDial ? "no_guard" : "unsupported")
+            XCTAssertEqual(failure.code, "no_guard")
         }
-        XCTAssertEqual(info.forwardedDial, MeshCore.abiVersion >= 2)
+        XCTAssertTrue(info.forwardedDial)
+        XCTAssertEqual(MeshCore.abiVersion, 2)
 
         // A connection to a refusing listener is accepted, then closed at once with nothing said.
         let probe = try acceptedThenClosed(port: listener.port)

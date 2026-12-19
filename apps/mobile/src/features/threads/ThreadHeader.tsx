@@ -61,7 +61,7 @@ export function ThreadHeader(props: {
       onPress: agentsVisible ? toggleAuxiliaryPane : props.onOpenAgentsInspector,
     });
   }
-  if (props.hasThreadCwd) {
+  if (props.hasThreadCwd && !props.gitControls.filesDenied) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
       icon: "folder",

@@ -5,6 +5,7 @@ import { flowStepOf, pairingOutcomes, pairingStep } from "../mesh/pairing";
 import { nodeStage } from "../mesh/stage";
 import type { MeshMachineRow } from "../mesh/machine-list";
 import {
+  endedDoneGoes,
   FIRST_RUN_STEPS,
   pairedDuringFirstRun,
   pairedMachineCount,
@@ -116,5 +117,14 @@ describe("the first run over a scripted Mesh node", () => {
     expect(pairedDuringFirstRun([pairing("expired")], 0)).toBe(false);
     expect(pairedDuringFirstRun([pairing("rejected")], 0)).toBe(false);
     expect(pairedDuringFirstRun([pairing("approved")], 0)).toBe(false);
+  });
+
+  it("sends the ended panel's Done on to Chats once paired, and back to the machine list otherwise", () => {
+    expect(endedDoneGoes({ kind: "paired", pairing: pairing("complete") })).toBe("chats");
+    expect(endedDoneGoes({ kind: "expired", pairing: pairing("expired") })).toBe("machines");
+    expect(endedDoneGoes({ kind: "cancelled", pairing: pairing("rejected") })).toBe("machines");
+    expect(endedDoneGoes({ kind: "failed", pairing: pairing("error"), reason: null })).toBe(
+      "machines",
+    );
   });
 });

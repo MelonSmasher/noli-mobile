@@ -16,6 +16,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The runtime's process lifecycle on a real [LifecycleRegistry], as
@@ -112,14 +114,33 @@ class LifecycleTest {
     val owner = Owner()
     onMain { owner.registry.currentState = Lifecycle.State.RESUMED }
     val runtime = runtime(owner)
-    // Stop, start and stop again on the main thread, faster than the worker runs
-    // the queued transitions: the start's foreground must not commit after the second stop.
+    val view = runtime.attach()
+    val phases = Collections.synchronizedList(ArrayList<String>())
+    view.onLifecycle { phases += it.phase }
+    // The worker is held, so every transition below queues behind it.
+    val holding = CountDownLatch(1)
+    val held = CountDownLatch(1)
+    assertTrue(
+      runtime.onWorkerForTests {
+        holding.countDown()
+        held.await(10, TimeUnit.SECONDS)
+      }
+    )
+    assertTrue(holding.await(5, TimeUnit.SECONDS))
+    // Stop, start and stop again on the main thread while the worker is busy: the start's
+    // foreground, queued behind it, must not commit after the second stop.
     onMain {
       owner.registry.currentState = Lifecycle.State.CREATED
       owner.registry.currentState = Lifecycle.State.RESUMED
       owner.registry.currentState = Lifecycle.State.CREATED
     }
-    Thread.sleep(500)
+    held.countDown()
+    // Everything queued so far has run once this does.
+    val drained = CountDownLatch(1)
+    assertTrue(runtime.onWorkerForTests { drained.countDown() })
+    assertTrue(drained.await(10, TimeUnit.SECONDS))
     assertFalse(runtime.transport.isForeground)
+    assertEquals("no foreground was announced", listOf("background", "background"), phases.toList())
+    view.destroy()
   }
 }

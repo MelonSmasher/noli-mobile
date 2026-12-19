@@ -155,6 +155,71 @@ class ForwarderTest {
     assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
   }
 
+  @Test fun anAnswerBeforeTheWholeUploadStillReachesTheClient() {
+    val dialer = FakeDialer()
+    val broken = CountDownLatch(1)
+    dialer.brokenPipe = broken
+    val transport = forwarding(dialer)
+    val answer = "HTTP/1.1 413 Content Too Large\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+    dialer.serve = { peer ->
+      // The machine reads the request's start, stops reading, and answers only once the
+      // forwarder's next write has failed: closing then would lose the answer.
+      peer.read(1024)
+      broken.countDown()
+      assertTrue(peer.stream.pipeBroke.await(10, TimeUnit.SECONDS))
+      // Time for a forwarder that closes on the failed write to do so.
+      Thread.sleep(200)
+      peer.write(answer.toByteArray())
+      peer.close()
+    }
+    connectLoopback(port(transport)).use { client ->
+      val sender =
+        Thread {
+          try {
+            client.getOutputStream().write(randomBytes(8 * 1024 * 1024))
+          } catch (ignored: java.io.IOException) {
+            // The forwarder closed before the client sent it all.
+          }
+        }.apply {
+          isDaemon = true
+          start()
+        }
+      assertEquals(answer, String(client.readToEnd()!!))
+      sender.join(10_000)
+    }
+    assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+    assertTrue(eventually { dialer.dials.single { it.forwarded }.stream.closes.get() == 1 })
+  }
+
+  @Test fun anAnswerThatEndsTheStreamMidUploadReachesTheClient() {
+    // The machine answers and closes at once, while the client is still sending: the stream's
+    // end may come before any write fails. The client still reads the answer, not a reset.
+    val dialer = FakeDialer()
+    val transport = forwarding(dialer)
+    val answer = "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+    dialer.serve = { peer ->
+      peer.read(1024)
+      peer.write(answer.toByteArray())
+      peer.close()
+    }
+    repeat(5) {
+      connectLoopback(port(transport)).use { client ->
+        Thread {
+          try {
+            client.getOutputStream().write(randomBytes(4 * 1024 * 1024))
+          } catch (ignored: java.io.IOException) {
+            // The forwarder closed before the client sent it all.
+          }
+        }.apply {
+          isDaemon = true
+          start()
+        }
+        assertEquals(answer, String(client.readToEnd()!!))
+      }
+    }
+    assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+  }
+
   @Test fun theMeshStreamEndingClosesTheClient() {
     val dialer = FakeDialer()
     val transport = forwarding(dialer)

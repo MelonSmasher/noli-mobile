@@ -16,11 +16,14 @@ shift
 module=$(cd "$(dirname "$0")/.." && pwd)
 node "$module/scripts/mesh-core.mts" fetch ios
 package=$(cd "$module/vendor/mesh-core/ios" && pwd -P)
-abi=$(sed -n 's/^#define NOLI_MESH_ABI_VERSION \([0-9][0-9]*\)u.*/\1/p' "$package/noli_mesh.h")
-conditions=""
-if [ "${abi:-0}" -ge 2 ]; then conditions=NOLI_MESH_FORWARDED_DIAL; fi
+abi=$(sed -n 's/^#define[[:space:]]*NOLI_MESH_ABI_VERSION[[:space:]]*\([0-9][0-9]*\)[uU]*.*/\1/p' "$package/noli_mesh.h")
+if [ "$abi" != 2 ]; then
+  echo "ios-tests: $package/noli_mesh.h is mobile_c_abi ${abi:-unknown}; this module needs 2." >&2
+  echo "Run: node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios android" >&2
+  exit 1
+fi
 cd "$module/ios/TestHost"
-NOLI_MESH_XCFRAMEWORK="$package/NoliMesh.xcframework" NOLI_MESH_CONDITIONS="$conditions" xcodegen generate --quiet
+NOLI_MESH_XCFRAMEWORK="$package/NoliMesh.xcframework" xcodegen generate --quiet
 xcodebuild test \
   -project NoliMeshTests.xcodeproj \
   -scheme NoliMeshRuntimeTests \

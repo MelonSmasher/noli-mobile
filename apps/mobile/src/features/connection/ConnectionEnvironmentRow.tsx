@@ -4,7 +4,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasSavedBearerRoute, hostFreezeNotice } from "@noli/client-runtime/connection";
 import { type EnvironmentId, resolveEnvironmentMachineKind } from "@noli/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { Platform, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
@@ -157,7 +157,7 @@ export function ConnectionEnvironmentRow(props: {
             onPress={() =>
               props.onSetPinned?.(props.environment.environmentId, !props.environment.isPinned)
             }
-            className="min-h-10 min-w-10 items-center justify-center rounded-xl active:opacity-65"
+            className="min-h-10 min-w-10 items-center justify-center rounded-sm active:opacity-65"
           >
             <SymbolView
               name="pin"
@@ -218,55 +218,21 @@ export function ConnectionEnvironmentRow(props: {
             {gt`Reached through ${{ product: "Noli Mesh" }}. Its route updates automatically.`}
           </Text>
 
-          {Platform.OS === "android" ? (
-            <View className="flex-row items-center justify-end gap-2">
-              <IconButton
-                accessibilityLabel={gt`Reconnect environment`}
-                icon="arrow.clockwise"
-                variant="tonal"
-                disabled={!enabled}
-                onPress={() => props.onReconnect(props.environment.environmentId)}
-              />
-              <IconButton
-                accessibilityLabel={gt`Remove environment`}
-                icon="trash"
-                variant="danger"
-                onPress={() => props.onRemove(props.environment.environmentId)}
-              />
-            </View>
-          ) : (
-            <View className="flex-row justify-end gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt`Reconnect environment`}
-                accessibilityState={{ disabled: !enabled }}
-                className="h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-input-border bg-input active:opacity-70 disabled:opacity-40"
-                disabled={!enabled}
-                onPress={() => props.onReconnect(props.environment.environmentId)}
-              >
-                <SymbolView
-                  name="arrow.clockwise"
-                  size={14}
-                  tintColorClassName="accent-icon-subtle"
-                  type="monochrome"
-                />
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt`Remove environment`}
-                className="h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-danger-border bg-danger active:opacity-70"
-                onPress={() => props.onRemove(props.environment.environmentId)}
-              >
-                <SymbolView
-                  name="trash"
-                  size={14}
-                  tintColorClassName="accent-danger-foreground"
-                  type="monochrome"
-                />
-              </Pressable>
-            </View>
-          )}
+          <View className="flex-row items-center justify-end gap-2">
+            <IconButton
+              accessibilityLabel={gt`Reconnect environment`}
+              icon="arrow.clockwise"
+              variant="tonal"
+              disabled={!enabled}
+              onPress={() => props.onReconnect(props.environment.environmentId)}
+            />
+            <IconButton
+              accessibilityLabel={gt`Remove environment`}
+              icon="trash"
+              variant="danger"
+              onPress={() => props.onRemove(props.environment.environmentId)}
+            />
+          </View>
         </View>
       ) : null}
     </View>

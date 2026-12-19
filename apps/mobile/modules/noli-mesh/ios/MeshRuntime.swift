@@ -88,6 +88,9 @@ final class MeshRuntime: @unchecked Sendable {
     var network = "unknown"
     private var moduleInstances = 0
     private var liveModules = 0
+    /// The views attached and not yet detached, as Android's `View.destroyed`: a call or an
+    /// observer that arrives for a view already gone is turned away.
+    var liveViews = Set<Int>()
     var pathMonitor: NWPathMonitor?
     /// Each live view's listeners, by view.
     var networkListeners: [Int: () -> Void] = [:]
@@ -138,6 +141,7 @@ final class MeshRuntime: @unchecked Sendable {
         lock.withLock {
             moduleInstances += 1
             liveModules += 1
+            liveViews.insert(moduleInstances)
             return moduleInstances
         }
     }
@@ -147,7 +151,8 @@ final class MeshRuntime: @unchecked Sendable {
     /// Listeners and their modes stay: they belong to the process.
     func detach(_ view: Int) {
         let cancelled: [Waiter] = lock.withLock {
-            liveModules -= 1
+            // Once per view, however often it is detached.
+            if liveViews.remove(view) != nil { liveModules -= 1 }
             networkListeners.removeValue(forKey: view)
             machineListeners.removeValue(forKey: view)
             lifecycleListeners.removeValue(forKey: view)
@@ -215,6 +220,8 @@ final class MeshRuntime: @unchecked Sendable {
     /// old context down (which detaches its view).
     func nextStatus(after: UInt64, view: Int, reply: @escaping (Result<Snapshot, MeshFailure>) -> Void) {
         let immediate: Result<Snapshot, MeshFailure>? = lock.withLock {
+            // A view already detached: nothing would ever end this wait.
+            guard liveViews.contains(view) else { return .failure(.cancelled) }
             guard handle != 0 else { return .failure(.notStarted) }
             if let latest, latest.seq > after { return .success(latest) }
             guard waiters.count < Self.maxWaiters else { return .failure(.tooManyWaiters) }

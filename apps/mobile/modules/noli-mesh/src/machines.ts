@@ -161,13 +161,22 @@ function listener(value: NativeListener): MeshListener {
   };
 }
 
+/** A u64 the native module sent; a malformed one is the module's fault, as a `MeshError`. */
+function nativeU64(text: unknown, what: string): string {
+  try {
+    return parseU64(text, what);
+  } catch (error) {
+    throw meshError("internal", error instanceof Error ? error.message : String(error));
+  }
+}
+
 function lifecycleEvent(value: NativeLifecycleEvent): LifecycleEvent {
   if (value.phase !== "background" && value.phase !== "foreground") {
     throw meshError("internal", `Unknown lifecycle phase ${JSON.stringify(value.phase)}.`);
   }
   return {
     phase: value.phase,
-    epoch: parseU64(value.epoch, "lifecycle epoch"),
+    epoch: nativeU64(value.epoch, "lifecycle epoch"),
     listeners: value.listeners.map(listener),
   };
 }

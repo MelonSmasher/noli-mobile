@@ -3,7 +3,11 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native"
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@noli/contracts";
+import {
+  AuthSettingsWriteScope,
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
+} from "@noli/contracts";
 import {
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
@@ -93,6 +97,11 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "../../state/session";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
@@ -317,6 +326,8 @@ type ThreadSettingsSessionValue = {
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
   readonly favoriteKeys: ReadonlySet<string>;
   readonly favoritesLoaded: boolean;
+  /** False when the session refuses settings writes (a chat-only phone): favorites and hiding are read-only. */
+  readonly canWriteSettings: boolean;
   readonly toggleFavorite: (option: ModelOption) => void;
   readonly toggleHidden: (option: ModelOption) => void;
   readonly pendingHiddenKeys: ReadonlySet<string>;
@@ -393,10 +404,14 @@ function ThreadSettingsSessionProvider(
     favorites: legacyFavorites,
   }).favorites;
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "model favorites update");
+  const canWriteSettings = !useEnvironmentScopeDenied(props.environmentId, AuthSettingsWriteScope);
+  // The legacy migration writes on its own, so it waits for the grant rather than its absence.
+  const grantsSettingsWrite = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- writes the one-time legacy model favorites migration to server settings once per connection
   useEffect(() => {
     if (
       !props.environmentId ||
+      !grantsSettingsWrite ||
       !settings ||
       !AsyncResult.isSuccess(preferences) ||
       connectionGeneration === null ||
@@ -409,6 +424,7 @@ function ThreadSettingsSessionProvider(
     void saveSettings({ environmentId: props.environmentId, input: { patch } });
   }, [
     connectionGeneration,
+    grantsSettingsWrite,
     legacyFavorites,
     preferences,
     props.environmentId,
@@ -424,6 +440,8 @@ function ThreadSettingsSessionProvider(
   );
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
+    // A tap before the session answers must not send a write it would refuse.
+    if (!environmentId || !readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
     if (!favoritesLoaded || !environmentId) return;
     const currentConfig = registry.get(environmentServerConfigsAtom).get(environmentId);
     const currentSettings = currentConfig?.settings;
@@ -478,6 +496,8 @@ function ThreadSettingsSessionProvider(
   const toggleHidden = (option: ModelOption) => {
     if (
       !settings ||
+      !props.environmentId ||
+      !readEnvironmentScope(props.environmentId, AuthSettingsWriteScope) ||
       !props.environmentId ||
       !option.canHide ||
       pendingHidden.current.has(option.key)
@@ -673,7 +693,8 @@ function ThreadSettingsSessionProvider(
     environmentId,
     providerInstanceId: props.providerInstanceId,
     providerGroups,
-    manageHidden,
+    // Switched on before a denial arrived, it ends with the switch.
+    manageHidden: manageHidden && canWriteSettings,
     setManageHidden,
     toggleHidden,
     pendingHiddenKeys,
@@ -686,6 +707,7 @@ function ThreadSettingsSessionProvider(
     reportedModelSelection: pendingModel ? null : (props.reportedModelSelection ?? null),
     favoriteKeys,
     favoritesLoaded,
+    canWriteSettings,
     providerExpansionOverrides,
     hasLegacyModels,
     pendingModel,
@@ -810,10 +832,11 @@ function ThreadSettingsModelListRow(props: {
       isLast={props.isLast}
       onPress={onPress}
       isFavorite={session.favoriteKeys.has(props.option.key)}
-      favoritesLoaded={session.favoritesLoaded}
+      // Read-only without settings writes: the star still says which are favorites.
+      favoritesLoaded={session.favoritesLoaded && session.canWriteSettings}
       onToggleFavorite={() => session.toggleFavorite(props.option)}
       onToggleHidden={
-        session.manageHidden && props.option.canHide
+        session.manageHidden && session.canWriteSettings && props.option.canHide
           ? () => session.toggleHidden(props.option)
           : undefined
       }
@@ -1136,17 +1159,22 @@ function ThreadSettingsOptionsItem(props: {
         </Animated.View>
       </Animated.View>
 
-      <Text className="px-5 pb-2 pt-7 text-sm font-noli-medium text-foreground-muted">
-        {gt({ context: "section heading for the model catalog" })`Catalog`}
-      </Text>
-      <View className="mx-4 overflow-hidden rounded-2xl bg-grouped-card">
-        <SwitchRow
-          label={gt`Manage hidden models`}
-          value={session.manageHidden}
-          onValueChange={session.setManageHidden}
-          isLast
-        />
-      </View>
+      {/* Hiding models is a settings write, which a chat-only session can't make. */}
+      {session.canWriteSettings ? (
+        <>
+          <Text className="px-5 pb-2 pt-7 text-sm font-noli-medium text-foreground-muted">
+            {gt({ context: "section heading for the model catalog" })`Catalog`}
+          </Text>
+          <View className="mx-4 overflow-hidden rounded-2xl bg-grouped-card">
+            <SwitchRow
+              label={gt`Manage hidden models`}
+              value={session.manageHidden}
+              onValueChange={session.setManageHidden}
+              isLast
+            />
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }

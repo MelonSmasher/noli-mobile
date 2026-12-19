@@ -38,6 +38,10 @@ public final class NoliMeshModule: Module {
             self.runtime.observeLifecycleEvents(view: self.view) { [weak self] event in
                 self?.sendEvent("lifecycle", Self.encode(event))
             }
+            // From attach on, as Android does: what the app does before the node opens or a
+            // listener exists is not missed.
+            let runtime = self.runtime
+            Task { @MainActor in runtime.observeLifecycle() }
         }
 
         OnDestroy {
@@ -193,8 +197,13 @@ public final class NoliMeshModule: Module {
             self.runtime.listeners().map(Self.encode)
         }
 
-        AsyncFunction("lifecycle") { () -> [String: Any] in
-            Self.encode(self.runtime.currentLifecycle())
+        AsyncFunction("lifecycle") { (promise: Promise) in
+            let runtime = self.runtime
+            Self.settle(promise) {
+                // Observed before it answers: an app already in the background never reads foreground.
+                await MainActor.run { runtime.observeLifecycle() }
+                return Self.encode(runtime.currentLifecycle())
+            }
         }
 
         // On the machine's own lane thread; ends `cancelled` when the app went

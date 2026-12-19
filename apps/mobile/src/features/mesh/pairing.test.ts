@@ -4,6 +4,7 @@ import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import {
   countdown,
   flowStepOf,
+  leftoverOf,
   nodeReady,
   pairingOutcomes,
   pairingOwnership,
@@ -295,5 +296,19 @@ describe("the step a frame follows", () => {
     expect(flowStepOf({ step: "ended", outcome: { kind: "paired", pairing: complete } })).toBe(
       "ended",
     );
+  });
+});
+
+describe("a pairing the flow did not start", () => {
+  it("is the one on screen waiting for the machine, until the flow takes it", () => {
+    const leftover = pairing({ request_id: "r9", state: "pending" });
+    expect(leftoverOf({ step: "compare", pairing: leftover }, new Set())).toBe("r9");
+    expect(leftoverOf({ step: "compare", pairing: leftover }, new Set(["r9"]))).toBeNull();
+    expect(leftoverOf({ step: "pick" }, new Set())).toBeNull();
+  });
+
+  it("is never one the machine approved, which the user may have confirmed elsewhere", () => {
+    const approved = pairing({ request_id: "r9", state: "approved" });
+    expect(leftoverOf({ step: "compare", pairing: approved }, new Set())).toBeNull();
   });
 });
