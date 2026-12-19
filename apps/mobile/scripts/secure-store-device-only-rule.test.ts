@@ -72,8 +72,16 @@ export const b = () => import("expo-secure-store");
 export type { SecureStoreOptions } from "expo-secure-store";
 export function local(require: (name: string) => unknown) {
   return require("expo-secure-store");
-}`,
-    reports: 4,
+}
+import * as Deep from "expo-secure-store/build/SecureStore";
+import type { SecureStoreOptions } from "expo-secure-store/build/SecureStore.types";
+import { requireNativeModule } from "expo";
+export const c = () => require(\`expo-secure-store\`);
+export const d = () => requireNativeModule("ExpoSecureStore");
+import Loaded = require("expo-secure-store");
+export const e = [Deep, Loaded];
+export type Options = SecureStoreOptions;`,
+    reports: 8,
   },
   "wrappers.ts": {
     source: `import * as SecureStore from "expo-secure-store";
@@ -148,8 +156,12 @@ export const b = () =>
 export const c = () =>
   SecureStore.setItemAsync("key", "value", {
     ["keychainAccessible"]: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+  });
+export const d = (rest: [string, string, object]) =>
+  SecureStore.setItemAsync(...rest, {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
   });`,
-    reports: 3,
+    reports: 4,
   },
   "device-only.ts": {
     source: `import * as SecureStore from "expo-secure-store";
@@ -222,6 +234,7 @@ describe("noli-mobile/secure-store-device-only", () => {
       default: {
         lint: {
           jsPlugins: ReadonlyArray<unknown>;
+          ignorePatterns?: ReadonlyArray<string>;
           overrides: ReadonlyArray<{
             files: ReadonlyArray<string>;
             excludeFiles?: ReadonlyArray<string>;
@@ -238,6 +251,23 @@ describe("noli-mobile/secure-store-device-only", () => {
           override.files.includes("apps/mobile/**"),
       ),
     ).toHaveLength(1);
+    // Nothing later turns it off for part of the app, and nothing ignores the app's files.
+    expect(
+      config.lint.overrides.flatMap((override) => {
+        const level = override.rules?.["noli-mobile/secure-store-device-only"];
+        return level === undefined || level === "error" ? [] : [level];
+      }),
+    ).toEqual([]);
+    const appFiles = [
+      "apps/mobile/src/persistence/mobile-secure-storage.ts",
+      "apps/mobile/modules/noli-mesh/src/index.ts",
+      "apps/mobile/index.ts",
+    ];
+    expect(
+      (config.lint.ignorePatterns ?? []).filter((pattern) =>
+        appFiles.some((file) => NodePath.matchesGlob(file, pattern)),
+      ),
+    ).toEqual([]);
   });
 
   it("reports every read, write and delete without a class that stays on this device", () => {

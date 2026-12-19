@@ -27,8 +27,21 @@ const ESCAPE_MESSAGE =
 const LOAD_MESSAGE =
   "Import expo-secure-store statically and call it here; a re-export, require() or import() hides its calls from the keychain-class check.";
 
-const namesModule = (node: ESTree.Node | null | undefined) =>
-  node?.type === "Literal" && node.value === MODULE;
+// The module or a path inside it, as a string or a template without expressions.
+function namesModule(node: ESTree.Node | null | undefined, exact = false): boolean {
+  const value =
+    node?.type === "Literal"
+      ? node.value
+      : node?.type === "TemplateLiteral" && node.expressions.length === 0
+        ? node.quasis[0]?.value.cooked
+        : null;
+  return (
+    typeof value === "string" && (value === MODULE || (!exact && value.startsWith(`${MODULE}/`)))
+  );
+}
+
+// expo-modules-core's loaders reach the native module itself.
+const NATIVE_LOADERS = new Set(["requireNativeModule", "requireOptionalNativeModule"]);
 
 type Named = ESTree.Node & { readonly name: string };
 
@@ -179,8 +192,18 @@ export default defineRule({
 
     return {
       ImportDeclaration(node) {
-        if (node.source.value !== MODULE) return;
-        imports.push(...sourceCode.getDeclaredVariables(node));
+        if (namesModule(node.source, true)) imports.push(...sourceCode.getDeclaredVariables(node));
+        else if (namesModule(node.source) && node.importKind !== "type") {
+          context.report({ node, message: LOAD_MESSAGE });
+        }
+      },
+      TSImportEqualsDeclaration(node) {
+        if (
+          node.moduleReference.type === "TSExternalModuleReference" &&
+          namesModule(node.moduleReference.expression)
+        ) {
+          context.report({ node, message: LOAD_MESSAGE });
+        }
       },
       ExportNamedDeclaration(node) {
         const typesOnly =
@@ -201,20 +224,31 @@ export default defineRule({
           context.report({ node, message: LOAD_MESSAGE });
       },
       CallExpression(node) {
-        if (
-          node.callee.type === "Identifier" &&
-          node.callee.name === "require" &&
-          variableOf(node.callee) === null &&
-          namesModule(node.arguments[0] as ESTree.Node)
-        ) {
-          context.report({ node, message: LOAD_MESSAGE });
+        if (node.callee.type === "Identifier") {
+          // A configured global has no definitions; only a local binding shadows it.
+          const variable = variableOf(node.callee);
+          const global = variable === null || variable.defs.length === 0;
+          const [first] = node.arguments;
+          if (
+            (global && node.callee.name === "require" && namesModule(first as ESTree.Node)) ||
+            (NATIVE_LOADERS.has(node.callee.name) &&
+              first?.type === "Literal" &&
+              first.value === "ExpoSecureStore")
+          ) {
+            context.report({ node, message: LOAD_MESSAGE });
+          }
         }
         const method = exportName(node.callee as ESTree.Node);
         if (method !== null && OPTIONS_ARGUMENT.has(method)) calls.push({ node, method });
       },
       "Program:exit"() {
         for (const { node, method } of calls) {
-          if (!keepsToDevice(node.arguments[OPTIONS_ARGUMENT.get(method) ?? -1] as ESTree.Node)) {
+          const index = OPTIONS_ARGUMENT.get(method) ?? -1;
+          // A spread at or before the options' place moves which argument they really are.
+          const spread = node.arguments
+            .slice(0, index + 1)
+            .some((argument) => argument.type === "SpreadElement");
+          if (spread || !keepsToDevice(node.arguments[index] as ESTree.Node)) {
             context.report({ node, message: MESSAGE });
           }
         }
