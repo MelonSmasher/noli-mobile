@@ -71,6 +71,8 @@ interface Fake {
   duringRemoval?: () => Promise<void>;
   /** Environments whose data a removal cleared. */
   cleaned?: Set<EnvironmentId>;
+  /** Asked before a new entry is installed: true leaves it out, as a failed install does. */
+  skipsInstall?: (environmentId: EnvironmentId) => boolean;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -237,6 +239,7 @@ const makeRegistry = (
     keepsRemoval = () => false,
     duringRemoval,
     cleaned,
+    skipsInstall,
   }: Pick<
     Fake,
     | "beforeResume"
@@ -245,6 +248,7 @@ const makeRegistry = (
     | "keepsRemoval"
     | "duringRemoval"
     | "cleaned"
+    | "skipsInstall"
   >,
 ) =>
   Effect.gen(function* () {
@@ -337,6 +341,7 @@ const makeRegistry = (
             const id = registration.target.environmentId;
             seen.add(id);
             const previous = entries.get(id);
+            if (previous === undefined && skipsInstall?.(id) === true) continue;
             if (
               previous !== undefined &&
               previous.connectionId !== registration.target.connectionId &&
@@ -2728,18 +2733,16 @@ describe("the Mesh route follower", () => {
   });
 
   it.effect(
-    "stops a machine whose turn a Retry gives up, so the answer it waited for is moot",
+    "stops a machine whose turn a Retry gives up, so the failure after it leaves it refusing",
     () => {
       let sessionsAsked = 0;
-      let answer: (value: ExchangeAnswer) => void = () => undefined;
       return run(
         fake({
           session: () => {
             sessionsAsked += 1;
             if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
             // The refresh is still out when Retry comes; the session that replaces it fails.
-            if (sessionsAsked === 2)
-              return new Promise<ExchangeAnswer>((resolve) => (answer = resolve));
+            if (sessionsAsked === 2) return new Promise<ExchangeAnswer>(() => undefined);
             return Promise.reject(nativeFailure("unavailable"));
           },
         }),
@@ -2753,15 +2756,7 @@ describe("the Mesh route follower", () => {
             yield* follower.retry(envA);
             yield* until(changes, `suspend ${envA}`);
             yield* Queue.take(sessions);
-            // The abandoned refresh is answered late: a grant with no shared version.
-            answer({
-              status: 200,
-              body: JSON.stringify({
-                bearerToken: "t",
-                protocolVersions: [9],
-                forwardedGuard: true,
-              }),
-            });
+            // The failure after it finds the listener refusing, and leaves it so.
             yield* Effect.yieldNow;
             yield* Effect.yieldNow;
             expect(driver.forwarding.has(A)).toBe(false);
@@ -3113,13 +3108,13 @@ describe("the Mesh route follower", () => {
           yield* Effect.promise(() => removalBegun);
           // A Retry ends C's loop while the registry is between the entry and the data.
           const retrying = yield* follower.retry(envC).pipe(Effect.forkChild);
-          // Stopped first, then its loop is ended: released only once that has been asked.
-          yield* until(changes, `suspend ${envC}`);
-          yield* Effect.yieldNow;
-          yield* Effect.yieldNow;
+          // Released only once the Retry has had time to end that loop.
+          for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
           finish();
           yield* Fiber.join(retrying);
           expect(cleaned.has(envA)).toBe(true);
+          // The turn it gave up stopped the machine.
+          yield* until(changes, `suspend ${envC}`);
         }),
     );
   });
@@ -3128,15 +3123,13 @@ describe("the Mesh route follower", () => {
     "stops a machine whose refresh a switch-off gives up, though the switch is not saved",
     () => {
       let sessionsAsked = 0;
-      let answer: (value: ExchangeAnswer) => void = () => undefined;
       return run(
         fake({
           session: () => {
             sessionsAsked += 1;
             if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
             // The refresh is still out when the switch goes off; the session after it fails.
-            if (sessionsAsked === 2)
-              return new Promise<ExchangeAnswer>((resolve) => (answer = resolve));
+            if (sessionsAsked === 2) return new Promise<ExchangeAnswer>(() => undefined);
             return Promise.reject(nativeFailure("unavailable"));
           },
           beforeSave: () => Promise.reject(new Error("locked")),
@@ -3151,15 +3144,7 @@ describe("the Mesh route follower", () => {
             const failed = yield* follower.setEnabled(envA, false).pipe(Effect.flip);
             expect(failed).toMatchObject({ _tag: "MeshMachineStoreError" });
             yield* Queue.take(sessions);
-            // The abandoned refresh is answered late: a grant with no shared version.
-            answer({
-              status: 200,
-              body: JSON.stringify({
-                bearerToken: "t",
-                protocolVersions: [9],
-                forwardedGuard: true,
-              }),
-            });
+            // The failure after it finds the listener refusing, and leaves it so.
             yield* Effect.yieldNow;
             yield* Effect.yieldNow;
             expect(driver.forwarding.has(A)).toBe(false);
@@ -3200,6 +3185,36 @@ describe("the Mesh route follower", () => {
             skewed = false;
             yield* follower.retry(envA);
             yield* until(changes, `clear ${envA}`);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "finishes a listed removal this launch could not register, when Forget is asked",
+    () => {
+      let skipping = true;
+      const cleaned = new Set<EnvironmentId>();
+      return run(
+        fake({
+          session: () => new Promise(() => undefined),
+          // The launch could not register it again, so its removal has not begun.
+          skipsInstall: (environmentId) => skipping && environmentId === envB,
+          cleaned,
+        }),
+        {
+          machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+          retired: [],
+          forgetting: [{ instanceId: B, environmentId: envB, label: "Laptop" }],
+        },
+        ({ follower, stored: current }) =>
+          Effect.gen(function* () {
+            yield* follower.retry(envA);
+            expect(current().forgetting).toHaveLength(1);
+            skipping = false;
+            yield* follower.forget(envB);
+            expect(cleaned.has(envB)).toBe(true);
+            expect(current().forgetting).toBeUndefined();
           }),
       );
     },

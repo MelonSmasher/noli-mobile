@@ -125,10 +125,11 @@ describe("registrations", () => {
 
     const unbound = machineRegistration(machine, {
       port: 0,
-      token: "",
+      token: "t",
       verdict: { _tag: "noForwardedDial" },
     });
     expect(unbound.profile.httpBaseUrl).toBe("http://127.0.0.1:9");
+    expect(unbound.credential.token).toBe("");
     expect(unbound.unsupported?.reason).toMatch(/cannot reach paired machines/);
   });
 

@@ -166,7 +166,8 @@ export function machineRegistration(
       label: machine.label,
       ...urls(route.port),
     }),
-    credential: new BearerConnectionCredential({ token: route.token }),
+    // No bearer on the placeholder port: whatever listens there never sees a live token.
+    credential: new BearerConnectionCredential({ token: route.port > 0 ? route.token : "" }),
     ...(route.verdict === null
       ? {}
       : { unsupported: unsupportedFor(route.verdict, machine.label) }),
