@@ -11,6 +11,7 @@ import {
   followServerUpdate,
   readServerUpdate,
   requestServerUpdate,
+  SERVER_UPDATE_MISSES,
   SERVER_UPDATE_POLL_INTERVAL,
   type ServerUpdateView,
   serverUpdateOffered,
@@ -70,7 +71,7 @@ describe("requestServerUpdate", () => {
 });
 
 /** Answers the scripted views in turn, the last again once they run out, counting each ask. */
-const scripted = (views: ReadonlyArray<ServerUpdateView>) =>
+const scripted = (views: ReadonlyArray<ServerUpdateView>, started?: ServerUpdateView) =>
   Effect.gen(function* () {
     const asked = yield* Ref.make(0);
     const ended = yield* Ref.make(0);
@@ -83,6 +84,7 @@ const scripted = (views: ReadonlyArray<ServerUpdateView>) =>
       follow: followServerUpdate(
         ask,
         Ref.update(ended, (n) => n + 1),
+        started,
       ),
     };
   });
@@ -133,6 +135,41 @@ describe("followServerUpdate", () => {
       const exit = yield* Fiber.await(fiber);
       expect(exit).toEqual(Exit.succeed([view(running), failed]));
       expect(yield* Ref.get(ended)).toBe(1);
+    }),
+  );
+
+  it.effect("follows an update it started even when the server is already restarting", () =>
+    Effect.gen(function* () {
+      const offline = yield* askServerUpdate(rejected("unavailable"));
+      const updated = view({ canUpdate: true });
+      const started = readServerUpdate(answer(202, running));
+      const { asked, ended, follow } = yield* scripted([offline, updated], started);
+      const fiber = yield* Effect.forkChild(Stream.runCollect(follow));
+      for (let poll = 0; poll < 2; poll++) yield* TestClock.adjust(SERVER_UPDATE_POLL_INTERVAL);
+      expect(yield* Fiber.join(fiber)).toEqual([started, updated]);
+      expect(yield* Ref.get(asked)).toBe(2);
+      expect(yield* Ref.get(ended)).toBe(1);
+    }),
+  );
+
+  it.effect("stops following a machine that refuses this phone, or never answers again", () =>
+    Effect.gen(function* () {
+      const forbidden = readServerUpdate(answer(403));
+      const refusing = yield* scripted([view(running), forbidden]);
+      const refused = yield* Effect.forkChild(Stream.runCollect(refusing.follow));
+      yield* TestClock.adjust(SERVER_UPDATE_POLL_INTERVAL);
+      expect(yield* Fiber.join(refused)).toEqual([view(running), forbidden]);
+      expect(yield* Ref.get(refusing.ended)).toBe(1);
+
+      const offline = yield* askServerUpdate(rejected("unavailable"));
+      const gone = yield* scripted([view(running), offline]);
+      const given = yield* Effect.forkChild(Stream.runCollect(gone.follow));
+      for (let poll = 0; poll < SERVER_UPDATE_MISSES; poll++) {
+        yield* TestClock.adjust(SERVER_UPDATE_POLL_INTERVAL);
+      }
+      expect(yield* Fiber.join(given)).toEqual([view(running), offline]);
+      expect(yield* Ref.get(gone.asked)).toBe(SERVER_UPDATE_MISSES + 1);
+      expect(yield* Ref.get(gone.ended)).toBe(1);
     }),
   );
 });

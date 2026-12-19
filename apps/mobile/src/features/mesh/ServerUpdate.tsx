@@ -3,7 +3,7 @@ import type { EnvironmentId } from "@noli/contracts";
 import { useIsFocused } from "@react-navigation/native";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { View } from "react-native";
 
 import { AppText } from "../../components/ui/AppText";
@@ -39,15 +39,21 @@ function FollowedServerUpdate(props: ServerUpdateProps) {
   const atom = serverUpdateAtom(props.environmentId, props.instanceId);
   const result = useAtomValue(atom);
   const request = useAtomCommand(requestMachineUpdate, { reportFailure: false });
+  // Commands run one at a time, but only this machine's button shows it is the one asked.
+  const [asking, setAsking] = useState(false);
   if (!AsyncResult.isSuccess(result)) return null;
   const text = serverUpdateText(result.value, resolve);
   const offered = serverUpdateOffered(result.value);
   if (text === null && !offered) return null;
   const update = () =>
-    void props.commands.run("update", () =>
+    void props.commands.run("update", () => {
+      setAsking(true);
       // Read again either way: a refusal answers why, and a start is followed until it ends.
-      settled(request(props.instanceId)).finally(() => registry.refresh(atom)),
-    );
+      return settled(request(props.instanceId)).finally(() => {
+        setAsking(false);
+        registry.refresh(atom);
+      });
+    });
   return (
     <View className="gap-2 pt-1">
       {text === null ? null : (
@@ -62,7 +68,7 @@ function FollowedServerUpdate(props: ServerUpdateProps) {
             tone="primary"
             label={gt`Update Noli`}
             accessibilityLabel={gt`Update Noli on ${{ machine: props.machine }}`}
-            loading={props.commands.busy === "update"}
+            loading={asking}
             disabled={props.commands.busy !== null}
             onPress={update}
           />

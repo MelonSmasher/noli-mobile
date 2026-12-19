@@ -70,53 +70,68 @@ export const serverUpdateOffered = (view: ServerUpdateView): boolean =>
   !meshUpdateRunning(view.status);
 
 /**
- * Starts the update, failing unless the server answered that it runs: a refusal names why, and
- * the status it answered with is read again by whoever shows it.
+ * Starts the update and answers the running status the server answered with, failing unless it
+ * runs: a refusal names why, and the status it answered with is read again by whoever shows it.
  */
 export const requestServerUpdate = (run: () => Promise<ExchangeAnswer>) =>
   askServerUpdate(run).pipe(
-    Effect.flatMap((view) =>
-      serverUpdateRunning(view)
-        ? Effect.void
-        : Effect.fail(
-            new ServerUpdateNotStartedError({
-              code:
-                view._tag === "status"
-                  ? "update_refused"
-                  : view._tag === "notAllowed"
-                    ? "update_forbidden"
-                    : view.code,
-            }),
-          ),
+    Effect.filterOrFail(
+      serverUpdateRunning,
+      (view) =>
+        new ServerUpdateNotStartedError({
+          code:
+            view._tag === "status"
+              ? "update_refused"
+              : view._tag === "notAllowed"
+                ? "update_forbidden"
+                : view.code,
+        }),
     ),
   );
 
-type Page = readonly [ReadonlyArray<ServerUpdateView>, Option.Option<ServerUpdateView>];
+/**
+ * Asks that may fail in a row while an update runs, the restart among them, before it is given up
+ * on: two minutes and more, as each failed dial takes up to its own bound too.
+ */
+export const SERVER_UPDATE_MISSES = 40;
+
+/** The machine will not answer this phone on the route again: following it any longer is moot. */
+const definitive = (view: ServerUpdateView) =>
+  view._tag === "notAllowed" || (view._tag === "unanswered" && view.code === "denied");
+
+/** What one ask shows, and how many asks in a row went unanswered since, or none once it ended. */
+type Page = readonly [ReadonlyArray<ServerUpdateView>, Option.Option<number>];
 
 /**
- * Asked once, then again every few seconds while an update runs, until it ends. An ask that fails
- * meanwhile keeps the last answer: the server restarts as part of its update. `ended` runs once
- * when an update this followed ends, however it ended: the machine is asked for a session again.
+ * Asked once (or from `started`, the running status a request answered, as the server may restart
+ * before the next ask), then every few seconds while an update runs. A failed ask keeps the last
+ * answer, up to `SERVER_UPDATE_MISSES` in a row, unless the machine refuses this phone for good.
  */
 export const followServerUpdate = <R>(
   ask: Effect.Effect<ServerUpdateView, never, R>,
+  /** Runs once when an update this followed ends, however it ended. */
   ended: Effect.Effect<void, never, R>,
-): Stream.Stream<ServerUpdateView, never, R> =>
-  Stream.paginate<ServerUpdateView | null, ServerUpdateView, never, R>(null, (last) => {
-    if (last === null) {
-      return ask.pipe(
-        Effect.map((view): Page => [
-          [view],
-          serverUpdateRunning(view) ? Option.some(view) : Option.none(),
-        ]),
-      );
-    }
+  started?: ServerUpdateView,
+): Stream.Stream<ServerUpdateView, never, R> => {
+  const following = (view: ServerUpdateView): Page => [
+    [view],
+    serverUpdateRunning(view) ? Option.some(0) : Option.none(),
+  ];
+  const first =
+    started !== undefined && serverUpdateRunning(started)
+      ? Effect.succeed(following(started))
+      : ask.pipe(Effect.map(following));
+  return Stream.paginate<number | null, ServerUpdateView, never, R>(null, (misses) => {
+    if (misses === null) return first;
     return Effect.sleep(SERVER_UPDATE_POLL_INTERVAL).pipe(
       Effect.andThen(ask),
       Effect.flatMap((view) => {
-        if (view._tag !== "status") return Effect.succeed<Page>([[], Option.some(last)]);
-        if (serverUpdateRunning(view)) return Effect.succeed<Page>([[view], Option.some(view)]);
+        if (serverUpdateRunning(view)) return Effect.succeed(following(view));
+        if (view._tag !== "status" && !definitive(view) && misses + 1 < SERVER_UPDATE_MISSES) {
+          return Effect.succeed<Page>([[], Option.some(misses + 1)]);
+        }
         return ended.pipe(Effect.as<Page>([[view], Option.none()]));
       }),
     );
   });
+};

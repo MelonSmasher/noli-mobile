@@ -14,7 +14,12 @@ import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
 import { liveServerUpdate } from "./native-live";
-import { askServerUpdate, followServerUpdate, requestServerUpdate } from "./server-update";
+import {
+  askServerUpdate,
+  followServerUpdate,
+  requestServerUpdate,
+  type ServerUpdateView,
+} from "./server-update";
 import { readUnsentCounts, unsentSummary } from "./unsent";
 
 /**
@@ -171,6 +176,9 @@ export const startMesh = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
+/** The running status a started update answered with, by instance, for its follower to start from. */
+const startedUpdates = new Map<string, ServerUpdateView>();
+
 /**
  * Asks a paired server that runs an older Noli to update itself. Its status is read again after,
  * through `serverUpdateAtom`, which follows the update while it runs.
@@ -179,7 +187,8 @@ export const requestMachineUpdate = createRuntimeCommand(connectionAtomRuntime, 
   label: "mesh.requestMachineUpdate",
   concurrency: { mode: "singleFlight", key: (instanceId: string) => instanceId },
   execute: Effect.fn("mesh.requestMachineUpdate")(function* (instanceId: string) {
-    return yield* requestServerUpdate(() => liveServerUpdate.request(instanceId));
+    const started = yield* requestServerUpdate(() => liveServerUpdate.request(instanceId));
+    startedUpdates.set(instanceId, started);
   }),
 });
 
@@ -188,16 +197,20 @@ const KEY_DELIMITER = "\u0000";
 
 const serverUpdateFamily = Atom.family((key: string) => {
   const [environmentId = "", instanceId = ""] = key.split(KEY_DELIMITER);
-  return connectionAtomRuntime
-    .atom(
-      followServerUpdate(
-        askServerUpdate(() => liveServerUpdate.status(instanceId)),
-        // The server restarted as part of it: a fresh session lifts the version skew it settled.
-        MeshFollowerService.pipe(
-          Effect.flatMap((follower) => follower.retry(environmentId as EnvironmentId)),
-        ),
+  const follow = Effect.sync(() => {
+    const started = startedUpdates.get(instanceId);
+    startedUpdates.delete(instanceId);
+    return followServerUpdate(
+      askServerUpdate(() => liveServerUpdate.status(instanceId)),
+      // The server restarted as part of it: a fresh session lifts the version skew it settled.
+      MeshFollowerService.pipe(
+        Effect.flatMap((follower) => follower.retry(environmentId as EnvironmentId)),
       ),
-    )
+      started,
+    );
+  });
+  return connectionAtomRuntime
+    .atom(Stream.unwrap(follow))
     .pipe(Atom.withLabel(`mesh-server-update:${instanceId}`));
 });
 
