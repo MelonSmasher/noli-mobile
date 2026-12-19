@@ -42,7 +42,7 @@ const EMPTY_IDS: readonly string[] = [];
 
 /**
  * The native review diff on synthetic content, for checking its look without a paired machine:
- * file headers (paths, counts, status) in the chrome face, code in the mono one and the rename
+ * file header paths and counts in the chrome face, code in the mono one and the rename
  * notice in prose.
  */
 export function DiffCatalogSection() {
@@ -69,22 +69,19 @@ export function DiffCatalogSection() {
     <View className="gap-3">
       <Text className="text-lg font-noli-semibold text-foreground">Native review diff</Text>
       {NativeDiff ? (
-        <View
-          className="overflow-hidden rounded-md border border-border-subtle"
-          style={{
-            height:
-              measured?.styleJson === bridge.styleJson
-                ? measured.height
-                : (data.rows.length + 2) * nativeReviewDiffStyle.rowHeight + 80,
-          }}
-        >
+        <View className="overflow-hidden rounded-md border border-border-subtle">
           <NativeDiff
             scrollEnabled={false}
             bounces={false}
             appearanceScheme={themeAppearance}
             rowHeight={nativeReviewDiffStyle.rowHeight}
             contentWidth={NATIVE_REVIEW_DIFF_CONTENT_WIDTH}
-            style={{ flex: 1 }}
+            style={{
+              height:
+                measured?.styleJson === bridge.styleJson
+                  ? measured.height
+                  : (data.rows.length + 2) * nativeReviewDiffStyle.rowHeight + 80,
+            }}
             rowsJson={bridge.rowsJson}
             themeJson={bridge.themeJson}
             styleJson={bridge.styleJson}
