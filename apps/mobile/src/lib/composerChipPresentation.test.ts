@@ -47,6 +47,10 @@ describe("contextReferenceLabel", () => {
     ).toBe("#42");
   });
 
+  it("cleans a key that could break a message's link", () => {
+    expect(contextReferenceLabel("x", { kind: "issue", displayKey: "ENG]7\n[a" })).toBe("ENG 7 a");
+  });
+
   it("keeps every other reference's own label", () => {
     expect(contextReferenceLabel("notes.md", { kind: "file" })).toBe("notes.md");
     expect(contextReferenceLabel("Unknown", undefined)).toBe("Unknown");

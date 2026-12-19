@@ -25,12 +25,15 @@ export function contextSheetShowsKind(kind: string): boolean {
   return Object.hasOwn(CONTEXT_SHEET_KINDS, kind);
 }
 
-/** The issue's link when it is a web address with a host; anything else gets no button. */
-export function issueWebLink(url: string): string | null {
+/**
+ * The issue's link when it is a web address with a host, with that host; anything else gets no
+ * button.
+ */
+export function issueWebLink(url: string): { readonly url: string; readonly host: string } | null {
   try {
     const parsed = new URL(url);
     return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname
-      ? url
+      ? { url, host: parsed.hostname }
       : null;
   } catch {
     return null;

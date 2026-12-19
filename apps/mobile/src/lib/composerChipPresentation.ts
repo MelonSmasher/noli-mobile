@@ -2,6 +2,7 @@ import { formatAttachmentSize } from "@noli/client-runtime/state/attachments";
 import { imageMimeType } from "@noli/shared/image";
 import { videoMimeType } from "@noli/shared/video";
 import type { KnownComposerContextKind } from "@noli/contracts";
+import { sanitizeComposerContextLabel } from "@noli/shared/composerContextReferences";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -115,12 +116,17 @@ export function contextChipLabel(
       );
 }
 
-/** An issue's chip shows its key, as the desktop's does; its title is in the sheet. */
+/**
+ * An issue's chip shows its key, as the desktop's does; its title is in the sheet. The key goes
+ * into a message's Markdown link, so it is cleaned as any reference label is.
+ */
 export function contextReferenceLabel(
   label: string,
   record?: { readonly kind?: string; readonly displayKey?: string },
 ): string {
-  return record?.kind === "issue" && record.displayKey ? record.displayKey : label;
+  return record?.kind === "issue" && record.displayKey
+    ? sanitizeComposerContextLabel(record.displayKey, "issue")
+    : label;
 }
 
 export function composerChipSizeSuffix(

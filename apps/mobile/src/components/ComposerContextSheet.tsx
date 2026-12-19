@@ -114,15 +114,18 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
         {record.title}
       </Text>
       <Text selectable className="text-sm text-foreground-muted">
-        {`${tracker} · ${record.host}`}
+        {/* The link's own host too, when it is not the tracker's. */}
+        {link && link.host !== record.host
+          ? `${tracker} · ${record.host} → ${link.host}`
+          : `${tracker} · ${record.host}`}
       </Text>
       {link ? (
         <Button
           label={gt`Open in ${{ tracker }}`}
           tone="secondary"
           onPress={() =>
-            void tryOpenWebLink(link, "external-link").then((opened) => {
-              if (!opened) Dialog.alert(gt`Could not open link`, link);
+            void tryOpenWebLink(link.url, "external-link").then((opened) => {
+              if (!opened) Dialog.alert(gt`Could not open link`, link.url);
             })
           }
           fullWidth

@@ -29,10 +29,14 @@ describe("issueTrackerName", () => {
 
 describe("issueWebLink", () => {
   it("keeps a web address with a host", () => {
-    expect(issueWebLink("https://github.com/example/noli/issues/42")).toBe(
-      "https://github.com/example/noli/issues/42",
-    );
-    expect(issueWebLink("http://tracker.example/7")).toBe("http://tracker.example/7");
+    expect(issueWebLink("https://github.com/example/noli/issues/42")).toEqual({
+      url: "https://github.com/example/noli/issues/42",
+      host: "github.com",
+    });
+    expect(issueWebLink("http://tracker.example/7")).toEqual({
+      url: "http://tracker.example/7",
+      host: "tracker.example",
+    });
   });
 
   it("gives no link for anything else", () => {
