@@ -13,12 +13,17 @@ import {
 
 const nativeImage = vi.hoisted(() => ({
   resize: vi.fn(),
+  source: vi.fn(),
+  save: vi.fn(),
+  renderError: null as Error | null,
+  saveError: null as Error | null,
 }));
 
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { PNG: "png", JPEG: "jpeg" },
   ImageManipulator: {
     manipulate: (source: string | { width: number; height: number }) => {
+      if (typeof source === "string") nativeImage.source(source);
       let size = typeof source === "string" ? { width: 3000, height: 1500 } : source;
       const context = {
         resize: (next: { width: number; height: number }) => {
@@ -26,11 +31,18 @@ vi.mock("expo-image-manipulator", () => ({
           size = next;
           return context;
         },
-        renderAsync: async () => ({
-          ...size,
-          release: () => {},
-          saveAsync: async () => ({ uri: "file:///cache/resized.png", base64: "YWJj" }),
-        }),
+        renderAsync: async () => {
+          if (nativeImage.renderError !== null) throw nativeImage.renderError;
+          return {
+            ...size,
+            release: () => {},
+            saveAsync: async (options: unknown) => {
+              nativeImage.save(options);
+              if (nativeImage.saveError !== null) throw nativeImage.saveError;
+              return { uri: "file:///cache/resized.png", base64: "YWJj" };
+            },
+          };
+        },
       };
       return context;
     },
@@ -139,6 +151,216 @@ describe("incoming native shares", () => {
     ]);
     expect(draft.warnings).toEqual([]);
     expect(removeOwnedFile).not.toHaveBeenCalledWith(persistedUri);
+  });
+
+  it("renders a shared HEIC photo as a JPEG, as the photo picker does", async () => {
+    const photo: SharePayload = {
+      shareType: "image",
+      value: "file:///group/Shares-v2/1b2c/0.heic",
+      mimeType: "image/heic",
+      originalName: "IMG_0001.HEIC",
+    } as SharePayload;
+    const persistedUri = "file:///documents/noli-composer-attachments/IMG_0001.jpg";
+    const persistFile = vi.fn(async () => persistedUri);
+    const removeTemporaryFile = vi.fn(async (_uri: string) => undefined);
+    nativeImage.source.mockClear();
+    nativeImage.save.mockClear();
+
+    const draft = await buildIncomingShareDraft({
+      id: "share-heic",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [photo],
+      // Its original is over the image limit; the rendered JPEG is what has to fit.
+      resolvedPayloads: [
+        {
+          ...photo,
+          contentUri: photo.value,
+          contentType: "image",
+          contentMimeType: "image/heic",
+          contentSize: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+          originalName: "IMG_0001.HEIC",
+        },
+      ],
+      fileReader: {
+        readBase64: async () => "AAAA",
+        persistFile,
+        readSize: async () => 3,
+        removeOwnedFile: async () => undefined,
+        removeTemporaryFile,
+      },
+    });
+
+    expect(nativeImage.source).toHaveBeenCalledWith("data:image/heic;base64,AAAA");
+    expect(nativeImage.save).toHaveBeenCalledWith(expect.objectContaining({ format: "jpeg" }));
+    expect(persistFile).toHaveBeenCalledWith("file:///cache/resized.png", "IMG_0001.jpg");
+    expect(draft.attachments).toEqual([
+      {
+        id: "share-heic-image-0",
+        type: "image",
+        name: "IMG_0001.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 3,
+        fileUri: persistedUri,
+        previewUri: persistedUri,
+      },
+    ]);
+    expect(draft.warnings).toEqual([]);
+    expect(removeTemporaryFile).toHaveBeenCalledWith("file:///cache/resized.png");
+  });
+
+  it("refuses to convert a shared image past 32 MB before reading it, and names a bare JPEG", async () => {
+    const raw: SharePayload = {
+      shareType: "image",
+      value: "content://camera/raw-1",
+      mimeType: "image/x-adobe-dng",
+    };
+    const photo: SharePayload = {
+      shareType: "image",
+      value: "content://camera/photo-2",
+      mimeType: "image/heif",
+    };
+    const readBase64 = vi.fn(async () => "AAAA");
+    const draft = await buildIncomingShareDraft({
+      id: "share-raw",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [raw, photo],
+      resolvedPayloads: [
+        {
+          ...raw,
+          contentUri: raw.value,
+          contentType: "image",
+          contentMimeType: "image/x-adobe-dng",
+          contentSize: 80 * 1024 * 1024,
+          originalName: "RAW_0001.dng",
+        },
+        {
+          ...photo,
+          contentUri: photo.value,
+          contentType: "image",
+          contentMimeType: "image/heif",
+          contentSize: 3 * 1024 * 1024,
+          originalName: "IMG_0002",
+        },
+      ],
+      fileReader: {
+        readBase64,
+        persistFile: async (uri) => uri,
+        readSize: async () => 3,
+        removeOwnedFile: () => {},
+      },
+    });
+    expect(readBase64).toHaveBeenCalledTimes(1);
+    expect(draft.warnings).toEqual(["'RAW_0001.dng' exceeds the 32 MB attachment limit."]);
+    expect(draft.attachments.map((attachment) => attachment.name)).toEqual(["IMG_0002.jpg"]);
+  });
+
+  it("measures a shared image to convert when the share reports no size", async () => {
+    const readBase64 = vi.fn(async () => "AAAA");
+    const draft = await buildIncomingShareDraft({
+      id: "share-raw-unsized",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [
+        {
+          shareType: "image",
+          value: "content://camera/raw-3",
+          mimeType: "image/x-adobe-dng",
+          originalName: "RAW_0003.dng",
+        } as SharePayload,
+      ],
+      resolvedPayloads: [],
+      fileReader: {
+        readBase64,
+        readSize: async () => 80 * 1024 * 1024,
+        persistFile: async (uri) => uri,
+        removeOwnedFile: () => {},
+      },
+    });
+    expect(readBase64).not.toHaveBeenCalled();
+    expect(draft.warnings).toEqual(["'RAW_0003.dng' exceeds the 32 MB attachment limit."]);
+  });
+
+  it("names a shared image that cannot be rendered as a JPEG as unsupported", async () => {
+    nativeImage.renderError = new Error("Could not decode the image");
+    const persistFile = vi.fn(async () => "file:///documents/unused");
+    try {
+      const draft = await buildIncomingShareDraft({
+        id: "share-svg",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [
+          {
+            shareType: "image",
+            value: "file:///shared/drawing.svg",
+            mimeType: "image/svg+xml",
+            originalName: "drawing.svg",
+          } as SharePayload,
+        ],
+        resolvedPayloads: [],
+        fileReader: { readBase64: async () => "AAAA", persistFile, removeOwnedFile: () => {} },
+      });
+      expect(draft.attachments).toEqual([]);
+      expect(draft.warnings).toEqual(["'drawing.svg' is not a supported image type."]);
+      expect(persistFile).not.toHaveBeenCalled();
+    } finally {
+      nativeImage.renderError = null;
+    }
+  });
+
+  it("keeps a shared HEIC photo whose JPEG cannot be saved as a failed read, not unsupported", async () => {
+    nativeImage.saveError = new Error("ENOSPC: no space left on device");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const persistFile = vi.fn(async () => "file:///documents/unused");
+    try {
+      const draft = await buildIncomingShareDraft({
+        id: "share-full-disk",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [
+          {
+            shareType: "image",
+            value: "file:///group/Shares-v2/1b2c/0.heic",
+            mimeType: "image/heic",
+            originalName: "IMG_0002.HEIC",
+          } as SharePayload,
+        ],
+        resolvedPayloads: [],
+        fileReader: { readBase64: async () => "AAAA", persistFile, removeOwnedFile: () => {} },
+      });
+      expect(draft.attachments).toEqual([]);
+      expect(draft.warnings).toEqual(["Could not read 'IMG_0002.HEIC'."]);
+      expect(persistFile).not.toHaveBeenCalled();
+    } finally {
+      nativeImage.saveError = null;
+      warn.mockRestore();
+    }
+  });
+
+  it("logs a failed render without the image's bytes", async () => {
+    nativeImage.renderError = new Error("Could not load data:image/png;base64,SECRETBYTES");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const header = Buffer.alloc(24);
+    header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    header.set([0x49, 0x48, 0x44, 0x52], 12);
+    header.writeUInt32BE(3000, 16);
+    header.writeUInt32BE(1500, 20);
+    try {
+      await buildIncomingShareDraft({
+        id: "share-log",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [{ shareType: "image", value: "file:///shared/big.png", mimeType: "image/png" }],
+        resolvedPayloads: [],
+        fileReader: {
+          readBase64: async () => header.toString("base64"),
+          persistFile: async () => "file:///documents/big.png",
+          readSize: async () => 3,
+          removeOwnedFile: () => {},
+        },
+      });
+      expect(warn.mock.calls).toEqual([
+        ["[composer-images] could not scale an oversized image", "UndecodableImage"],
+      ]);
+    } finally {
+      nativeImage.renderError = null;
+      warn.mockRestore();
+    }
   });
 
   it("skips oversized images and releases the temporary native file", async () => {

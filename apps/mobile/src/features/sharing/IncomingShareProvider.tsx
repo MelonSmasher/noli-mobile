@@ -41,6 +41,7 @@ import {
   removePersistedComposerAttachmentFile,
   removeTemporaryPhoto,
 } from "../../lib/composerImages";
+import { renderPhotoIfDecodable } from "../../lib/composerImageFit";
 import { subscribeAppReturn } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
 import { rootNavigationRef } from "../../lib/rootNavigation";
@@ -449,6 +450,7 @@ const incomingShareInbox = new IncomingShareInbox({
     const fileReads: ShareFileReads = {
       readBase64,
       readSize: readFileSize,
+      renderJpeg: renderPhotoIfDecodable,
       persistFile: async (uri, name) => {
         const persistedUri = await persistComposerAttachmentFile(
           uri,
