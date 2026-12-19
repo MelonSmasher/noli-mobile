@@ -441,9 +441,9 @@ final class TransportTests: XCTestCase {
         // It fails: nothing binds behind the follower's back. It refuses, its grant and
         // connections are gone, and the follower hears where it was.
         transport.failListenerForTests(machineA)
-        let failed = transport.listeners()[0]
-        XCTAssertEqual(failed.port, 0)
-        XCTAssertEqual(failed.mode, .refusing)
+        XCTAssertEqual(transport.listeners()[0].port, 0, "unbound at once")
+        XCTAssertTrue(eventually { lock.withLock { events.count } == 1 }, "the follower hears it")
+        XCTAssertEqual(transport.listeners()[0].mode, .refusing)
         XCTAssertEqual(readToEnd(client).1, .closed)
         XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["unbound"])
         XCTAssertEqual(lock.withLock { events.first?.listener.previousPort }, port)

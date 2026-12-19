@@ -263,7 +263,8 @@ class FdTransportTest {
       assertTrue("the machine's stream ends", ended.await(5, TimeUnit.SECONDS))
       assertEquals(-1, client.getInputStream().read())
       val deadline = System.nanoTime() + 5_000_000_000L
-      while (isOpen(fd) && System.nanoTime() < deadline) Thread.sleep(20)
+      while (isOpen(fd) && System.nanoTime() - deadline < 0) Thread.sleep(20)
+      assertFalse("the dialled descriptor was never closed", isOpen(fd))
     }
     assertEquals(MeshListenerMode.REFUSING, transport.listeners().first().mode)
     assertEquals(0, transport.openConnections(machine))

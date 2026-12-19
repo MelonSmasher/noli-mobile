@@ -391,6 +391,7 @@ class MeshTransport(
               dialer.dial(instanceId, forwarded = false).use { stream ->
                 // A dial that completes after a background sends nothing:
                 // the stream carries this phone's identity.
+                if (currentEpoch != started.epoch) throw MeshFailure.cancelled()
                 MeshExchange.perform(stream, request, options.exchange) {
                   currentEpoch !=
                     started.epoch

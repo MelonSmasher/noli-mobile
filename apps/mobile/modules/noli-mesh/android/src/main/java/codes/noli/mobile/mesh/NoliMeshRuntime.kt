@@ -242,6 +242,7 @@ class NoliMeshRuntime internal constructor(
      * session before it forwards again.
      */
     fun disconnect(reply: Reply) {
+      if (isDestroyed()) return reply.reject(CANCELLED, "the module was destroyed")
       transport.fence(null)
       command(reply, after = { transport.unfence(null) }) {
         NoliMeshNative.disconnect(requireHandle())
@@ -326,13 +327,16 @@ class NoliMeshRuntime internal constructor(
       synchronized(lock) { if (!destroyed) lifecycleListeners[this] = listener }
     }
 
+    /** A view whose JavaScript runtime went away changes nothing: not even the shared transport. */
+    private fun isDestroyed(): Boolean = synchronized(lock) { destroyed }
+
     /** Runs [body] on the worker; [after] runs once it ran or was refused, before the reply. */
     private fun command(
       reply: Reply,
       after: () -> Unit = {},
       body: () -> Any?
     ) {
-      if (synchronized(lock) { destroyed }) {
+      if (isDestroyed()) {
         after()
         return reply.reject(CANCELLED, "the module was destroyed")
       }
@@ -401,6 +405,7 @@ class NoliMeshRuntime internal constructor(
         instanceId: String,
         reply: Reply
       ) {
+        if (isDestroyed()) return reply.reject(CANCELLED, "the module was destroyed")
         val valid = MeshInstance.isValid(instanceId)
         if (valid) transport.fence(instanceId)
         command(reply, after = { if (valid) transport.unfence(instanceId) }) {
@@ -416,6 +421,7 @@ class NoliMeshRuntime internal constructor(
        * afterwards, also when the reset fails part way.
        */
       fun reset(reply: Reply) {
+        if (isDestroyed()) return reply.reject(CANCELLED, "the module was destroyed")
         transport.fence(null)
         command(reply, after = { transport.unfence(null) }) {
           NoliMeshNative.reset(requireHandle())
@@ -653,9 +659,10 @@ class NoliMeshRuntime internal constructor(
    * grants a fresh session.
    */
   private fun foregroundOnWorker(requestedAt: Long) {
-    // A background came since: its suspend is queued behind this, and the
-    // foreground that follows it resumes. A stale one resumes nothing.
-    if (transport.currentEpoch != requestedAt) return
+    // A background came since (its suspend is queued behind this, and the foreground
+    // that follows it resumes), or the transport never left the foreground (a replayed
+    // start): nothing to resume.
+    if (!transport.foregroundWouldCommit(requestedAt)) return
     val current = synchronized(lock) { handle }
     if (current != 0L) meshCall("resume") { NoliMeshNative.resume(current) }
     val (epoch, listeners) = transport.enterForeground(rebind = false, requestedAt = requestedAt)

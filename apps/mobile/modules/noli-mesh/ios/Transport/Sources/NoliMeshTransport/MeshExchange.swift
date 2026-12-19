@@ -273,7 +273,8 @@ struct HTTPResponseParser {
         if head.status == 204 || head.status == 304 { return [] }
         if head.chunked { return try dechunk() ? chunked[...] : nil }
         if let length = head.contentLength {
-            guard length <= limit else { throw MeshFailure.tooLarge }
+            // Too large as soon as the head says so: the body could never fit after it.
+            guard length <= limit - head.bodyStart else { throw MeshFailure.tooLarge }
             guard data.count - head.bodyStart >= length else { return nil }
             return data[head.bodyStart..<(head.bodyStart + length)]
         }

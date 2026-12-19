@@ -32,14 +32,6 @@ public final class MeshDescriptor: @unchecked Sendable {
         }
     }
 
-    /// Wakes any thread blocked on it (reads return EOF, writes fail) without
-    /// releasing the number, so no other open can reuse it while that thread
-    /// still holds it.
-    public func shutdown() {
-        let current = value
-        if current >= 0 { _ = Darwin.shutdown(current, SHUT_RDWR) }
-    }
-
     /// Closes it once; later calls do nothing.
     public func close() {
         let taken = take()

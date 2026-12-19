@@ -100,7 +100,7 @@ class MeshForwarder(
     val buffer = ByteArray(CHUNK)
     val deadline = System.nanoTime() + DRAIN_MS * 1_000_000L
     try {
-      while (System.nanoTime() < deadline && input.read(buffer) >= 0) {
+      while (System.nanoTime() - deadline < 0 && input.read(buffer) >= 0) {
         // Discarded.
       }
     } catch (ignored: java.net.SocketTimeoutException) {

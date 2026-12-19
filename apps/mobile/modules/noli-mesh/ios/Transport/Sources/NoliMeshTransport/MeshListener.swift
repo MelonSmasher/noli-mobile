@@ -110,26 +110,26 @@ final class MeshListener: @unchecked Sendable {
         }
     }
 
-    /// The current listener died while bound: it is forgotten and the port
-    /// reads 0 (unbound) until `restore()`. A late report, for a listener
-    /// already cancelled or replaced, changes nothing.
+    /// The current listener died while bound: it is forgotten and the port reads 0 (unbound) until
+    /// `restore()`, which waits for it to release the port. A late report, for a listener already
+    /// cancelled or replaced, changes nothing. The transport hears it off this queue.
     private func died(_ dead: NWListener) {
+        let gone = DispatchSemaphore(value: 0)
         let port: UInt16? = lock.withLock {
             guard listener === dead else { return nil }
+            // In the same step: a `restore()` from now on waits for this one's `cancelled`.
+            dead.stateUpdateHandler = { state in
+                if case .cancelled = state { gone.signal() }
+            }
+            dead.newConnectionHandler = nil
             listener = nil
+            released = gone
             defer { boundPort = 0 }
             return boundPort
         }
         guard let port else { return }
-        // Its port is released only once it reports `cancelled`: `restore()` waits for that.
-        let gone = DispatchSemaphore(value: 0)
-        dead.stateUpdateHandler = { state in
-            if case .cancelled = state { gone.signal() }
-        }
-        dead.newConnectionHandler = nil
-        lock.withLock { released = gone }
         dead.cancel()
-        failed(port)
+        DispatchQueue.global(qos: .userInitiated).async { self.failed(port) }
     }
 
     /// Cancels the listener and waits (bounded) until its port is released.

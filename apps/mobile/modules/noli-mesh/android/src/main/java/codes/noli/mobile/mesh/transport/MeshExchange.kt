@@ -115,7 +115,7 @@ object MeshExchange {
           val why =
             when {
               isCancelled() -> MeshFailure.cancelled()
-              System.nanoTime() >= deadline -> MeshFailure.timedOut()
+              System.nanoTime() - deadline >= 0 -> MeshFailure.timedOut()
               else -> null
             }
           if (why != null) {
@@ -260,7 +260,8 @@ internal class HttpResponseParser(
     }
     val length = head.contentLength
     if (length != null) {
-      if (length > limit) throw MeshFailure.tooLarge()
+      // Too large as soon as the head says so: the body could never fit after it.
+      if (length > limit - head.bodyStart) throw MeshFailure.tooLarge()
       if (size - head.bodyStart < length) return null
       return text(data, head.bodyStart, length)
     }

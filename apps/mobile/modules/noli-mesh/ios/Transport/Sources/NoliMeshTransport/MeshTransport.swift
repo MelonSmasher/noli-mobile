@@ -430,7 +430,7 @@ public final class MeshTransport: @unchecked Sendable {
         }
         for machine in all {
             machine.listener.cancel()
-            for forwarder in machine.forwarders.values { forwarder.close() }
+            for forwarder in lock.withLock({ openForwarders(machine) }) { forwarder.close() }
         }
     }
 
@@ -590,25 +590,18 @@ public final class MeshTransport: @unchecked Sendable {
 
     /// A connection accepted by `instanceId`'s listener.
     private func accepted(_ connection: NWConnection, by instanceId: String) {
+        let forwarder = MeshForwarder(connection: connection) { [weak self] closed in
+            self?.forget(closed, of: instanceId)
+        }
+        // Checked and listed in one step: a teardown either sees it or it is refused.
         let admittedAt: (epoch: UInt64, generation: UInt64)? = lock.withLock {
             guard foreground, let machine = machines[instanceId], machine.mode == .forwarding,
                   machine.guardEpoch == epoch, machine.forwarders.count < options.connectionLimit
             else { return nil }
+            machine.forwarders[ObjectIdentifier(forwarder)] = forwarder
             return (epoch, machine.generation)
         }
         guard let admittedAt else {
-            connection.cancel()
-            return
-        }
-        let forwarder = MeshForwarder(connection: connection) { [weak self] closed in
-            self?.forget(closed, of: instanceId)
-        }
-        let registered: Bool = lock.withLock {
-            guard isCurrent(instanceId, admittedAt.epoch, admittedAt.generation) else { return false }
-            machines[instanceId]?.forwarders[ObjectIdentifier(forwarder)] = forwarder
-            return true
-        }
-        guard registered else {
             connection.cancel()
             return
         }

@@ -159,9 +159,9 @@ extension MeshRuntime {
         lock.withLock { lifecycle = "foreground" }
         let requestedAt = transport.currentEpoch
         worker.async {
-            // A background came since: its suspend is queued behind this, and the
-            // foreground that follows it resumes. A stale one resumes nothing.
-            guard self.transport.currentEpoch == requestedAt else { return }
+            // A background came since (its suspend is queued behind this, and the foreground that
+            // follows it resumes), or the transport never left the foreground: nothing to resume.
+            guard self.transport.foregroundWouldCommit(requestedAt: requestedAt) else { return }
             let current = self.lock.withLock { self.handle }
             if current != 0 {
                 try? MeshCore.resume(current)

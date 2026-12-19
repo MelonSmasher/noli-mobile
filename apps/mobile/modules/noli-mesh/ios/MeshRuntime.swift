@@ -325,9 +325,10 @@ final class MeshRuntime: @unchecked Sendable {
         }
         startStatusThread(opened)
         startPathMonitor()
-        // Cold start: a node the user left on reconnects with its saved enrolment.
-        if Self.isEnabled(try MeshCore.status(opened)) {
-            try MeshCore.enable(opened)
+        // Cold start: a node the user left on reconnects with its saved enrolment. Best effort, as on
+        // Android: the node is open either way, and `start` must still bring it in line with the app.
+        if let json = try? MeshCore.status(opened), Self.isEnabled(json) {
+            _ = try? MeshCore.enable(opened)
         }
         return Info(abiVersion: linked, opens: count, opened: true, forwardedDial: MeshCore.forwardedDialAvailable)
     }
