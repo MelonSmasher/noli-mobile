@@ -98,10 +98,14 @@ function LitDots(props: { readonly held: boolean; readonly children: ReactNode }
 }
 
 function HeldDots(props: { readonly children: ReactNode }) {
-  const animate = useMotif();
+  // Still (off screen, reduced motion) it has no animated props, so it costs nothing.
+  return useMotif() ? <PulsingDots>{props.children}</PulsingDots> : <G>{props.children}</G>;
+}
+
+function PulsingDots(props: { readonly children: ReactNode }) {
   // Reads only the held beat, so the mapper runs on a beat, not every frame.
   const held = brandClock.held;
-  const animatedProps = useAnimatedProps(() => ({ opacity: animate ? held.value : 1 }));
+  const animatedProps = useAnimatedProps(() => ({ opacity: held.value }));
   return <AnimatedG animatedProps={animatedProps}>{props.children}</AnimatedG>;
 }
 

@@ -63,11 +63,33 @@ function SpinnerDot(props: {
   readonly frame: SharedValue<number>;
   readonly animate: boolean;
 }) {
-  const { dot, frame, animate } = props;
-  const animatedProps = useAnimatedProps(() => {
-    const step = animate ? frame.value : 0;
-    return { opacity: SPINNER_DOT_OPACITY[step]?.[dot] ?? 0 };
-  });
+  // A still dot has no animated props, so it costs nothing while another motif steps the clock.
+  if (!props.animate) {
+    return (
+      <Circle
+        cx={props.cx}
+        cy={props.cy}
+        r={props.r}
+        fill={props.color}
+        opacity={SPINNER_DOT_OPACITY[0]?.[props.dot] ?? 0}
+      />
+    );
+  }
+  return <SteppingDot {...props} />;
+}
+
+function SteppingDot(props: {
+  readonly dot: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly r: number;
+  readonly color: string;
+  readonly frame: SharedValue<number>;
+}) {
+  const { dot, frame } = props;
+  const animatedProps = useAnimatedProps(() => ({
+    opacity: SPINNER_DOT_OPACITY[frame.value]?.[dot] ?? 0,
+  }));
   return (
     <AnimatedCircle
       cx={props.cx}
