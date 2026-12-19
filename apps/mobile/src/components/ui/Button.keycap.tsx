@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
 import { Pressable } from "react-native";
 import { AppActivityIndicator } from "./AppActivityIndicator";
 import { AppText } from "./AppText";
 import { cn } from "../../lib/cn";
-import { KEYCAP_LIP_SHADOW } from "../../lib/designLanguage";
 import { FocusMark, useFocusMark } from "./FocusMark";
+import { KeycapLip } from "./KeycapLip";
 
 export interface ButtonProps {
   readonly label: string;
@@ -31,11 +31,14 @@ const TONE_CLASS_NAMES = {
 } as const;
 
 export function Button(props: ButtonProps) {
+  const [pressed, setPressed] = useState(false);
   const [containerClassName, labelClassName] = TONE_CLASS_NAMES[props.tone ?? "secondary"];
   const disabled = Boolean(props.disabled || props.loading);
   const focus = useFocusMark({});
   return (
     <Pressable
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       onFocus={focus.onFocus}
       onBlur={focus.onBlur}
       accessibilityRole="button"
@@ -44,13 +47,11 @@ export function Button(props: ButtonProps) {
       accessibilityState={{ disabled, busy: Boolean(props.loading) }}
       disabled={disabled}
       onPress={props.onPress}
-      // A keycap: its lip shows at rest and drops while pressed (Noli's design language).
-      style={({ pressed }) =>
-        props.tone === "text" || disabled || pressed ? undefined : { boxShadow: KEYCAP_LIP_SHADOW }
-      }
       className={cn(
-        "flex-row items-center justify-center gap-2 rounded-sm active:opacity-70",
-        props.size === "compact" ? "min-h-10 px-5" : "min-h-[44px] px-6 android:min-h-[48px]",
+        "flex-row items-center justify-center gap-2 overflow-hidden rounded-sm active:opacity-70",
+        props.size === "compact"
+          ? "min-h-10 px-5 android:min-h-[48px]"
+          : "min-h-[44px] px-6 android:min-h-[48px]",
         props.fullWidth ? "w-full" : "self-start",
         disabled ? "bg-subtle-strong" : containerClassName,
         props.disabled && "opacity-50",
@@ -77,7 +78,13 @@ export function Button(props: ButtonProps) {
       >
         {props.label}
       </AppText>
-      <FocusMark visible={focus.focused} />
+      {/* A keycap: its lip shows at rest and drops while pressed (Noli's design language). */}
+      <KeycapLip hidden={props.tone === "text" || disabled || pressed} />
+      {/* On a filled key the focus colour can match the fill, so the mark takes the label ink. */}
+      <FocusMark
+        visible={focus.focused}
+        className={props.tone === "text" ? undefined : labelClassName.replace("text-", "border-")}
+      />
     </Pressable>
   );
 }

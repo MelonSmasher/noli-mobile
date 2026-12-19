@@ -1,10 +1,12 @@
+import { useState } from "react";
 import type { IconButtonProps } from "./IconButton.types";
 import { cn } from "../../lib/cn";
-import { Pressable } from "react-native";
+import { Platform, Pressable } from "react-native";
 
 import { SymbolView } from "./AppSymbol";
-import { KEYCAP_LIP_SHADOW } from "../../lib/designLanguage";
 import { FocusMark, useFocusMark } from "./FocusMark";
+import { KeycapLip } from "./KeycapLip";
+import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
 const VARIANT_CLASS_NAMES = {
   standard: ["", "accent-foreground"],
@@ -14,11 +16,16 @@ const VARIANT_CLASS_NAMES = {
 } as const;
 
 export function IconButton(props: IconButtonProps) {
+  const [pressed, setPressed] = useState(false);
   const variant = props.variant ?? "standard";
   const [containerClassName, iconTintClassName] = VARIANT_CLASS_NAMES[variant];
   const focus = useFocusMark({});
+  const { iconSize, buttonSize } = useAndroidControlSizing();
+  const android = Platform.OS === "android";
   return (
     <Pressable
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
       onFocus={focus.onFocus}
       onBlur={focus.onBlur}
       onPress={props.onPress}
@@ -26,13 +33,9 @@ export function IconButton(props: IconButtonProps) {
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(props.disabled), selected: props.selected }}
-      style={({ pressed }) =>
-        variant === "standard" || props.disabled || pressed
-          ? undefined
-          : { boxShadow: KEYCAP_LIP_SHADOW }
-      }
+      style={android ? { width: buttonSize, height: buttonSize } : undefined}
       className={cn(
-        "size-12 items-center justify-center",
+        "size-12 items-center justify-center overflow-hidden",
         props.disabled && variant !== "standard"
           ? "rounded-sm bg-subtle-strong"
           : containerClassName,
@@ -40,7 +43,7 @@ export function IconButton(props: IconButtonProps) {
     >
       <SymbolView
         name={props.icon}
-        size={24}
+        size={android ? iconSize * (props.iconScale ?? 1) : 24}
         tintColorClassName={
           props.disabled
             ? "accent-icon-subtle"
@@ -49,7 +52,13 @@ export function IconButton(props: IconButtonProps) {
               : iconTintClassName
         }
       />
-      <FocusMark visible={focus.focused} />
+      <KeycapLip hidden={variant === "standard" || props.disabled || pressed} />
+      <FocusMark
+        visible={focus.focused}
+        className={
+          variant === "standard" ? undefined : iconTintClassName.replace("accent-", "border-")
+        }
+      />
     </Pressable>
   );
 }

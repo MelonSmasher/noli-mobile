@@ -371,14 +371,15 @@ export function FloatingWorkingControl(props: {
             importantForAccessibility={props.showScrollToEnd ? "auto" : "no-hide-descendants"}
             style={[arrowTransformStyle, arrowContentStyle]}
           >
-            <ControlPill
-              accessibilityLabel={gt`Scroll to end`}
-              className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
-              style={floatingShadow}
-              disabled={!props.showScrollToEnd}
-              icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-              onPress={props.onScrollToEnd}
-            />
+            <View className="rounded-2xl" style={floatingShadow}>
+              <ControlPill
+                accessibilityLabel={gt`Scroll to end`}
+                className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
+                disabled={!props.showScrollToEnd}
+                icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+                onPress={props.onScrollToEnd}
+              />
+            </View>
           </Animated.View>
         </View>
       ) : APP_DRAWN_LIQUID_GLASS ? (
@@ -391,13 +392,14 @@ export function FloatingWorkingControl(props: {
           <ScrollToEndButton onPress={props.onScrollToEnd} />
         </UniwindGlassView>
       ) : (
-        <ControlPill
-          accessibilityLabel={gt`Scroll to end`}
-          className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
-          style={floatingShadow}
-          icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
-          onPress={props.onScrollToEnd}
-        />
+        <View className="rounded-2xl" style={floatingShadow}>
+          <ControlPill
+            accessibilityLabel={gt`Scroll to end`}
+            className="h-11 w-11 android:h-11 android:w-11 rounded-2xl border border-border bg-glass-fallback"
+            icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+            onPress={props.onScrollToEnd}
+          />
+        </View>
       )}
     </Animated.View>
   );

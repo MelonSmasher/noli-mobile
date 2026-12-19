@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { cn } from "../../lib/cn";
 import { SymbolView } from "./AppSymbol";
@@ -6,7 +6,7 @@ import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
-import { KEYCAP_LIP_SHADOW } from "../../lib/designLanguage";
+import { KeycapLip } from "./KeycapLip";
 
 export function ControlPill(props: {
   readonly icon?: ComponentProps<typeof SymbolView>["name"];
@@ -20,6 +20,7 @@ export function ControlPill(props: {
   readonly style?: StyleProp<ViewStyle>;
 }) {
   const variant = props.variant ?? "circle";
+  const [pressed, setPressed] = useState(false);
   const { smallIconSize } = useAndroidControlSizing();
 
   const iconTintClassName =
@@ -34,6 +35,7 @@ export function ControlPill(props: {
   const isCircle =
     variant === "circle" || variant === "danger" || (variant === "primary" && !props.label);
   const containerClassName = cn(
+    "relative overflow-hidden",
     isCircle
       ? "h-[44px] w-[44px] items-center justify-center rounded-sm android:h-[48px] android:w-[48px]"
       : variant === "primary"
@@ -105,11 +107,9 @@ export function ControlPill(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       className={containerClassName}
-      // A keycap: its lip shows at rest and drops while pressed.
-      style={({ pressed }) => [
-        props.disabled || pressed ? undefined : { boxShadow: KEYCAP_LIP_SHADOW },
-        props.style,
-      ]}
+      style={props.style}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
     >
       {props.iconNode ? (
         <View className="h-4 w-4 items-center justify-center">{props.iconNode}</View>
@@ -122,6 +122,8 @@ export function ControlPill(props: {
         />
       ) : null}
       {props.label ? <Text className={labelClassName}>{props.label}</Text> : null}
+      {/* A keycap: its lip shows at rest and drops while pressed. */}
+      <KeycapLip hidden={props.disabled || pressed} />
     </Pressable>
   );
 }
