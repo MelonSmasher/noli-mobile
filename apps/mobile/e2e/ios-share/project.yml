@@ -52,5 +52,8 @@ schemes:
         NoliShareHarness: all
         NoliShareHarnessUITests: [test]
     test:
+      # Screens on a user's phone can show their projects and contacts: no automatic screenshots.
+      captureScreenshotsAutomatically: false
+      deleteScreenshotsWhenEachTestSucceeds: true
       targets:
         - NoliShareHarnessUITests

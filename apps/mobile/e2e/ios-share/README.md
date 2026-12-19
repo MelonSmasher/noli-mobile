@@ -9,30 +9,48 @@ It runs unattended on a device or a simulator, so it can be repeated after any c
 
 ## What it shares, and what it checks
 
-The host app makes every fixture on the device at run time, so the repository holds no binary files. Every link, text and image carries the run's token, and every file name starts `noli-uitest-`.
+The host app makes every fixture on the device at run time, so the repository holds no binary files. Every name and text carries the run's token as `noli-uitest-<token>`.
 
-| Test | Shared | Expected in Noli |
+| Test | Shared | Expected in the draft |
 |---|---|---|
-| `test01Link` | a web link | "Start a task" for what you shared; the link in the composer |
-| `test02PlainText` | plain text | the text in the composer |
-| `test03RichText` | RTF plus plain text, as Notes offers a selection | the plain text in the composer, not an .rtf file |
-| `test04Screenshot` | a PNG | the image you shared; a `noli-uitest-screenshot.png` attachment |
-| `test05HeicPhoto` | a HEIC stored rotated (EXIF orientation 6) with GPS | the image you shared; `noli-uitest-photo.jpg`, converted to JPEG |
-| `test06Pdf` | a PDF | the file you shared; a `noli-uitest-document.pdf` attachment |
+| `test01Link` | a web link | exactly the link, as text |
+| `test02PlainText` | plain text | exactly the text |
+| `test03RichText` | RTF plus plain text, as Notes offers a selection | the plain text, not an .rtf file |
+| `test04Screenshot` | a PNG | a `…-screenshot.png` image |
+| `test05HeicPhoto` | a HEIC stored rotated (EXIF orientation 6) with GPS | `…-photo.jpg`: converted to JPEG |
+| `test06Pdf` | a PDF | a `…-document.pdf` file chip |
 | `test07Folder` | a folder | no draft; "Could not import shared content" naming the folder |
-| `test08TwoImages` | two PNGs at once | the 2 images you shared; both attachments |
-| `test09SameLinkTwice` | the same link, shared twice | two separate shares, both imported |
+| `test08TwoImages` | two PNGs at once | both images |
+| `test09SameLinkTwice` | the same link, shared twice | two separate shares, each its own draft |
 
-Each test:
-1. Checks the "Start a task" screen and its subtitle, which says how many images or files arrived.
-2. Picks the project named by `NOLI_SHARE_PROJECT`. The share is then imported into that project's new-task composer, where the test checks the text and the attachment chips.
-3. Clears the composer and backs out to Home. Nothing is sent, and no thread, machine or setting is touched.
+A share opens a new-task draft in Noli's remembered project ("Use last project for new threads", on by default). The tests rely on that:
 
-Each test first backs Noli out of any open screen: a share that arrives while a new-task draft is open goes into that draft.
+1. **Check the project.** The draft's "Project: …" control must name `NOLI_SHARE_PROJECT`.
+2. **Check the contents.** The draft must hold exactly the share's text and attachments: images in the attachment strip, other files as a chip in the text.
+3. **Clear them.** Images go through their "Remove …" buttons, files through their screen's "Remove from draft", and text through Select All. Then the test checks the draft is empty and backs out to Home.
 
-If a test fails partway, `tearDown` imports and clears any share of the run still pending. It discards a kept share that names `noli-uitest` files, and dismisses alerts. Each step attaches a screenshot to the result bundle.
+The tests never pick a project, so the remembered project never changes. If a share opens the project picker instead, the device has no remembered project: open a New task in `NOLI_SHARE_PROJECT` once.
 
-To look at the app's sealed files after a test, run that test alone with `NOLI_SHARE_KEEP=1`. Then remove the attachments by hand, or run the test again without it.
+## On a phone with someone's data
+
+The tests are meant to run on a real phone, and they act only on content they can prove is this run's.
+
+- **Before each share,** Noli is relaunched and must hold at Home for a few seconds. A pending share, a queued one in the App Group, or a parked one that fails again shows on launch. So if a share, a draft or an alert appears, the test fails before sharing anything.
+- **Clearing** happens only when the draft is in `NOLI_SHARE_PROJECT` and holds exactly this test's text and attachments. Anything else fails the test and is left untouched. The worst case is the test's own content left in that project's draft, never anything of the user's removed.
+- **Alerts** are answered only when they name this run's token. Any other alert fails the test and is left open.
+- **Teardown** acts only on the test's own share, and fails if it cannot clear it.
+- **Uploads.** Attachments in a draft are uploaded to the machine at once, so each run uploads its images and PDF to the machine of `NOLI_SHARE_PROJECT`. They are never sent in a message. The server removes such unsent uploads about a day after upload, in a sweep that runs with later uploads (`sweepStalePendingAttachments`). Use a test machine.
+- **Untouched:** no message is sent, and no thread, machine or setting is changed.
+- **Screenshots** are off by default, because Noli's screens can show project names. With `NOLI_SHARE_SCREENSHOTS=1`, each step attaches one of Noli. The share sheet, which can show contacts, is never captured. XCTest's automatic screenshots and diagnostics are off, and results go outside the repository (`NOLI_SHARE_OUT`).
+
+To look at the app's sealed files after a test, run that test alone with `NOLI_SHARE_KEEP=1`. Its share stays in the draft; remove it by hand afterwards.
+
+For a check from outside the app, the App Group's queue should be empty before and after a run, with no legacy `Shares/`:
+
+```sh
+xcrun devicectl device info files --device <device id> --domain-type appGroupDataContainer \
+  --domain-identifier group.codes.noli.mobile.preview --subdirectory Shares-v2
+```
 
 The locked-device launch (§6.1) needs hands on the device, and is not covered here.
 
@@ -43,7 +61,7 @@ XcodeGen generates the project from `project.yml`. The scripts do that when `xco
 **On a device** with the Noli build under test installed (the preview variant by default):
 
 ```sh
-NOLI_SHARE_PROJECT="<a project on the paired machine>" \
+NOLI_SHARE_PROJECT="<the remembered project on a test machine>" \
   apps/mobile/e2e/ios-share/run-device.sh <device id> <team id>
 ```
 
@@ -52,22 +70,27 @@ Both targets (`codes.noli.mobile.share-harness` and its UI-test runner) have no 
 **On a simulator** with a Noli build and its extension installed:
 
 ```sh
-NOLI_APP_BUNDLE_ID=codes.noli.mobile.dev NOLI_SHARE_TARGET="Noli Dev" NOLI_SHARE_ONLY=test05HeicPhoto \
+NOLI_APP_BUNDLE_ID=codes.noli.mobile.dev NOLI_SHARE_TARGET="Noli Dev" NOLI_SHARE_RELAUNCH=0 NOLI_SHARE_ONLY=test01Link \
   apps/mobile/e2e/ios-share/run-simulator.sh <simulator id>
 ```
 
-A simulator has no paired machine, so without `NOLI_SHARE_PROJECT` a test stops after the "Start a task" check and leaves its share pending. Run one test at a time.
+A simulator has no paired machine. So without `NOLI_SHARE_PROJECT`, a test checks only that the share opens Noli's project picker, and leaves the share pending. Run one test at a time, and reset Noli's data between runs (#122: Back from that picker cannot leave the blank draft behind it).
+
+A development build shows its launcher when relaunched. Set `NOLI_SHARE_RELAUNCH=0`, and leave Noli at Home first.
 
 Settings for both scripts:
 
 | Setting | Meaning |
 |---|---|
-| `NOLI_SHARE_PROJECT` | The project to import into (required on a device). |
+| `NOLI_SHARE_PROJECT` | Noli's remembered project, where shares land (required on a device). |
 | `NOLI_APP_BUNDLE_ID` | The Noli build under test (default `codes.noli.mobile.preview`). |
 | `NOLI_SHARE_TARGET` | Its name in the share sheet (default "Noli Preview"). |
 | `NOLI_SHARE_ONLY` | One test, for example `test05HeicPhoto`. |
-| `NOLI_SHARE_KEEP=1` | Keep the imported attachments. |
-| `RESULTS` | The `.xcresult` path (default `build/ShareHarness-<time>.xcresult`). |
+| `NOLI_SHARE_KEEP=1` | Leave the test's import in the composer (with `NOLI_SHARE_ONLY`). |
+| `NOLI_SHARE_SCREENSHOTS=1` | Attach screenshots of Noli at each step. |
+| `NOLI_SHARE_RELAUNCH=0` | Activate Noli instead of relaunching it (a development build). |
+| `NOLI_SHARE_OUT` | Where results and build products go (default `$TMPDIR/noli-share-harness`). |
+| `RESULTS` | The `.xcresult` path (default `$NOLI_SHARE_OUT/ShareHarness-<time>.xcresult`). |
 
 The tests read them as `TEST_RUNNER_<name>`.
 

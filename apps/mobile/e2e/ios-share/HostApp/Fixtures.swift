@@ -3,15 +3,19 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// The content each case shares, made on the device at run time so the repository holds no binary
-/// fixtures. Files go in the host app's own temporary folder and their names start `noli-uitest-`.
+/// fixtures. Every file name and text carries the run's token (`noli-uitest-<token>`), so the UI
+/// tests can tell this run's content from anything else in Noli. Files go in the host app's own
+/// temporary folder.
 struct Fixtures {
   let token: String
+
+  /// The prefix of every name and text this run shares.
+  var tag: String { "noli-uitest-\(token)" }
 
   private var directory: URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("noli-share-uitest", isDirectory: true)
   }
 
-  static let richTextPlain = "Rich text from the share harness"
 
   /// What to hand the share sheet: activity items, or item providers where the case needs exact
   /// type identifiers.
@@ -24,30 +28,30 @@ struct Fixtures {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     switch shareCase {
     case .link:
-      return .activityItems([URL(string: "https://example.com/noli-share-uitest/\(token)")!])
+      return .activityItems([URL(string: "https://example.com/\(tag)")!])
     case .text:
-      return .activityItems(["Noli share harness plain text \(token)"])
+      return .activityItems(["Plain text from \(tag)"])
     case .richText:
       return .itemProviders([richTextProvider()])
     case .screenshot:
-      return .activityItems([try png("noli-uitest-screenshot.png", top: .systemTeal, bottom: .systemOrange)])
+      return .activityItems([try png("\(tag)-screenshot.png", top: .systemTeal, bottom: .systemOrange)])
     case .heic:
-      return .activityItems([try heic("noli-uitest-photo.heic")])
+      return .activityItems([try heic("\(tag)-photo.heic")])
     case .pdf:
-      return .activityItems([try pdf("noli-uitest-document.pdf")])
+      return .activityItems([try pdf("\(tag)-document.pdf")])
     case .folder:
-      return .activityItems([try folder("noli-uitest-folder")])
+      return .activityItems([try folder("\(tag)-folder")])
     case .twoImages:
       return .activityItems([
-        try png("noli-uitest-first.png", top: .systemIndigo, bottom: .systemYellow),
-        try png("noli-uitest-second.png", top: .systemPink, bottom: .systemGreen),
+        try png("\(tag)-first.png", top: .systemIndigo, bottom: .systemYellow),
+        try png("\(tag)-second.png", top: .systemPink, bottom: .systemGreen),
       ])
     }
   }
 
   /// A selection as Notes offers it: RTF and plain text for the same words.
   private func richTextProvider() -> NSItemProvider {
-    let text = "\(Self.richTextPlain) \(token)"
+    let text = "Rich text from \(tag)"
     let attributed = NSAttributedString(
       string: text,
       attributes: [.font: UIFont.boldSystemFont(ofSize: 17), .foregroundColor: UIColor.systemRed]
@@ -71,9 +75,11 @@ struct Fixtures {
     return url
   }
 
-  /// A 400×300 image: one colour over another, with the run's token written on it.
+  /// A 400×300 image (at scale 1): one colour over another, with the run's token written on it.
   private func image(top: UIColor, bottom: UIColor) -> UIImage {
-    UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image { context in
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    return UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300), format: format).image { context in
       top.setFill()
       context.fill(CGRect(x: 0, y: 0, width: 400, height: 150))
       bottom.setFill()
@@ -102,11 +108,12 @@ struct Fixtures {
     else { throw FixtureError.encode(name) }
     let properties: [CFString: Any] = [
       kCGImagePropertyOrientation: 6,
+      // A neutral position (the Greenwich meridian), there only to be stripped.
       kCGImagePropertyGPSDictionary: [
-        kCGImagePropertyGPSLatitude: 42.73,
+        kCGImagePropertyGPSLatitude: 51.4779,
         kCGImagePropertyGPSLatitudeRef: "N",
-        kCGImagePropertyGPSLongitude: 73.69,
-        kCGImagePropertyGPSLongitudeRef: "W",
+        kCGImagePropertyGPSLongitude: 0.0,
+        kCGImagePropertyGPSLongitudeRef: "E",
       ],
     ]
     CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
@@ -117,7 +124,7 @@ struct Fixtures {
   private func pdf(_ name: String) throws -> URL {
     let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
       context.beginPage()
-      ("Noli share harness PDF \(token)" as NSString).draw(
+      ("PDF from \(tag)" as NSString).draw(
         at: CGPoint(x: 72, y: 72),
         withAttributes: [.font: UIFont.systemFont(ofSize: 18)]
       )
