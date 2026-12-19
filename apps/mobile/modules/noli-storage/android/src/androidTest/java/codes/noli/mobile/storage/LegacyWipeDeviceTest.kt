@@ -46,6 +46,8 @@ class LegacyWipeDeviceTest {
             .putString("noli.mesh-machines.v1.unreadable", "sealed")
             .commit()
         context.getSharedPreferences("noli-old", Context.MODE_PRIVATE).edit().putBoolean("x", true).commit()
+        // An interrupted write can leave only the backup, which Android would restore.
+        File(context.dataDir, "shared_prefs/noli-backup-only.xml.bak").writeText("<map />")
         for (alias in listOf("noli-vault.cache-v1.0", "noli-vault.cache-v1.1", "noli-mesh-wrap.1")) generate(alias)
         File(context.noBackupFilesDir, "noli-mesh/state").apply { parentFile?.mkdirs() }.writeText("0.1.x")
         File(context.filesDir, "noli-storage/noli-cache.db").apply { parentFile?.mkdirs() }.writeText("0.1.x")
@@ -55,7 +57,10 @@ class LegacyWipeDeviceTest {
         assertEquals(LegacyWipe.Outcome.WIPED, wipe.run())
 
         val prefs = File(context.dataDir, "shared_prefs").list().orEmpty()
-        assertFalse(prefs.joinToString(), prefs.any { it.startsWith("SecureStore") || it.startsWith("noli-old") })
+        assertFalse(
+            prefs.joinToString(),
+            prefs.any { it.startsWith("SecureStore") || it.startsWith("noli-old") || it.startsWith("noli-backup-only") },
+        )
         // A preferences object fetched afterwards starts empty, not from a cached copy.
         assertFalse(context.getSharedPreferences("SecureStore", Context.MODE_PRIVATE).contains("noli.mesh-machines.v1"))
         assertEquals(emptyList<String>(), keystore().aliases().toList())

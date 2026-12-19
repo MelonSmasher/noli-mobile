@@ -47,7 +47,11 @@ public final class NoliStorageModule: Module {
     /// launch finished it. Throws when the marker cannot be read or a step fails; nothing of 0.2
     /// may open storage then.
     AsyncFunction("runLegacyWipe") { () throws -> String in
-      try Self.makeLegacyWipe().run().rawValue
+      // Every launch reads the marker; only a wipe needs the rest of the layout.
+      if try LegacyWipe.isDone(marker: LegacyWipe.Layout.marker()) {
+        return LegacyWipe.Outcome.alreadyDone.rawValue
+      }
+      return try Self.makeLegacyWipe().run().rawValue
     }.runOnQueue(Self.wipeQueue)
 
     /// Creates `name` under Application Support if needed, marks it excluded

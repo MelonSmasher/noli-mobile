@@ -19,14 +19,15 @@ export function waitForProtectedData(): Promise<void> {
       resolve();
     };
     const check = () => {
-      storage.isProtectedDataAvailable().then(
-        (available) => {
-          if (available) finish();
-        },
-        () => {
-          // A failed check does not establish readiness; the unlock event still can.
-        },
-      );
+      // A failed check, even a synchronous throw, does not establish readiness; the event still can.
+      Promise.resolve()
+        .then(() => storage.isProtectedDataAvailable())
+        .then(
+          (available) => {
+            if (available) finish();
+          },
+          () => {},
+        );
     };
     subscriptions.push(
       storage.addListener("protectedDataAvailable", finish),

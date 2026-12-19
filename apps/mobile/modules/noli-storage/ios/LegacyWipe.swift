@@ -44,16 +44,36 @@ final class LegacyWipe {
             storageDirectory.appendingPathComponent(Self.markerName, isDirectory: false)
         }
 
+        /// The marker's place, which needs only Application Support: every launch reads it, and
+        /// only the first one needs the rest of the layout.
+        static func marker(fileManager: FileManager = .default) throws -> URL {
+            let support = try fileManager.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+            )
+            return support
+                .appendingPathComponent(storageDirectoryName, isDirectory: true)
+                .appendingPathComponent(markerName, isDirectory: false)
+        }
+
         static func current(fileManager: FileManager = .default) throws -> Layout {
             func directory(_ kind: FileManager.SearchPathDirectory) throws -> URL {
                 try fileManager.url(for: kind, in: .userDomainMask, appropriateFor: nil, create: true)
             }
-            // expo-sharing writes the group into the app's Info.plist (withAppGroupId).
-            let group = (Bundle.main.object(forInfoDictionaryKey: "ExpoShareIntoAppGroupId") as? String)
-                .flatMap { identifier in
-                    fileManager.containerURL(forSecurityApplicationGroupIdentifier: identifier)
-                        .map { (identifier: identifier, container: $0) }
+            // expo-sharing writes the group into the app's Info.plist (withAppGroupId); a build
+            // without the share extension (a Personal Team's) has none.
+            var group: (identifier: String, container: URL)?
+            if let identifier = Bundle.main.object(forInfoDictionaryKey: "ExpoShareIntoAppGroupId") as? String {
+                if let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: identifier) {
+                    group = (identifier: identifier, container: container)
+                } else {
+                    #if !targetEnvironment(simulator)
+                        // A configured group that does not resolve would leave 0.1.x's queue behind for
+                        // good once the marker is written.
+                        throw LegacyWipeError.appGroupUnavailable
+                    #endif
+                    // An unsigned simulator build has no App Group entitlement, so no container.
                 }
+            }
             return Layout(
                 documents: try directory(.documentDirectory),
                 applicationSupport: try directory(.applicationSupportDirectory),
@@ -78,16 +98,20 @@ final class LegacyWipe {
     }
 
     func run() throws -> Outcome {
-        if try isDone() { return .alreadyDone }
+        if try Self.isDone(marker: layout.marker) { return .alreadyDone }
         try wipeFiles()
         try keychain.deleteAll(beforeDelete: beforeDelete)
         try writeMarker()
         return .wiped
     }
 
-    /// Whether the marker is there. Missing reads as false; any other failure throws.
     func isDone() throws -> Bool {
-        let path = layout.marker.path
+        try Self.isDone(marker: layout.marker)
+    }
+
+    /// Whether the marker is there. Missing reads as false; any other failure throws.
+    static func isDone(marker: URL) throws -> Bool {
+        let path = marker.path
         var info = stat()
         if lstat(path, &info) != 0 {
             let code = errno
@@ -228,6 +252,7 @@ struct Keychain: KeychainWiping {
 
 enum LegacyWipeError: Error, LocalizedError {
     case markerUnreadable(Int32)
+    case appGroupUnavailable
     case files(String, Error)
     case keychain(String, OSStatus)
     case marker(Error)
@@ -236,6 +261,8 @@ enum LegacyWipeError: Error, LocalizedError {
         switch self {
         case .markerUnreadable(let code):
             return "The wipe's marker could not be read (errno \(code))."
+        case .appGroupUnavailable:
+            return "The app's App Group container could not be found."
         case .files(let name, let error):
             return "Could not delete \(name): \(error.localizedDescription)"
         case .keychain(let itemClass, let status):

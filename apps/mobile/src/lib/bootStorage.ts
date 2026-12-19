@@ -1,8 +1,7 @@
 import { msg } from "gt-react-native";
-import { AppState } from "react-native";
+import { Alert, AppState } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
-import * as Dialog from "../components/ui/Dialog";
 import { m } from "../i18n/messages";
 import { waitForProtectedData } from "./protectedData";
 import { storageGate, type StorageGateSteps } from "./storageGate";
@@ -29,7 +28,8 @@ function nativeSteps(): StorageGateSteps {
     onStuck: () => {
       if (asked) return;
       asked = true;
-      Dialog.alert(
+      // The system alert, not the app's Dialog: its host mounts with the app, after the gate.
+      Alert.alert(
         m(msg("Noli can’t open its data")),
         m(
           msg(
@@ -47,5 +47,10 @@ function nativeSteps(): StorageGateSteps {
  * it before any storage consumer loads, and loads the app once `whenStorageReady` settles.
  */
 export function bootStorage(): Promise<void> {
-  return storageGate.start(nativeSteps());
+  const steps = nativeSteps();
+  return storageGate.start(steps).catch((cause: unknown) => {
+    // A step threw where it should only have waited: storage stays closed, and the user is told.
+    steps.warn("[storage] the storage gate stopped", cause);
+    steps.onStuck();
+  });
 }

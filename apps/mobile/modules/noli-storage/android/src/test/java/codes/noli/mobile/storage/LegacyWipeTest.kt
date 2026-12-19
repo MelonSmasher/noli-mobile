@@ -198,6 +198,14 @@ class LegacyWipeTest {
         assertFalse(LegacyWipe(layout, preferences, FakeKeystore()).isDone())
     }
 
+    @Test
+    fun aPreferencesFileLeftOnlyAsItsBackupIsStillFound() {
+        assertEquals("SecureStore", preferencesName("SecureStore.xml"))
+        assertEquals("SecureStore", preferencesName("SecureStore.xml.bak"))
+        assertEquals(null, preferencesName("SecureStore.xml.tmp"))
+        assertEquals(null, preferencesName(".xml"))
+    }
+
     private class Interrupted : RuntimeException()
 
     private class FakePreferences(

@@ -178,16 +178,29 @@ interface PreferencesWiping {
 class ContextPreferences(
     private val context: Context,
 ) : PreferencesWiping {
+    /**
+     * Every preferences file, also one an interrupted write left only as its `.xml.bak`, which
+     * Android would restore. A directory that cannot be listed throws; only a missing one is empty.
+     */
     override fun names(): List<String> =
-        File(context.dataDir, "shared_prefs")
-            .listFiles()
-            ?.map { it.name }
-            ?.filter { it.endsWith(".xml") }
-            ?.map { it.removeSuffix(".xml") }
-            .orEmpty()
+        try {
+            Files.newDirectoryStream(File(context.dataDir, "shared_prefs").toPath()).use { stream ->
+                stream.mapNotNull { preferencesName(it.fileName.toString()) }.distinct()
+            }
+        } catch (error: NoSuchFileException) {
+            emptyList()
+        }
 
     override fun delete(name: String): Boolean = context.deleteSharedPreferences(name)
 }
+
+/** The preferences name a file in `shared_prefs` belongs to: `name.xml` or its backup `name.xml.bak`. */
+internal fun preferencesName(file: String): String? =
+    when {
+        file.endsWith(".xml") -> file.removeSuffix(".xml")
+        file.endsWith(".xml.bak") -> file.removeSuffix(".xml.bak")
+        else -> null
+    }.takeUnless { it.isNullOrEmpty() }
 
 /** Deletes every Keystore alias the app owns. */
 interface KeystoreWiping {
