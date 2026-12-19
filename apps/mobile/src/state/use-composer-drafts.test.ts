@@ -77,6 +77,28 @@ const composerDraftFileMocks = vi.hoisted(() => {
     resetWrites() {
       writes.length = 0;
     },
+    documents: {
+      read: async () => {
+        await readBarrier;
+        if (readError) throw readError;
+        return document;
+      },
+      write: async (_name: string, value: string) => {
+        if (writeError) throw writeError;
+        if (nextWriteBarrier) {
+          const barrier = nextWriteBarrier;
+          nextWriteBarrier = null;
+          await barrier;
+        }
+        document = value;
+        writes.push(value);
+        onWrite?.();
+      },
+      remove: async () => {},
+      list: async () => [],
+      readSync: () => null,
+      writeSync: () => {},
+    },
     Directory: class {
       create() {}
 
@@ -222,6 +244,9 @@ import {
   undoComposerDraftMergeState,
   updateComposerDraftSettings,
 } from "./use-composer-drafts";
+import { setProtectedDocumentsForTests } from "../persistence/protected-documents";
+
+setProtectedDocumentsForTests(composerDraftFileMocks.documents);
 
 const DRAFT: ComposerDraft = {
   text: "hello",
@@ -744,9 +769,13 @@ describe("mobile composer drafts", () => {
     const outboxLoad = vi.spyOn(threadOutboxManager, "load").mockResolvedValue(true);
     onTestFinished(() => outboxLoad.mockRestore());
     const cleanup = Promise.withResolvers<void>();
-    composerAttachmentCleanupMocks.remove.mockImplementationOnce(async () => {
-      cleanup.resolve();
+    // An earlier test's deferred sweep may remove its own file first; wait for this one's.
+    composerAttachmentCleanupMocks.remove.mockImplementation(async (uri) => {
+      if (uri === "file:///notes-0.txt") cleanup.resolve();
       return undefined;
+    });
+    onTestFinished(() => {
+      composerAttachmentCleanupMocks.remove.mockImplementation(async () => undefined);
     });
     const key = "environment-1:replace-file";
     const files = Array.from({ length: 100 }, (_, index) => ({
@@ -1840,6 +1869,9 @@ describe("mobile composer drafts", () => {
       },
     });
     vi.resetModules();
+    (await import("../persistence/protected-documents")).setProtectedDocumentsForTests(
+      composerDraftFileMocks.documents,
+    );
     const fresh = await import("./use-composer-drafts");
     const freshRegistry = (await import("./atom-registry")).appAtomRegistry;
 

@@ -1,13 +1,19 @@
 import { VoiceTranscriptionDestination } from "@noli/contracts";
 import * as Schema from "effect/Schema";
-import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
+
+import { protectedDocuments } from "../../persistence/protected-documents";
 import { whenStorageReady } from "../../lib/storageGate";
 
 const key = "noli.voice.audio-grant.v1";
 const deviceOnly = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
-// Both stores must name the same grant; clearing either one revokes it on the next launch.
-const markerFile = () => new File(Paths.document, "voice-audio-grant-id");
+// Both stores must name the same grant; clearing either one revokes it on the next launch. The
+// marker is a document in the client database, so it goes with the app's data, unlike the Keychain.
+const MARKER_DOCUMENT = "voice-audio-grant-id";
+const marker = {
+  textSync: () => protectedDocuments().readSync(MARKER_DOCUMENT) ?? "",
+  writeSync: (id: string) => protectedDocuments().writeSync(MARKER_DOCUMENT, id),
+};
 const Grant = Schema.Struct({
   id: Schema.NonEmptyString,
   destination: VoiceTranscriptionDestination,
@@ -20,7 +26,7 @@ export async function readVoiceGrant() {
   try {
     const raw = await SecureStore.getItemAsync(key, deviceOnly);
     const grant = raw ? decodeGrant(raw) : null;
-    return grant && markerFile().textSync() === grant.id ? grant : null;
+    return grant && marker.textSync() === grant.id ? grant : null;
   } catch {
     return null;
   }
@@ -28,7 +34,7 @@ export async function readVoiceGrant() {
 
 export function writeVoiceGrant(grant: VoiceGrant | null) {
   try {
-    markerFile().writeSync(grant?.id ?? "");
+    marker.writeSync(grant?.id ?? "");
   } catch (cause) {
     SecureStore.setItem(key, "null", deviceOnly);
     if (grant) throw cause;

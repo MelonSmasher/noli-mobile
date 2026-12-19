@@ -1,8 +1,9 @@
 import type { EnvironmentId } from "@noli/contracts";
 
 import { appAtomRegistry } from "./atom-registry";
-import { threadOutboxManager } from "./thread-outbox";
+import { threadOutboxManager, threadOutboxStorage } from "./thread-outbox";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
+import { assertEnvironmentOutboxCleared } from "./thread-outbox-storage";
 import {
   clearComposerDraft,
   composerDraftsAtom,
@@ -74,4 +75,5 @@ export async function clearThreadOutboxEnvironment(environmentId: EnvironmentId)
   // Use the actual removed set, including persisted messages missed by an earlier failed hydration.
   const removed = await threadOutboxManager.clearEnvironment(environmentId);
   await cleanUpRemovedMessages(removed);
+  await assertEnvironmentOutboxCleared(threadOutboxStorage, environmentId);
 }

@@ -15,63 +15,28 @@ import {
 import { AtomRegistry } from "effect/reactivity";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as Socket from "effect/socket/Socket";
-import { onTestFinished, vi } from "vite-plus/test";
+import { onTestFinished } from "vite-plus/test";
 
-const outboxFiles = vi.hoisted(() => new Map<string, string | Error>());
+import { setProtectedDocumentsForTests } from "../persistence/protected-documents";
 
-vi.mock("expo-file-system", () => {
-  class Directory {
-    create() {}
+/** The outbox's documents, by file name. */
+const outboxFiles = new Map<string, string>();
+const OUTBOX_PREFIX = "thread-outbox/";
 
-    list() {
-      return Array.from(outboxFiles.keys(), (name) => new File(name));
-    }
-  }
-
-  class File {
-    readonly name: string;
-    readonly parentDirectory = new Directory();
-
-    constructor(...parts: [string] | [Directory, string]) {
-      this.name = parts.length === 1 ? parts[0] : parts[1];
-    }
-
-    get exists() {
-      return outboxFiles.has(this.name);
-    }
-
-    create() {
-      outboxFiles.set(this.name, "");
-    }
-
-    write(contents: string) {
-      outboxFiles.set(this.name, contents);
-    }
-
-    moveSync(file: File) {
-      const contents = outboxFiles.get(this.name);
-      if (contents === undefined) throw new Error("Missing file");
-      outboxFiles.set(file.name, contents);
-      outboxFiles.delete(this.name);
-    }
-
-    delete() {
-      outboxFiles.delete(this.name);
-    }
-
-    async text(): Promise<string> {
-      const contents = outboxFiles.get(this.name);
-      if (contents instanceof Error) throw contents;
-      if (contents === undefined) throw new Error("Missing file");
-      return contents;
-    }
-  }
-
-  return {
-    File,
-    Directory,
-    Paths: { document: "/documents" },
-  };
+setProtectedDocumentsForTests({
+  read: async (name) => outboxFiles.get(name.slice(OUTBOX_PREFIX.length)) ?? null,
+  write: async (name, payload) => {
+    outboxFiles.set(name.slice(OUTBOX_PREFIX.length), payload);
+  },
+  remove: async (name) => {
+    outboxFiles.delete(name.slice(OUTBOX_PREFIX.length));
+  },
+  list: async (prefix) =>
+    prefix === OUTBOX_PREFIX
+      ? [...outboxFiles].sort().map(([name, payload]) => ({ name: prefix + name, payload }))
+      : [],
+  readSync: () => null,
+  writeSync: () => {},
 });
 
 import {
@@ -86,7 +51,11 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 import { createThreadOutboxManager, ThreadOutboxManagerError } from "./thread-outbox-manager";
-import { expoThreadOutboxStorage, type ThreadOutboxStorage } from "./thread-outbox-storage";
+import {
+  assertEnvironmentOutboxCleared,
+  expoThreadOutboxStorage,
+  type ThreadOutboxStorage,
+} from "./thread-outbox-storage";
 
 function queuedMessage(input: {
   readonly environmentId?: string;
@@ -106,7 +75,41 @@ function queuedMessage(input: {
 }
 
 describe("thread outbox", () => {
-  it.each(["read", "json", "schema"] as const)(
+  it("reports a removed environment's message that could not be deleted, so its cleanup is retried", async () => {
+    onTestFinished(() => outboxFiles.clear());
+    const kept = queuedMessage({
+      messageId: "message-kept",
+      createdAt: "2026-06-08T10:00:01.000Z",
+    });
+    const gone = queuedMessage({
+      messageId: "message-gone",
+      createdAt: "2026-06-08T10:00:02.000Z",
+    });
+    outboxFiles.set("message-kept.json", JSON.stringify(encodeQueuedThreadMessage(kept)));
+    outboxFiles.set("message-gone.json", JSON.stringify(encodeQueuedThreadMessage(gone)));
+    const storage: ThreadOutboxStorage = {
+      ...expoThreadOutboxStorage,
+      remove: async (message) => {
+        if (message.messageId === kept.messageId) throw new Error("database locked");
+        await expoThreadOutboxStorage.remove(message);
+      },
+    };
+    const registry = AtomRegistry.make();
+    onTestFinished(() => registry.dispose());
+    const manager = createThreadOutboxManager({ registry, storage, warn: () => {} });
+
+    // The manager swallows the failed delete and returns what it removed.
+    await expect(manager.clearEnvironment(kept.environmentId)).resolves.toEqual([gone]);
+    await expect(assertEnvironmentOutboxCleared(storage, kept.environmentId)).rejects.toThrow(
+      "1 queued message(s)",
+    );
+    outboxFiles.delete("message-kept.json");
+    await expect(
+      assertEnvironmentOutboxCleared(storage, kept.environmentId),
+    ).resolves.toBeUndefined();
+  });
+
+  it.each(["json", "schema"] as const)(
     "recovers usable messages without permitting cleanup after a record %s failure",
     async (failure) => {
       onTestFinished(() => outboxFiles.clear());
@@ -121,11 +124,7 @@ describe("thread outbox", () => {
       });
       outboxFiles.set(
         "message-2.json",
-        failure === "read"
-          ? new Error("storage unavailable")
-          : failure === "json"
-            ? "{"
-            : JSON.stringify({ ...second, schemaVersion: 999 }),
+        failure === "json" ? "{" : JSON.stringify({ ...second, schemaVersion: 999 }),
       );
       outboxFiles.set("message-1.json", JSON.stringify(encodeQueuedThreadMessage(first)));
       const unreadable = outboxFiles.get("message-2.json");

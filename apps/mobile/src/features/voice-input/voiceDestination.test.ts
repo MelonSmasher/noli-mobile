@@ -4,6 +4,10 @@ import { expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { chooseVoiceDestination, voiceGrantAtom, voiceRouteAtom } from "./voiceDestination";
 import { readVoiceGrant } from "./voiceGrantStorage";
+import {
+  memoryDocuments,
+  setProtectedDocumentsForTests,
+} from "../../persistence/protected-documents";
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn<() => Promise<string | null>>(async () => null),
@@ -17,21 +21,16 @@ vi.mock("expo", () => ({
   requireOptionalNativeModule: () => ({ decodeRecording: async () => new Uint8Array([0, 0]) }),
 }));
 vi.mock("expo/fetch", () => ({ fetch: mocks.fetch }));
-vi.mock("expo-file-system", () => ({
-  Paths: { document: "file:///app/" },
-  File: class {
-    textSync = mocks.markerRead;
-    writeSync = mocks.markerWrite;
-    write(id: string) {
-      return Promise.resolve().then(() => mocks.markerWrite(id));
-    }
-  },
-}));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: mocks.read,
   setItem: mocks.write,
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
 }));
+setProtectedDocumentsForTests({
+  ...memoryDocuments(),
+  readSync: () => mocks.markerRead(),
+  writeSync: (_name, id) => mocks.markerWrite(id),
+});
 vi.mock("../../lib/uuid", () => {
   let nextGrant = 0;
   return { uuidv4: () => `test-grant-${++nextGrant}` };

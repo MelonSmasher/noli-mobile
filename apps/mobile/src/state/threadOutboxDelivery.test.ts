@@ -39,6 +39,17 @@ const harness = vi.hoisted(() => ({
       setWriteError(error: Error | null) {
         writeError = error;
       },
+      documents: {
+        read: async () => document || null,
+        write: async (_name: string, value: string) => {
+          if (writeError) throw writeError;
+          document = value;
+        },
+        remove: async () => {},
+        list: async () => [],
+        readSync: () => null,
+        writeSync: () => {},
+      },
       Directory: class {
         create() {}
       },
@@ -165,6 +176,7 @@ import { pendingThreadCreationOutcomesAtom } from "./pending-thread-creation";
 import { threadComposerErrorsAtom } from "./thread-composer-error";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as composerDrafts from "./use-composer-drafts";
+import { setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
 import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 import {
@@ -223,6 +235,8 @@ afterEach(() => {
   harness.removeOutboxMessage.mockClear();
   harness.prepareTurnAttachments.mockReset();
 });
+
+setProtectedDocumentsForTests(harness.draftFile.documents);
 
 describe("thread outbox attachment preparation", () => {
   it.effect("uses the known next revision after persisting uploaded references", () =>

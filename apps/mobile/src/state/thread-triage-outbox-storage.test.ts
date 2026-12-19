@@ -2,33 +2,26 @@ import { CommandId, EnvironmentId, ThreadId } from "@noli/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { vi } from "vite-plus/test";
 
-const disk = vi.hoisted(() => ({
+const disk = {
   text: null as string | null,
   reads: 0,
   failWrites: false,
-}));
+};
 
-vi.mock("expo-file-system", () => ({
-  Paths: { document: "documents" },
-  File: class {
-    get exists() {
-      return disk.text !== null;
-    }
-    async text() {
-      disk.reads += 1;
-      return disk.text ?? "";
-    }
+setProtectedDocumentsForTests({
+  ...memoryDocuments(),
+  read: async () => {
+    disk.reads += 1;
+    return disk.text;
   },
-}));
-vi.mock("../lib/atomic-file", () => ({
-  writeFileAtomically: async (_file: unknown, contents: string) => {
+  write: async (_name, payload) => {
     if (disk.failWrites) throw new Error("disk full");
-    disk.text = contents;
+    disk.text = payload;
   },
-}));
+});
 
+import { memoryDocuments, setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { mobileThreadTriageOutboxStore } from "./thread-triage-outbox-storage";
 
 const entry = (id: string) => ({

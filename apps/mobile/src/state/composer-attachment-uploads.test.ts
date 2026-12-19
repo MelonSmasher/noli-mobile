@@ -207,11 +207,42 @@ import {
 } from "./thread-outbox";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as drafts from "./use-composer-drafts";
+import { memoryDocuments, setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { prepareQueuedMessageAttachments } from "./threadOutboxDelivery";
 
 const environmentId = EnvironmentId.make("environment-1");
 const draftKey = "environment-1:thread-1";
 const draftsUri = "file:///documents/composer-drafts/drafts.json";
+
+// Drafts are protected documents now; this keeps them where the test reads them, with its faults.
+const documentUri = (name: string) => `file:///documents/${name}`;
+setProtectedDocumentsForTests({
+  ...memoryDocuments(),
+  read: async (name) => {
+    if (native.fault === "read" && name === "composer-drafts/drafts.json") {
+      throw new Error("EACCES: drafts.json");
+    }
+    const bytes = native.files.get(documentUri(name));
+    return bytes === undefined ? null : Buffer.from(bytes).toString("utf8");
+  },
+  write: async (name, payload) => {
+    if (native.fault === "write" && name.startsWith("composer-drafts/")) {
+      throw new Error("ENOSPC");
+    }
+    native.files.set(documentUri(name), Buffer.from(payload));
+  },
+  remove: async (name) => {
+    native.files.delete(documentUri(name));
+  },
+  list: async (prefix) =>
+    [...native.files.keys()]
+      .filter((uri) => uri.startsWith(documentUri(prefix)))
+      .sort()
+      .map((uri) => ({
+        name: uri.slice(documentUri("").length),
+        payload: Buffer.from(native.files.get(uri)!).toString("utf8"),
+      })),
+});
 const config = { environment: { capabilities: {} } };
 const image: DraftComposerAttachment = {
   id: "image-1",

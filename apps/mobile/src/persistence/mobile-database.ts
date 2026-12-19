@@ -9,7 +9,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { storageGate } from "../lib/storageGate";
 
-const DATABASE_SCHEMA_VERSION = 2;
+const DATABASE_SCHEMA_VERSION = 3;
 
 export const ClientCacheKind = Schema.Literals([
   "shell",
@@ -130,6 +130,49 @@ function gateDatabase(): Promise<SQLiteDatabase> {
   return storageGate.whenStorageOpened().then((storage) => storage.database);
 }
 
+/**
+ * Brings the client database's schema up to date. The storage gate runs it before anything else
+ * can use the database, so no two connections ever race to create tables; MobileDatabase runs it
+ * again (a no-op then) for databases it opens itself in tests.
+ */
+export async function migrateClientDatabase(database: SQLiteDatabase): Promise<void> {
+  const schema = await database.getFirstAsync<{ readonly user_version: number }>(
+    "PRAGMA user_version",
+  );
+  if ((schema?.user_version ?? 0) >= DATABASE_SCHEMA_VERSION) return;
+  await database.execAsync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.execAsync(`
+      CREATE TABLE IF NOT EXISTS client_cache (
+        environment_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        cache_key TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (environment_id, kind, cache_key)
+      ) WITHOUT ROWID;
+
+      CREATE INDEX IF NOT EXISTS client_cache_environment_updated
+        ON client_cache (environment_id, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS client_preferences (
+        singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
+        payload TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      -- Drafts, outboxes and the like (protected-documents.ts).
+      CREATE TABLE IF NOT EXISTS client_documents (
+        name TEXT PRIMARY KEY NOT NULL,
+        payload TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+    `);
+  });
+  await database.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION};`);
+}
+
 type DatabaseReady =
   | { readonly _tag: "Success"; readonly database: SQLiteDatabase }
   | { readonly _tag: "Failure"; readonly error: MobileDatabaseError };
@@ -154,35 +197,7 @@ const makeLazyWith = Effect.fn("MobileDatabase.makeLazy")(function* (
     }
     openedDatabase = database;
     try {
-      const schema = await database.getFirstAsync<{ readonly user_version: number }>(
-        "PRAGMA user_version",
-      );
-      if ((schema?.user_version ?? 0) < DATABASE_SCHEMA_VERSION) {
-        await database.execAsync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-        await database.withExclusiveTransactionAsync(async (transaction) => {
-          await transaction.execAsync(`
-                CREATE TABLE IF NOT EXISTS client_cache (
-                  environment_id TEXT NOT NULL,
-                  kind TEXT NOT NULL,
-                  cache_key TEXT NOT NULL,
-                  schema_version INTEGER NOT NULL,
-                  payload TEXT NOT NULL,
-                  updated_at INTEGER NOT NULL,
-                  PRIMARY KEY (environment_id, kind, cache_key)
-                ) WITHOUT ROWID;
-
-                CREATE INDEX IF NOT EXISTS client_cache_environment_updated
-                  ON client_cache (environment_id, updated_at DESC);
-
-                CREATE TABLE IF NOT EXISTS client_preferences (
-                  singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
-                  payload TEXT NOT NULL,
-                  updated_at INTEGER NOT NULL
-                );
-              `);
-        });
-        await database.execAsync(`PRAGMA user_version = ${DATABASE_SCHEMA_VERSION};`);
-      }
+      await migrateClientDatabase(database);
       return { _tag: "Success", database };
     } catch (cause) {
       return { _tag: "Failure", error: databaseError("migrate")(cause) };

@@ -16,15 +16,13 @@ const harness = vi.hoisted(() => ({
 vi.mock("./thread-outbox", async () => {
   const { createThreadOutboxManager } = await import("./thread-outbox-manager");
   const { appAtomRegistry } = await import("./atom-registry");
-  harness.manager = createThreadOutboxManager({
-    registry: appAtomRegistry,
-    storage: {
-      load: async () => ({ messages: [], errors: [] }),
-      write: async () => undefined,
-      remove: async () => undefined,
-    },
-  });
-  return { threadOutboxManager: harness.manager };
+  const storage = {
+    load: async () => ({ messages: [], errors: [] }),
+    write: async () => undefined,
+    remove: async () => undefined,
+  };
+  harness.manager = createThreadOutboxManager({ registry: appAtomRegistry, storage });
+  return { threadOutboxManager: harness.manager, threadOutboxStorage: storage };
 });
 
 vi.mock("./use-composer-drafts", async (importOriginal) => {

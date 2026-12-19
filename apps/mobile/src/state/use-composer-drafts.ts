@@ -34,7 +34,7 @@ import type {
 } from "@noli/client-runtime/state/shell";
 import { draftModelPickMatchesThread } from "@noli/shared/model";
 
-import { writeFileAtomically } from "../lib/atomic-file";
+import { protectedDocuments } from "../persistence/protected-documents";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
 import { isQueuedEditDraftKey } from "./queued-edit-draft-key";
 import {
@@ -852,20 +852,17 @@ export function decodePersistedComposerState(value: unknown): {
   };
 }
 
-async function getComposerDraftsFile() {
-  const { Directory, File, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, COMPOSER_DRAFTS_DIRECTORY);
-  directory.create({ idempotent: true, intermediates: true });
-  return new File(directory, COMPOSER_DRAFTS_FILE);
-}
+/** Drafts are a document in the client database, which is encrypted, not a plaintext file. */
+const COMPOSER_DRAFTS_DOCUMENT = `${COMPOSER_DRAFTS_DIRECTORY}/${COMPOSER_DRAFTS_FILE}`;
 
 async function loadPersistedComposerState(): Promise<
   ReturnType<typeof decodePersistedComposerState>
 > {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
-    const file = await getComposerDraftsFile();
-    if (!file.exists) {
+    operation = "read";
+    const raw = await protectedDocuments().read(COMPOSER_DRAFTS_DOCUMENT);
+    if (raw === null) {
       return {
         drafts: {},
         stickyModelSelection: null,
@@ -873,8 +870,6 @@ async function loadPersistedComposerState(): Promise<
         cloudDrafts: { accountId: null, signedOut: {} },
       };
     }
-    operation = "read";
-    const raw = await file.text();
     operation = "decode";
     return decodePersistedComposerState(JSON.parse(raw) as unknown);
   } catch (cause) {
@@ -894,7 +889,6 @@ async function writePersistedComposerState(
 ): Promise<void> {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
-    const file = await getComposerDraftsFile();
     operation = "encode";
     const nonEmptyDrafts = Object.fromEntries(
       Object.entries(drafts).filter(([, draft]) => !isEmptyDraft(draft)),
@@ -923,7 +917,7 @@ async function writePersistedComposerState(
     } as const;
     const encoded = JSON.stringify(document);
     operation = "write";
-    await writeFileAtomically(file, encoded);
+    await protectedDocuments().write(COMPOSER_DRAFTS_DOCUMENT, encoded);
   } catch (cause) {
     throw new ComposerDraftPersistenceError({
       operation,

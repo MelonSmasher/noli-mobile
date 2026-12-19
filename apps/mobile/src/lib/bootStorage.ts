@@ -34,6 +34,16 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   discarded ??= cache.discarded;
   const SQLite = require("expo-sqlite") as typeof import("expo-sqlite");
   const database = await SQLite.openDatabaseAsync(DATABASE_NAME, {}, directory);
+  // Before anything else can write, so no two connections race to create tables.
+  const { migrateClientDatabase } =
+    require("../persistence/mobile-database") as typeof import("../persistence/mobile-database");
+  try {
+    await migrateClientDatabase(database);
+  } catch (cause) {
+    // The gate tries again with a new connection; this one must not stay open.
+    await database.closeAsync().catch(() => undefined);
+    throw cause;
+  }
   return { state: "ready", storage: { database, discarded } };
 }
 
@@ -98,7 +108,7 @@ function noticeDiscardedStorage(): void {
     m(msg("Noli started over on this phone")),
     m(
       msg(
-        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect.",
+        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
       ),
     ),
   );

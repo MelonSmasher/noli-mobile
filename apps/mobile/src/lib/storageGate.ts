@@ -37,6 +37,8 @@ export interface StorageGate<Opened> {
   readonly whenStorageReady: () => Promise<void>;
   /** The storage the gate opened; settles with `whenStorageReady`. */
   readonly whenStorageOpened: () => Promise<Opened>;
+  /** The storage the gate opened, or undefined before it has. */
+  readonly openedStorage: () => Opened | undefined;
   /** Runs the gate once; later calls return the same run. */
   readonly start: (steps: StorageGateSteps<Opened>) => Promise<void>;
 }
@@ -102,6 +104,7 @@ export function createStorageGate<Opened>(): StorageGate<Opened> {
   const storageOpened = milestone<Opened>();
   const storageReady = milestone<void>();
   let started: Promise<void> | undefined;
+  let openedStorage: Opened | undefined;
 
   async function run(steps: StorageGateSteps<Opened>): Promise<void> {
     await steps.waitForProtectedData();
@@ -133,7 +136,8 @@ export function createStorageGate<Opened>(): StorageGate<Opened> {
         return "failed";
       }
     }, steps);
-    storageOpened.settle(opened!.storage);
+    openedStorage = opened!.storage;
+    storageOpened.settle(openedStorage);
     storageReady.settle();
   }
 
@@ -141,6 +145,7 @@ export function createStorageGate<Opened>(): StorageGate<Opened> {
     whenLegacyWipeDone: () => legacyWipe.promise,
     whenStorageReady: () => storageReady.promise,
     whenStorageOpened: () => storageOpened.promise,
+    openedStorage: () => openedStorage,
     start: (steps) => (started ??= run(steps)),
   };
 }
