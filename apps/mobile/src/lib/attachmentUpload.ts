@@ -290,8 +290,12 @@ async function uploadFileBytes(
       );
     }
   } finally {
-    if (fileUri === undefined && file.exists) file.delete();
-    release?.();
+    // Released even if the delete fails, so the next purge removes what is left.
+    try {
+      if (fileUri === undefined && file.exists) file.delete();
+    } finally {
+      release?.();
+    }
   }
 }
 

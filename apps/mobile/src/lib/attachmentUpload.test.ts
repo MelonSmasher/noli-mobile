@@ -145,7 +145,7 @@ function prepare(
   });
 }
 import type { DraftComposerAttachment } from "./composerImages";
-import { setPurgedCacheDirectoryForTests } from "./purgedCacheFiles";
+import { isKeptThroughPurge, setPurgedCacheDirectoryForTests } from "./purgedCacheFiles";
 
 const environmentId = EnvironmentId.make("environment-1");
 const MINTED_ID = "pending-00000000-0000-4000-8000-000000000001-pdf";
@@ -471,6 +471,19 @@ describe("prepareTurnAttachments", () => {
         { ...image, uploadedAttachmentId: MINTED_ID, uploadEnvironmentId: environmentId },
       ]);
       expect(persisted).toHaveBeenCalledWith(prepared.draftAttachments);
+    }),
+  );
+
+  it.effect("leaves a staged image the delete could not remove to the next purge", () =>
+    Effect.gen(function* () {
+      mocks.deleteFile.mockImplementationOnce(() => {
+        throw new Error("EPERM");
+      });
+      yield* prepare({ environmentId, attachments: [image], supportsImageUploads: true }).pipe(
+        Effect.exit,
+      );
+      expect(mocks.deleteFile).toHaveBeenCalledExactlyOnceWith("file:///cache/noli-upload-uuid");
+      expect(isKeptThroughPurge("file:///cache/noli-upload-uuid")).toBe(false);
     }),
   );
 
