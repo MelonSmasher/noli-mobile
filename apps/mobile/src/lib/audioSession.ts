@@ -116,12 +116,15 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
       }
     } finally {
       if (owner === token) {
-        if (token.kind === "recording" && !held) await setIsAudioActiveAsync(false);
+        // Read again: the stream may have stopped while the mode was being set.
+        if (token.kind === "recording" && !sessionHolder()) await setIsAudioActiveAsync(false);
         // Expo pause releases the native session without disabling its global playback gate.
         // Repeat it after any pending activation, even if playback never started.
         token.onRelease?.();
         if (owner === token) {
-          if (!held) AudioModule.setAudioSessionOwner?.(false);
+          // Kept while the radio plays; every player activates the session before it starts, and
+          // the next release with the radio silent clears it.
+          if (!sessionHolder()) AudioModule.setAudioSessionOwner?.(false);
           owner = null;
         }
       }

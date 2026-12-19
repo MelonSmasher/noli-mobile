@@ -153,11 +153,14 @@ extension RadioPlayer {
         do {
             // Dictation records in playAndRecord, which also plays; replacing it would cut the
             // microphone. Any other category (read aloud's, or a reset one) goes back to playback.
-            if session.category != .playAndRecord && session.category != .playback {
+            let mixable = session.categoryOptions.contains(.mixWithOthers)
+            if session.category != .playAndRecord && (session.category != .playback || mixable) {
                 try session.setCategory(.playback, mode: .default, options: [])
                 sessionReady = true
             }
             try session.setActive(true)
+            // Read aloud's end switches the shared commands off; a resume needs them as much as a load.
+            enableRemoteCommands()
         } catch {
             radioLog.error("audio session: \(error.localizedDescription, privacy: .public)")
         }
