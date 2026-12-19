@@ -39,6 +39,8 @@ export interface MeshMachineRow {
   readonly state: MachineState;
   /** A machine waiting for this one's environment, which could take its data over. */
   readonly claimant?: string;
+  /** This phone's identity was reset: an unpaired machine is to be paired again, not forgotten. */
+  readonly afterReset?: true;
 }
 
 /** A machine's earlier environment, kept with its data until the user lets it go. */
@@ -111,6 +113,7 @@ export function meshMachines(input: {
       paired: pairedOf(instanceId),
       state: { kind: "registered", environmentId, enabled: entry.enabled },
       ...(claimant === undefined ? {} : { claimant: claimant.name }),
+      ...(input.status?.state_reset === undefined ? {} : { afterReset: true as const }),
     });
   }
   const unregistered = new Map<string, string>([
@@ -176,6 +179,14 @@ export function machineDescription(
   switch (state.kind) {
     case "registered":
       if (row.paired === false) {
+        // After a reset of this phone's identity, pairing it again keeps what Forget deletes.
+        if (row.afterReset === true) {
+          return resolve(
+            msg(
+              "Paired with this phone's old identity. Pair it again to keep what this phone holds for it.",
+            ),
+          );
+        }
         // A machine waiting for its environment could keep what Forget would delete.
         return row.claimant === undefined
           ? resolve(

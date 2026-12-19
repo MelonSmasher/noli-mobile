@@ -165,4 +165,13 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.environmentIds).toEqual([envOld, envA]);
     expect(list.machines).toHaveLength(1);
   });
+
+  it("tells a machine from before this phone's reset to be paired again, not forgotten", () => {
+    const list = meshMachines({
+      status: status({ servers: [], state_reset: "protected_key_missing" }),
+      entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      pending: NO_PENDING,
+    });
+    expect(machineDescription(list.machines[0]!, null)).toMatch(/Pair it again to keep/);
+  });
 });

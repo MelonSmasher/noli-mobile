@@ -2190,10 +2190,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           );
           // The reset has happened: a removal that does not finish stays listed and is tried again
           // later, so it is not the user's to repeat.
+          // A save that fails leaves the old bindings stored, shown as no longer paired, for
+          // Forget: the reset itself is done, and repeating it would reset the new identity.
           yield* forgetBindings(confirmedIn(expected)).pipe(
             Effect.catchTags({
               PlatformEnvironmentRemovalError: (error) =>
                 warnRarely("A Mesh removal after the reset did not finish yet", error),
+              MeshMachineStoreError: (error) =>
+                warnRarely("The Mesh bindings after the reset could not be saved", error),
             }),
           );
         }),
@@ -2234,7 +2238,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           gone.some(sameBinding(binding)) &&
           stillGone.some(sameBinding(binding)) &&
           confirmedIn(expected)(binding);
-        yield* forgetBindings(chosen);
+        // A removal still to finish stays listed and is tried again: the reset is acknowledged.
+        yield* forgetBindings(chosen).pipe(
+          Effect.catchTags({
+            PlatformEnvironmentRemovalError: (error) =>
+              warnRarely("A Mesh removal after the state reset did not finish yet", error),
+          }),
+        );
       }),
     );
     yield* call(() => native.acknowledgeStateReset());

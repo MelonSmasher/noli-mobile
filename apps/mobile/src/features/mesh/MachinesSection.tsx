@@ -92,7 +92,7 @@ function MachineRow(props: {
               const outcome = await settled(forget(state.environmentId));
               props.onForgotten(
                 outcome === "takenOver"
-                  ? gt`${{ machine: row.name }} took its environment back meanwhile, so nothing was deleted.`
+                  ? gt`Another machine took that environment back meanwhile, so nothing was deleted.`
                   : gt`${{ machine: row.name }} was forgotten.`,
               );
             }),

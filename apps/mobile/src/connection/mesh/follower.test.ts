@@ -3315,9 +3315,13 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  /** What a hand-over's registry cleared: a hand-over keeps the data, so nothing. */
+  const handedCleaned = new Set<EnvironmentId>();
+
   it.effect("hands an environment over to a machine paired again under a new identity", () =>
     run(
       fake({
+        cleaned: handedCleaned,
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
@@ -3346,6 +3350,7 @@ describe("the Mesh route follower", () => {
             holder: { instanceId: A, environmentId: envA, label: "Studio", paired: false },
           });
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          expect(handedCleaned.has(envA)).toBe(false);
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
           ]);
@@ -3362,6 +3367,7 @@ describe("the Mesh route follower", () => {
   it.effect("hands over from an older record still paired but offline, forgetting its pin", () =>
     run(
       fake({
+        cleaned: handedCleaned,
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
@@ -3384,6 +3390,7 @@ describe("the Mesh route follower", () => {
           ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === true);
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          expect(handedCleaned.has(envA)).toBe(false);
           expect(driver.calls).toContain("forget a");
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
@@ -4260,6 +4267,7 @@ describe("the Mesh route follower", () => {
     let reinstalled = false;
     return run(
       fake({
+        cleaned: handedCleaned,
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
@@ -4292,6 +4300,7 @@ describe("the Mesh route follower", () => {
           ]);
           yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          expect(handedCleaned.has(envA)).toBe(false);
           expect(current().machines.map((machine) => machine.instanceId)).toEqual([B]);
         }),
     );
@@ -4551,4 +4560,23 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "reports a reset that went through as done, though the bindings could not be saved",
+    () =>
+      run(
+        fake({
+          session: () => new Promise(() => undefined),
+          beforeSave: () => Promise.reject(new Error("locked")),
+        }),
+        stored(),
+        ({ follower, driver, stored: current }) =>
+          Effect.gen(function* () {
+            yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }]);
+            expect(driver.calls).toContain("reset");
+            // Left for Forget, shown as no longer paired.
+            expect(current().machines).toEqual(stored().machines);
+          }),
+      ),
+  );
 });

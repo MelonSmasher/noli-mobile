@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppBar } from "../../components/ui/AppBar";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useMeshCommands, useNodeView } from "../mesh/hooks";
+import { StateResetSection } from "../mesh/IdentitySections";
 import { MachinesSection } from "../mesh/MachinesSection";
 import { NodeSection, ProblemNotice } from "../mesh/NodeSection";
 import { openAddMachine } from "./openAddMachine";
@@ -50,6 +51,7 @@ export function ConnectionsRouteScreen() {
         <View collapsable={false} className="gap-6">
           <ProblemNotice problem={commands.problem} onDismiss={commands.dismiss} />
           <NodeSection view={view} commands={commands} />
+          <StateResetSection status={view.status} commands={commands} />
           <MachinesSection status={view.status} commands={commands} showDetails={false} />
         </View>
         {connectedEnvironments
