@@ -26,7 +26,14 @@ fun copyBounded(
 ): Long? {
     to.delete()
     val input = resolver.openInputStream(from) ?: throw FileNotFoundException("No stream for $from")
-    val total = input.use { source -> to.outputStream().use { target -> pump(source, target, maxBytes) } }
+    // A stream that fails part way leaves no truncated file behind.
+    val total =
+        try {
+            input.use { source -> to.outputStream().use { target -> pump(source, target, maxBytes) } }
+        } catch (error: Exception) {
+            to.delete()
+            throw error
+        }
     if (total == null) to.delete()
     return total
 }

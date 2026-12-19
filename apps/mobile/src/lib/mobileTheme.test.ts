@@ -91,6 +91,7 @@ describe("mobile themes", () => {
         ["--color-drawer-foreground-muted", "--color-thread-hover"],
         ["--color-thread-selected-foreground-muted", "--color-thread-selected"],
         ["--color-primary-foreground", "--color-primary"],
+        ["--color-prominent-action-foreground", "--color-prominent-action"],
         ["--color-primary-text", "--color-screen"],
         ["--color-primary-text", "--color-card"],
         ["--color-primary-text", "--color-card-alt"],

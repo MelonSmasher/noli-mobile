@@ -33,7 +33,7 @@
       --color-inline-skill-foreground: #5c6a72;
       --color-primary: #8da101;
       --color-prominent-action: #8da101;
-      --color-prominent-action-foreground: #ebebe4;
+      --color-prominent-action-foreground: #30302f;
       --color-primary-foreground: #30302f;
       --color-primary-text: #606d01;
       --color-primary-shadow: #000000;
@@ -41,7 +41,7 @@
       --color-secondary-foreground: #5c6971;
       --color-secondary-border: #dcdedd;
       --color-switch-active-track: #8da101;
-      --color-switch-active-thumb: #ebebe4;
+      --color-switch-active-thumb: #4b4b49;
       --color-switch-inactive-track: #e4e6e4;
       --color-switch-inactive-thumb: #636f76;
       --color-warning: #f1ead5;
@@ -353,7 +353,7 @@
       --color-inline-skill-foreground: #5c6a72;
       --color-primary: #8da101;
       --color-prominent-action: #8da101;
-      --color-prominent-action-foreground: #ebebe4;
+      --color-prominent-action-foreground: #30302f;
       --color-primary-foreground: #30302f;
       --color-primary-text: #606d01;
       --color-primary-shadow: #000000;
@@ -361,7 +361,7 @@
       --color-secondary-foreground: #5c6971;
       --color-secondary-border: #dcdedd;
       --color-switch-active-track: #8da101;
-      --color-switch-active-thumb: #ebebe4;
+      --color-switch-active-thumb: #4b4b49;
       --color-switch-inactive-track: #e4e6e4;
       --color-switch-inactive-thumb: #636f76;
       --color-warning: #f1ead5;

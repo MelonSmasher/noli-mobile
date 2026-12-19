@@ -301,7 +301,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
                     }
                     Dialog.confirm({
                       title: gt`Use ${{ provider: label }} for dictation?`,
-                      message: gt`${{ disclosure: cloudSpeechDisclosure(provider, environment.label, messages) }} Select This device to stop sharing.`,
+                      message: gt`${{ disclosure: cloudSpeechDisclosure(provider, environment.label, messages) }} Choose another destination under Transcribe on to stop sharing.`,
                       confirmText: gt`Use ${{ provider: label }}`,
                       onConfirm: () =>
                         enable(
@@ -453,7 +453,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
                 onSubmitEditing={submit}
                 value={draft}
                 onChangeText={setDraft}
-                className="rounded-lg bg-background px-3 py-2 text-foreground"
+                className="rounded-lg border border-border-subtle px-3 py-2 text-foreground"
               />
             </View>
           </ListSection>

@@ -18,7 +18,10 @@ class NoliStorageModule : Module() {
 
             AsyncFunction("copyContentBounded") { from: String, to: String, maxBytes: Double ->
                 val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
-                val target = Uri.parse(to).path?.let(::File) ?: throw IllegalArgumentException("Not a file URI: $to")
+                val targetUri = Uri.parse(to)
+                val target =
+                    targetUri.path?.takeIf { targetUri.scheme == "file" }?.let(::File)
+                        ?: throw IllegalArgumentException("Not a file URI: $to")
                 copyBounded(context.contentResolver, Uri.parse(from), target, maxBytes.toLong())?.toDouble()
             }
         }

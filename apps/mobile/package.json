@@ -45,7 +45,6 @@
     "@formatjs/intl-locale": "catalog:",
     "@formatjs/intl-pluralrules": "catalog:",
     "@legendapp/list": "catalog:",
-    "@material/material-color-utilities": "0.3.0",
     "@noli/client-runtime": "workspace:*",
     "@noli/contracts": "workspace:*",
     "@noli/mobile-highlights-native": "file:./modules/noli-highlights",

@@ -24,7 +24,11 @@ function tracked(...pathspecs: string[]): string[] {
     encoding: "utf8",
   })
     .split("\0")
-    .filter((file) => file !== "" && NodeFS.statSync(NodePath.join(ROOT, file)).isFile());
+    .filter(
+      (file) =>
+        file !== "" &&
+        NodeFS.statSync(NodePath.join(ROOT, file), { throwIfNoEntry: false })?.isFile() === true,
+    );
 }
 
 const read = (file: string) => NodeFS.readFileSync(NodePath.join(ROOT, file), "utf8");
@@ -34,6 +38,8 @@ const DENIED_PACKAGES: ReadonlyArray<readonly [string, (name: string) => boolean
   ["@clerk/*", (name) => name.startsWith("@clerk/")],
   ["expo-updates", (name) => name === "expo-updates"],
   ["expo-observe", (name) => name === "expo-observe"],
+  // Push through Firebase Messaging, removed with the relay (section 10.1).
+  ["expo-notifications", (name) => name === "expo-notifications"],
   ["firebase", (name) => name === "firebase" || name.startsWith("@firebase/")],
   ["@sentry/*", (name) => name.startsWith("@sentry/")],
   ["posthog", (name) => name.includes("posthog")],
@@ -89,7 +95,7 @@ const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /t3\.codes/i,
   /axiom\.co\b/i,
   /u\.expo\.dev/i,
-  /managedRelay|relay(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.t3/i,
+  /managedRelay|relay[_-]?(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer|Host)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.(?:t3|noli)/i,
   /clerk/i,
 ];
 const sourceText = new Map(SOURCE.map((file) => [file, read(file)]));
@@ -110,7 +116,7 @@ for (const pattern of SOURCE_PATTERNS) {
 // Native build files. The native dependency gate resolves the real graph at promotion; this
 // catches a declaration on every pull request.
 const NATIVE = tracked(APP).filter((file) =>
-  /(?:\.gradle(?:\.kts)?|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins\/[^/]+\.c?js)$/.test(
+  /(?:\.gradle(?:\.kts)?|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins\/.+\.[cm]?[jt]s)$/.test(
     file,
   ),
 );
@@ -125,6 +131,7 @@ for (const pattern of [
   /com\.google\.android\.gms|play-services/i,
   /datatransport/i,
   /GoogleUtilities|RecaptchaInterop|AppCheck/,
+  /googleServicesFile|google-services/i,
 ]) {
   const found = [...nativeText].filter(([, text]) => pattern.test(text)).map(([file]) => file);
   check(

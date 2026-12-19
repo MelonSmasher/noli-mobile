@@ -6,7 +6,7 @@
 import {
   BUILT_IN_THEME_IDS,
   BUILT_IN_THEMES,
-  NOLI_CHAT_THEME,
+  EVERGRUV_THEME,
   getThemeColorsForAppearance,
   type BuiltInThemeId,
   type ThemeAppearance,
@@ -390,7 +390,10 @@ export function createMobileThemeVariables(
     "--color-inline-skill-foreground": c.accentSurfaceForeground,
     "--color-primary": c.messageAction,
     "--color-prominent-action": themeColorToNativeColor(prominentAction[0]),
-    "--color-prominent-action-foreground": themeColorToNativeColor(prominentAction[1]),
+    "--color-prominent-action-foreground": themeColorWithContrast(
+      themeColorToNativeColor(prominentAction[1]),
+      themeColorToNativeColor(prominentAction[0]),
+    ),
     // Readable on its fill in every palette (Evergruv light's green would not be otherwise).
     "--color-primary-foreground": themeColorWithContrast(
       c.messageActionForeground,
@@ -402,7 +405,12 @@ export function createMobileThemeVariables(
     "--color-secondary-foreground": themeColorWithContrast(c.secondaryForeground, c.secondary),
     "--color-secondary-border": c.border,
     "--color-switch-active-track": c.messageAction,
-    "--color-switch-active-thumb": c.messageActionForeground,
+    // A thumb is a control, so 3:1 on its track is enough.
+    "--color-switch-active-thumb": themeColorWithContrast(
+      c.messageActionForeground,
+      c.messageAction,
+      3,
+    ),
     "--color-switch-inactive-track": c.secondary,
     "--color-switch-inactive-thumb": c.mutedForeground,
     "--color-warning": c.warningSurface,
@@ -476,7 +484,7 @@ export function getMobileThemeColors(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): ThemeColors {
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? NOLI_CHAT_THEME;
+  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? EVERGRUV_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
 }
 
@@ -484,7 +492,7 @@ function getMobileThemeSignal(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): ThemeSignal | undefined {
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? NOLI_CHAT_THEME;
+  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? EVERGRUV_THEME;
   return getThemeColorsForAppearance(theme, appearance) ? theme.signal?.[appearance] : undefined;
 }
 
@@ -519,7 +527,7 @@ export function getMobileThemePreviewColors(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): ThemePreviewColors {
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? NOLI_CHAT_THEME;
+  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? EVERGRUV_THEME;
   const colors = getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
   return {
     canvas: themeColorToNativeColor(colors.canvas),
