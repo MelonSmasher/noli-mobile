@@ -155,6 +155,8 @@ function PaletteRow(props: {
     <RowPressable
       accessibilityRole="button"
       interactionOpacity={props.selected ? 0 : 1}
+      // The highlighted row is lit, so its focus mark takes the row's ink, as the desktop's does.
+      focusClassName={props.selected ? "border-instrument-lit-foreground" : undefined}
       accessibilityState={{ selected: props.selected }}
       onPress={props.onSelect}
       className={cn(

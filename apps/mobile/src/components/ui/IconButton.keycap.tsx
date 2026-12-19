@@ -8,17 +8,18 @@ import { FocusMark, useFocusMark } from "./FocusMark";
 import { KeycapLip } from "./KeycapLip";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
+// Fill, icon tint and focus mark; on a filled key the mark takes the icon's ink.
 const VARIANT_CLASS_NAMES = {
-  standard: ["", "accent-foreground"],
-  primary: ["rounded-sm bg-primary", "accent-primary-foreground"],
-  danger: ["rounded-sm bg-danger", "accent-danger-foreground"],
-  tonal: ["rounded-sm bg-secondary", "accent-secondary-foreground"],
+  standard: ["", "accent-foreground", undefined],
+  primary: ["rounded-sm bg-primary", "accent-primary-foreground", "border-primary-foreground"],
+  danger: ["rounded-sm bg-danger", "accent-danger-foreground", "border-danger-foreground"],
+  tonal: ["rounded-sm bg-secondary", "accent-secondary-foreground", "border-secondary-foreground"],
 } as const;
 
 export function IconButton(props: IconButtonProps) {
   const [pressed, setPressed] = useState(false);
   const variant = props.variant ?? "standard";
-  const [containerClassName, iconTintClassName] = VARIANT_CLASS_NAMES[variant];
+  const [containerClassName, iconTintClassName, focusClassName] = VARIANT_CLASS_NAMES[variant];
   const focus = useFocusMark({});
   const { iconSize, buttonSize } = useAndroidControlSizing();
   const android = Platform.OS === "android";
@@ -58,12 +59,7 @@ export function IconButton(props: IconButtonProps) {
         }
       />
       <KeycapLip hidden={variant === "standard" || props.disabled || pressed} />
-      <FocusMark
-        visible={focus.focused}
-        className={
-          variant === "standard" ? undefined : iconTintClassName.replace("accent-", "border-")
-        }
-      />
+      <FocusMark visible={focus.focused} className={focusClassName} />
     </Pressable>
   );
 }

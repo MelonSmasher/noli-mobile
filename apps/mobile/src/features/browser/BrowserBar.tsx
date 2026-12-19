@@ -181,7 +181,7 @@ function BrowserBar(
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-sm">
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -248,7 +248,7 @@ function BrowserBar(
           accessibilityLabel={gt`Address ${{ url: props.url }}. Show the browser controls`}
           onPress={props.onExpand}
         >
-          <Glass ink={ink} className="h-7 justify-center rounded-full px-3.5">
+          <Glass ink={ink} className="h-7 justify-center rounded-sm px-3.5">
             <AppText numberOfLines={1} className="text-xs" style={{ color: inkColor }}>
               {hostOf(props.url)}
             </AppText>
@@ -337,7 +337,7 @@ function RoundButton(props: {
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-full">
+      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-sm">
         <SymbolView
           name={props.icon}
           size={17}

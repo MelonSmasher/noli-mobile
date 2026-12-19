@@ -6,6 +6,7 @@ import { AppText } from "./AppText";
 import { cn } from "../../lib/cn";
 import { FocusMark, useFocusMark } from "./FocusMark";
 import { KeycapLip } from "./KeycapLip";
+import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
 export interface ButtonProps {
   readonly label: string;
@@ -22,17 +23,36 @@ export interface ButtonProps {
   readonly size?: "default" | "compact";
 }
 
+// Fill, label ink, icon tint and focus mark. On a filled key the focus colour can match the
+// fill, so the mark takes the label's ink.
 const TONE_CLASS_NAMES = {
-  contrast: ["bg-foreground", "text-screen"],
-  primary: ["bg-primary", "text-primary-foreground"],
-  secondary: ["bg-secondary", "text-secondary-foreground"],
-  danger: ["bg-danger", "text-danger-foreground"],
-  text: ["bg-transparent", "text-primary-text"],
+  contrast: ["bg-foreground", "text-screen", "accent-screen", "border-screen"],
+  primary: [
+    "bg-primary",
+    "text-primary-foreground",
+    "accent-primary-foreground",
+    "border-primary-foreground",
+  ],
+  secondary: [
+    "bg-secondary",
+    "text-secondary-foreground",
+    "accent-secondary-foreground",
+    "border-secondary-foreground",
+  ],
+  danger: [
+    "bg-danger",
+    "text-danger-foreground",
+    "accent-danger-foreground",
+    "border-danger-foreground",
+  ],
+  text: ["bg-transparent", "text-primary-text", "accent-primary-text", undefined],
 } as const;
 
 export function Button(props: ButtonProps) {
   const [pressed, setPressed] = useState(false);
-  const [containerClassName, labelClassName] = TONE_CLASS_NAMES[props.tone ?? "secondary"];
+  const [containerClassName, labelClassName, iconTintClassName, focusClassName] =
+    TONE_CLASS_NAMES[props.tone ?? "secondary"];
+  const { mediumIconSize } = useAndroidControlSizing();
   const disabled = Boolean(props.disabled || props.loading);
   const focus = useFocusMark({});
   return (
@@ -64,10 +84,8 @@ export function Button(props: ButtonProps) {
       ) : props.icon ? (
         <SymbolView
           name={props.icon}
-          size={18}
-          tintColorClassName={
-            disabled ? "accent-foreground-muted" : labelClassName.replace("text-", "accent-")
-          }
+          size={Platform.OS === "android" ? mediumIconSize : 18}
+          tintColorClassName={disabled ? "accent-foreground-muted" : iconTintClassName}
         />
       ) : null}
       <AppText
@@ -80,11 +98,7 @@ export function Button(props: ButtonProps) {
       </AppText>
       {/* A keycap: its lip shows at rest and drops while pressed (Noli's design language). */}
       <KeycapLip hidden={props.tone === "text" || disabled || pressed} />
-      {/* On a filled key the focus colour can match the fill, so the mark takes the label ink. */}
-      <FocusMark
-        visible={focus.focused}
-        className={props.tone === "text" ? undefined : labelClassName.replace("text-", "border-")}
-      />
+      <FocusMark visible={focus.focused} className={focusClassName} />
     </Pressable>
   );
 }

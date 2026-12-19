@@ -11,11 +11,14 @@ export function RowPressable({
   className,
   interactionClassName = "bg-row-hover",
   interactionOpacity = 1,
+  focusClassName,
   ...props
 }: Omit<ComponentProps<typeof Pressable>, "children"> & {
   readonly children: ReactNode;
   readonly interactionClassName?: string;
   readonly interactionOpacity?: number;
+  /** A border colour class for the focus mark on a fill the focus colour would vanish into. */
+  readonly focusClassName?: string;
 }) {
   const { hovered, hoverGesture } = useHoverGesture(props.disabled ?? false);
   const focus = useFocusMark(props);
@@ -35,7 +38,7 @@ export function RowPressable({
               style={{ opacity: props.disabled || !hovered ? 0 : interactionOpacity }}
             />
             {children}
-            <FocusMark visible={focus.focused} radius={0} />
+            <FocusMark visible={focus.focused} radius={0} className={focusClassName} />
           </>
         )}
       </Pressable>

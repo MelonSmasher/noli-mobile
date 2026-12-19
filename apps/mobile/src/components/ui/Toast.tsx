@@ -297,8 +297,13 @@ function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) 
   return (
     <Animated.View
       className={Platform.OS === "android" ? "overflow-hidden" : undefined}
-      // Room inside Android's clip for the hard 4px floating shadow.
-      style={Platform.OS === "android" ? { paddingRight: 4, paddingBottom: 4 } : undefined}
+      // Room inside Android's clip for the hard 4px floating shadow; the negative margins keep the
+      // toast's own box where upstream placed it.
+      style={
+        Platform.OS === "android"
+          ? { paddingRight: 4, paddingBottom: 4, marginRight: -4, marginBottom: -4 }
+          : undefined
+      }
       pointerEvents="box-none"
       exiting={TOAST_EXITING}
       onAccessibilityEscape={onDismiss}

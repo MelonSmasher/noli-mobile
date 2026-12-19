@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Platform, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { cn } from "../../lib/cn";
 import { SymbolView } from "./AppSymbol";
 import { AppText as Text } from "./AppText";
@@ -18,7 +18,6 @@ export function ControlPill(props: {
   readonly variant?: "circle" | "pill" | "primary" | "danger";
   readonly disabled?: boolean;
   readonly className?: string;
-  readonly style?: StyleProp<ViewStyle>;
 }) {
   const variant = props.variant ?? "circle";
   const [pressed, setPressed] = useState(false);
@@ -109,7 +108,6 @@ export function ControlPill(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       className={containerClassName}
-      style={props.style}
       onFocus={focus.onFocus}
       onBlur={focus.onBlur}
       onPressIn={() => setPressed(true)}
@@ -128,7 +126,17 @@ export function ControlPill(props: {
       {props.label ? <Text className={labelClassName}>{props.label}</Text> : null}
       {/* A keycap: its lip shows at rest and drops while pressed. */}
       <KeycapLip hidden={props.disabled || pressed} />
-      <FocusMark visible={focus.focused} />
+      <FocusMark
+        visible={focus.focused}
+        // On a filled pill the focus colour can match the fill, so the mark takes the label's ink.
+        className={
+          variant === "primary" && !props.disabled
+            ? "border-primary-foreground"
+            : variant === "danger"
+              ? "border-danger-foreground"
+              : undefined
+        }
+      />
     </Pressable>
   );
 }
