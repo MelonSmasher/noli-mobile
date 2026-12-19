@@ -131,7 +131,7 @@ public final class MeshTransport: @unchecked Sendable {
         set { lock.withLock { beforeClosing = newValue } }
     }
 
-    /// Tests only: runs after each listener a foreground rebound, outside every lock.
+    /// Tests only: runs after each listener a foreground rebound, under the bind lock only.
     private var afterRebind: ((String) -> Void)?
 
     var afterRebindForTests: ((String) -> Void)? {

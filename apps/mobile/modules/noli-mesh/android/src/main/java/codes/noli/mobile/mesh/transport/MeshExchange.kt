@@ -344,7 +344,8 @@ internal class HttpResponseParser(
       // space before the colon, any of which another reader could frame another way.
       if (!isFieldLine(line)) throw MeshFailure.protocol("The answer has a malformed header.")
       val colon = line.indexOf(':')
-      // Locale.ROOT: in a Turkish locale `I` lowercases to a dotless `ı`.
+      // Locale.ROOT, as Kotlin's lowercase() already is, said outright: in a Turkish locale a
+      // default-locale `I` would lowercase to a dotless `ı`.
       val name = line.substring(0, colon).lowercase(Locale.ROOT)
       val value = line.substring(colon + 1).trim(::isSpaceOrTab)
       when (name) {

@@ -22,7 +22,7 @@ mesh_core = Pathname.new(mesh_core_root).relative_path_from(Pathname.new(__dir__
 # which ABI 2 added, and the lock pins a release with it. Any other header is a
 # stale or foreign package, so pod install stops rather than build against it.
 header = File.read(File.join(mesh_core_root, 'noli_mesh.h'))
-abi = header[/#define\s+NOLI_MESH_ABI_VERSION\s+(\d+)[uU]?\b/, 1]
+abi = header[/^\s*#define\s+NOLI_MESH_ABI_VERSION\s+(\d+)[uU]?\b/, 1]
 raise "NoliMeshRuntime: #{mesh_core_root}/noli_mesh.h declares no NOLI_MESH_ABI_VERSION" if abi.nil?
 unless abi == '2'
   raise "NoliMeshRuntime: #{mesh_core_root}/noli_mesh.h is mobile_c_abi #{abi}; this module needs 2. " \

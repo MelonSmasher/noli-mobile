@@ -187,11 +187,13 @@ export function pairingStep(input: {
 }
 
 /**
- * The pairing on screen that this flow did not start, if one is: left from before a JavaScript
- * reload, say. The flow takes it as its own, so leaving cancels it.
+ * The pairing on screen that this flow did not start, if one is still waiting for the machine:
+ * left from before a JavaScript reload, say. The flow takes it as its own, so leaving cancels it.
+ * One the machine approved is never taken: the user may have confirmed it on an earlier screen.
  */
 export function leftoverOf(step: PairingStep, started: ReadonlySet<string>): string | null {
-  if (step.step !== "compare" || started.has(step.pairing.request_id)) return null;
+  if (step.step !== "compare" || step.pairing.state !== "pending") return null;
+  if (started.has(step.pairing.request_id)) return null;
   return step.pairing.request_id;
 }
 

@@ -12,4 +12,10 @@ describe("a store that could not save", () => {
     expect(handOver.raw).toContain("store");
     expect(describeProblem("forget", error).detail).not.toContain("safe to try again");
   });
+
+  it("says a failed read changed nothing", () => {
+    const error = new MeshMachineStoreError({ operation: "load", cause: "locked" });
+    expect(problemCode(error)).toBe("store_load");
+    expect(describeProblem("handOver", error).detail).toContain("nothing changed");
+  });
 });
