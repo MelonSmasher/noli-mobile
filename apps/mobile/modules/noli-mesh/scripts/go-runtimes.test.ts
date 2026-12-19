@@ -29,12 +29,16 @@ beforeEach(() => {
 afterEach(() => NodeFS.rmSync(scratch, { recursive: true, force: true }));
 
 /** A zip as an APK packs it: native libraries stored, everything else deflated. */
-function writeZip(file: string, entries: Record<string, Buffer>): void {
+function writeZip(
+  file: string,
+  entries: Record<string, Buffer>,
+  options: { readonly deflateLibraries?: boolean; readonly localPadding?: number } = {},
+): void {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const [name, data] of Object.entries(entries)) {
-    const stored = name.endsWith(".so");
+    const stored = name.endsWith(".so") && options.deflateLibraries !== true;
     const body = stored ? data : NodeZlib.deflateRawSync(data);
     const nameBytes = Buffer.from(name, "utf8");
     const fields = (header: Buffer, at: number) => {
@@ -44,16 +48,19 @@ function writeZip(file: string, entries: Record<string, Buffer>): void {
       header.writeUInt32LE(data.length, at + 14);
       header.writeUInt16LE(nameBytes.length, at + 18);
     };
+    // zipalign pads the local header's extra field only: the central directory has none.
+    const padding = Buffer.alloc(options.localPadding ?? 0);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     fields(local, 8);
+    local.writeUInt16LE(padding.length, 28);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     fields(central, 10);
     central.writeUInt32LE(offset, 42);
-    locals.push(local, nameBytes, body);
+    locals.push(local, nameBytes, padding, body);
     centrals.push(central, nameBytes);
-    offset += local.length + nameBytes.length + body.length;
+    offset += local.length + nameBytes.length + padding.length + body.length;
   }
   const directory = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
@@ -124,12 +131,29 @@ describe("assessApk", () => {
       "lib/arm64-v8a/libreactnative.so": go(0),
     });
     expect(countApk(apk)).toEqual([
+      { name: "AndroidManifest.xml", goRuntimes: 0 },
       { name: "classes.dex", goRuntimes: 1 },
       { name: "lib/arm64-v8a/libnolimesh.so", goRuntimes: 1 },
       { name: "lib/arm64-v8a/libreactnative.so", goRuntimes: 0 },
     ]);
     // Go in a dex file sits outside lib/<abi>/: the check fails the APK.
     expect(main([apk])).toBe(1);
+  });
+
+  it("reads zipaligned and deflated libraries, and Go under any name", () => {
+    const apk = NodePath.join(scratch, "app.apk");
+    const libraries = {
+      "lib/arm64-v8a/libnolimesh.so": go(1),
+      "lib/arm64-v8a/libreactnative.so": go(0),
+    };
+    writeZip(apk, libraries, { localPadding: 3 });
+    expect(main([apk])).toBe(0);
+    writeZip(apk, libraries, { deflateLibraries: true });
+    expect(main([apk])).toBe(0);
+    writeZip(apk, { ...libraries, "assets/helper": go(1) });
+    expect(assessApk(countApk(apk))).toEqual(["assets/helper: a Go runtime outside lib/<abi>/"]);
+    writeZip(apk, { "lib/arm64-v8a/libnolimesh.so": go(2) });
+    expect(assessApk(countApk(apk))).toEqual(["arm64-v8a: libnolimesh.so carries 2 Go runtimes"]);
   });
 });
 

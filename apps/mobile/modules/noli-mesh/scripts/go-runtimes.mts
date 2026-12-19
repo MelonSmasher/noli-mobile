@@ -51,13 +51,15 @@ export function assessApk(
   const problems: string[] = [];
   const byAbi = new Map<string, BinaryCount[]>();
   for (const count of counts) {
-    const match = /^lib\/([^/]+)\/([^/]+\.so)$/.exec(count.name);
+    const match = /^lib\/([^/]+)\/([^/]+)$/.exec(count.name);
     if (match === null) {
       if (count.goRuntimes > 0) problems.push(`${count.name}: a Go runtime outside lib/<abi>/`);
       continue;
     }
     const abi = match[1]!;
-    byAbi.set(abi, [...(byAbi.get(abi) ?? []), count]);
+    const libraries = byAbi.get(abi);
+    if (libraries === undefined) byAbi.set(abi, [count]);
+    else libraries.push(count);
   }
   if (byAbi.size === 0) problems.push("no native libraries: Mesh Core is not packaged");
   for (const abi of abis) {
@@ -115,8 +117,10 @@ const LOCAL_SIGNATURE = 0x04034b50;
 
 function readAt(fd: number, position: number, length: number): Buffer {
   const buffer = Buffer.alloc(length);
-  if (NodeFS.readSync(fd, buffer, 0, length, position) !== length) {
-    throw new Error(`truncated zip: wanted ${length} bytes at ${position}`);
+  for (let done = 0; done < length;) {
+    const read = NodeFS.readSync(fd, buffer, done, length - done, position + done);
+    if (read === 0) throw new Error(`truncated zip: wanted ${length} bytes at ${position}`);
+    done += read;
   }
   return buffer;
 }
@@ -183,12 +187,15 @@ function readEntry(fd: number, file: string, entry: ZipEntry): Buffer {
   return data;
 }
 
-/** Each native library and dex file of an APK, with its Go runtimes. */
+/**
+ * Every file of an APK, with its Go runtimes: a Go binary under another name or in assets counts
+ * as much as a library.
+ */
 export function countApk(apk: string): BinaryCount[] {
   const fd = NodeFS.openSync(apk, "r");
   try {
     return centralDirectory(fd, apk)
-      .filter((entry) => entry.name.endsWith(".so") || entry.name.endsWith(".dex"))
+      .filter((entry) => !entry.name.endsWith("/"))
       .map((entry) => ({
         name: entry.name,
         goRuntimes: countGoRuntimes(readEntry(fd, apk, entry)),
@@ -204,6 +211,16 @@ const MACH_O_MAGICS = new Set([
 ]);
 const FAT_MAGIC = 0xcafebabe;
 const FAT_MAGIC_64 = 0xcafebabf;
+
+/** A file's first four bytes, big-endian, read without reading the rest. */
+function magicOf(file: string): number {
+  const fd = NodeFS.openSync(file, "r");
+  try {
+    return readAt(fd, 0, 4).readUInt32BE(0);
+  } finally {
+    NodeFS.closeSync(fd);
+  }
+}
 
 /** A universal binary's Go runtimes per architecture slice, or none for a thin one. */
 function sliceCounts(bytes: Buffer): number[] | undefined {
@@ -229,8 +246,8 @@ export function countIosApp(app: string): BinaryCount[] {
       if (entry.isDirectory()) {
         walk(file);
       } else if (entry.isFile() && NodeFS.statSync(file).size >= 8) {
+        if (!MACH_O_MAGICS.has(magicOf(file))) continue;
         const bytes = NodeFS.readFileSync(file);
-        if (!MACH_O_MAGICS.has(bytes.readUInt32BE(0))) continue;
         const name = NodePath.relative(app, file);
         const slices = sliceCounts(bytes);
         counts.push(
