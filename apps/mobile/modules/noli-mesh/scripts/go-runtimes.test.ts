@@ -12,6 +12,7 @@ import {
   countApk,
   countGoRuntimes,
   countIosApp,
+  iosExecutable,
   main,
 } from "./go-runtimes.mts";
 
@@ -108,6 +109,12 @@ describe("assessApk", () => {
     ).toEqual(["assets/payload.so: a Go runtime outside lib/<abi>/"]);
   });
 
+  it("requires each ABI it is told the APK holds", () => {
+    const arm64Only = [{ name: "lib/arm64-v8a/libnolimesh.so", goRuntimes: 1 }];
+    expect(assessApk(arm64Only)).toEqual([]);
+    expect(assessApk(arm64Only, ["arm64-v8a", "x86_64"])).toEqual(["x86_64: missing from the APK"]);
+  });
+
   it("reads an APK's stored libraries and deflated dex files", () => {
     const apk = NodePath.join(scratch, "app.apk");
     writeZip(apk, {
@@ -167,5 +174,37 @@ describe("iOS bundles", () => {
     ]);
     NodeFS.writeFileSync(NodePath.join(app, "Noli"), macho(go(2)));
     expect(assessIosApp("Noli", countIosApp(app))).toEqual(["Noli: 2 Go runtimes linked"]);
+  });
+
+  /** A universal binary: the fat header, then each slice at its offset. */
+  const universal = (...slices: Buffer[]) => {
+    const header = Buffer.alloc(8 + slices.length * 20);
+    header.writeUInt32BE(0xcafebabe, 0);
+    header.writeUInt32BE(slices.length, 4);
+    let offset = header.length;
+    slices.forEach((slice, index) => {
+      header.writeUInt32BE(offset, 8 + index * 20 + 8);
+      header.writeUInt32BE(slice.length, 8 + index * 20 + 12);
+      offset += slice.length;
+    });
+    return Buffer.concat([header, ...slices]);
+  };
+
+  it("counts a universal executable per slice, each its own image", () => {
+    NodeFS.writeFileSync(NodePath.join(app, "Noli"), universal(macho(go(1)), macho(go(1))));
+    expect(assessIosApp("Noli", countIosApp(app))).toEqual([]);
+    NodeFS.writeFileSync(NodePath.join(app, "Noli"), universal(macho(go(1)), macho(go(0))));
+    expect(assessIosApp("Noli", countIosApp(app))).toEqual([
+      "Noli: Mesh Core's Go runtime is not linked",
+    ]);
+  });
+
+  it("finds the executable at the top of a renamed bundle", () => {
+    const renamed = NodePath.join(scratch, "Renamed.app");
+    NodeFS.renameSync(app, renamed);
+    NodeFS.writeFileSync(NodePath.join(renamed, "Noli"), macho(go(1)));
+    const counts = countIosApp(renamed);
+    expect(iosExecutable(renamed, counts)).toBe("Noli");
+    expect(main([renamed])).toBe(0);
   });
 });

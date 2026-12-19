@@ -34,14 +34,20 @@ export function countGoRuntimes(bytes: Buffer): number {
 export interface BinaryCount {
   /** APK entry (`lib/<abi>/<name>.so`) or path inside the .app bundle. */
   readonly name: string;
+  /** In the image, or the most in any one slice of a universal Mach-O. */
   readonly goRuntimes: number;
+  /** A universal Mach-O's count per architecture slice: each slice is its own image. */
+  readonly slices?: ReadonlyArray<number>;
 }
 
 /**
  * APK: per ABI, exactly one native library carries a Go runtime, it carries one, and it is Mesh
- * Core's. Answers the problems found, none when it holds.
+ * Core's. `abis`: the ABIs it must hold. Answers the problems found, none when it holds.
  */
-export function assessApk(counts: ReadonlyArray<BinaryCount>): string[] {
+export function assessApk(
+  counts: ReadonlyArray<BinaryCount>,
+  abis: ReadonlyArray<string> = [],
+): string[] {
   const problems: string[] = [];
   const byAbi = new Map<string, BinaryCount[]>();
   for (const count of counts) {
@@ -54,6 +60,9 @@ export function assessApk(counts: ReadonlyArray<BinaryCount>): string[] {
     byAbi.set(abi, [...(byAbi.get(abi) ?? []), count]);
   }
   if (byAbi.size === 0) problems.push("no native libraries: Mesh Core is not packaged");
+  for (const abi of abis) {
+    if (!byAbi.has(abi)) problems.push(`${abi}: missing from the APK`);
+  }
   for (const [abi, libraries] of byAbi) {
     const withGo = libraries.filter((library) => library.goRuntimes > 0);
     const names = withGo.map((library) => NodePath.posix.basename(library.name));
@@ -71,17 +80,19 @@ export function assessApk(counts: ReadonlyArray<BinaryCount>): string[] {
 }
 
 /**
- * iOS app bundle: Mesh Core is a static c-archive, so the one Go runtime is in the app executable
- * and nowhere else: no framework, dylib or app extension (the share extension never loads it).
+ * iOS app bundle: Mesh Core is a static c-archive, so the one Go runtime is in the app executable,
+ * once in each architecture slice, and nowhere else: no framework, dylib or app extension (the
+ * share extension never loads it).
  */
 export function assessIosApp(executable: string, counts: ReadonlyArray<BinaryCount>): string[] {
   const main = counts.find((count) => count.name === executable);
   const problems = counts
     .filter((count) => count.name !== executable && count.goRuntimes > 0)
     .map((count) => `${count.name}: a second Go runtime outside the app executable`);
-  if (main === undefined || main.goRuntimes === 0) {
+  const slices = main === undefined ? [0] : (main.slices ?? [main.goRuntimes]);
+  if (slices.some((slice) => slice === 0)) {
     problems.push(`${executable}: Mesh Core's Go runtime is not linked`);
-  } else if (main.goRuntimes > 1) {
+  } else if (main !== undefined && main.goRuntimes > 1) {
     problems.push(`${executable}: ${main.goRuntimes} Go runtimes linked`);
   }
   return problems;
@@ -117,7 +128,11 @@ function centralDirectory(fd: number, file: string): ZipEntry[] {
   const tail = readAt(fd, size - tailLength, tailLength);
   let eocd = -1;
   for (let offset = tailLength - 22; offset >= 0; offset -= 1) {
-    if (tail.readUInt32LE(offset) === EOCD_SIGNATURE) {
+    // The record's comment runs to the end of the file: a signature inside a comment is not it.
+    if (
+      tail.readUInt32LE(offset) === EOCD_SIGNATURE &&
+      offset + 22 + tail.readUInt16LE(offset + 20) === tailLength
+    ) {
       eocd = offset;
       break;
     }
@@ -187,6 +202,23 @@ export function countApk(apk: string): BinaryCount[] {
 const MACH_O_MAGICS = new Set([
   0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca,
 ]);
+const FAT_MAGIC = 0xcafebabe;
+const FAT_MAGIC_64 = 0xcafebabf;
+
+/** A universal binary's Go runtimes per architecture slice, or none for a thin one. */
+function sliceCounts(bytes: Buffer): number[] | undefined {
+  const magic = bytes.readUInt32BE(0);
+  if (magic !== FAT_MAGIC && magic !== FAT_MAGIC_64) return undefined;
+  const wide = magic === FAT_MAGIC_64;
+  const slices: number[] = [];
+  for (let index = 0; index < bytes.readUInt32BE(4); index += 1) {
+    const at = 8 + index * (wide ? 32 : 20);
+    const offset = wide ? Number(bytes.readBigUInt64BE(at + 8)) : bytes.readUInt32BE(at + 8);
+    const size = wide ? Number(bytes.readBigUInt64BE(at + 16)) : bytes.readUInt32BE(at + 12);
+    slices.push(countGoRuntimes(bytes.subarray(offset, offset + size)));
+  }
+  return slices;
+}
 
 /** Every Mach-O file in the bundle, by its magic, relative to it, with its Go runtimes. */
 export function countIosApp(app: string): BinaryCount[] {
@@ -196,11 +228,16 @@ export function countIosApp(app: string): BinaryCount[] {
       const file = NodePath.join(directory, entry.name);
       if (entry.isDirectory()) {
         walk(file);
-      } else if (entry.isFile() && NodeFS.statSync(file).size >= 4) {
+      } else if (entry.isFile() && NodeFS.statSync(file).size >= 8) {
         const bytes = NodeFS.readFileSync(file);
-        if (MACH_O_MAGICS.has(bytes.readUInt32BE(0))) {
-          counts.push({ name: NodePath.relative(app, file), goRuntimes: countGoRuntimes(bytes) });
-        }
+        if (!MACH_O_MAGICS.has(bytes.readUInt32BE(0))) continue;
+        const name = NodePath.relative(app, file);
+        const slices = sliceCounts(bytes);
+        counts.push(
+          slices === undefined
+            ? { name, goRuntimes: countGoRuntimes(bytes) }
+            : { name, goRuntimes: Math.max(0, ...slices), slices },
+        );
       }
     }
   };
@@ -208,28 +245,52 @@ export function countIosApp(app: string): BinaryCount[] {
   return counts;
 }
 
+/**
+ * The app's executable: the one Mach-O at the bundle's top level (frameworks and extensions sit
+ * in folders), or else the bundle's own name, as Xcode names it by default.
+ */
+export function iosExecutable(app: string, counts: ReadonlyArray<BinaryCount>): string {
+  const top = counts.filter((count) => !count.name.includes(NodePath.sep));
+  return top.length === 1 ? top[0]!.name : NodePath.basename(app, ".app");
+}
+
 const USAGE =
-  "Usage: node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts <app.apk | App.app>...";
+  "Usage: node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts [--abis a,b] <app.apk | App.app>...";
 
 export function main(argv: ReadonlyArray<string>): number {
-  if (argv.length === 0) {
+  const args = [...argv];
+  let abis: string[] = [];
+  const flag = args.indexOf("--abis");
+  if (flag !== -1) {
+    abis = (args[flag + 1] ?? "").split(",").filter((abi) => abi !== "");
+    if (abis.length === 0) {
+      console.error(`--abis needs a comma-separated list\n${USAGE}`);
+      return 2;
+    }
+    args.splice(flag, 2);
+  }
+  if (args.length === 0) {
     console.error(USAGE);
     return 2;
   }
   let failed = false;
-  for (const target of argv) {
-    let counts: BinaryCount[];
-    let problems: string[];
-    if (target.endsWith(".apk")) {
-      counts = countApk(target);
-      problems = assessApk(counts);
-    } else if (target.replace(/\/$/, "").endsWith(".app")) {
-      const app = target.replace(/\/$/, "");
-      counts = countIosApp(app);
-      problems = assessIosApp(NodePath.basename(app, ".app"), counts);
-    } else {
+  for (const target of args) {
+    const app = target.replace(/\/$/, "");
+    if (!target.endsWith(".apk") && !app.endsWith(".app")) {
       console.error(`${target}: not an .apk or .app\n${USAGE}`);
       return 2;
+    }
+    let counts: BinaryCount[];
+    let problems: string[];
+    try {
+      counts = target.endsWith(".apk") ? countApk(target) : countIosApp(app);
+      problems = target.endsWith(".apk")
+        ? assessApk(counts, abis)
+        : assessIosApp(iosExecutable(app, counts), counts);
+    } catch (error) {
+      failed = true;
+      console.error(`FAIL ${target}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
     }
     const carriers = counts.filter((count) => count.goRuntimes > 0).map((count) => count.name);
     if (problems.length === 0) {
