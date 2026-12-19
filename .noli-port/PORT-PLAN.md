@@ -322,7 +322,7 @@ The phone copies this design.
   - **A later grant without the guard:** the listener goes back to refusing. The native module announces it (`guard_lost`) before the answer arrives. The follower suspends the machine at once, and lets that answer decide the verdict and the retry.
   - **A new token, the first included:** the descriptor is read again after the session, before the token is used. The server may have been recreated under a new environment since the last read.
   - **Only on its own registration:** a suspension ends only once the registry holds the machine's own registration for that environment, and a verdict's only once the registry shows the verdict. The registry installs best effort: a failed install leaves the previous entry, which may be a retired binding pointing at port 9. Until then the machine stays suspended and is asked again.
-- **Version skew is carried by the registration** (Noli #321). While a machine is refused, its platform registration carries `unsupported`; the follower's next registration without it clears the verdict, with no reload and no `setCompatibility` call (`registry.ts:792-801`). A verdict set through `setCompatibility` belongs to its caller, and only `setCompatibility(id, null)` clears it, so the follower does not use that path. While the latest registration is refused, the user's switch (`setEnabled(true)`) cannot lift it. The follower uses the same field for a machine that denied this phone, and for a build whose Mesh Core has no forwarded dial (ABI 1): both stay blocked, never forwarding.
+- **Version skew is carried by the registration** (Noli #321). While a machine is refused, its platform registration carries `unsupported`; the follower's next registration without it clears the verdict, with no reload and no `setCompatibility` call (`registry.ts:792-801`). A verdict set through `setCompatibility` belongs to its caller, and only `setCompatibility(id, null)` clears it, so the follower does not use that path. While the latest registration is refused, the registry's switch (`setEnabled(true)`) cannot lift it. The follower's switch-on, like Retry, asks the machine again, and only a new answer lifts it. The follower uses the same field for a machine that denied this phone, and for a build whose Mesh Core has no forwarded dial (ABI 1): both stay blocked, never forwarding.
 - **The user's on/off switch** survives re-registration on a new port or with a new token (Noli #321). The registry keeps it only in memory, so the follower stores it with the machine's identity and label, and calls `setEnabled(false)` after seeding at launch. Switching a machine off holds it, as Forget does, until the switch is saved and its listener refuses.
 
 **Noli-side change to client-runtime (S): a suspended platform state.** It covers backgrounding and refusing listeners. Two reasons it cannot overload `setCompatibility`:
@@ -332,7 +332,7 @@ The phone copies this design.
 
 The change:
 
-- `EnvironmentRegistry` gains `setPlatformSuspended(environmentId, suspended)`. It disconnects without touching data, survives re-registration, and is presented as offline. A version-skew block still presents as a version skew, because the phone ends the suspension when it applies one (lifecycle below).
+- `EnvironmentRegistry` gains `setPlatformSuspended(environmentId, suspended)`. It disconnects without touching data, survives re-registration, and is presented as offline. A version-skew block still presents as a version skew, because presentation puts `unsupported` ahead of the suspension. So the phone leaves a blocked machine suspended: only a fresh grant ends a suspension.
 - A platform registration takes an optional `suspended: true`, so a seeded entry starts suspended in the same step that installs it. Calling `setPlatformSuspended` afterwards would race the supervisor that `installEntryLocked` starts.
 - `pullRequestRoutingConnectionKey` keys `mesh:*` targets by `connectionId`, not base URL. The PR-routing permission then survives any port change, and the phone stores no port.
 
@@ -391,10 +391,10 @@ So no request can reach another app. The lifecycle only has to keep the app work
    1. Call `resume`.
    2. **iOS:** cancel every listener and bind it again on the same port, whatever `NWListener` reports. If that port cannot be bound, bind a new one and update the registration while it is still suspended; the suspension survives re-registration.
    3. **Per machine, in parallel:** `noli_mesh_wait_ready(instanceId)` (the C call takes one instance), then a fresh session, then forwarding, then the end of that machine's suspension. Ending it earlier would only fail against a refusing listener.
-      - **Version skew:** the machine gets the version-skew block, and its suspension ends. The block alone keeps it disconnected, so it shows the update message and not offline.
+      - **Version skew:** the machine gets the version-skew block and stays suspended. Presentation puts the block ahead of the suspension, so it shows the update message and not offline.
       - **Offline:** the machine stays suspended and shows as offline until the follower's next fresh session succeeds.
       - **The user's enable switch:** the suspension is separate from it, so `setEnabled(true)` does not end it.
-3. **Cold start:**
+3. **Cold start** (the node itself opens at the first foreground, never in a cold start in the background):
    1. Bind each listener, refusing, on port 0. The PR-routing key no longer includes the port.
    2. Seed the stored registrations with an empty token, as the web does for a refused session (`noli:apps/web/src/mesh/routes.ts:78-82`). They start suspended through the registration's own `suspended` flag, so no supervisor starts before the fresh grant. Then apply the stored switch (`setEnabled(false)`).
    3. Per machine, in parallel: `wait_ready`, then a fresh session (the grant replaces the empty token), then forwarding, then the end of the suspension.

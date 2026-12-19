@@ -8,6 +8,7 @@ import {
 import type { ConnectionPersistenceError } from "@noli/client-runtime/platform";
 import type { EnvironmentId } from "@noli/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -228,6 +229,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
+  const scope = yield* Effect.scope;
   const seedLock = yield* Semaphore.make(1);
   const startLock = yield* Semaphore.make(1);
   /** Whether the linked Mesh Core has the forwarded dial, once a started node has said. */
@@ -245,6 +247,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.succeed(Duration.min(duration, Duration.millis(maxBackoffMs))),
     ),
   );
+
+  const warned = new Map<string, number>();
+  /** A warning that repeats (a locked phone, a node that will not start) is logged once a minute. */
+  const warnRarely = (message: string, detail: unknown) =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) => {
+        if (now - (warned.get(message) ?? -Infinity) < 60_000) return Effect.void;
+        warned.set(message, now);
+        return Effect.logWarning(message, detail);
+      }),
+    );
 
   const toggle = (ref: Ref.Ref<ReadonlySet<string>>, instanceId: string, member: boolean) =>
     Ref.update(ref, (all) => {
@@ -267,7 +280,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           startFailure = undefined;
         } else {
           startFailure = started.failure.code;
-          yield* Effect.logWarning("Could not start the Mesh node", { code: startFailure });
+          yield* warnRarely("Could not start the Mesh node", { code: startFailure });
         }
       }
       return forwardedDial;
@@ -446,27 +459,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   /**
-   * Whether the registry holds the machine's own registration for its environment (and its
-   * verdict, if it has one). An install the registry could not finish leaves the previous entry,
-   * which may be a retired binding: nothing is resumed on it.
+   * Whether the registry holds the machine's own registration for its environment. An install the
+   * registry could not finish leaves the previous entry, which may be a retired binding: nothing
+   * is resumed on it.
    */
-  const installed = (machine: StoredMachine, blocked: boolean) =>
+  const installed = (machine: StoredMachine) =>
     SubscriptionRef.get(registry.entries).pipe(
       Effect.map((all) => {
         const entry = all.get(machine.environmentId);
         return (
           entry?.target._tag === "BearerConnectionTarget" &&
-          entry.target.connectionId === meshConnectionId(machine.instanceId) &&
-          (!blocked || entry.unsupportedReason !== undefined)
+          entry.target.connectionId === meshConnectionId(machine.instanceId)
         );
       }),
     );
 
   /** As `installed`, after one more apply if needed: an identical snapshot tries the install again. */
-  const ensureInstalled = Effect.fnUntraced(function* (machine: StoredMachine, blocked: boolean) {
-    if (yield* installed(machine, blocked)) return true;
+  const ensureInstalled = Effect.fnUntraced(function* (machine: StoredMachine) {
+    if (yield* installed(machine)) return true;
     yield* apply;
-    return yield* installed(machine, blocked);
+    return yield* installed(machine);
   });
 
   /** Records a verdict: the machine stays registered and blocked, which alone keeps it disconnected. */
@@ -479,8 +491,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
     yield* apply;
     yield* call(() => native.setForwarding(machine.instanceId, false)).pipe(Effect.ignore);
-    // Its suspension ends only once the registry shows the verdict; until then it shows offline.
-    if (yield* ensureInstalled(machine, true)) yield* suspend(machine.environmentId, false);
+    // It stays suspended too: only a fresh grant ends a suspension, and the registry shows a
+    // verdict ahead of a suspension, so the machine still shows why it is blocked.
     return { _tag: "settled" } satisfies Step as Step;
   });
 
@@ -640,7 +652,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
     if (forwarding === null) {
       // Not installed as this machine's own registration: it stays suspended, and is asked again.
-      if (!(yield* ensureInstalled(machine, false))) {
+      if (!(yield* ensureInstalled(machine))) {
         return { _tag: "again", after: "backoff" } satisfies Step as Step;
       }
       // Marked live and resumed in one step, unless something stopped it meanwhile (a lost guard,
@@ -725,7 +737,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
-    // A loop already running ends first: two turns never run for one machine.
+    // A loop already running ends first: two turns never run for one machine. A forward it had
+    // asked may still land natively; the entry stays suspended until the next turn resumes it.
     yield* FiberMap.remove(loops, instanceId);
     yield* FiberMap.run(
       loops,
@@ -763,7 +776,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     Effect.suspend(() => (seeded ? Effect.void : seed(attempts))).pipe(
       Effect.as(true),
       Effect.catch((error) =>
-        Effect.logWarning("Could not read the stored Mesh machines", error).pipe(Effect.as(false)),
+        warnRarely("Could not read the stored Mesh machines", error).pipe(Effect.as(false)),
       ),
     );
 
@@ -792,6 +805,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     });
 
   const onForeground = Effect.fn("mobile.mesh.onForeground")(function* (event: MeshLifecycle) {
+    // A foreground with no background before it (one the native side did not report) still
+    // ended every grant: what the follower had is let go first.
+    if (yield* Ref.get(foreground)) yield* onBackground;
     yield* Ref.set(foreground, true);
     // A version skew is asked again (the machine may have been updated); a denial and this
     // build's missing forwarded dial are final until the user acts.
@@ -866,7 +882,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // looked up again after: that loop may have moved it to another environment.
     yield* FiberMap.remove(loops, event.instanceId);
     const current = yield* machineFor(event.instanceId);
-    if (current === undefined) return;
+    if (current === undefined || (yield* Ref.get(held)).has(event.instanceId)) return;
     if (event.reason === "denied") {
       // A denied dial is final (section 5.2's error table): no session asks it again.
       yield* settle(current, { _tag: "denied" });
@@ -894,20 +910,23 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(settled, instanceId, false);
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
     }
+    // Whatever status lists is paired, stored or not: one paired again is followed again.
+    for (const instanceId of present) yield* toggle(absent, instanceId, false);
     if (!(yield* ensureSeeded(1))) return;
     // A stored machine Mesh Core no longer pairs keeps its binding, suspended, until Forget. It is
-    // suspended once, as it leaves, not again at every status.
+    // suspended once, as it leaves, not again at every status; one a command holds is left to it.
     const alreadyAbsent = yield* Ref.get(absent);
+    const holding = yield* Ref.get(held);
     for (const machine of (yield* Ref.get(document)).machines) {
-      if (present.has(machine.instanceId)) {
-        yield* toggle(absent, machine.instanceId, false);
-        continue;
-      }
+      if (present.has(machine.instanceId) || holding.has(machine.instanceId)) continue;
       if (alreadyAbsent.has(machine.instanceId)) continue;
       yield* FiberMap.remove(loops, machine.instanceId);
       yield* stopForwarding(machine);
       yield* toggle(absent, machine.instanceId, true);
     }
+    // A status means the node is open, even one that would not start before (Settings may have
+    // repaired it since): what it can do is learned now, not at the next foreground.
+    if (forwardedDial === undefined) yield* ensureStarted;
     yield* followAll;
   });
 
@@ -952,9 +971,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   };
 
   const startup = Effect.gen(function* () {
-    // Seed first, from what was stored: cached threads show before the node is even open.
+    // Seed first, from what was stored: cached threads show before the node is even open. The
+    // node opens at the first foreground, never in a cold start in the background.
     yield* ensureSeeded(3);
-    yield* ensureStarted;
     yield* Stream.runForEach(events, (event) =>
       handle(event).pipe(
         // One event's failure is logged; the follower goes on with the next.
@@ -1155,7 +1174,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* ensureSeeded(1);
     const machine = yield* holderOf(environmentId);
     if (machine !== undefined) {
-      yield* startNode;
+      // Started apart: opening the node can take seconds, and commands run one at a time.
+      if (forwardedDial === undefined) yield* Effect.forkIn(startNode, scope);
       yield* startLoop(machine.instanceId, machine.label, true);
     }
     yield* registry.retryNow(environmentId);

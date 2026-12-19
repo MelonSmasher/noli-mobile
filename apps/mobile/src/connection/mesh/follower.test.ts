@@ -177,10 +177,10 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     forwarding,
     refusing,
     // The native module acts first: a background or a failed listener refuses before JavaScript hears.
-    // Every transition ends every grant; a background also ends forwarding.
+    // Every transition ends every grant and makes every listener refuse.
     emitLifecycle: (event: Follower.MeshLifecycle) => {
       grants.clear();
-      if (event.phase === "background") forwarding.clear();
+      forwarding.clear();
       lifecycle?.(event);
     },
     emitMachine: (event: { instanceId: string; port: number; reason: string }) => {
@@ -437,6 +437,18 @@ const machineIn = (
       registration.target.environmentId === environmentId,
   );
 
+/** Takes snapshots until the environment's registration carries a verdict; returns that snapshot. */
+const verdictFor = (
+  snapshots: Queue.Queue<ReadonlyArray<PlatformConnectionRegistration>>,
+  environmentId: EnvironmentId,
+) =>
+  Effect.gen(function* () {
+    let latest = yield* Queue.take(snapshots);
+    while (machineIn(latest, environmentId)?.unsupported === undefined)
+      latest = yield* Queue.take(snapshots);
+    return latest;
+  });
+
 /** Takes changes until every one of `expected` has arrived, in any order. */
 const untilAll = (changes: Queue.Queue<string>, expected: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -482,18 +494,14 @@ describe("the Mesh route follower", () => {
   );
 
   it.effect("keeps every listener refusing on a Mesh Core without the forwarded dial", () =>
-    run(fake({ forwardedDial: false }), stored(), ({ driver, snapshots, changes }) =>
+    run(fake({ forwardedDial: false }), stored(), ({ driver, snapshots }) =>
       Effect.gen(function* () {
-        yield* until(changes, `resume ${envA}`);
         // The grant is read, but nothing may forward: the machine is blocked instead.
-        expect(driver.calls).not.toContain("forward a true");
-        expect(driver.calls).toContain("forward a false");
-        let latest = yield* Queue.take(snapshots);
-        while (machineIn(latest, envA)?.unsupported === undefined)
-          latest = yield* Queue.take(snapshots);
+        const latest = yield* verdictFor(snapshots, envA);
         expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
           /cannot reach paired machines/,
         );
+        expect(driver.calls).not.toContain("forward a true");
       }),
     ),
   );
@@ -507,17 +515,14 @@ describe("the Mesh route follower", () => {
         }),
       }),
       stored(),
-      ({ driver, snapshots, changes }) =>
+      ({ driver, snapshots }) =>
         Effect.gen(function* () {
-          yield* until(changes, `resume ${envA}`);
-          expect(driver.calls).not.toContain("forward a true");
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envA)?.unsupported === undefined)
-            latest = yield* Queue.take(snapshots);
+          const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.versionSkew).toMatchObject({
             behind: "server",
             serverVersion: "0.1.9",
           });
+          expect(driver.calls).not.toContain("forward a true");
         }),
     ),
   );
@@ -539,10 +544,7 @@ describe("the Mesh route follower", () => {
       stored(),
       ({ driver, snapshots, changes }) =>
         Effect.gen(function* () {
-          yield* until(changes, `resume ${envA}`);
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envA)?.unsupported === undefined)
-            latest = yield* Queue.take(snapshots);
+          const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
             /no longer accepts this phone/,
           );
@@ -886,13 +888,9 @@ describe("the Mesh route follower", () => {
     run(
       fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),
       stored(),
-      ({ driver, snapshots, changes }) =>
+      ({ driver, snapshots }) =>
         Effect.gen(function* () {
-          yield* until(changes, `resume ${envA}`);
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envA)?.unsupported === undefined) {
-            latest = yield* Queue.take(snapshots);
-          }
+          const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
             /no longer accepts this phone/,
           );
@@ -1170,13 +1168,10 @@ describe("the Mesh route follower", () => {
           yield* follower.retry(envA);
           yield* Queue.take(sessions);
           driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envA)?.unsupported === undefined)
-            latest = yield* Queue.take(snapshots);
+          const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
             /no longer accepts this phone/,
           );
-          yield* until(changes, `resume ${envA}`);
           release(guardedGrant);
           yield* TestClock.adjust("5 minutes");
           expect(sessionsAsked).toBe(2);
@@ -1207,10 +1202,7 @@ describe("the Mesh route follower", () => {
       stored(),
       ({ follower, snapshots, changes }) =>
         Effect.gen(function* () {
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envA)?.unsupported === undefined)
-            latest = yield* Queue.take(snapshots);
-          yield* until(changes, `resume ${envA}`);
+          let latest = yield* verdictFor(snapshots, envA);
           // A 403 is offline, not a version skew: the verdict goes while the machine is suspended.
           yield* follower.retry(envA);
           yield* until(changes, `suspend ${envA}`);
@@ -1234,10 +1226,10 @@ describe("the Mesh route follower", () => {
         },
       }),
       stored(),
-      ({ follower, driver, changes, stored: current }) =>
+      ({ follower, driver, snapshots, changes, stored: current }) =>
         Effect.gen(function* () {
           // It denied this phone, so its loop settled.
-          yield* until(changes, `resume ${envA}`);
+          yield* verdictFor(snapshots, envA);
           yield* follower.forget(envA);
           expect(current().machines).toEqual([]);
           yield* Effect.promise(() => driver.pairedReady);
@@ -1665,7 +1657,8 @@ describe("the Mesh route follower", () => {
       },
       ({ driver, snapshots, changes }) =>
         Effect.gen(function* () {
-          yield* untilAll(changes, [`resume ${envA}`, `resume ${envB}`]);
+          yield* until(changes, `resume ${envB}`);
+          yield* verdictFor(snapshots, envA);
           ports.set(A, 50_011);
           driver.emitMachine({ instanceId: A, port: 0, reason: "unbound" });
           // Bound again, on its new port.
@@ -1710,8 +1703,8 @@ describe("the Mesh route follower", () => {
             const change = yield* Queue.take(changes);
             if (change.startsWith("suspend ")) seen.add(change);
           }
-          // At launch, and at the foreground.
-          expect(starts).toBe(2);
+          // At the foreground only: a launch does not open the node.
+          expect(starts).toBe(1);
         }),
     );
   });
@@ -1861,10 +1854,7 @@ describe("the Mesh route follower", () => {
           yield* Effect.yieldNow;
           yield* Effect.yieldNow;
           save.release();
-          let latest = yield* Queue.take(snapshots);
-          while (machineIn(latest, envB)?.unsupported === undefined)
-            latest = yield* Queue.take(snapshots);
-          yield* until(changes, `resume ${envB}`);
+          yield* verdictFor(snapshots, envB);
         }),
     );
   });
@@ -1959,4 +1949,103 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("leaves a machine with a verdict suspended: only a fresh grant ends a suspension", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async (instanceId) =>
+          instanceId === A ? descriptor(envA, "Studio") : descriptor(envB, "Laptop"),
+        session: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("denied"))
+            : Promise.resolve(guardedGrant),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: B, environmentId: envB, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          // B forwarding again, after a lost guard, marks everything before it handled.
+          const seen = yield* until(changes, `resume ${envB}`);
+          driver.emitMachine({ instanceId: B, port: 50_002, reason: "guard_lost" });
+          seen.push(...(yield* until(changes, `resume ${envB}`)));
+          expect(seen).not.toContain(`resume ${envA}`);
+        }),
+    ),
+  );
+
+  it.effect("follows a machine paired again after a Forget whose status dropped it", () => {
+    let announce: () => void = () => undefined;
+    let answers = 0;
+    return run(
+      fake({
+        session: () => {
+          answers += 1;
+          return answers === 1
+            ? Promise.reject(nativeFailure("denied"))
+            : Promise.resolve(guardedGrant);
+        },
+        // Mesh Core forgets it and says so in its next status, while Forget is still saving.
+        forget: async () => announce(),
+      }),
+      stored(),
+      ({ follower, driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          announce = () => driver.emitPaired([]);
+          yield* verdictFor(snapshots, envA);
+          yield* follower.forget(envA);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+        }),
+    );
+  });
+
+  it.effect("starts a node a status shows open, though its start had failed for good", () => {
+    let starts = 0;
+    return run(
+      fake({
+        start: () => {
+          starts += 1;
+          // Settings repairs it after the foreground's start failed.
+          return starts === 1
+            ? Promise.reject(nativeFailure("state_unreadable"))
+            : Promise.resolve({ forwardedDial: true });
+        },
+      }),
+      stored(),
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `suspend ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+          expect(starts).toBe(2);
+        }),
+    );
+  });
+
+  it.effect("lets everything go at a foreground that came with no background before it", () =>
+    run(fake(), stored(), ({ driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        driver.emitLifecycle({
+          phase: "foreground",
+          epoch: "3",
+          listeners: [{ instanceId: A, port: 50_001 }],
+        });
+        yield* until(changes, `suspend ${envA}`);
+        yield* until(changes, `resume ${envA}`);
+      }),
+    ),
+  );
 });

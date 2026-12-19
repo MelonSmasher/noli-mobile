@@ -50,7 +50,9 @@ export const make = Effect.fn("mobile.mesh.makeMachineStore")(function* () {
   const update: MeshMachineStore["update"] = (transform) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
-        const next = transform(yield* loadUnlocked());
+        const current = yield* loadUnlocked();
+        const next = transform(current);
+        if (next === current) return current;
         const encoded = yield* encodeDocument(next).pipe(Effect.mapError(fail("encode")));
         yield* storage.setItem(MESH_MACHINES_KEY, encoded).pipe(Effect.mapError(fail("save")));
         yield* Ref.set(state, Option.some(next));
