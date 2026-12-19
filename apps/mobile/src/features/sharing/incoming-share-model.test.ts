@@ -329,9 +329,9 @@ describe("incoming native shares", () => {
           removeOwnedFile: () => {},
         },
       });
-      expect(warn).toHaveBeenCalled();
-      expect(JSON.stringify(warn.mock.calls)).not.toContain("SECRETBYTES");
-      expect(JSON.stringify(warn.mock.calls)).not.toContain("base64");
+      expect(warn.mock.calls).toEqual([
+        ["[composer-images] could not scale an oversized image", "UndecodableImage"],
+      ]);
     } finally {
       nativeImage.renderError = null;
       warn.mockRestore();
