@@ -12360,5 +12360,19 @@
     ", ",
     { "t": "Code", "i": 3, "c": "build -o" },
     ")."
-  ]
+  ],
+  "d2725a905203148c": "Auto",
+  "abf30d2b57772b3b": "Low",
+  "bba997742bff6876": "Medium",
+  "822b2e379e3b5146": "High",
+  "e2e8d16bb34d30c9": "Extra High",
+  "a2095e1dd5ceb0a2": "Max",
+  "a8b02235c5138bf1": "Automatic selection",
+  "aea3a905af79c15c": [["provider"], " auto effort"],
+  "de52dd73269b7fb4": "Picks a reasoning level for each new task you write. Off, Auto uses the model's default level.",
+  "2008418de070c14b": "Highest automatic effort",
+  "855fddcc8c191c74": "Auto effort never chooses a level above this.",
+  "c51df27da01b1e3b": "Auto for new threads",
+  "d9da08425a5b864d": "New threads start on Auto, which chooses a model and effort for the first task.",
+  "35a1dee7fb2b21b7": "Chooses a model and effort for this task"
 }

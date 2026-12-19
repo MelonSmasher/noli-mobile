@@ -18,6 +18,7 @@ import type {
   ServerProvider,
 } from "@noli/contracts";
 import {
+  AUTO_MODEL_SELECTION,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -44,6 +45,11 @@ import {
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  resolveAutoModelPicked,
+  setAutoModelChoice,
+  useAutoModelChoice,
+} from "../../state/auto-model-picks";
 import { projectEnvironment } from "../../state/projects";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
@@ -216,6 +222,15 @@ type NewTaskFlowContextValue = {
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
   ) => void;
+  /**
+   * Auto for this draft, where the machine offers it: it chooses a model and effort for the first
+   * message. `selectedModel` stays the fallback; picking a model or an option leaves Auto.
+   */
+  readonly autoModel: {
+    readonly offered: boolean;
+    readonly picked: boolean;
+    readonly pick: () => void;
+  };
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
   readonly selectBranch: (branch: VcsRef) => void;
   readonly setStartFromOrigin: (value: boolean) => void;
@@ -527,6 +542,17 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
+  const autoModelOffered = selectedEnvironmentServerConfig?.autoModel === true;
+  const autoModelChoice = useAutoModelChoice(selectedProjectDraftKey);
+  const autoModelPicked = resolveAutoModelPicked({
+    offered: autoModelOffered,
+    choice: autoModelChoice,
+    forNewThreads:
+      selectedEnvironmentServerConfig?.settings.accountRouting?.autoModel?.forNewThreads === true,
+  });
+  const pickAutoModel = () => {
+    if (selectedProjectDraftKey) setAutoModelChoice(selectedProjectDraftKey, true);
+  };
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
@@ -544,11 +570,14 @@ export function NewTaskFlowProvider(
     rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
+    setAutoModelChoice(selectedProjectDraftKey, false);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
       return;
     }
+    // As on the desktop, choosing an option of the model is choosing that model over Auto.
+    setAutoModelChoice(selectedProjectDraftKey, false);
     rememberModelOptions(selectedModel.instanceId, selectedModel.model, options ?? []);
     const nextSelection: ModelSelection = options
       ? { ...selectedModel, options }
@@ -864,7 +893,8 @@ export function NewTaskFlowProvider(
       text,
       attachments: draft.attachments,
       context: draft.context,
-      modelSelection: draftModelSelection,
+      // Auto replaces the draft's model only here: its first message, and the thread it creates.
+      modelSelection: autoModelPicked ? AUTO_MODEL_SELECTION : draftModelSelection,
       runtimeMode: resolveNewThreadRuntimeMode(
         draft.runtimeMode,
         defaultRuntimeMode,
@@ -1032,6 +1062,7 @@ export function NewTaskFlowProvider(
     switchEnvironment,
     switchingToEnvironmentId,
     setSelectedModelKey,
+    autoModel: { offered: autoModelOffered, picked: autoModelPicked, pick: pickAutoModel },
     setWorkspaceMode,
     selectBranch,
     setStartFromOrigin,

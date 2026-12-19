@@ -2,6 +2,7 @@ import { runAtomCommand, squashAtomCommandFailure } from "@noli/client-runtime/s
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import {
   AuthOrchestrationOperateScope,
+  isAutoModelSelection,
   type EnvironmentId,
   type ModelSelection,
   type ThreadId,
@@ -43,8 +44,11 @@ export function selectThreadModel(
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
   // Another instance replaces the live session, which may hold an open question; that pick
   // still waits for a sent message.
+  // A thread whose first message Auto still holds takes any model: the pick stops Auto's choice.
   if (
-    thread?.modelSelection.instanceId !== modelSelection.instanceId ||
+    !thread ||
+    (thread.modelSelection.instanceId !== modelSelection.instanceId &&
+      !isAutoModelSelection(thread.modelSelection)) ||
     !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
   ) {
     return;

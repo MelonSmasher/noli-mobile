@@ -12528,5 +12528,19 @@
     ", ",
     { "t": "Code", "i": 3, "c": "build -o" },
     ")."
-  ]
+  ],
+  "d2725a905203148c": "Auto",
+  "abf30d2b57772b3b": "Niedrig",
+  "bba997742bff6876": "Mittel",
+  "822b2e379e3b5146": "Hoch",
+  "e2e8d16bb34d30c9": "Sehr hoch",
+  "a2095e1dd5ceb0a2": "Max",
+  "a8b02235c5138bf1": "Automatische Auswahl",
+  "aea3a905af79c15c": ["Auto-Aufwand für ", ["provider"]],
+  "de52dd73269b7fb4": "Wählt eine Denkstufe für jede neue Aufgabe, die du schreibst. Ausgeschaltet nutzt Auto die Standardstufe des Modells.",
+  "2008418de070c14b": "Höchster automatischer Aufwand",
+  "855fddcc8c191c74": "Auto-Aufwand wählt nie eine Stufe über dieser.",
+  "c51df27da01b1e3b": "Auto für neue Threads",
+  "d9da08425a5b864d": "Neue Threads starten mit Auto, das ein Modell und einen Aufwand für die erste Aufgabe wählt.",
+  "35a1dee7fb2b21b7": "Wählt ein Modell und einen Aufwand für diese Aufgabe"
 }

@@ -6,6 +6,7 @@ import type { EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@noli/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@noli/client-runtime/providerSkills";
+import { resolveAutoModelPicked, useAutoModelChoice } from "../../state/auto-model-picks";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomValue } from "@effect/atom-react";
@@ -13,6 +14,7 @@ import { clampFileAttachmentUploadBytes } from "@noli/client-runtime/state/attac
 import { pastedTextDisposition, replaceTextSelection } from "@noli/client-runtime/text-paste";
 import {
   AuthOrchestrationOperateScope,
+  isAutoModelSelection,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type EnvironmentId,
@@ -667,9 +669,22 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.queueSend(() => setReleasedDictationSend({ draftKey, followUp }));
   };
 
-  const lockedProviderInstanceId = props.canSwitchProvider
-    ? undefined
-    : currentModelSelection.instanceId;
+  // A new draft on Auto, or a thread whose first message Auto still holds.
+  const autoModelChoice = useAutoModelChoice(props.isDraft ? (props.draftKey ?? null) : null);
+  const showsAuto =
+    isAutoModelSelection(currentModelSelection) ||
+    (props.isDraft === true &&
+      resolveAutoModelPicked({
+        offered: props.serverConfig?.autoModel === true,
+        choice: autoModelChoice,
+        forNewThreads:
+          props.serverConfig?.settings.accountRouting?.autoModel?.forNewThreads === true,
+      }));
+  // Auto is no provider: on it, any provider's model may be picked.
+  const lockedProviderInstanceId =
+    props.canSwitchProvider || isAutoModelSelection(currentModelSelection)
+      ? undefined
+      : currentModelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfigForCwd(props.serverConfig, props.projectCwd),
     currentModelSelection,
@@ -765,6 +780,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         prompt={draftMessage}
         surfaceColor={composerPanel}
         iconOnly={!compactEditor.isExpanded}
+        auto={showsAuto}
         onPress={openSettings}
       />
     </View>
