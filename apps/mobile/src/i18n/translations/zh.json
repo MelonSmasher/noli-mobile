@@ -7992,6 +7992,8 @@
   "60170ec8d73e9796": "播放速度",
   "88e63f144acff25e": "停止朗读",
   "912fdb97fe4427d7": "取消语音生成",
+  "27e910fdd7a565e1": "Could not read aloud with this voice.",
+  "2af72a690d4eb76c": "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
   "a1578428b5f6df44": "文件评论",
   "63db6c03731f2fdf": ["第 ", ["first"], "-", ["last"], " 行"],
   "ec5cd28c3ec0c4fa": [
@@ -8258,6 +8260,9 @@
   "95be9183d2878d55": "停止试听",
   "92d17671e6a4dff8": "播放试听",
   "ae84444ee5caad14": "这里是 Noli。你的智能体回复已可以朗读。",
+  "6138d54b796e7f93": "No offline voice",
+  "99a76b712179ed0d": "No voice on this phone reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
+  "995eefc8408869a1": "Read aloud with a paired machine",
   "a135458db20815f8": "本地模型",
   "8ed56457c94b3078": "在所选环境上运行，朗读回复时文本不会离开该环境。",
   "635dac88b4f0e978": ["取消 ", ["name"], " 下载"],

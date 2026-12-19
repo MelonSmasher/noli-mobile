@@ -8159,6 +8159,8 @@
   "60170ec8d73e9796": "재생 속도",
   "88e63f144acff25e": "읽기 중지",
   "912fdb97fe4427d7": "음성 생성 취소",
+  "27e910fdd7a565e1": "Could not read aloud with this voice.",
+  "2af72a690d4eb76c": "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
   "a1578428b5f6df44": "파일 댓글",
   "63db6c03731f2fdf": [["first"], "-", ["last"], "번째 줄"],
   "ec5cd28c3ec0c4fa": [
@@ -8431,6 +8433,9 @@
   "95be9183d2878d55": "미리 듣기 중지",
   "92d17671e6a4dff8": "미리 듣기 재생",
   "ae84444ee5caad14": "Noli입니다. 에이전트의 응답을 소리 내어 읽을 준비가 되었습니다.",
+  "6138d54b796e7f93": "No offline voice",
+  "99a76b712179ed0d": "No voice on this phone reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
+  "995eefc8408869a1": "Read aloud with a paired machine",
   "a135458db20815f8": "로컬 모델",
   "8ed56457c94b3078": "선택한 환경에서 실행되므로 답변이 환경 밖으로 나가지 않고 읽힙니다.",
   "635dac88b4f0e978": [["name"], " 다운로드 취소"],

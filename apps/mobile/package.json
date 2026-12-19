@@ -162,7 +162,8 @@
         "expo-camera",
         "expo-video",
         "expo-network",
-        "expo-sharing"
+        "expo-sharing",
+        "expo-speech"
       ],
       "ios": {
         "exclude": [
