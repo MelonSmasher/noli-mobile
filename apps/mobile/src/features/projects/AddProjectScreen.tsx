@@ -1,3 +1,4 @@
+import { openAddMachine } from "../connection/openAddMachine";
 import { errorDisplayMessage, type MarkedText } from "@noli/client-runtime/errors";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -104,7 +105,6 @@ import { sourceControlClients } from "@noli/client-runtime/source-control-client
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { uuidv4 } from "../../lib/uuid";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { suggestAppAccessForRemote } from "./suggestAppAccess";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import {
   useRemoteConnectionStatus,
@@ -545,7 +545,6 @@ function useSelectedEnvironment(requestedEnvironmentId: EnvironmentId | null): {
 }
 
 function EmptyEnvironmentState() {
-  const navigation = useNavigation();
   const gt = useGT();
 
   return (
@@ -555,11 +554,7 @@ function EmptyEnvironmentState() {
         {gt`Start or reconnect an environment before adding a project.`}
       </Text>
       <View className="mt-1">
-        <Button
-          label={gt`Add environment`}
-          tone="primary"
-          onPress={() => navigation.dispatch(StackActions.replace("ConnectionsNew"))}
-        />
+        <Button label={gt`Add environment`} tone="primary" onPress={openAddMachine} />
       </View>
     </View>
   );
@@ -1239,10 +1234,6 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
   );
   const environment = resolveAddProjectEnvironment(environmentOptions, selectedEnvironmentId);
   const createNew = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
-  const checkPublishedAppAccess = useAtomCommand(sourceControlEnvironment.checkAppAccess, {
-    reportFailure: false,
-    reportDefect: false,
-  });
   const publishRepository = useAtomCommand(sourceControlEnvironment.publishRepository, {
     reportFailure: false,
   });
@@ -1344,12 +1335,6 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
           Dialog.alert(
             m(msg`Could not create the ${{ provider: publishTarget.definition.label }} repository`),
             errorMessage(Cause.squash(publishResult.cause)),
-          );
-        } else {
-          void suggestAppAccessForRemote(
-            checkPublishedAppAccess,
-            environment.environmentId,
-            publishResult.value.remoteUrl,
           );
         }
       });
@@ -1643,10 +1628,6 @@ export function AddProjectDestinationScreen(props: {
   const startProjectClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
     reportFailure: false,
   });
-  const checkAppAccess = useAtomCommand(sourceControlEnvironment.checkAppAccess, {
-    reportFailure: false,
-    reportDefect: false,
-  });
   const navigation = useNavigation();
   const environment = useEnvironmentFromParam(props.environmentId);
   const canWriteSourceControl = useEnvironmentScope(
@@ -1756,7 +1737,6 @@ export function AddProjectDestinationScreen(props: {
     if (AsyncResult.isFailure(startResult)) {
       setError(errorMessage(Cause.squash(startResult.cause)));
     } else {
-      void suggestAppAccessForRemote(checkAppAccess, environment.environmentId, remoteUrl);
       const { projectId } = startResult.value;
       if (handoff) {
         const clone = await waitForHandoffClone(environment.environmentId, projectId);

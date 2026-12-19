@@ -1,17 +1,9 @@
-import { ClientCapabilities, PlatformConnectionSource } from "@noli/client-runtime/platform";
-import {
-  ConnectionBlockedError,
-  ConnectionTransientError,
-  Wakeups,
-} from "@noli/client-runtime/connection";
-import { managedRelayAccountChanges, managedRelaySessionAtom } from "@noli/client-runtime/relay";
+import { ClientCapabilities } from "@noli/client-runtime/platform";
+import { Wakeups } from "@noli/client-runtime/connection";
 import * as Clock from "effect/Clock";
-import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import Constants from "expo-constants";
@@ -20,10 +12,9 @@ import { AppState } from "react-native";
 
 import { authClientMetadata } from "../lib/authClientMetadata";
 import * as Runtime from "../lib/runtime";
-import * as MobileStorage from "../persistence/mobile-storage";
-import { appAtomRegistry } from "../state/atom-registry";
 import { mobileApplicationActiveWakeup } from "./app-state-wakeups";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
+import * as MeshRegistrations from "./mesh/registrations";
 import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
 
@@ -59,133 +50,40 @@ const layerWakeups = Wakeups.layer({
           (subscription) => Effect.sync(() => subscription.remove()),
         ).pipe(Effect.asVoid),
       ),
-      managedRelayAccountChanges(appAtomRegistry).pipe(
-        Stream.map(() => "credentials-changed" as const),
-      ),
       networkPathChanges,
     ],
     { concurrency: "unbounded" },
   ),
 });
 
-const layerCapabilities = Layer.effectContext(
-  Effect.gen(function* () {
-    const storage = yield* MobileStorage.MobileStorage;
-    return Context.make(
-      ClientCapabilities.CloudSession,
-      ClientCapabilities.CloudSession.of({
-        identity: Effect.sync(() =>
-          Option.fromNullishOr(appAtomRegistry.get(managedRelaySessionAtom)),
-        ),
-        clerkToken: Effect.gen(function* () {
-          const session = appAtomRegistry.get(managedRelaySessionAtom);
-          if (session === null) {
-            return yield* new ConnectionBlockedError({
-              reason: "authentication",
-              detail: m(
-                msg`Sign in to ${{ product: "Noli Connect" }} to connect this environment.`,
-              ),
-            });
-          }
-          const token = yield* session.readClerkToken().pipe(
-            Effect.mapError(
-              (error) =>
-                new ConnectionTransientError({
-                  reason: "network",
-                  detail: error.message,
-                }),
-            ),
-          );
-          if (token === null) {
-            return yield* new ConnectionBlockedError({
-              reason: "authentication",
-              detail: m(msg`The ${{ product: "Noli Connect" }} session is unavailable.`),
-            });
-          }
-          return token;
-        }),
+const layerCapabilities = Layer.succeedContext(
+  Context.make(
+    ClientCapabilities.PrimaryEnvironmentAuth,
+    ClientCapabilities.PrimaryEnvironmentAuth.of({
+      bearerToken: Effect.succeedNone,
+    }),
+  ).pipe(
+    Context.add(
+      ClientCapabilities.ClientPresentation,
+      ClientCapabilities.ClientPresentation.of({
+        metadata: authClientMetadata(Constants.expoConfig?.version),
       }),
-    ).pipe(
-      Context.add(
-        ClientCapabilities.PrimaryEnvironmentAuth,
-        ClientCapabilities.PrimaryEnvironmentAuth.of({
-          bearerToken: Effect.succeedNone,
-        }),
-      ),
-      Context.add(ClientCapabilities.AnalyticsDevice, {
-        id: storage.loadOrCreateAnalyticsDeviceId.pipe(Effect.option),
-      }),
-      Context.add(
-        ClientCapabilities.RelayDeviceIdentity,
-        ClientCapabilities.RelayDeviceIdentity.of({
-          deviceId: storage.loadOrCreateAgentAwarenessDeviceId.pipe(
-            Effect.mapError(
-              (cause) =>
-                new ConnectionTransientError({
-                  reason: "remote-unavailable",
-                  detail: m(
-                    msg`Could not load the mobile device identity: ${{ cause: String(cause) }}`,
-                  ),
-                }),
-            ),
-            Effect.asSome,
-          ),
-        }),
-      ),
-      Context.add(
-        ClientCapabilities.ClientPresentation,
-        ClientCapabilities.ClientPresentation.of({
-          metadata: authClientMetadata(Constants.expoConfig?.version),
-        }),
-      ),
-      Context.add(
-        ClientCapabilities.SshEnvironmentGateway,
-        ClientCapabilities.SshEnvironmentGateway.of({
-          provision: Effect.fn("ClientCapabilities.SshEnvironmentGateway.provision")(() =>
-            Effect.fail(
-              new ConnectionBlockedError({
-                reason: "unsupported",
-                detail: m(
-                  msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
-                ),
-              }),
-            ),
-          ),
-          prepare: Effect.fn("ClientCapabilities.SshEnvironmentGateway.prepare")(() =>
-            Effect.fail(
-              new ConnectionBlockedError({
-                reason: "unsupported",
-                detail: m(
-                  msg`${{ feature: "SSH" }} environments are only available in the desktop app.`,
-                ),
-              }),
-            ),
-          ),
-          disconnect: Effect.fn("ClientCapabilities.SshEnvironmentGateway.disconnect")(
-            () => Effect.void,
-          ),
-        }),
-      ),
-    );
-  }),
+    ),
+  ),
 );
 
-const layerPlatformConnectionSource = Layer.succeed(
-  PlatformConnectionSource.PlatformConnectionSource,
-  PlatformConnectionSource.PlatformConnectionSource.of({
-    registrations: Stream.empty,
-  }),
-);
+// Every environment the app registers comes through Noli Mesh, its only remote route. The Mesh
+// source may use anything the app runtime provides (storage, persistence, the HTTP client).
+const layerPlatformConnectionSource = MeshRegistrations.layer.pipe(Layer.provide(Runtime.layer));
 
 const layerProvidedConnectionStorage = ConnectionStorage.layer.pipe(Layer.provide(Runtime.layer));
-const layerProvidedCapabilities = layerCapabilities.pipe(Layer.provide(Runtime.layer));
 
 type ConnectionPlatformLayerSource =
   | typeof layerProvidedConnectionStorage
   | typeof Runtime.layer
   | typeof layerConnectivity
   | typeof layerWakeups
-  | typeof layerProvidedCapabilities
+  | typeof layerCapabilities
   | typeof layerPlatformConnectionSource
   | typeof EnvironmentOwnedDataCleanup.layer;
 
@@ -198,7 +96,7 @@ export const layer: Layer.Layer<
   Runtime.layer,
   layerConnectivity,
   layerWakeups,
-  layerProvidedCapabilities,
+  layerCapabilities,
   layerPlatformConnectionSource,
   EnvironmentOwnedDataCleanup.layer,
 );

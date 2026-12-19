@@ -9,8 +9,6 @@ import {
 } from "@noli/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { canShareWithGuest } from "@noli/client-runtime/state/guest-share";
-
 export interface ThreadRowPermissions {
   readonly canOperateThread: boolean;
   readonly triageOnly: boolean;
@@ -49,7 +47,6 @@ export function createThreadRowPermissionsAtom(input: {
   readonly sessionStateAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<AsyncResult.AsyncResult<AuthSessionState, unknown>>;
-  readonly guestSharePermissionAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly moveThreadPermissionAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }): Atom.Atom<ReadonlyMap<EnvironmentId, ThreadRowPermissions>> {
   let previous = new Map<EnvironmentId, ThreadRowPermissions>();
@@ -67,10 +64,8 @@ export function createThreadRowPermissionsAtom(input: {
       const computed: ThreadRowPermissions = {
         canOperateThread,
         triageOnly,
-        canShareWithGuest: canShareWithGuest(
-          get(input.guestSharePermissionAtom(environmentId)),
-          config,
-        ),
+        // Guest links are not carried: Noli removed them.
+        canShareWithGuest: false,
         canMoveThreads:
           get(input.moveThreadPermissionAtom(environmentId)) && offersLinkedEnvironments(config),
       };

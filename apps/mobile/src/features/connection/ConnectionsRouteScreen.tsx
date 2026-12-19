@@ -11,9 +11,9 @@ import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
+import { openAddMachine } from "./openAddMachine";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
-import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 
 export function ConnectionsRouteScreen() {
   const gt = useGT();
@@ -23,29 +23,15 @@ export function ConnectionsRouteScreen() {
     onRemoveEnvironmentPress,
     onSetEnvironmentEnabled,
     onSetEnvironmentPinned,
-    onUpdateEnvironment,
   } = useRemoteConnections();
   const pinnedEnvironments = connectedEnvironments.filter((environment) => environment.isPinned);
   const unpinnedEnvironments = connectedEnvironments.filter((environment) => !environment.isPinned);
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [expandedId, setExpandedId] = useState<EnvironmentId | null>(null);
-  const [draftUrls, setDraftUrls] = useState<Readonly<Partial<Record<EnvironmentId, string>>>>({});
   const handleToggle = (environmentId: EnvironmentId) => {
     setExpandedId((prev) => (prev === environmentId ? null : environmentId));
   };
-  const handleDraftUrlChange = (environmentId: EnvironmentId, nextUrl: string | undefined) => {
-    setDraftUrls((prev) => {
-      if (nextUrl === undefined) {
-        if (!(environmentId in prev)) return prev;
-        const next = { ...prev };
-        delete next[environmentId];
-        return next;
-      }
-      return prev[environmentId] === nextUrl ? prev : { ...prev, [environmentId]: nextUrl };
-    });
-  };
-
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
@@ -56,7 +42,7 @@ export function ConnectionsRouteScreen() {
           {
             accessibilityLabel: gt`Add environment`,
             icon: "plus",
-            onPress: () => navigation.navigate("ConnectionsNew"),
+            onPress: openAddMachine,
           },
         ]}
       />
@@ -81,14 +67,11 @@ export function ConnectionsRouteScreen() {
               <LocalEnvironmentList
                 environments={pinnedEnvironments}
                 expandedId={expandedId}
-                draftUrls={draftUrls}
-                onDraftUrlChange={handleDraftUrlChange}
                 onToggle={handleToggle}
                 onReconnect={onReconnectEnvironment}
                 onRemove={onRemoveEnvironmentPress}
                 onSetEnabled={onSetEnvironmentEnabled}
                 onSetPinned={onSetEnvironmentPinned}
-                onUpdate={onUpdateEnvironment}
               />
             </View>
           ) : null}
@@ -107,14 +90,11 @@ export function ConnectionsRouteScreen() {
               <LocalEnvironmentList
                 environments={unpinnedEnvironments}
                 expandedId={expandedId}
-                draftUrls={draftUrls}
-                onDraftUrlChange={handleDraftUrlChange}
                 onToggle={handleToggle}
                 onReconnect={onReconnectEnvironment}
                 onRemove={onRemoveEnvironmentPress}
                 onSetEnabled={onSetEnvironmentEnabled}
                 onSetPinned={onSetEnvironmentPinned}
-                onUpdate={onUpdateEnvironment}
               />
             </View>
           ) : null}
@@ -124,10 +104,6 @@ export function ConnectionsRouteScreen() {
           .map((environment) => (
             <Fragment key={environment.environmentId}>
               <LinkedEnvironmentsSection
-                environmentId={environment.environmentId}
-                environmentLabel={environment.environmentLabel}
-              />
-              <LinkSeveralEnvironmentsAction
                 environmentId={environment.environmentId}
                 environmentLabel={environment.environmentLabel}
               />

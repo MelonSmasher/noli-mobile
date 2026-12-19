@@ -2,6 +2,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { type EnvironmentConnectionPhase } from "@noli/client-runtime/connection";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { useRememberThreadProject } from "./useRememberThreadProject";
+import { openAddMachine } from "../connection/openAddMachine";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTurn";
@@ -667,9 +668,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
       onOpenConnections={() => {
         void navigation.navigate("Connections");
       }}
-      onAddEnvironment={() => {
-        void navigation.navigate("ConnectionsNew", { linked: environmentId });
-      }}
+      onAddEnvironment={openAddMachine}
     />,
   );
 }
@@ -1544,8 +1543,6 @@ function ThreadRouteContent(
         )}
         connectionError={routeConnectionError}
         environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
-        feedbackSubmissions={composer.feedbackSubmissions}
-        onDismissFeedback={composer.dismissFeedback}
         selectedThreadFeed={composer.selectedThreadFeed}
         pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}

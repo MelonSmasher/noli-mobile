@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { migrateLegacyConnectionCatalog } from "./migration";
 
 describe("migrateLegacyConnectionCatalog", () => {
-  it.effect("migrates bearer and relay-managed connections into the new catalog", () =>
+  it.effect("migrates loopback bearer connections and drops relay-managed and remote ones", () =>
     Effect.gen(function* () {
       const bearerEnvironmentId = EnvironmentId.make("bearer-environment");
       const relayEnvironmentId = EnvironmentId.make("relay-environment");
@@ -15,11 +15,21 @@ describe("migrateLegacyConnectionCatalog", () => {
             {
               environmentId: bearerEnvironmentId,
               environmentLabel: "Local Mac",
-              pairingUrl: "https://local.example.test/pair",
-              displayUrl: "https://local.example.test",
-              httpBaseUrl: "https://local.example.test",
-              wsBaseUrl: "wss://local.example.test",
+              pairingUrl: "http://127.0.0.1:3773/pair",
+              displayUrl: "http://127.0.0.1:3773",
+              httpBaseUrl: "http://127.0.0.1:3773",
+              wsBaseUrl: "ws://127.0.0.1:3773",
               bearerToken: "bearer-token",
+              authenticationMethod: "bearer",
+            },
+            {
+              environmentId: EnvironmentId.make("remote-environment"),
+              environmentLabel: "Remote Mac",
+              pairingUrl: "https://remote.example.test/pair",
+              displayUrl: "https://remote.example.test",
+              httpBaseUrl: "https://remote.example.test",
+              wsBaseUrl: "wss://remote.example.test",
+              bearerToken: "remote-token",
               authenticationMethod: "bearer",
             },
             {
@@ -37,13 +47,13 @@ describe("migrateLegacyConnectionCatalog", () => {
         }),
       );
 
-      expect(catalog.targets).toHaveLength(2);
+      expect(catalog.targets).toHaveLength(1);
       expect(
         catalog.targets.find((target) => target.environmentId === bearerEnvironmentId)?._tag,
       ).toBe("BearerConnectionTarget");
       expect(
-        catalog.targets.find((target) => target.environmentId === relayEnvironmentId)?._tag,
-      ).toBe("RelayConnectionTarget");
+        catalog.targets.find((target) => target.environmentId === relayEnvironmentId),
+      ).toBeUndefined();
       expect(catalog.profiles).toHaveLength(1);
       expect(catalog.credentials).toHaveLength(1);
       expect(catalog.credentials[0]?.credential).toMatchObject({

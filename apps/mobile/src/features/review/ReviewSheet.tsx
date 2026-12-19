@@ -68,7 +68,6 @@ import {
 import { resolveReviewAvailability } from "./reviewAvailability";
 import { resolveSelectedReviewFileId } from "./reviewPaneSelection";
 import { buildReviewSectionMenu } from "./review-section-menu";
-import { reportShowcaseSceneRendered } from "../showcase/showcaseRenderSignal";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import type { useHideTestFilesPreference } from "../pull-requests/usePullRequestFileFilter";
 
@@ -642,7 +641,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
       return;
     }
     showcasedReviewDrawRef.current = showcaseReviewKey;
-    reportShowcaseSceneRendered({ scene: "review", themeId: nativeBridge.themeId });
   };
 
   const handleSelectRepository = (key: string | null) => {

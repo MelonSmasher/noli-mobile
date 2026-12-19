@@ -150,6 +150,9 @@
       ]
     },
     "autolinking": {
+      "exclude": [
+        "noli-preview-tunnel"
+      ],
       "buildFromSource": [
         "@expo/ui",
         "expo-ui",

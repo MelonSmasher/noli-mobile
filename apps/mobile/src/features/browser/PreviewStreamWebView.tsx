@@ -392,7 +392,6 @@ function PreviewStreamDocumentView({
           contentInsetAdjustmentBehavior="never"
           setSupportMultipleWindows={false}
           allowsInlineMediaPlayback
-          allowsPictureInPictureMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           style={{ flex: 1, backgroundColor: background }}
           onError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}

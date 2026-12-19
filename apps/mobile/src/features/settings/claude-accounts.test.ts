@@ -42,7 +42,6 @@ describe("planClaudeAccountSave", () => {
         displayName: "Work",
         accentColor: "#ff0000",
         enabled: false,
-        environment: [{ name: "TOKEN", value: "", sensitive: true, valueRedacted: true }],
         config: { homePath: "~/.claude-work", binaryPath: "/opt/claude", launchArgs: "--chrome" },
       },
     };
@@ -78,7 +77,6 @@ describe("planClaudeAccountSave", () => {
           driver: claude,
           accentColor: "#ff0000",
           enabled: false,
-          environment: providerInstances[work]!.environment,
           config: { binaryPath: "/opt/claude", launchArgs: "--chrome" },
         },
       },

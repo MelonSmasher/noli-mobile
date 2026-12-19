@@ -1,15 +1,7 @@
 /**
- * The mobile table for Noli's rename (`noli/scripts/rebrand.ts --table`, section 4.2 of
- * .noli-port/PORT-PLAN.md). It renames upstream T3 Code's `apps/mobile` with Noli's own ordered
- * text rules, so every name stays identical to the desktop's, and differs only where the phone
- * needs it:
- * - `apps/mobile/` and upstream's mobile patches are kept, and the paths section 3.3 drops are
- *   removed instead;
- * - its extra rules, which see upstream's text before the shared rules do, keep the phone's store
- *   identity and the preview tunnel's 9-byte stand-in host, remove T3's account fields, and drop
- *   the dependencies of what section 3.3 removes, so a bare pass installs;
- * - the catalogs re-keyed are the mobile app's;
- * - the built artifacts the identity check scans are the phone's.
+ * The mobile table for Noli's rename (section 4.2 of .noli-port/PORT-PLAN.md): Noli's own text
+ * rules, so names match the desktop's, with the phone's own removed and kept paths, catalogs,
+ * built artifacts, and extra rules for its store identity and T3's account fields.
  */
 import * as Noli from "../../noli/scripts/lib/rebrand-table.ts";
 
@@ -30,10 +22,18 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/connection/connectDeviceApproval.test.ts",
   "src/features/connection/connectDeviceApproval.ts",
   "src/features/settings/SettingsAuthRouteScreen.tsx",
+  // Upstream's hosted GitHub app sign-in, which Noli removed.
+  "src/features/projects/suggestAppAccess.ts",
+  "src/features/pull-requests/SourceControlAppAccessNotice.tsx",
+  "src/features/settings/components/SourceControlSignInSection.tsx",
   // Direct host-and-code pairing and the Connect-or-pair welcome; Noli Mesh pairing replaces
   // them (O2, O6).
   "src/connection/onboarding.ts",
   "src/features/connection/WelcomeRouteScreen.tsx",
+  "src/features/connection/linkedEnvironmentPrefill.ts",
+  // Peer links by pairing code; Noli links paired servers over Mesh, with no code.
+  "src/features/connection/LinkSeveralEnvironments.tsx",
+  "src/state/peerPairingCode.ts",
   "src/features/connection/ConnectionsNewRouteScreen.test.tsx",
   "src/features/connection/ConnectionsNewRouteScreen.tsx",
   "src/features/connection/devAutoConnect.test.ts",
@@ -55,6 +55,8 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/threads/ThreadGuestShareSheet.test.tsx",
   "src/features/threads/ThreadGuestShareSheet.tsx",
   "src/features/threads/useCanShareWithGuest.ts",
+  "src/features/threads/ComposerFeedback.tsx",
+  "src/features/threads/ChatGptSharingStatus.tsx",
   // Cloud voice destinations (section 3.3).
   "src/features/settings/CloudVoiceSection.tsx",
   // Push, Live Activities and widgets (O8).
@@ -70,6 +72,8 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   // OTA updates, crash reports, traces and sourcemap uploads (O3).
   "src/features/updates/",
   "src/features/observability/",
+  // Diagnostics held only the OTA crash log, the crash-report opt-in and the traces switch.
+  "src/features/diagnostics/",
   "scripts/sourcemap-upload.mts",
   "scripts/upload-sourcemaps.mts",
   // EAS cloud builds and project: this repository builds with xcodebuild and Gradle.

@@ -1,9 +1,4 @@
-import {
-  StackActions,
-  useIsFocused,
-  useNavigation,
-  type StaticScreenProps,
-} from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
   isLinkedThreadWorking,
   linkedThreadFailure,
@@ -41,6 +36,7 @@ import {
   type ThreadFeedEntry,
 } from "@noli/client-runtime/work-log/thread-feed";
 import { useConnectLinkedEnvironment, useLinkedThreadView } from "../../state/linkedThread";
+import { openAddMachine } from "../connection/openAddMachine";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
@@ -423,17 +419,14 @@ export function LinkedThreadView(props: {
   const connect = async () => {
     const outcome = await connection.connect();
     if (outcome.type === "unreachable" || !shown.current) return;
-    // The read-only view gives way either way: the thread opens where the app is now connected,
-    // or the add-environment screen takes its place. In the inspector the thread replaces it there.
+    // The thread opens where the app is now connected; otherwise the machine is paired first.
+    // In the inspector the thread replaces the read-only view there.
     if (outcome.type === "connected") {
       if (!inInspector) navigation.goBack();
       openThread({ environmentId: target.environmentId, threadId: target.threadId });
       return;
     }
-    if (inInspector) navigation.navigate("ConnectionsNew", { linked: target.environmentId });
-    else {
-      navigation.dispatch(StackActions.replace("ConnectionsNew", { linked: target.environmentId }));
-    }
+    openAddMachine();
   };
   return (
     <View collapsable={false} className={inInspector ? "flex-1 bg-screen" : "flex-1 bg-sheet"}>

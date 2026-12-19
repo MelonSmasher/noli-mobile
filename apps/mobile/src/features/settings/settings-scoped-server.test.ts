@@ -126,7 +126,7 @@ describe("mobile project settings scope", () => {
       },
     ]);
     expect(
-      planMobileScopedSettingsPatch(targets, true, { enableProviderUpdateChecks: false }),
+      planMobileScopedSettingsPatch(targets, true, { keepAwakeWhileAgentsWork: false }),
     ).toEqual([]);
   });
 });

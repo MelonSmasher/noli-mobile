@@ -2,8 +2,6 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
-  RelayConnectionRegistration,
-  RelayConnectionTarget,
   BearerConnectionTarget,
 } from "@noli/client-runtime/connection";
 import {
@@ -12,6 +10,7 @@ import {
   registerConnectionInCatalog,
 } from "@noli/client-runtime/platform";
 import { EnvironmentId } from "@noli/contracts";
+import { isLocalLoopbackHost } from "@noli/shared/hostClassification";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -44,23 +43,29 @@ function isRelayManaged(connection: typeof LegacySavedRemoteConnection.Type): bo
   return connection.relayManaged === true || connection.authenticationMethod === "dpop";
 }
 
+/** Noli keeps bearer routes only to this device's loopback; a remote machine comes over Mesh. */
+function isLoopbackUrl(value: string, protocol: "http:" | "ws:"): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === protocol && isLocalLoopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function migrateConnection(
   document: ConnectionCatalogDocument,
   connection: typeof LegacySavedRemoteConnection.Type,
 ): ConnectionCatalogDocument {
-  if (isRelayManaged(connection)) {
-    return registerConnectionInCatalog(
-      document,
-      new RelayConnectionRegistration({
-        target: new RelayConnectionTarget({
-          environmentId: connection.environmentId,
-          label: connection.environmentLabel,
-        }),
-      }),
-    );
-  }
+  // Relay routes are not carried: Noli Mesh is the only remote route.
+  if (isRelayManaged(connection)) return document;
 
-  if (connection.bearerToken === null || connection.bearerToken.trim() === "") {
+  if (
+    connection.bearerToken === null ||
+    connection.bearerToken.trim() === "" ||
+    !isLoopbackUrl(connection.httpBaseUrl, "http:") ||
+    !isLoopbackUrl(connection.wsBaseUrl, "ws:")
+  ) {
     return document;
   }
 

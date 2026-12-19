@@ -107,10 +107,6 @@ function BrowserPreviewScreen({
   useEffect(() => {
     if (focused && loaded && tabs.length === 0) onClose();
   }, [focused, loaded, tabs.length, onClose]);
-  const onPictureInPicture = (state: PreviewPictureInPictureState, detail?: string) => {
-    setPictureInPicture({ supported: state.supported, active: state.active });
-    if (detail) Dialog.alert(m(msg("Picture in picture is unavailable")), detail);
-  };
   const selectTab = (next: string) => {
     setPictureInPicture(NO_PICTURE_IN_PICTURE);
     setSelectedTabId(next);
@@ -208,7 +204,8 @@ function BrowserPreviewScreen({
                 ref={streamRef}
                 interactive
                 background={themeVariables["--color-sheet-solid"]}
-                onPictureInPicture={onPictureInPicture}
+                // No picture in picture: Noli Mesh suspends in the background, so the stream
+                // would stop there (section 3.3 of .noli-port/PORT-PLAN.md).
                 onStreamingChange={setStreaming}
                 onScrollDirection={onScrollDirection}
                 onControl={(control) => setCanControl(control?.controller === "you")}

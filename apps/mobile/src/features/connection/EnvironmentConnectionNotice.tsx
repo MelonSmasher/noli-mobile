@@ -119,19 +119,14 @@ export function EnvironmentConnectionNotice(props: {
         )}
 
         <Text className="text-center text-lg font-noli-bold text-foreground">
-          {noticeTitle(
-            props.connection.phase,
-            props.environmentLabel,
-            props.connection.awaitingApproval === true,
-            m,
-          )}
+          {noticeTitle(props.connection.phase, props.environmentLabel, false, m)}
         </Text>
         <Text className="text-center text-sm leading-normal text-foreground-muted">
           {noticeDetail(
             props.connection.phase,
             props.resource,
             connectionErrorText(props.connection, m),
-            props.connection.awaitingApproval === true,
+            false,
             m,
           )}
           {props.connection.traceId ? (
