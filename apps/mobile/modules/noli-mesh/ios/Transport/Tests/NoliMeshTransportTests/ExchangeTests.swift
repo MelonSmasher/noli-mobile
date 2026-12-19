@@ -164,6 +164,28 @@ final class ExchangeTests: XCTestCase {
         XCTAssertEqual(exchange(transport, machineA, "GET", "/.well-known/noli/environment").failureCode, "protocol")
     }
 
+    func testABodyWithAByteOrderMarkFails() throws {
+        // Foundation would drop it and Android would keep it: neither platform reads one.
+        let dialer = FakeDialer()
+        dialer.serve = { dial in
+            _ = readRequest(dial.peer)
+            let body: [UInt8] = [0xEF, 0xBB, 0xBF] + Array("{\"forwardedGuard\":true}".utf8)
+            writeAll(dial.peer, Array("HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\n\r\n".utf8) + body)
+            close(dial.peer)
+        }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/.well-known/noli/environment").failureCode, "protocol")
+    }
+
+    func testAContentLengthBeyondThirtyTwoBitsIsTooLarge() throws {
+        let dialer = FakeDialer()
+        dialer.serve = { answer($0, with: "HTTP/1.1 200 OK\r\nContent-Length: 3000000000\r\n\r\n{}") }
+        let transport = MeshTransport(dialer: dialer) { _ in }
+        defer { transport.shutdown() }
+        XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "too_large")
+    }
+
     func testAnAnswerOverTheLimitFails() throws {
         let dialer = FakeDialer()
         dialer.serve = { dial in

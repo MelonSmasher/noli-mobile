@@ -481,6 +481,8 @@ public final class MeshTransport: @unchecked Sendable {
         let wasForwarding = machine.mode == .forwarding
         machine.mode = .refusing
         machine.guardEpoch = 0
+        // Dials made under the withdrawn grant are stale: their connections close here.
+        machine.generation += 1
         let closing = openForwarders(machine)
         guard wasForwarding else { return (closing, nil) }
         return (closing, MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "guard_lost"))

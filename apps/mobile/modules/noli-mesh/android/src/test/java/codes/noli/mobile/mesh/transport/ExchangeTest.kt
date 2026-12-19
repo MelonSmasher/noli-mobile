@@ -233,6 +233,34 @@ class ExchangeTest {
     assertEquals("protocol", runCatching { bad.feed(byteArrayOf(10), 1) }.failureCode)
   }
 
+  @Test fun aBodyWithAByteOrderMarkFails() {
+    // iOS's decoder would drop it and this one would keep it: neither platform reads one.
+    val dialer = FakeDialer()
+    dialer.serve = { peer ->
+      readRequest(peer)
+      val body =
+        byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+          "{\"forwardedGuard\":true}".toByteArray()
+      peer.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\n\r\n".toByteArray() + body)
+      peer.close()
+    }
+    assertEquals(
+      "protocol",
+      MeshTransport(dialer) {
+      }.exchangeNow(MACHINE_A, "GET", "/.well-known/noli/environment").failureCode,
+    )
+  }
+
+  @Test fun aContentLengthBeyondThirtyTwoBitsIsTooLarge() {
+    val dialer = FakeDialer().apply {
+      serve = { answer(it, "HTTP/1.1 200 OK\r\nContent-Length: 3000000000\r\n\r\n{}") }
+    }
+    assertEquals(
+      "too_large",
+      MeshTransport(dialer) {}.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode,
+    )
+  }
+
   @Test fun aBodyThatIsNotUtf8Fails() {
     val dialer = FakeDialer()
     dialer.serve = { peer ->

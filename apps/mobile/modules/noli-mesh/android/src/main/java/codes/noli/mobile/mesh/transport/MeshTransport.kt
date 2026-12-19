@@ -134,8 +134,15 @@ class MeshTransport(
     MeshInstance.require(instanceId)
     synchronized(bindLock) {
       synchronized(lock) { machines[instanceId] }?.let { existing ->
-        // A listener a failed rebind left unbound gets a port again.
-        if (existing.listener.port == 0) existing.listener.bind(0)
+        if (existing.listener.port == 0) {
+          // Bound again after it was left unbound, as on iOS: what was granted under the old
+          // listener lapses and its connections close; then the port it last had, if free.
+          synchronized(lock) {
+            existing.mode = MeshListenerMode.REFUSING
+            lapse(existing)
+          }.forEach { it.close() }
+          existing.listener.restore()
+        }
         return synchronized(lock) { info(existing) }
       }
       val listener = MeshListener(instanceId) { socket -> accepted(socket, instanceId) }
@@ -461,6 +468,8 @@ class MeshTransport(
     val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
     machine.mode = MeshListenerMode.REFUSING
     machine.guardEpoch = 0
+    // Dials made under the withdrawn grant are stale: their connections close here.
+    machine.generation += 1
     val closing = openForwarders(machine)
     return closing to if (wasForwarding) MeshMachineEvent(info(machine), GUARD_LOST) else null
   }

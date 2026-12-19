@@ -646,6 +646,28 @@ class TransportTest {
     assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_B, true).mode)
   }
 
+  @Test fun aDenialFromBeforeAWithdrawnGuardRevokesNothingGrantedSince() {
+    // A dial made under a grant the machine withdrew comes back denied after a new grant.
+    val dialer = FakeDialer()
+    val events = Collections.synchronizedList(ArrayList<MeshMachineEvent>())
+    val transport = track(forwardingTransport(dialer) { events += it })
+    dialer.holdForwarded(MACHINE_A)
+    connectLoopback(transport.listeners().first().port).use { client ->
+      client.getOutputStream().write(1)
+      assertTrue(eventually { dialer.forwardedWaiting.get() == 1 })
+      dialer.serve = { answer(it, grantResponse(false)) }
+      transport.exchangeNow(MACHINE_A, "POST", MeshExchangeRequest.SESSION_PATH, "{}").getOrThrow()
+      dialer.serve = { answer(it, grantResponse(true)) }
+      transport.exchangeNow(MACHINE_A, "POST", MeshExchangeRequest.SESSION_PATH, "{}").getOrThrow()
+      assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_A, true).mode)
+      dialer.failForwarded(MACHINE_A, MeshFailure.denied())
+      dialer.releaseForwarded(MACHINE_A)
+      assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
+      assertEquals(MeshListenerMode.FORWARDING, transport.listeners().first().mode)
+      assertEquals(listOf("guard_lost"), events.map { it.reason })
+    }
+  }
+
   @Test fun aForwardedDenialIsAnnouncedAfterForwardingStopped() {
     // A forwarded dial has no caller: its denial reaches the follower even if the listener
     // stopped forwarding while it was out.

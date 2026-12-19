@@ -24,6 +24,9 @@ internal class MeshListener(
   private var server: ServerSocket? = null
   private var boundPort = 0
 
+  /** The last port it was bound on, which [restore] asks for first. */
+  private var lastPort = 0
+
   val port: Int get() = synchronized(lock) { boundPort }
 
   /** Binds 127.0.0.1:[requested] (0 picks one) and starts accepting. */
@@ -41,6 +44,7 @@ internal class MeshListener(
     synchronized(lock) {
       server = created
       boundPort = bound
+      lastPort = bound
     }
     Thread({ acceptLoop(created) }, "noli-mesh-listener").apply {
       isDaemon = true
@@ -60,8 +64,13 @@ internal class MeshListener(
 
   /** Closes and binds again on the same port; on failure, on a new one. */
   fun rebind(): Int {
-    val previous = port
     cancel()
+    return restore()
+  }
+
+  /** Binds an unbound listener again: on the port it last had if it can, otherwise on a new one. */
+  fun restore(): Int {
+    val previous = synchronized(lock) { lastPort }
     if (previous != 0) {
       try {
         return bind(previous)

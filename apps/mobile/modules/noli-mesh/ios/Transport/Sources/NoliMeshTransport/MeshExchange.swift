@@ -284,6 +284,10 @@ struct HTTPResponseParser {
 
     /// A body as UTF-8; anything else is not an answer this app reads.
     private static func text<C: Collection>(_ bytes: C) throws -> String where C.Element == UInt8 {
+        // Foundation would drop a byte order mark that Android keeps: neither platform reads one.
+        guard !bytes.starts(with: [0xEF, 0xBB, 0xBF]) else {
+            throw MeshFailure.protocolError("The paired machine's answer starts with a byte order mark.")
+        }
         guard let decoded = String(bytes: bytes, encoding: .utf8) else {
             throw MeshFailure.protocolError("The paired machine's answer is not UTF-8.")
         }

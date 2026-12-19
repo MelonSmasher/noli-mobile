@@ -496,6 +496,30 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(readToEnd(client).1, .closed, "binding again closes it")
     }
 
+    func testADenialFromBeforeAWithdrawnGuardRevokesNothingGrantedSince() throws {
+        // A dial made under a grant the machine withdrew comes back denied after a new grant.
+        let dialer = FakeDialer()
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 })
+        dialer.serve = { answer($0, with: grantResponse(guarded: false)) }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
+        dialer.failForwarded(machineA, with: MeshFailure.denied)
+        dialer.releaseForwarded(machineA)
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
+        XCTAssertEqual(transport.listeners()[0].mode, .forwarding)
+        XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["guard_lost"])
+    }
+
     func testAForwardedDenialIsAnnouncedAfterForwardingStopped() throws {
         // A forwarded dial has no caller: its denial reaches the follower even if the listener
         // stopped forwarding while it was out.

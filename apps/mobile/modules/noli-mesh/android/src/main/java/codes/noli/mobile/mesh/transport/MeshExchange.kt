@@ -193,7 +193,7 @@ internal class HttpResponseParser(
   private class Head(
     val status: Int,
     val bodyStart: Int,
-    val contentLength: Int?,
+    val contentLength: Long?,
     val chunked: Boolean
   )
 
@@ -263,7 +263,7 @@ internal class HttpResponseParser(
       // Too large as soon as the head says so: the body could never fit after it.
       if (length > limit - head.bodyStart) throw MeshFailure.tooLarge()
       if (size - head.bodyStart < length) return null
-      return text(data, head.bodyStart, length)
+      return text(data, head.bodyStart, length.toInt())
     }
     // Delimited by the end of the stream (the request asked for Connection: close).
     return if (atEOF) text(data, head.bodyStart, size - head.bodyStart) else null
@@ -274,8 +274,14 @@ internal class HttpResponseParser(
     bytes: ByteArray,
     offset: Int,
     length: Int
-  ): String =
-    try {
+  ): String {
+    // iOS's decoder would drop a byte order mark that this one keeps: neither platform reads one.
+    if (length >= 3 && bytes[offset] == BOM_0 && bytes[offset + 1] == BOM_1 &&
+      bytes[offset + 2] == BOM_2
+    ) {
+      throw MeshFailure.protocol("The paired machine's answer starts with a byte order mark.")
+    }
+    return try {
       Charsets.UTF_8
         .newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
@@ -285,6 +291,7 @@ internal class HttpResponseParser(
     } catch (error: CharacterCodingException) {
       throw MeshFailure.protocol("The paired machine's answer is not UTF-8.")
     }
+  }
 
   private fun find(
     needle: ByteArray,
@@ -329,7 +336,7 @@ internal class HttpResponseParser(
     ) {
       throw MeshFailure.protocol("The answer is not HTTP/1.1.")
     }
-    var contentLength: Int? = null
+    var contentLength: Long? = null
     var chunked = false
     for (line in lines.drop(1)) {
       // A field name is a token right up to its colon: no folded lines, no bare CR or LF and no
@@ -342,7 +349,7 @@ internal class HttpResponseParser(
         "content-length" -> {
           val length = value.takeIf {
             it.isNotEmpty() && it.all { c -> c in '0'..'9' }
-          }?.toIntOrNull()
+          }?.toLongOrNull()
           if (length == null || (contentLength != null && contentLength != length)) {
             throw MeshFailure.protocol("The answer has an invalid Content-Length.")
           }
@@ -460,6 +467,9 @@ internal class HttpResponseParser(
 
   private companion object {
     const val TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~"
+    const val BOM_0: Byte = 0xEF.toByte()
+    const val BOM_1: Byte = 0xBB.toByte()
+    const val BOM_2: Byte = 0xBF.toByte()
     const val BYTE_MASK = 0xFF
     const val TAB = 0x09
     val VISIBLE_ASCII = 0x20..0x7E
