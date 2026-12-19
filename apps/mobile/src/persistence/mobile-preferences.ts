@@ -161,6 +161,12 @@ export interface Preferences {
   /** Unset means on: connection traces are sent unless the user turns them off. */
   readonly connectionTracesEnabled?: boolean;
   readonly connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
+  /**
+   * Set once the first run's first pairing completes, or at launch when machines are paired
+   * already. Unset (a fresh install, or after the wipe) opens the first run; forgetting machines
+   * leaves it set, so an empty Home then leads to the pairing sheet.
+   */
+  readonly firstRunCompleted?: boolean;
   readonly collapsedProjectGroups?: readonly string[];
   readonly dismissedDatabaseStorageNotices?: readonly string[];
   /** Per host, when the newest Noli Connect device this phone has announced first signed in. */
@@ -245,7 +251,7 @@ const isReadAloudSettings = Schema.is(ReadAloudSettings);
 const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
-function sanitizePreferences(parsed: Preferences): Preferences {
+export function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
     readAloud?: ReadAloudSettings;
     navigationTabOrder?: readonly string[];
@@ -273,6 +279,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     crashReportsEnabled?: boolean;
     connectionTracesEnabled?: boolean;
     connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
+    firstRunCompleted?: boolean;
     collapsedProjectGroups?: readonly string[];
     dismissedDatabaseStorageNotices?: readonly string[];
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
@@ -394,6 +401,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (typeof parsed.connectionTracesEnabled === "boolean") {
     preferences.connectionTracesEnabled = parsed.connectionTracesEnabled;
+  }
+  if (typeof parsed.firstRunCompleted === "boolean") {
+    preferences.firstRunCompleted = parsed.firstRunCompleted;
   }
   if (Array.isArray(parsed.connectOnboardingOptOutAccounts)) {
     preferences.connectOnboardingOptOutAccounts = parsed.connectOnboardingOptOutAccounts.filter(
