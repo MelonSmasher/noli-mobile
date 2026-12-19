@@ -12437,5 +12437,66 @@
   "729aee320c60dae6": "Ocultar todas",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "03fcf0b6e6f0edd9": ["Movido para ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Falha no login",
+        "forbidden": "Acesso negado",
+        "not_found": "Modelo indisponível",
+        "other": "Erro do provedor",
+        "overloaded": "Provedor sobrecarregado",
+        "rate_limited": "Limite de taxa atingido",
+        "usage_limit": "Limite de uso atingido"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Agora em ", ["account"]],
+  "b513df0c31a757ea": ["Auto escolheu ", ["model"]],
+  "49beac1def01bd8d": ["Auto usou o padrão, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "A thread já tinha começado",
+        "choice_unavailable": "O modelo escolhido deixou de estar disponível",
+        "judge_invalid": "O juiz deu uma resposta inutilizável",
+        "judge_no_opinion": "A resposta do juiz não chegou ou não pôde ser lida",
+        "no_benchmark_data": "Esta versão não inclui dados de benchmark",
+        "no_candidates": "Nenhum modelo medido está disponível",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Planejado com ", ["planner"], ", implementando com ", ["implementer"]],
+  "f2f4790f93539284": ["Planejar primeiro com ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Depois implementando com ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Não implementado: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "a transferência foi cancelada",
+        "failed": "o planejamento falhou",
+        "no_plan": "nenhum plano foi proposto",
+        "other": "",
+        "selection_changed": "o modelo foi alterado"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " ainda tem uso disponível"],
+  "e712791490f4c0dc": ["Continuando em ", ["target"], "…"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " volta a ter uso ", ["time"]],
+  "2e0e930570c72528": "Não foi possível continuar em outra conta",
+  "d4a6dda40fa4038d": "Continuando…",
+  "1fc7b7477af09351": ["Continuar em ", ["target"]],
+  "48ccf4190b671dc7": ["Renova ", ["time"]],
+  "d476966d0432c477": ["Renovado ", ["time"]],
+  "46119b67f9a0235a": ["Retoma ", ["time"]],
+  "80dfbd830cae1af9": "Horário de renovação indisponível; tente novamente manualmente"
 }

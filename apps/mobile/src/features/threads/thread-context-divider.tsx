@@ -10,6 +10,8 @@ export function ThreadContextDivider(props: {
   iconColor: ColorValue;
   active?: boolean;
   failed?: boolean;
+  /** After the label, quieter: why, or what comes next. */
+  detail?: string | null;
   children?: ReactNode;
 }) {
   return (
@@ -40,6 +42,11 @@ export function ThreadContextDivider(props: {
               }
             >
               {props.label}
+              {props.detail ? (
+                <Text className="font-noli-regular text-xs text-foreground-muted/70">
+                  {` · ${props.detail}`}
+                </Text>
+              ) : null}
             </Text>
           )}
         </View>

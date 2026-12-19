@@ -13521,5 +13521,66 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "03fcf0b6e6f0edd9": ["Przeniesiono do ", ["target"]],
+  "75146d7756223b1c": [
+    [
+      "reason",
+      "select",
+      {
+        "auth": "Logowanie nie powiodło się",
+        "forbidden": "Odmowa dostępu",
+        "not_found": "Model niedostępny",
+        "other": "Błąd dostawcy",
+        "overloaded": "Dostawca przeciążony",
+        "rate_limited": "Przekroczono limit żądań",
+        "usage_limit": "Osiągnięto limit użycia"
+      }
+    ]
+  ],
+  "e0381a7c386170fd": ["Teraz na ", ["account"]],
+  "b513df0c31a757ea": ["Auto wybrało ", ["model"]],
+  "49beac1def01bd8d": ["Auto użyło domyślnego, ", ["model"]],
+  "a41a0093e07394ba": [
+    [
+      "fallbackReason",
+      "select",
+      {
+        "already_started": "Wątek już się rozpoczął",
+        "choice_unavailable": "Wybrany model przestał być dostępny",
+        "judge_invalid": "Sędzia dał bezużyteczną odpowiedź",
+        "judge_no_opinion": "Odpowiedź sędziego nie dotarła lub nie dała się odczytać",
+        "no_benchmark_data": "Ta wersja nie zawiera danych z benchmarków",
+        "no_candidates": "Żaden zmierzony model nie jest dostępny",
+        "other": ""
+      }
+    ]
+  ],
+  "f93637e5c86164a1": ["Zaplanowano na ", ["planner"], ", realizacja na ", ["implementer"]],
+  "f2f4790f93539284": ["Najpierw plan na ", ["planner"]],
+  "e68f4fb29bd9e79d": ["Potem realizacja na ", ["implementer"]],
+  "5e550b35a99ea142": [
+    "Nie zrealizowano: ",
+    [
+      "reason",
+      "select",
+      {
+        "cancelled": "przekazanie anulowano",
+        "failed": "planowanie się nie powiodło",
+        "no_plan": "nie zaproponowano planu",
+        "other": "",
+        "selection_changed": "zmieniono model"
+      }
+    ]
+  ],
+  "d6d544968d155e60": [["reset"], " · ", ["target"], " ma jeszcze dostępne użycie"],
+  "e712791490f4c0dc": ["Kontynuowanie na ", ["target"], "…"],
+  "8e61d921681a5578": [["reset"], " · ", ["target"], " odzyska użycie ", ["time"]],
+  "2e0e930570c72528": "Nie udało się kontynuować na innym koncie",
+  "d4a6dda40fa4038d": "Kontynuowanie…",
+  "1fc7b7477af09351": ["Kontynuuj na ", ["target"]],
+  "48ccf4190b671dc7": ["Reset o ", ["time"]],
+  "d476966d0432c477": ["Reset ", ["time"]],
+  "46119b67f9a0235a": ["Wznawia się ", ["time"]],
+  "80dfbd830cae1af9": "Czas resetu niedostępny; ponów ręcznie"
 }
