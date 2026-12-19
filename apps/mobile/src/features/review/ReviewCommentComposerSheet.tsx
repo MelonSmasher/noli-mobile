@@ -237,7 +237,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
                 {selectionLabel}
               </Text>
               <Text
-                className="font-mono text-xs leading-snug text-foreground-muted"
+                className="font-chrome text-chrome leading-snug text-foreground-muted"
                 ellipsizeMode="middle"
                 numberOfLines={2}
               >

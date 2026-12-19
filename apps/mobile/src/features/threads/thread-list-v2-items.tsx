@@ -968,7 +968,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             {branch ? (
               <Text
                 className={cn(
-                  "font-mono text-xs",
+                  "font-chrome text-chrome",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : rowAppearance.mutedForegroundClassName,
@@ -2263,7 +2263,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               />
               <Text
                 className={cn(
-                  "font-mono text-sm tabular-nums",
+                  "font-chrome text-chrome",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : "text-adaptive-sky-600-400",
@@ -2275,7 +2275,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ) : (
             <Text
               className={cn(
-                inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
+                inFolder ? "font-chrome text-chrome-sm" : "font-chrome text-chrome",
                 selected
                   ? selectedThreadRowColors.mutedForegroundClassName
                   : rowAppearance.tertiaryForegroundClassName,
@@ -2526,7 +2526,7 @@ export function threadRowItemNode(
       const badge = (
         <>
           <SymbolView name="git.issue" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>
+          <Text className={cn("font-chrome text-chrome", tone.text)}>
             {content.issues.length === 1
               ? content.issues[0].displayKey.replace(/^#/, "")
               : `+${content.issues.length}`}
@@ -2573,7 +2573,7 @@ export function threadRowItemNode(
           />
           <Text
             accessibilityLabel={pr.accessibilityLabel}
-            className={cn("font-mono text-xs", pr.textClassName)}
+            className={cn("font-chrome text-chrome", pr.textClassName)}
           >
             {pr.label}
           </Text>
@@ -2632,7 +2632,7 @@ export function threadRowItemNode(
       return content.subagents > 0 ? (
         <View className="flex-row items-center gap-1">
           <SymbolView name="robot" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
+          <Text className={cn("font-chrome text-chrome", tone.text)}>{content.subagents}</Text>
         </View>
       ) : null;
     case "time":

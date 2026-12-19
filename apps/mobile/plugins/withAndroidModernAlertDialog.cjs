@@ -18,7 +18,7 @@ const DIALOG_BACKGROUND_DRAWABLE = `<?xml version="1.0" encoding="utf-8"?>
     android:insetBottom="16dp">
   <shape android:shape="rectangle">
     <solid android:color="@color/alert_dialog_background" />
-    <corners android:radius="24dp" />
+    <corners android:radius="4dp" />
   </shape>
 </inset>
 `;

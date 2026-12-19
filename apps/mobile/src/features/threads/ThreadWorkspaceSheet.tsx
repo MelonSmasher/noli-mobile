@@ -53,7 +53,7 @@ export function MissingWorkspaceCard({
       <Text accessibilityRole="alert" className="font-noli-medium text-warning-foreground">
         <T>Workspace folder missing</T>
       </Text>
-      <Text className="font-mono text-xs text-warning-foreground">{workspace.path}</Text>
+      <Text className="font-chrome text-chrome text-warning-foreground">{workspace.path}</Text>
       {canMove ? (
         <View className="gap-2">
           <Button
@@ -144,7 +144,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
           <Text className="font-noli-medium">
             <T>Current folder</T>
           </Text>
-          <Text className="font-mono text-xs text-foreground-secondary">{source}</Text>
+          <Text className="font-chrome text-chrome text-foreground-secondary">{source}</Text>
         </View>
       ) : null}
       {mode === "project" ? (
@@ -163,7 +163,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               }
             >
               <Text className="font-noli-medium">{project.title}</Text>
-              <Text className="font-mono text-xs text-foreground-secondary">
+              <Text className="font-chrome text-chrome text-foreground-secondary">
                 {project.workspaceRoot}
               </Text>
             </Pressable>

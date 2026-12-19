@@ -165,7 +165,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
         </View>
         <View className="min-w-0 flex-1">
           <Text
-            className="font-mono text-xs"
+            className="font-chrome text-chrome"
             numberOfLines={1}
             style={{ color: props.colors.text }}
           >

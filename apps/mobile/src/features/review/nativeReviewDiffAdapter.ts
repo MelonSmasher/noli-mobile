@@ -20,6 +20,7 @@ import type { ReviewInlineComment } from "./reviewCommentSelection";
 import { msg } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { NOLI_RADIUS } from "../../lib/designLanguage";
+import { CHROME_TEXT_MIN_SIZE } from "../../lib/typography";
 
 const NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT = 4;
 const NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE = 0.45;
@@ -149,7 +150,7 @@ export function createNativeReviewDiffStyle(
     fileHeaderMetaFontWeight: "semibold",
     fileHeaderSubtextFontSize: 11,
     fileHeaderSubtextFontWeight: "medium",
-    fileHeaderStatusFontSize: 9,
+    fileHeaderStatusFontSize: CHROME_TEXT_MIN_SIZE,
     fileHeaderStatusFontWeight: "bold",
   } as const;
 }

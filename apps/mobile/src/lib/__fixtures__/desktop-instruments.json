@@ -1,5 +1,5 @@
 {
-  "source": "themeSignalVariables in noli/apps/web/src/themePalette.ts at Noli staging 425b9e687, for every built-in theme and appearance. Never regenerated to make a test pass.",
+  "source": "themeSignalVariables(colors, theme.signal?.[mode]) from noli/apps/web/src/themePalette.ts for every built-in theme and appearance (getThemeColorsForAppearance), taken at Noli staging 425b9e687; the solver, the palettes and index.css are byte-identical at the pinned 59dd8043. After a submodule bump that changes them, rerun that call in Noli's web test environment and replace these values. Never regenerated to make a test pass.",
   "themes": {
     "evergruv light": {
       "litInk": "#637100",

@@ -17,7 +17,7 @@ export function FormField({ label, ...props }: FormFieldProps) {
   return (
     <>
       {label ? <Text className="text-sm text-foreground-secondary">{label}</Text> : null}
-      <TextInput {...props} className="rounded-xl bg-sheet-solid" />
+      <TextInput {...props} className="rounded-sm bg-sheet-solid" />
     </>
   );
 }

@@ -229,7 +229,7 @@ function ArchivedThreadRow(props: {
               type="monochrome"
             />
             <Text
-              className="min-w-0 flex-1 font-mono text-2xs text-foreground-tertiary"
+              className="min-w-0 flex-1 font-chrome text-chrome-sm text-foreground-tertiary"
               numberOfLines={1}
             >
               {subtitle.join(" · ")}

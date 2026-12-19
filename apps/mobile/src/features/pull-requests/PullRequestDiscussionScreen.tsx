@@ -215,7 +215,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
             {thread ? (
               <View className="gap-2 pb-4">
                 {thread.path === null ? null : (
-                  <Text selectable className="font-mono text-xs text-foreground-muted">
+                  <Text selectable className="font-chrome text-chrome text-foreground-muted">
                     {thread.path}
                     {thread.line ? `:${thread.line}` : ""}
                   </Text>

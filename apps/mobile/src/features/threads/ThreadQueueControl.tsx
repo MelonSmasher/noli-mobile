@@ -402,7 +402,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       </Text>
                     </View>
                     {controls.isEditing ? (
-                      <Text className="shrink-0 text-2xs uppercase tracking-wide text-primary-text">
+                      <Text className="shrink-0 font-chrome-medium text-chrome-sm uppercase tracking-wide text-primary-text">
                         {gt({
                           context: "status badge on the queued message being edited",
                         })`Editing`}
@@ -425,7 +425,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         size={13}
                         tintColorClassName="accent-primary-foreground"
                       />
-                      <Text className="font-noli-medium text-sm text-primary-foreground">
+                      <Text className="font-chrome-medium text-chrome text-primary-foreground">
                         <T>Send now</T>
                       </Text>
                     </View>

@@ -111,7 +111,7 @@ export function PullRequestInlineCommentScreen({ route }: StaticScreenProps<Inli
       }
     >
       <View className="gap-2 rounded-xl bg-grouped-card p-4">
-        <Text className="font-mono text-xs text-foreground-muted">{params.path}</Text>
+        <Text className="font-chrome text-chrome text-foreground-muted">{params.path}</Text>
         <Text selectable className="font-mono text-xs">
           {params.code}
         </Text>

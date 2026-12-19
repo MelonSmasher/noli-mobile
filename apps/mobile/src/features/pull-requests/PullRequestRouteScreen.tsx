@@ -289,7 +289,7 @@ function PullRequestIdentity(props: {
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
         >
-          <Text className="font-mono text-2xs text-foreground-muted">{pr.baseBranch}</Text>
+          <Text className="font-chrome text-chrome-sm text-foreground-muted">{pr.baseBranch}</Text>
         </Pressable>
         <View className="pt-0.5">
           <SymbolView name="arrow.left" size={11} tintColorClassName="accent-icon-muted" />
@@ -301,7 +301,7 @@ function PullRequestIdentity(props: {
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
         >
-          <Text className="font-mono text-2xs text-foreground-muted">{pr.headBranch}</Text>
+          <Text className="font-chrome text-chrome-sm text-foreground-muted">{pr.headBranch}</Text>
         </Pressable>
       </View>
     </View>

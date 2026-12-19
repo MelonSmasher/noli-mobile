@@ -168,7 +168,7 @@ function PendingSecretRequestForm(props: {
           />
           {/* A link found in the reason is already shown there. */}
           {item.url !== undefined ? (
-            <Text selectable className="font-mono text-xs text-foreground-muted">
+            <Text selectable className="font-chrome text-chrome text-foreground-muted">
               {item.url}
             </Text>
           ) : null}

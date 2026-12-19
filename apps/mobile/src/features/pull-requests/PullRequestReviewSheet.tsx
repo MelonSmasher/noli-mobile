@@ -258,7 +258,7 @@ export function PullRequestReviewSheet({
               }}
               className="gap-1 rounded-xl bg-grouped-card p-4"
             >
-              <Text className="font-mono text-xs text-foreground-muted">
+              <Text className="font-chrome text-chrome text-foreground-muted">
                 {draft.path} · {reviewPositionLabel(draft.position, m)}
               </Text>
               <Text numberOfLines={3} className="text-sm">

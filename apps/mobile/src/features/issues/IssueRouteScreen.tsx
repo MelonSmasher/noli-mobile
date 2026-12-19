@@ -286,7 +286,7 @@ function LinkedPullRequests(props: {
               <Text className="text-sm" numberOfLines={2}>
                 {link.title}
               </Text>
-              <Text className="font-mono text-2xs text-foreground-muted" numberOfLines={1}>
+              <Text className="font-chrome text-chrome-sm text-foreground-muted" numberOfLines={1}>
                 {link.repository}#{link.number}
                 {link.closesIssue
                   ? ` · ${gt({ context: "the pull request closes this issue" })`closes`}`

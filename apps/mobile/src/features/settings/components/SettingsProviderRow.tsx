@@ -47,7 +47,7 @@ export function SettingsProviderRow(props: {
         </Text>
         {props.detail ? (
           <Text
-            className="min-w-0 shrink font-mono text-xs text-foreground-muted"
+            className="min-w-0 shrink font-chrome text-chrome text-foreground-muted"
             numberOfLines={1}
           >
             {props.detail}
