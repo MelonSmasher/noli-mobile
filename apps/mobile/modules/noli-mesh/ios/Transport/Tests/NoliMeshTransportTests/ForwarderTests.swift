@@ -183,15 +183,26 @@ final class ForwarderTests: XCTestCase {
         }
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
         let before = openDescriptorCount()
+        // After each connection, once the transport released the descriptor it was
+        // handed, a canary takes the lowest free number (usually that one). A second
+        // close of the handed number would close the canary.
+        var canaries: [Int32] = []
         for _ in 0..<40 {
             let client = try connectLoopback(port)
             writeAll(client, Array("ping".utf8))
             XCTAssertEqual(utf8(readToEnd(client).0), "pong")
             close(client)
+            let handed = try XCTUnwrap(dialer.dials.last?.handed)
+            XCTAssertTrue(eventually { !isOpen(handed) }, "the handed descriptor was never closed")
+            canaries.append(open("/dev/null", O_RDONLY))
         }
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
-        // Exactly back to where it was: a leak raises the count, a double close lowers it.
-        XCTAssertTrue(eventually { openDescriptorCount() == before }, "descriptors moved by \(openDescriptorCount() - before)")
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(canaries.allSatisfy(isOpen), "a descriptor was closed twice")
+        XCTAssertGreaterThan(Set(canaries).intersection(dialer.dials.suffix(40).map(\.handed)).count, 0,
+                             "the canaries reused the handed numbers, so they watch them")
+        canaries.forEach { close($0) }
+        XCTAssertTrue(eventually { openDescriptorCount() <= before }, "descriptors leaked: \(openDescriptorCount() - before)")
         XCTAssertEqual(dialer.dials.filter(\.forwarded).count, 43)
     }
 

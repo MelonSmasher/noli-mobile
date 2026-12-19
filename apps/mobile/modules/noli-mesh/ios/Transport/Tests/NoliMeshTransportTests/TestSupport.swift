@@ -15,6 +15,8 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
         let forwarded: Bool
         /// The machine's end, closed by the test.
         let peer: Int32
+        /// The end the transport was handed (and must close exactly once).
+        let handed: Int32
     }
 
     private let lock = NSLock()
@@ -67,7 +69,7 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
             throw MeshFailure(code: "internal", message: "socketpair failed")
         }
         for end in ends { noSigPipe(end) }
-        let dial = Dial(instanceId: instanceId, forwarded: forwarded, peer: ends[1])
+        let dial = Dial(instanceId: instanceId, forwarded: forwarded, peer: ends[1], handed: ends[0])
         lock.withLock { recorded.append(dial) }
         if let serve {
             Thread { serve(dial) }.start()
