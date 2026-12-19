@@ -10,6 +10,7 @@ import {
   AuthProvidersManageScope,
   isManagedDriverAllowed,
   PROVIDER_DISPLAY_NAMES,
+  type AccountRecord,
   type ProviderAuthResponse,
   type ServerProvider,
 } from "@noli/contracts";
@@ -38,6 +39,14 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AutomaticSelectionSection } from "./AutomaticSelectionSection";
+import {
+  AccountRow,
+  AddAccountRow,
+  useAccountActions,
+  useHarnessAccounts,
+} from "./ProviderAccounts";
+import { providerAccountRows } from "./provider-accounts";
+import { RoutingSection } from "./RoutingSection";
 import { PrewalkSection } from "./PrewalkSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
 import { CLAUDE_DRIVER } from "./claude-accounts";
@@ -82,6 +91,7 @@ export function SettingsProviderAccountsRouteScreen() {
                   />
                 )}
               </SettingsSection>
+              <RoutingSection environment={environment} />
               <PrewalkSection environment={environment} />
               <AutomaticSelectionSection
                 environment={environment}
@@ -96,6 +106,82 @@ export function SettingsProviderAccountsRouteScreen() {
 }
 
 function EnvironmentProviders({
+  environment,
+  providers,
+}: {
+  readonly environment: SettingsTarget;
+  readonly providers: ReadonlyArray<ServerProvider>;
+}) {
+  const harnessAccounts = useHarnessAccounts(environment.environmentId);
+  if (harnessAccounts === null) {
+    return <OlderServerProviders environment={environment} providers={providers} />;
+  }
+  const { rows, others: otherProviders } = providerAccountRows(
+    providers,
+    harnessAccounts === "loading" ? [] : harnessAccounts,
+  );
+  const others = otherProviders.filter(canManageProvider);
+  return (
+    <>
+      {rows.map(({ account, provider, siblings }, index) => {
+        return provider !== undefined && canManageProvider(provider) ? (
+          <ManagedAccount
+            key={account.id}
+            environment={environment}
+            provider={provider}
+            account={account}
+            siblings={siblings}
+            divider={index > 0}
+          />
+        ) : (
+          <AccountRow
+            key={account.id}
+            environment={environment}
+            account={account}
+            siblings={siblings}
+            divider={index > 0}
+          />
+        );
+      })}
+      {others.map((provider, index) => (
+        <ProviderAccount
+          key={provider.instanceId}
+          environment={environment}
+          provider={provider}
+          divider={rows.length + index > 0}
+        />
+      ))}
+      {harnessAccounts === "loading" ? null : (
+        <View
+          className={rows.length + others.length > 0 ? "border-t border-border-subtle" : undefined}
+        >
+          <AddAccountRow environment={environment} />
+        </View>
+      )}
+    </>
+  );
+}
+
+function ManagedAccount(props: {
+  readonly environment: SettingsTarget;
+  readonly provider: ServerProvider;
+  readonly account: AccountRecord;
+  readonly siblings: number;
+  readonly divider: boolean;
+}) {
+  const manage = useAccountActions(props.environment.environmentId, props.account, props.siblings);
+  return (
+    <ProviderAccount
+      environment={props.environment}
+      provider={props.provider}
+      divider={props.divider}
+      manage={manage.actions.length > 0 ? manage : undefined}
+    />
+  );
+}
+
+/** A server without accounts: each provider instance signs in on its own. */
+function OlderServerProviders({
   environment,
   providers,
 }: {
@@ -159,10 +245,13 @@ function ProviderAccount({
   environment,
   provider,
   divider,
+  manage,
 }: {
   readonly environment: SettingsTarget;
   readonly provider: ServerProvider;
   readonly divider: boolean;
+  /** An account's own settings, offered beside its sign-in. */
+  readonly manage?: { readonly actions: MenuAction[]; readonly onAction: (id: string) => boolean };
 }) {
   const gt = useGT();
   const environmentId = environment.environmentId;
@@ -330,6 +419,7 @@ function ProviderAccount({
     );
   }
   function onMenuAction(id: string) {
+    if (manage?.onAction(id)) return;
     if (id === "signOut") signOut();
     // iOS keeps a disabled submenu's children selectable, so sign-in guards here too.
     else if (signInDisabled) return;
@@ -342,6 +432,7 @@ function ProviderAccount({
     else if (id === "change") startSignIn();
   }
   const accountActions: MenuAction[] = [
+    ...(manage?.actions ?? []),
     ...removeActions,
     ...(canSignIn
       ? [
@@ -372,6 +463,47 @@ function ProviderAccount({
         ]
       : []),
   ];
+  const signInControl =
+    canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
+      <Menu
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
+        title={gt`Sign in with`}
+        actions={[...methodActions, ...removeActions]}
+        onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
+      >
+        <ControlPill
+          variant="primary"
+          label={gt`Sign in`}
+          accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
+        />
+      </Menu>
+    ) : canSignIn && !signedIn ? (
+      <ControlPill
+        variant="primary"
+        label={usesCredentials ? gt`Connect` : gt`Sign in`}
+        accessibilityLabel={
+          usesCredentials
+            ? gt`Connect to ${{ provider: name }}`
+            : gt`Sign in to ${{ provider: name }}`
+        }
+        disabled={signInDisabled}
+        onPress={() => startSignIn()}
+      />
+    ) : null;
+  const optionsMenu = (actions: MenuAction[]) => (
+    <Menu
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={gt`${{ provider: name }} account options`}
+      title={name}
+      actions={actions}
+      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
+    >
+      <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ provider: name }} account options`} />
+    </Menu>
+  );
   const trailing = pending ? (
     <View className="h-11 w-11 items-center justify-center">
       <AppActivityIndicator colorClassName="accent-icon" />
@@ -396,44 +528,16 @@ function ProviderAccount({
         void run(() => cancel({ environmentId, input: { instanceId, flowId: state.flowId! } }));
       }}
     />
-  ) : signedIn && !active && accountActions.length > 0 ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`${{ provider: name }} account options`}
-      title={name}
-      actions={accountActions}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill icon="ellipsis" accessibilityLabel={gt`${{ provider: name }} account options`} />
-    </Menu>
-  ) : canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (
-    <Menu
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-      title={gt`Sign in with`}
-      actions={[...methodActions, ...removeActions]}
-      onPressAction={({ nativeEvent }) => onMenuAction(nativeEvent.event)}
-    >
-      <ControlPill
-        variant="primary"
-        label={gt`Sign in`}
-        accessibilityLabel={gt`Sign in to ${{ provider: name }}`}
-      />
-    </Menu>
-  ) : canSignIn && !signedIn ? (
-    <ControlPill
-      variant="primary"
-      label={usesCredentials ? gt`Connect` : gt`Sign in`}
-      accessibilityLabel={
-        usesCredentials
-          ? gt`Connect to ${{ provider: name }}`
-          : gt`Sign in to ${{ provider: name }}`
-      }
-      disabled={signInDisabled}
-      onPress={() => startSignIn()}
-    />
+  ) : signedIn && !active ? (
+    accountActions.length > 0 ? (
+      optionsMenu(accountActions)
+    ) : null
+  ) : signInControl !== null || manage !== undefined ? (
+    // An account not signed in still offers its own settings beside the sign-in.
+    <View className="flex-row items-center gap-2">
+      {signInControl}
+      {manage !== undefined ? optionsMenu(manage.actions) : null}
+    </View>
   ) : null;
   return (
     <View className={divider ? "border-t border-border-subtle" : undefined}>
@@ -512,7 +616,10 @@ function ProviderAccount({
           ) : null}
           {showCallback ? (
             <>
-              {field("callback", gt`Final localhost URL`, false)}
+              {/* Claude Code's remote sign-in ends on claude.ai's code page, not a localhost URL. */}
+              {provider.driver === "claudeAgent"
+                ? field("callback", gt`Paste the code`, true)
+                : field("callback", gt`Final localhost URL`, false)}
               <SettingsActionRow
                 icon="arrow.right"
                 label={gt`Continue`}
