@@ -97,7 +97,7 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
-import { useEnvironmentScopeDenied } from "../../state/session";
+import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
@@ -401,10 +401,13 @@ function ThreadSettingsSessionProvider(
   }).favorites;
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "model favorites update");
   const canWriteSettings = !useEnvironmentScopeDenied(props.environmentId, AuthSettingsWriteScope);
+  // The legacy migration writes on its own, so it waits for the grant rather than its absence.
+  const grantsSettingsWrite = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- writes the one-time legacy model favorites migration to server settings once per connection
   useEffect(() => {
     if (
       !props.environmentId ||
+      !grantsSettingsWrite ||
       !settings ||
       !AsyncResult.isSuccess(preferences) ||
       connectionGeneration === null ||
@@ -417,6 +420,7 @@ function ThreadSettingsSessionProvider(
     void saveSettings({ environmentId: props.environmentId, input: { patch } });
   }, [
     connectionGeneration,
+    grantsSettingsWrite,
     legacyFavorites,
     preferences,
     props.environmentId,

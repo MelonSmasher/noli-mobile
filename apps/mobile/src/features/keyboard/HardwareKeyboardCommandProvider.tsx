@@ -25,6 +25,12 @@ import { NoliKeyboardCommands } from "../../native/NoliKeyboardCommands";
 import { useThreadShell } from "../../state/entities";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { useSurfaceDenials } from "../../state/surface-access";
+import {
+  AuthFilesystemReadScope,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+} from "@noli/contracts";
+import { readEnvironmentScopeDenied } from "../../state/session";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -191,13 +197,24 @@ export function HardwareKeyboardCommandProvider({
 
       const thread = parseActiveThreadPath(pathname);
       if (!thread) return;
-      if (command === "files" && !/\/files(?:\/|$)/.test(pathname)) {
+      if (
+        command === "files" &&
+        !/\/files(?:\/|$)/.test(pathname) &&
+        !readEnvironmentScopeDenied(thread.environmentId, AuthFilesystemReadScope)
+      ) {
         navigation.navigate("ThreadFiles", thread);
       }
       if (command === "agents") {
         navigation.navigate("ThreadAgents", thread);
       }
-      if (command === "terminal" && !/\/terminal(?:\/|$)/.test(pathname)) {
+      if (
+        command === "terminal" &&
+        !/\/terminal(?:\/|$)/.test(pathname) &&
+        !(
+          readEnvironmentScopeDenied(thread.environmentId, AuthTerminalReadScope) &&
+          readEnvironmentScopeDenied(thread.environmentId, AuthTerminalOperateScope)
+        )
+      ) {
         navigation.navigate("ThreadTerminal", thread);
       }
       if (command === "review" && !/\/review(?:\/|$)/.test(pathname)) {

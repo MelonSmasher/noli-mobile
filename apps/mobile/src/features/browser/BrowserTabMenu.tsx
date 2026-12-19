@@ -19,7 +19,7 @@ import { Menu } from "../../components/ui/Menu";
 import { m } from "../../i18n/messages";
 import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { previewEnvironment } from "../../state/preview";
-import { useEnvironmentScopeDenied } from "../../state/session";
+import { readEnvironmentScopeDenied, useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { browserTabUrl, loopbackUrlForDevice } from "./browserTabs";
 import { useOpenLocalPreview } from "./useOpenLocalPreview";
@@ -159,6 +159,8 @@ export function BrowserTabMenu({
   ];
 
   const run = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
+    // A menu opened before the session answered can still hold these actions.
+    if (readEnvironmentScopeDenied(environmentId, AuthPreviewOperateScope)) return;
     const result = await adjust({ environmentId, input: { ...target, ...change } });
     if (result._tag === "Failure") Dialog.alert(m(msg("Could not change this browser tab")));
   };
@@ -188,7 +190,7 @@ export function BrowserTabMenu({
     }
     if (id.startsWith("viewport:")) {
       const option = VIEWPORTS.find((candidate) => `viewport:${candidate.id}` === id);
-      if (!option) return;
+      if (!option || readEnvironmentScopeDenied(environmentId, AuthPreviewOperateScope)) return;
       void resize({ environmentId, input: { ...target, viewport: option.setting } }).then(
         (result) => {
           if (result._tag === "Failure") Dialog.alert(m(msg("Could not change the viewport")));

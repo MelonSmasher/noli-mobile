@@ -1,4 +1,5 @@
 import {
+  authScopeResponse,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
@@ -9,12 +10,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { canSavePlan } from "./planSave";
 
-// Mesh sessions name their permissions outright; a chat-only one leaves file writes out. (Bare
-// legacy scopes would imply file writes from orchestration:operate.)
-const session = (permissions: AuthSessionState["permissions"]): AuthSessionState => ({
+// As the server answers: legacy scopes plus the exact permissions (authScopeResponse). A chat-only
+// Mesh session's permissions leave file writes out.
+const session = (permissions: Parameters<typeof authScopeResponse>[0]): AuthSessionState => ({
   authenticated: true,
-  scopes: [],
-  permissions,
+  ...authScopeResponse(permissions),
   auth: {
     policy: "remote-reachable",
     bootstrapMethods: [],
@@ -39,5 +39,19 @@ describe("saving a proposed plan to the workspace", () => {
 
   it("is refused until the session is known", () => {
     expect(canSavePlan(null, "/work/repo")).toBe(false);
+  });
+
+  it("falls back to legacy scopes from an old server, where operating implies writing files", () => {
+    const legacy: AuthSessionState = {
+      authenticated: true,
+      scopes: [AuthOrchestrationOperateScope],
+      auth: {
+        policy: "remote-reachable",
+        bootstrapMethods: [],
+        sessionMethods: [],
+        sessionCookieName: "session",
+      },
+    };
+    expect(canSavePlan(legacy, "/work/repo")).toBe(true);
   });
 });
