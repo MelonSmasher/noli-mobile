@@ -303,6 +303,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const keepStarting = FiberHandle.run(starting, retryStart, { onlyIfMissing: true });
 
   const startNode = Effect.gen(function* () {
+    // Never in the background: a command before the first foreground starts nothing.
+    if (!(yield* Ref.get(foreground))) return;
     if ((yield* ensureStarted) !== undefined || START_FINAL.has(startFailure ?? "")) return;
     yield* keepStarting;
   });
@@ -451,7 +453,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       return {
         machines: [
           ...latest.machines.filter((machine) => machine.instanceId !== instanceId),
-          { instanceId, environmentId, label, enabled: previous?.enabled ?? switchedOn },
+          // Off if either says so: the machine's own switch, or the retired binding's it takes over.
+          { instanceId, environmentId, label, enabled: (previous?.enabled ?? true) && switchedOn },
         ],
         retired:
           previous !== undefined && previous.environmentId !== environmentId
@@ -667,13 +670,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* routeOf(instanceId)).token !== answer.token) {
       // A new token, the first included, can mean the server was restarted or recreated under a
       // new environment since the descriptor was read: it is read again before the token is used.
+      // Until then it forwards no more, whatever ends this turn: the listener would lead to a
+      // server nobody has read.
       yield* toggle(verified, instanceId, false);
+      if ((yield* Ref.get(live)).has(instanceId)) yield* stopForwarding(machine);
       const unverified = yield* verify(instanceId, name);
-      if (unverified !== null) {
-        // Unchecked, it forwards no more: the listener would lead to a server nobody has read.
-        yield* stopForwarding(machine);
-        return unverified;
-      }
+      if (unverified !== null) return unverified;
       if ((yield* machineFor(instanceId))?.environmentId !== machine.environmentId) {
         // Moved: the retired binding stays suspended, and the next turn takes a fresh session.
         return { _tag: "again", after: "once" } satisfies Step as Step;
@@ -951,9 +953,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     const current = yield* machineFor(event.instanceId);
     if (current === undefined || (yield* Ref.get(held)).has(event.instanceId)) return;
     if (event.reason === "denied") {
-      // A denied dial is final (section 5.2's error table): no session asks it again.
-      yield* settle(current, { _tag: "denied" });
-      yield* toggle(settled, event.instanceId, true);
+      // Suspended and refusing at once, then confirmed by one session (the module's contract): an
+      // event from before a Forget and a new pairing costs a session, never a working machine.
+      // The session's own denial is the verdict, and it stands.
+      yield* stopForwarding(current);
+      yield* startLoop(event.instanceId, current.label);
       return;
     }
     // Unbound: the listener refuses on port 0. Suspend, bind it again, then let a fresh session decide.

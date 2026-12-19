@@ -217,6 +217,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
  * connectable unless its listener forwards, and a retired binding never is.
  */
 const makeRegistry = (
+  storedNow: () => MeshMachinesDocument,
   forwarding: ReadonlySet<string>,
   refusing: { check: (instanceId: string) => void; forwarding: (instanceId: string) => void },
   {
@@ -263,7 +264,9 @@ const makeRegistry = (
     };
     // A listener forwards only for a machine whose own registration the registry holds.
     refusing.forwarding = (instanceId) => {
-      if (![...entries.values()].some((entry) => entry.connectionId === `mesh:${instanceId}`)) {
+      const bound = storedNow().machines.find((machine) => machine.instanceId === instanceId);
+      const entry = bound === undefined ? undefined : entries.get(bound.environmentId);
+      if (entry?.connectionId !== `mesh:${instanceId}`) {
         violations.push(`mesh:${instanceId} forwards before its registration is installed`);
       }
     };
@@ -415,12 +418,13 @@ const run = <E>(
       const reads = yield* Queue.unbounded<boolean>();
       const saves = yield* Queue.unbounded<MeshMachinesDocument>();
       const driver = makeNative(fake, sessions);
+      const memory = memoryStore(initial, fake, reads, saves);
       const { registry, snapshots, installs, changes, violations } = yield* makeRegistry(
+        memory.current,
         driver.forwarding,
         driver.refusing,
         fake,
       );
-      const memory = memoryStore(initial, fake, reads, saves);
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
           Layer.mergeAll(
@@ -1195,16 +1199,19 @@ describe("the Mesh route follower", () => {
     );
   });
 
-  it.effect("settles a machine whose forwarded dial was denied, without asking it again", () => {
+  it.effect("confirms a denied forwarded dial with one session, then settles it", () => {
     let release: (answer: ExchangeAnswer) => void = () => undefined;
     let sessionsAsked = 0;
     return run(
       fake({
-        // The second session is still out when the denial comes; it is granted too late.
+        // The second session is still out when the denial comes, and granted too late; the
+        // session that confirms the denial is denied.
         session: () => {
           sessionsAsked += 1;
           if (sessionsAsked === 1) return Promise.resolve(guardedGrant);
-          return new Promise<ExchangeAnswer>((resolve) => (release = resolve));
+          if (sessionsAsked === 2)
+            return new Promise<ExchangeAnswer>((resolve) => (release = resolve));
+          return Promise.reject(nativeFailure("denied"));
         },
       }),
       stored(),
@@ -1221,7 +1228,7 @@ describe("the Mesh route follower", () => {
           );
           release(guardedGrant);
           yield* TestClock.adjust("5 minutes");
-          expect(sessionsAsked).toBe(2);
+          expect(sessionsAsked).toBe(3);
           expect(driver.calls.filter((call) => call === "forward a true")).toHaveLength(1);
         }),
     );
@@ -1849,7 +1856,7 @@ describe("the Mesh route follower", () => {
   /** Sessions that answer with a new token from the second on, as a restarted server does. */
   const rotating = () => {
     let asked = 0;
-    return async () => {
+    return async (_instanceId?: string) => {
       asked += 1;
       return asked === 1
         ? guardedGrant
@@ -1878,10 +1885,14 @@ describe("the Mesh route follower", () => {
 
   it.effect("settles a denial on the machine's current environment when it moves meanwhile", () => {
     let descriptorsRead = 0;
+    let denying = false;
+    const granting = rotating();
     const save = heldSave();
     return run(
       fake({
-        session: rotating(),
+        // Once the denial is sent, the machine denies the session that confirms it.
+        session: (instanceId) =>
+          denying ? Promise.reject(nativeFailure("denied")) : granting(instanceId),
         // The rotated token finds the machine's server recreated under another environment.
         descriptor: async () => {
           descriptorsRead += 1;
@@ -1897,6 +1908,7 @@ describe("the Mesh route follower", () => {
           // A denial while the move is being saved: settled on the new binding; the retired one
           // stays suspended (the registry fake records any resume of it).
           yield* Effect.promise(() => save.started);
+          denying = true;
           driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
           yield* Effect.yieldNow;
           yield* Effect.yieldNow;
@@ -2096,16 +2108,27 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("suspends a live machine as its verdict comes", () =>
-    run(fake(), stored(), ({ driver, snapshots, changes }) =>
-      Effect.gen(function* () {
-        yield* until(changes, `resume ${envA}`);
-        driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
-        yield* until(changes, `suspend ${envA}`);
-        yield* verdictFor(snapshots, envA);
+  it.effect("suspends a live machine as its verdict comes", () => {
+    let sessionsAsked = 0;
+    return run(
+      fake({
+        session: () => {
+          sessionsAsked += 1;
+          return sessionsAsked === 1
+            ? Promise.resolve(guardedGrant)
+            : Promise.reject(nativeFailure("denied"));
+        },
       }),
-    ),
-  );
+      stored(),
+      ({ driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
+          yield* until(changes, `suspend ${envA}`);
+          yield* verdictFor(snapshots, envA);
+        }),
+    );
+  });
 
   it.live("installs a verdict the registry could not take at first, without asking again", () =>
     run(
@@ -2321,6 +2344,118 @@ describe("the Mesh route follower", () => {
           yield* follower.retry(envA);
           yield* until(changes, `suspend ${envA}`);
           expect(driver.forwarding.has(A)).toBe(false);
+        }),
+    );
+  });
+
+  it.effect("confirms a late denial with one session: a machine that still accepts goes on", () =>
+    run(fake(), stored(), ({ driver, snapshots, changes, sessions }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        yield* Queue.take(sessions);
+        // From before a Forget and a new pairing, say: suspended at once, then asked once.
+        driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
+        yield* until(changes, `suspend ${envA}`);
+        yield* Queue.take(sessions);
+        yield* until(changes, `resume ${envA}`);
+        const latest = yield* Queue.take(snapshots);
+        expect(machineIn(latest, envA)?.unsupported).toBeUndefined();
+      }),
+    ),
+  );
+
+  it.effect("stops forwarding at a new token, though the check that follows is cut short", () => {
+    let descriptorsRead = 0;
+    let asked: () => void = () => undefined;
+    const rotatedRead = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        session: rotating(),
+        // Read before and after the first grant; the rotated token's read never ends, and every
+        // later one fails.
+        descriptor: (): Promise<ExchangeAnswer> => {
+          descriptorsRead += 1;
+          if (descriptorsRead <= 2) return Promise.resolve(descriptor(envA, "Studio"));
+          if (descriptorsRead === 3) {
+            asked();
+            return new Promise(() => undefined);
+          }
+          return Promise.resolve({ status: 503, body: "" });
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          yield* Effect.promise(() => rotatedRead);
+          // Retry cuts the check short; the next loop's read fails.
+          yield* follower.retry(envA);
+          yield* until(changes, `suspend ${envA}`);
+          expect(driver.forwarding.has(A)).toBe(false);
+        }),
+    );
+  });
+
+  it.effect(
+    "keeps a retired environment's switch off when its own machine comes back to it",
+    () => {
+      let descriptorsRead = 0;
+      return run(
+        fake({
+          session: rotating(),
+          // Read twice for the first grant in env A, twice more in env B, then env A again.
+          descriptor: async () => {
+            descriptorsRead += 1;
+            return descriptor(descriptorsRead <= 2 || descriptorsRead >= 5 ? envA : envB, "Studio");
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes, saves, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* follower.retry(envA);
+            yield* until(changes, `resume ${envB}`);
+            // Env A is retired now; the user switches it off.
+            yield* follower.setEnabled(envA, false);
+            yield* until(changes, `disable ${envA}`);
+            driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+            driver.emitLifecycle({
+              phase: "foreground",
+              epoch: "4",
+              listeners: [{ instanceId: A, port: 50_001 }],
+            });
+            let latest = yield* Queue.take(saves);
+            while (latest.machines[0]?.environmentId !== envA) latest = yield* Queue.take(saves);
+            expect(current().machines).toEqual([
+              { instanceId: A, environmentId: envA, label: "Studio", enabled: false },
+            ]);
+          }),
+      );
+    },
+  );
+
+  it.effect("starts no node for a Retry before the first foreground", () => {
+    let starts = 0;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          return { forwardedDial: true };
+        },
+        lifecycle: async () => ({ phase: "background", epoch: "1", listeners: [] }),
+      }),
+      stored(),
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `suspend ${envA}`);
+          yield* follower.retry(envA);
+          yield* until(changes, `retry ${envA}`);
+          // Whatever Retry set going has had its turn.
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(starts).toBe(0);
         }),
     );
   });
