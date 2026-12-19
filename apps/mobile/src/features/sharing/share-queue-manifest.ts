@@ -121,6 +121,11 @@ export interface QueueFolder {
   readonly parked: boolean;
   /** Failed a moment ago: no automatic read takes it (the same return to Noli), only Retry. */
   readonly settling?: boolean;
+  /**
+   * Its last import was taken and never finished: the app ended during it, perhaps because of it.
+   * No automatic read takes it again; a launch reports it, for the user to retry or discard.
+   */
+  readonly interrupted?: boolean;
 }
 
 /** A share the extension is still writing never takes this long; one left longer was killed. */
@@ -147,8 +152,10 @@ export interface QueuePlan {
   readonly remove: ReadonlyArray<string>;
   /** Shares waiting to be imported on their own: readable, not parked and not settling. */
   readonly waiting: number;
-  /** Parked shares (readable, not settling). */
+  /** Parked and interrupted shares (readable, not settling): what only a launch or Retry takes. */
   readonly parked: number;
+  /** The oldest share whose last import was interrupted. */
+  readonly interrupted: { readonly folder: string; readonly share: QueuedShare } | null;
 }
 
 /**
@@ -166,6 +173,7 @@ export function planShareQueue(
   let next: QueuePlan["next"] = null;
   // The oldest parked share, taken only when no other share waits: a share just sent comes first.
   let nextParked: QueuePlan["next"] = null;
+  let interrupted: QueuePlan["interrupted"] = null;
   const remove: string[] = [];
   let waiting = 0;
   let parked = 0;
@@ -186,12 +194,18 @@ export function planShareQueue(
       continue;
     }
     if (folder.settling !== true) {
-      if (folder.parked) parked += 1;
+      if (folder.parked || folder.interrupted === true) parked += 1;
       else waiting += 1;
     }
     const candidate = { folder: folder.name, share, parked: folder.parked };
     if (read.only !== undefined) {
       if (folder.name === read.only) next = candidate;
+      continue;
+    }
+    if (folder.interrupted === true) {
+      if (interrupted === null || share.createdMs < interrupted.share.createdMs) {
+        interrupted = { folder: folder.name, share };
+      }
       continue;
     }
     if (folder.settling === true) continue;
@@ -206,7 +220,7 @@ export function planShareQueue(
     }
     if (next === null || share.createdMs < next.share.createdMs) next = candidate;
   }
-  return { next: next ?? nextParked, remove, waiting, parked };
+  return { next: next ?? nextParked, remove, waiting, parked, interrupted };
 }
 
 /** What a read of the queue found: its next share (if any) and the counts. */
@@ -232,4 +246,20 @@ export function nextQueueReadAfter(read: QueueRead, plan: QueueCounts): QueueRea
 /** Shares a read can take: those waiting, and parked ones when it may take them. */
 export function queuedShareCountFor(read: QueueRead, plan: QueueCounts): number {
   return plan.waiting + (read.includeParked ? plan.parked : 0);
+}
+
+/**
+ * The interrupted share a read reports instead of trying it again (an import that ends the app
+ * would do so at every launch): at launch, once no other share waits.
+ */
+export function interruptedShareToReport<Interrupted>(
+  read: QueueRead,
+  plan: {
+    readonly next: { readonly parked: boolean } | null;
+    readonly interrupted: Interrupted | null;
+  },
+): Interrupted | null {
+  const report =
+    read.includeParked && read.only === undefined && (plan.next === null || plan.next.parked);
+  return report ? plan.interrupted : null;
 }

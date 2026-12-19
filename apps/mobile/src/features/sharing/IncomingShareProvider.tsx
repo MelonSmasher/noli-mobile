@@ -26,6 +26,7 @@ import {
 } from "./incoming-share-model";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
 import {
+  interruptedShareToReport,
   nextQueueReadAfter,
   planShareQueue,
   queuedShareCountFor,
@@ -100,6 +101,10 @@ let queuedShare: {
 /** After this many import attempts a share is parked: tried again only at launch or on Retry. */
 const QUEUED_SHARE_ATTEMPTS = 3;
 const ATTEMPTS_FILE = ".import-attempts";
+/** Present while a share's import runs; left behind, the import was interrupted. */
+const IMPORTING_FILE = ".importing";
+/** The share folder whose import this run is doing, if any. */
+let importingFolder: string | null = null;
 /** A share that failed this recently is left alone by an automatic read: the same return to Noli. */
 const SHARE_RETURN_SETTLE_MS = 2_000;
 /** Import attempts and failures in this run, behind each share's counter file. */
@@ -161,7 +166,7 @@ function planQueue(read: QueueRead) {
   const { Directory, File, Paths } =
     require("expo-file-system") as typeof import("expo-file-system");
   const queue = sharesQueue();
-  if (!queue?.exists) return { next: null, waiting: 0, parked: 0 };
+  if (!queue?.exists) return { next: null, waiting: 0, parked: 0, interrupted: null };
   const folders = queue
     .list()
     .filter((entry) => Paths.info(entry.uri).isDirectory === true)
@@ -179,6 +184,8 @@ function planQueue(read: QueueRead) {
             shareFailures.count(entry.name, countedAttempts(new File(directory, ATTEMPTS_FILE))) >=
               QUEUED_SHARE_ATTEMPTS,
           settling: share && shareFailures.settling(entry.name),
+          interrupted:
+            share && entry.name !== importingFolder && new File(directory, IMPORTING_FILE).exists,
         },
       };
     });
@@ -206,6 +213,14 @@ function planQueue(read: QueueRead) {
           },
     waiting: plan.waiting,
     parked: plan.parked,
+    interrupted:
+      plan.interrupted === null
+        ? null
+        : {
+            ...plan.interrupted,
+            directory: folders.find(({ folder }) => folder.name === plan.interrupted!.folder)!
+              .directory,
+          },
   };
 }
 
@@ -228,6 +243,21 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
   const plan = planQueue(read);
   nextQueueRead = nextQueueReadAfter(read, plan);
   const { next } = plan;
+  const interrupted = interruptedShareToReport(read, plan);
+  if (interrupted !== null) {
+    nextQueueRead = { includeParked: false };
+    throw queuedShareKept(
+      {
+        folder: interrupted.folder,
+        names: shareNames(interrupted.share),
+        delete: () => {
+          interrupted.directory.delete();
+          shareFailures.forget(interrupted.folder);
+        },
+      },
+      new Error("A queued share's last import did not finish."),
+    );
+  }
   if (next === null) return [];
   const { directory, folder, share } = next;
   if (share.payloads.length === 0) {
@@ -236,8 +266,15 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
     throw new Error(leftOutMessage(share.leftOut));
   }
   const { File } = require("expo-file-system") as typeof import("expo-file-system");
-  // Counted before its files are read, so an import that ends the app (out of memory on a large
-  // file) still counts toward parking instead of being retried first at every launch.
+  // Marked and counted before its files are read: if the import ends the app (out of memory on a
+  // large file), the next launch reports the share instead of trying it again.
+  const importingFile = new File(directory, IMPORTING_FILE);
+  try {
+    if (!importingFile.exists) importingFile.create();
+  } catch (error) {
+    console.warn("[incoming-share] could not mark a queued share's import", error);
+  }
+  importingFolder = folder;
   const attemptsFile = new File(directory, ATTEMPTS_FILE);
   const attempts = shareFailures.take(folder, countedAttempts(attemptsFile));
   try {
@@ -249,19 +286,33 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
   queuedShare = {
     id: share.id,
     folder,
-    names: share.payloads.flatMap((payload) => {
-      const name = (payload as { readonly originalName?: string | null }).originalName;
-      return typeof name === "string" && name !== "" ? [name] : [];
-    }),
+    names: shareNames(share),
     leftOut: share.leftOut,
     expectedBytes: share.expectedBytes,
-    failed: () => shareFailures.failed(folder),
+    failed: () => {
+      shareFailures.failed(folder);
+      importingFolder = null;
+      try {
+        if (importingFile.exists) importingFile.delete();
+      } catch (error) {
+        console.warn("[incoming-share] could not end a queued share's import", error);
+      }
+    },
     delete: () => {
       directory.delete();
       shareFailures.forget(folder);
+      importingFolder = null;
     },
   };
   return share.payloads;
+}
+
+/** A share's files' names, to say which share failed. */
+function shareNames(share: { readonly payloads: ReadonlyArray<SharePayload> }): string[] {
+  return share.payloads.flatMap((payload) => {
+    const name = (payload as { readonly originalName?: string | null }).originalName;
+    return typeof name === "string" && name !== "" ? [name] : [];
+  });
 }
 
 function leftOutMessage(leftOut: ReadonlyArray<LeftOutShareItem>): string {
@@ -274,7 +325,19 @@ function leftOutMessage(leftOut: ReadonlyArray<LeftOutShareItem>): string {
 function clearQueuedShare(): void {
   const share = queuedShare;
   queuedShare = null;
-  share?.delete();
+  if (share === null) return;
+  share.delete();
+  tookQueuedShare = true;
+}
+
+/** Whether this refresh imported a queued share (and deleted its folder). */
+let tookQueuedShare = false;
+
+/** Ends this refresh's import: a share still held here did not import, and stays queued. */
+function settleQueuedImport(): void {
+  const share = queuedShare;
+  queuedShare = null;
+  share?.failed();
 }
 
 /** Shares the next read of the queue can take: those waiting, and parked ones while a launch may. */
@@ -423,7 +486,6 @@ const incomingShareInbox = new IncomingShareInbox({
       // few failures it is parked, tried again only at launch or on Retry, until the user
       // discards it.
       await rollback();
-      share.failed();
       throw queuedShareKept(share, tracked.failures[0]);
     }
     // Items the extension listed but could not copy are named in the draft's warnings.
@@ -583,16 +645,17 @@ let refreshFailureShown = false;
 // passed, so it queues one more refresh instead of joining the running one.
 const refreshIncomingShares = coalescedRun(async () => {
   const enabled = receiveSharingEnabled();
+  tookQueuedShare = false;
   try {
-    const queuedBefore = enabled && Platform.OS === "ios" ? queuedShareCount() : 0;
     publish(await incomingShareInbox.refresh({ ingestNative: enabled }));
+    settleQueuedImport();
     // The extension may have queued several shares; each refresh takes one, and the next runs
-    // only if this one took one off the queue.
-    if (enabled && Platform.OS === "ios") {
-      const waiting = queuedShareCount();
-      if (waiting > 0 && waiting < queuedBefore) void refreshIncomingShares();
+    // only if this one took one off the queue (so the chain ends) and another can be taken.
+    if (enabled && Platform.OS === "ios" && tookQueuedShare && queuedShareCount() > 0) {
+      void refreshIncomingShares();
     }
   } catch (cause) {
+    settleQueuedImport();
     const persisted = await incomingShareInbox.refresh({ ingestNative: false }).catch(() => null);
     publish(persisted ?? snapshot.drafts);
     reportRefreshFailure(cause);

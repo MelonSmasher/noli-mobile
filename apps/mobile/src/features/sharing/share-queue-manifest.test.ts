@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   ABANDONED_PARTIAL_MS,
+  interruptedShareToReport,
   UNREADABLE_SHARE_MS,
   nextQueueReadAfter,
   planShareQueue,
@@ -176,6 +177,43 @@ describe("planning the queue", () => {
     ];
     const launch = planShareQueue(folders, NOW, (folder) => folder, { includeParked: true });
     expect(nextQueueReadAfter({ includeParked: true }, launch)).toEqual({ includeParked: false });
+  });
+
+  it("never tries an interrupted import again on its own: a launch reports it", () => {
+    let folders = [
+      {
+        name: "crashed",
+        modifiedMs: NOW,
+        manifest: manifest("crashed", 1),
+        parked: false,
+        interrupted: true,
+      },
+      { name: "parked", modifiedMs: NOW, manifest: manifest("parked", 2), parked: true },
+      { name: "sent", modifiedMs: NOW, manifest: manifest("sent", 3), parked: false },
+    ];
+    const at = (read: QueueRead) => planShareQueue(folders, NOW, (folder) => folder, read);
+    // A launch takes the share sent with it first, and keeps its allowance.
+    let read: QueueRead = { includeParked: true };
+    const first = at(read);
+    expect(first.next?.folder).toBe("sent");
+    expect(interruptedShareToReport(read, first)).toBeNull();
+    read = nextQueueReadAfter(read, first);
+    folders = folders.filter((folder) => folder.name !== "sent"); // imported
+    // Then it reports the interrupted share rather than trying it or the parked one.
+    const second = at(read);
+    expect(queuedShareCountFor(read, second)).toBe(2);
+    expect(interruptedShareToReport(read, second)?.folder).toBe("crashed");
+    // Any number of launches: reported, never taken; automatic reads leave it alone.
+    for (let launch = 0; launch < 5; launch += 1) {
+      const plan = at({ includeParked: true });
+      expect(plan.next?.folder).not.toBe("crashed");
+      expect(interruptedShareToReport({ includeParked: true }, plan)?.folder).toBe("crashed");
+    }
+    const automatic = at({ includeParked: false });
+    expect(automatic.next).toBeNull();
+    expect(interruptedShareToReport({ includeParked: false }, automatic)).toBeNull();
+    // Retry from the report takes it.
+    expect(at({ includeParked: false, only: "crashed" }).next?.folder).toBe("crashed");
   });
 
   it("leaves a share that failed a moment ago to Retry", () => {
