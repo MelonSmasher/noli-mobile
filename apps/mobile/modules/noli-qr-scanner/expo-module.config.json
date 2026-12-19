@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliQrScannerModule"],
+    "podspecPath": "NoliQrScanner.podspec"
+  },
+  "android": {
+    "modules": ["codes.noli.mobile.qrscanner.NoliQrScannerModule"]
+  }
+}

@@ -34,7 +34,7 @@ export function MeshPairingRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        <PairingFlow onDone={done} />
+        <PairingFlow onDone={done} scanCodes />
       </ScrollView>
     </View>
   );

@@ -185,6 +185,7 @@ function FirstRunPairing(props: {
         endedPaired={endedPaired}
       />
       <PairingFlow
+        scanCodes
         onStep={(next: PairingFlowStep, outcome?: PairingOutcome) => {
           const nextEnded = next === "ended" ? (outcome ?? null) : null;
           setEnded(nextEnded);
