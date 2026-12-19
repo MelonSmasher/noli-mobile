@@ -41,7 +41,7 @@ import {
   removePersistedComposerAttachmentFile,
   removeTemporaryPhoto,
 } from "../../lib/composerImages";
-import { subscribeAppActive } from "../../lib/appState";
+import { subscribeAppReturn } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
@@ -631,7 +631,7 @@ function reportRefreshFailure(cause: unknown) {
           nextQueueRead =
             kept === undefined
               ? { includeParked: true }
-              : { includeParked: false, only: kept.folder };
+              : { includeParked: nextQueueRead.includeParked, only: kept.folder };
           void refreshIncomingShares();
         },
       },
@@ -690,7 +690,9 @@ export function presentPendingIncomingShare(): void {
 export function startIncomingShareInbox(): () => void {
   void refreshIncomingShares();
   if (!receiveSharingEnabled()) return () => {};
-  const unsubscribeActive = subscribeAppActive(() => {
+  // A return from the background, not a passing inactive state (Control Center, a Face ID sheet):
+  // each refresh tries a kept share again and counts an attempt.
+  const unsubscribeActive = subscribeAppReturn(() => {
     void refreshIncomingShares();
   });
   if (Platform.OS !== "ios") return unsubscribeActive;

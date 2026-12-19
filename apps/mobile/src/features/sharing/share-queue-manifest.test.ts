@@ -171,6 +171,24 @@ describe("planning the queue", () => {
     expect(read).toEqual({ includeParked: false });
   });
 
+  it("keeps a launch's parked allowance across a Retry", () => {
+    const folders = [
+      {
+        name: "failed",
+        modifiedMs: NOW,
+        manifest: manifest("failed", 1),
+        parked: false,
+        settling: true,
+      },
+      { name: "parked", modifiedMs: NOW, manifest: manifest("parked", 2), parked: true },
+    ];
+    const retry: QueueRead = { includeParked: true, only: "failed" };
+    const plan = planShareQueue(folders, NOW, (folder) => folder, retry);
+    expect(plan.next?.folder).toBe("failed");
+    expect(interruptedShareToReport(retry, plan)).toBeNull();
+    expect(nextQueueReadAfter(retry, plan)).toEqual({ includeParked: true });
+  });
+
   it("ends the launch's parked allowance when no parked share is left", () => {
     const folders = [
       { name: "sent", modifiedMs: NOW, manifest: manifest("sent", 1), parked: false },
