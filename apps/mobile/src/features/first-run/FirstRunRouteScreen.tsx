@@ -74,7 +74,10 @@ export function FirstRunRouteScreen() {
   // launch in that window must not open the first run again.
   // One write: a run marked done when its machine showed up reuses that save.
   const completion = useRef<Promise<unknown> | null>(null);
-  const markDone = () => (completion.current ??= save({ firstRunCompleted: true }));
+  const markDone = () => {
+    if (completion.current === null) completion.current = save({ firstRunCompleted: true });
+    return completion.current;
+  };
   // onDone, Continue to Chats and Back can all finish at once; only the first closes.
   const closing = useRef(false);
   const finish = async () => {
