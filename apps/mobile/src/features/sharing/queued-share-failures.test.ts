@@ -81,7 +81,7 @@ describe("import attempts on queued shares in this run", () => {
     expect(returns.failures.count("a", 0)).toBe(2);
   });
 
-  it("counts an attempt that never finished (the app ended mid-import) toward parking", () => {
+  it("counts an attempt that never finished toward parking (the provider also reports it as interrupted)", () => {
     const returns = setup();
     returns.share("a");
     returns.share("b");

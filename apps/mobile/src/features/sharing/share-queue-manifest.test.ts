@@ -187,6 +187,11 @@ describe("planning the queue", () => {
     expect(plan.next?.folder).toBe("failed");
     expect(interruptedShareToReport(retry, plan)).toBeNull();
     expect(nextQueueReadAfter(retry, plan)).toEqual({ includeParked: true });
+    // A Retry that takes the parked share itself uses the allowance up.
+    const parkedRetry: QueueRead = { includeParked: true, only: "parked" };
+    const parkedPlan = planShareQueue(folders, NOW, (folder) => folder, parkedRetry);
+    expect(parkedPlan.next?.folder).toBe("parked");
+    expect(nextQueueReadAfter(parkedRetry, parkedPlan)).toEqual({ includeParked: false });
   });
 
   it("ends the launch's parked allowance when no parked share is left", () => {

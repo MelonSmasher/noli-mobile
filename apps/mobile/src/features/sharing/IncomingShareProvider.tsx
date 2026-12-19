@@ -93,6 +93,8 @@ let queuedShare: {
   readonly names: ReadonlyArray<string>;
   readonly leftOut: ReadonlyArray<LeftOutShareItem>;
   readonly expectedBytes: Readonly<Record<string, number>>;
+  /** Its draft is stored: a kill from here on is not an interrupted import. */
+  readonly imported: () => void;
   /** Its import failed: a second refresh for the same return to Noli leaves it alone. */
   readonly failed: () => void;
   readonly delete: () => void;
@@ -275,6 +277,14 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
     console.warn("[incoming-share] could not mark a queued share's import", error);
   }
   importingFolder = folder;
+  const endImport = () => {
+    if (importingFolder === folder) importingFolder = null;
+    try {
+      if (importingFile.exists) importingFile.delete();
+    } catch (error) {
+      console.warn("[incoming-share] could not end a queued share's import", error);
+    }
+  };
   const attemptsFile = new File(directory, ATTEMPTS_FILE);
   const attempts = shareFailures.take(folder, countedAttempts(attemptsFile));
   try {
@@ -289,19 +299,15 @@ function getQueuedShare(): ReadonlyArray<SharePayload> {
     names: shareNames(share),
     leftOut: share.leftOut,
     expectedBytes: share.expectedBytes,
+    imported: endImport,
     failed: () => {
       shareFailures.failed(folder);
-      importingFolder = null;
-      try {
-        if (importingFile.exists) importingFile.delete();
-      } catch (error) {
-        console.warn("[incoming-share] could not end a queued share's import", error);
-      }
+      endImport();
     },
     delete: () => {
       directory.delete();
       shareFailures.forget(folder);
-      importingFolder = null;
+      if (importingFolder === folder) importingFolder = null;
     },
   };
   return share.payloads;
@@ -324,9 +330,10 @@ function leftOutMessage(leftOut: ReadonlyArray<LeftOutShareItem>): string {
 
 function clearQueuedShare(): void {
   const share = queuedShare;
-  queuedShare = null;
   if (share === null) return;
+  // Held until its folder is gone, so a failed delete is settled with the refresh.
   share.delete();
+  queuedShare = null;
   tookQueuedShare = true;
 }
 
@@ -497,6 +504,8 @@ const incomingShareInbox = new IncomingShareInbox({
           : { ...draft, warnings: [...draft.warnings, leftOutMessage(leftOut)] },
       // An attachment this app saved is deleted with its sealed copy, not only its working copy.
       cleanup: async () => {
+        // The draft is stored: from here a kill leaves the share to the replay, not a report.
+        share?.imported();
         await Promise.all(
           [...cleanupUris].map((uri) =>
             persistedUris.has(uri)

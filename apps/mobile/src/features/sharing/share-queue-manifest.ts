@@ -234,8 +234,11 @@ export type QueueCounts = Pick<QueuePlan, "waiting" | "parked"> & {
  * do not use it up. Every other read is followed by an automatic one.
  */
 export function nextQueueReadAfter(read: QueueRead, plan: QueueCounts): QueueRead {
-  // A Retry's read is followed by the read that was due (a launch's allowance stays).
-  if (read.only !== undefined) return { includeParked: read.includeParked };
+  // A Retry's read is followed by the read that was due: a launch's allowance stays, unless the
+  // Retry took the parked share itself.
+  if (read.only !== undefined) {
+    return { includeParked: read.includeParked && plan.next?.parked !== true };
+  }
   const keeps = read.includeParked && plan.next !== null && !plan.next.parked && plan.parked > 0;
   return keeps ? read : { includeParked: false };
 }
