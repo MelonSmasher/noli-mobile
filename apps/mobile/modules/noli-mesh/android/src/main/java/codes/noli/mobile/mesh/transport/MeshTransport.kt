@@ -1,8 +1,5 @@
 package codes.noli.mobile.mesh.transport
 
-import org.json.JSONException
-import org.json.JSONObject
-import org.json.JSONTokener
 import java.io.IOException
 import java.net.Socket
 
@@ -168,9 +165,19 @@ class MeshTransport(
   /**
    * The app is back. With [rebind] every listener is bound again (iOS only
    * needs it). Listeners stay refusing until a fresh guarded session lets
-   * each forward. Returns the new epoch and the listeners.
+   * each forward.
+   *
+   * [requestedAt] is [currentEpoch] read when the foreground was observed.
+   * The transition commits only if no background came since, so a
+   * foreground queued behind a busy worker never reopens the transport after
+   * a later background. Returns the new epoch and the listeners, or null
+   * when the transition was stale.
    */
-  fun enterForeground(rebind: Boolean): Pair<Long, List<MeshListenerInfo>> {
+  fun enterForeground(
+    rebind: Boolean,
+    requestedAt: Long
+  ): Pair<Long, List<MeshListenerInfo>>? {
+    if (currentEpoch != requestedAt) return null
     val moved = HashMap<String, Int>()
     if (rebind) {
       synchronized(bindLock) {
@@ -187,6 +194,7 @@ class MeshTransport(
       }
     }
     return synchronized(lock) {
+      if (epoch != requestedAt) return@synchronized null
       epoch += 1
       foreground = true
       epoch to
@@ -253,10 +261,9 @@ class MeshTransport(
           } else {
             runCatching {
               dialer.dial(instanceId, forwarded = false).use { stream ->
-                MeshExchange.perform(stream, request, options.exchange) {
-                  currentEpoch !=
-                    started
-                }
+                // A dial that completes after a background sends nothing:
+                // the stream carries this phone's identity.
+                MeshExchange.perform(stream, request, options.exchange) { currentEpoch != started }
               }
             }.mapFailure()
           }
@@ -306,15 +313,18 @@ class MeshTransport(
   ): Result<MeshExchangeResponse> {
     var event: MeshMachineEvent? = null
     var closing: List<MeshForwarder> = emptyList()
+    val response = result.getOrNull()
+    // Parsed before the lock: the body is the machine's, of any shape.
+    val guarded =
+      request.isSession && response != null && response.status == 200 && carriesGuard(response.body)
     val outcome =
       synchronized(lock) {
         if (epoch != started) return@synchronized Result.failure(MeshFailure.cancelled())
         val machine = machines[instanceId] ?: return@synchronized result
-        val response = result.getOrNull()
         val failure = result.exceptionOrNull() as? MeshFailure
         when {
           response != null && request.isSession -> {
-            if (response.status == 200 && carriesGuard(response.body)) {
+            if (guarded) {
               machine.guardEpoch = epoch
             } else {
               // The machine answered without the guard: whatever it granted before no longer counts.
@@ -399,17 +409,22 @@ class MeshTransport(
       ) {
         return@onFailure forwarder.close()
       }
-      forwarder.reject(denied = true)
+      // A denial counts only in the epoch its dial started in: a stale one
+      // must not revoke a grant the machine made since.
+      var current = false
       var event: MeshMachineEvent? = null
       val closing =
         synchronized(lock) {
-          val machine = machines[instanceId] ?: return@synchronized emptyList()
+          val machine = machines[instanceId]
+          if (epoch != started || machine == null) return@synchronized emptyList()
+          current = true
           machine.guardEpoch = 0
           if (machine.mode != MeshListenerMode.FORWARDING) return@synchronized emptyList()
           machine.mode = MeshListenerMode.REFUSING
           event = MeshMachineEvent(info(machine), MeshFailure.DENIED)
           takeForwarders(machine).filter { it !== forwarder }
         }
+      if (current) forwarder.reject(denied = true) else forwarder.close()
       closing.forEach { it.close() }
       event?.let(onEvent)
     }
@@ -423,14 +438,8 @@ class MeshTransport(
   }
 
   companion object {
-    /** Whether a session grant's JSON carries `forwardedGuard: true`, exactly. */
-    fun carriesGuard(body: String): Boolean =
-      try {
-        val parsed = JSONTokener(body).nextValue()
-        parsed is JSONObject && parsed.opt("forwardedGuard") == true
-      } catch (error: JSONException) {
-        false
-      }
+    /** Whether a session grant's JSON carries `forwardedGuard: true`, exactly, in a strictly valid document. */
+    fun carriesGuard(body: String): Boolean = StrictJson.topLevelTrue(body, "forwardedGuard")
 
     private fun <T> Result<T>.mapFailure(): Result<T> =
       exceptionOrNull()?.let { error ->

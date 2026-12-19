@@ -103,9 +103,10 @@ final class MeshRuntime: @unchecked Sendable {
     @MainActor var applicationState: @MainActor () -> UIApplication.State = { UIApplication.shared.applicationState }
 
     /// Every paired machine's loopback listener (`MeshRuntime+Machines.swift`).
-    private(set) lazy var transport = MeshTransport(dialer: self) { [weak self] event in
-        self?.announceMachine(event)
-    }
+    let transport: MeshTransport
+    /// The node as the transport's dialer. The transport holds its dialer
+    /// weakly, so the runtime keeps it.
+    private let nodeDialer: NodeDialer
 
     private struct Waiter {
         let id: Int
@@ -118,6 +119,14 @@ final class MeshRuntime: @unchecked Sendable {
     init(configuration: Configuration, protector: KeyProtecting?) {
         self.configuration = configuration
         self.protectorOverride = protector
+        // Built here, not lazily: the main thread, the worker and binds all
+        // reach the transport, and there must only ever be one.
+        let dialer = NodeDialer()
+        nodeDialer = dialer
+        transport = MeshTransport(dialer: dialer) { [weak dialer] event in
+            dialer?.runtime?.announceMachine(event)
+        }
+        dialer.runtime = self
     }
 
     // MARK: - Views

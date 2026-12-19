@@ -1,20 +1,28 @@
 import Foundation
 
-/// The node as the transport's dialer, and the transport as JavaScript uses
-/// it: listeners, their modes, readiness waits and exchanges.
-extension MeshRuntime: MeshDialer {
+/// The node as the transport's dialer: Mesh Core's dials and readiness wait
+/// on the runtime's open handle.
+final class NodeDialer: MeshDialer, @unchecked Sendable {
+    weak var runtime: MeshRuntime?
+
     func dial(instanceId: String, forwarded: Bool) throws -> Int32 {
-        let current = try requireHandle()
+        guard let current = try runtime?.requireHandle() else { throw MeshFailure.notStarted }
         return forwarded
             ? try MeshCore.dialForwarded(current, instanceId: instanceId)
             : try MeshCore.dial(current, instanceId: instanceId)
     }
 
     func waitReady(instanceId: String, timeoutMs: UInt32) throws {
-        try MeshCore.waitReady(try requireHandle(), instanceId: instanceId, timeoutMs: timeoutMs)
+        guard let current = try runtime?.requireHandle() else { throw MeshFailure.notStarted }
+        try MeshCore.waitReady(current, instanceId: instanceId, timeoutMs: timeoutMs)
     }
 
     var forwardedDialAvailable: Bool { MeshCore.forwardedDialAvailable }
+}
+
+/// The transport as JavaScript uses it: listeners, their modes, readiness
+/// waits and exchanges.
+extension MeshRuntime {
 
     /// Binds a machine's listener (refusing) once per process. Off the main
     /// thread: the bind waits for Network.framework.

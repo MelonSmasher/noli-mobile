@@ -144,6 +144,32 @@ describe("createMachines", () => {
     ]);
   });
 
+  it("keeps a foreground event whole when one listener could not be bound again", () => {
+    const fake = fakeNative();
+    const machines = createMachines(fake.native);
+    const seen: unknown[] = [];
+    machines.onLifecycle((event) => seen.push(event));
+    fake.emit("lifecycle", {
+      phase: "foreground",
+      epoch: "4",
+      listeners: [
+        { instanceId: A, port: 0, mode: "refusing", previousPort: 50_001 },
+        { instanceId: B, port: 50_002, mode: "refusing" },
+      ],
+    } satisfies NativeLifecycleEvent);
+    expect(seen).toEqual([
+      {
+        phase: "foreground",
+        epoch: "4",
+        listeners: [
+          { instanceId: A, port: 0, mode: "refusing", previousPort: 50_001 },
+          { instanceId: B, port: 50_002, mode: "refusing" },
+        ],
+      },
+    ]);
+    expect(() => listenerUrls(0)).toThrow(MeshError);
+  });
+
   it("reads machine events and refuses ones it does not know", () => {
     const fake = fakeNative();
     const machines = createMachines(fake.native);
@@ -165,7 +191,7 @@ describe("createMachines", () => {
       }),
     ).toThrow(MeshError);
     expect(() =>
-      fake.emit("machineChanged", { instanceId: B, port: 0, mode: "refusing", reason: "denied" }),
+      fake.emit("machineChanged", { instanceId: B, port: -1, mode: "refusing", reason: "denied" }),
     ).toThrow(MeshError);
   });
 

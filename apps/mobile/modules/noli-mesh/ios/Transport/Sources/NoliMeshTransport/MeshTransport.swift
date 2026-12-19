@@ -108,15 +108,17 @@ public final class MeshTransport: @unchecked Sendable {
             if let existing = lock.withLock({ machines[instanceId] }) {
                 // A listener a failed rebind left unbound gets a port again.
                 if existing.listener.port == 0 { try existing.listener.bind(port: 0) }
-                return info(existing, previousPort: nil)
+                return lock.withLock { info(existing, previousPort: nil) }
             }
             let listener = MeshListener(instanceId: instanceId) { [weak self] connection in
                 self?.accepted(connection, by: instanceId)
             }
             try listener.bind(port: 0)
             let machine = Machine(instanceId: instanceId, listener: listener)
-            lock.withLock { machines[instanceId] = machine }
-            return info(machine, previousPort: nil)
+            return lock.withLock {
+                machines[instanceId] = machine
+                return info(machine, previousPort: nil)
+            }
         }
     }
 
@@ -173,9 +175,16 @@ public final class MeshTransport: @unchecked Sendable {
     /// The app is back. With `rebind`, every listener is cancelled and bound
     /// again, on the same port when it can be (iOS: a resumed listener may be
     /// dead while it reports ready). Listeners stay refusing until a fresh
-    /// guarded session lets each forward. Returns the new epoch and the
-    /// listeners, each with its previous port when it moved.
-    public func enterForeground(rebind: Bool) -> (epoch: UInt64, listeners: [MeshListenerInfo]) {
+    /// guarded session lets each forward.
+    ///
+    /// `requestedAt` is `currentEpoch` read when the foreground was observed.
+    /// The transition commits only if no background came since (the epoch is
+    /// unchanged at commit), so a foreground queued behind a busy worker can
+    /// never reopen the transport after a later background. Returns the new
+    /// epoch and the listeners, each with its previous port when it moved,
+    /// or nil when the transition was stale.
+    public func enterForeground(rebind: Bool, requestedAt: UInt64) -> (epoch: UInt64, listeners: [MeshListenerInfo])? {
+        guard currentEpoch == requestedAt else { return nil }
         var moved: [String: UInt16] = [:]
         if rebind {
             bindLock.withLock {
@@ -188,6 +197,7 @@ public final class MeshTransport: @unchecked Sendable {
             }
         }
         return lock.withLock {
+            guard epoch == requestedAt else { return nil }
             epoch += 1
             foreground = true
             let listeners = machines.values
@@ -226,6 +236,8 @@ public final class MeshTransport: @unchecked Sendable {
             let result: Result<MeshExchangeResponse, MeshFailure> = Result {
                 let descriptor = MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: false))
                 defer { descriptor.close() }
+                // A dial that completes after a background sends nothing: the stream carries this phone's identity.
+                guard self.currentEpoch == started else { throw MeshFailure.cancelled }
                 return try MeshExchange.perform(
                     descriptor: descriptor,
                     request: request,
@@ -243,6 +255,10 @@ public final class MeshTransport: @unchecked Sendable {
     /// Forwarded connections open for `instanceId`.
     public func openConnections(_ instanceId: String) -> Int {
         lock.withLock { machines[instanceId]?.forwarders.count ?? 0 }
+    }
+
+    func forwardersForTests(_ instanceId: String) -> [MeshForwarder] {
+        lock.withLock { machines[instanceId].map { Array($0.forwarders.values) } ?? [] }
     }
 
     func machineListenerForTests(_ instanceId: String) -> MeshListener? {
@@ -293,12 +309,14 @@ public final class MeshTransport: @unchecked Sendable {
     ) -> Result<MeshExchangeResponse, MeshFailure> {
         var event: MeshMachineEvent?
         var closing: [MeshForwarder] = []
+        // Parsed before the lock: the body is the machine's, of any shape.
+        let guarded = request.isSession && (try? result.get()).map { $0.status == 200 && Self.carriesGuard($0.body) } == true
         let outcome: Result<MeshExchangeResponse, MeshFailure> = lock.withLock {
             guard epoch == started else { return .failure(.cancelled) }
             guard let machine = machines[instanceId] else { return result }
             switch result {
-            case .success(let response) where request.isSession:
-                if response.status == 200 && Self.carriesGuard(response.body) {
+            case .success where request.isSession:
+                if guarded {
                     machine.guardEpoch = epoch
                 } else {
                     // The machine answered without the guard: whatever it granted before no longer counts.
@@ -386,17 +404,25 @@ public final class MeshTransport: @unchecked Sendable {
                 forwarder.close()
             }
         case .failure(let failure) where failure.code == "denied":
-            forwarder.reject(denied: true)
+            // A denial counts only in the epoch its dial started in: a stale one
+            // must not revoke a grant the machine made since.
+            var current = false
             var event: MeshMachineEvent?
             var closing: [MeshForwarder] = []
             lock.withLock {
-                guard let machine = machines[instanceId] else { return }
+                guard epoch == started, let machine = machines[instanceId] else { return }
+                current = true
                 machine.guardEpoch = 0
                 if machine.mode == .forwarding {
                     machine.mode = .refusing
                     closing = takeForwarders(machine).filter { $0 !== forwarder }
                     event = MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied")
                 }
+            }
+            if current {
+                forwarder.reject(denied: true)
+            } else {
+                forwarder.close()
             }
             for other in closing { other.close() }
             if let event { onEvent(event) }

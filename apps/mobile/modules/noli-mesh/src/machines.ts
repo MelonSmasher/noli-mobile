@@ -30,6 +30,11 @@ export type ExchangeResponse = NativeExchangeResponse;
 
 export interface MeshListener {
   readonly instanceId: string;
+  /**
+   * The loopback port, or 0 while the listener is unbound: a rebind on
+   * resume could bind neither its own port nor a new one. `bind()` binds it
+   * again; until then the machine has no route.
+   */
   readonly port: number;
   readonly mode: ListenerMode;
   /** After a rebind, the port it left, when it moved. */
@@ -90,9 +95,13 @@ export type MachinesNative = Pick<
   | "addListener"
 >;
 
+function isPort(port: number, options: { allowUnbound: boolean }): boolean {
+  return Number.isInteger(port) && port >= (options.allowUnbound ? 0 : 1) && port <= 65535;
+}
+
 /** The listener's base URLs: plain HTTP and WebSocket on loopback, never anything else. */
 export function listenerUrls(port: number): { httpBaseUrl: string; wsBaseUrl: string } {
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+  if (!isPort(port, { allowUnbound: false })) {
     throw new MeshError("invalid_argument", `Not a listener port: ${port}.`);
   }
   return { httpBaseUrl: `http://127.0.0.1:${port}`, wsBaseUrl: `ws://127.0.0.1:${port}` };
@@ -107,7 +116,13 @@ function listener(value: NativeListener): MeshListener {
       "The native module described a listener this app does not read.",
     );
   }
-  listenerUrls(value.port);
+  // 0 is an unbound listener, not an error: one failed rebind must not hide the others.
+  if (!isPort(value.port, { allowUnbound: true })) {
+    throw new MeshError(
+      "internal",
+      `The native module described a listener on port ${value.port}.`,
+    );
+  }
   return value.previousPort === undefined
     ? { instanceId: value.instanceId, port: value.port, mode: value.mode }
     : {

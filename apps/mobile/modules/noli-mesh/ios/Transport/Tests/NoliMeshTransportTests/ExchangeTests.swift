@@ -114,7 +114,13 @@ final class ExchangeTests: XCTestCase {
             "HTTP/1.1 2000 OK\r\n\r\n",
             "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n",
-            "HTTP/1.1 101 Switching Protocols\r\n\r\n"
+            "HTTP/1.1 101 Switching Protocols\r\n\r\n",
+            // Framing that another reader could take another way.
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n123456789\r\nx\r\n0\r\n\r\n"
         ] {
             let dialer = FakeDialer()
             dialer.serve = { answer($0, with: raw) }
@@ -151,6 +157,18 @@ final class ExchangeTests: XCTestCase {
             answer(dial, with: "HTTP/1.1 200 OK\r\n" + String(repeating: "X-A: b\r\n", count: 40_000))
         }
         XCTAssertEqual(exchange(transport, machineA, "GET", "/api/mesh/update").failureCode, "too_large")
+    }
+
+    func testAHugeChunkSizeIsRefusedNotTrusted() throws {
+        // A size near Int.max must never reach offset arithmetic; one over the limit is too large.
+        for size in ["7fffffffffffffff", "ffffffff", "40001"] {
+            let dialer = FakeDialer()
+            dialer.serve = { answer($0, with: "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\(size)\r\nabc") }
+            let transport = MeshTransport(dialer: dialer) { _ in }
+            let code = exchange(transport, machineA, "GET", "/api/mesh/update").failureCode
+            XCTAssertTrue(code == "too_large" || code == "protocol", "\(size): \(String(describing: code))")
+            transport.shutdown()
+        }
     }
 
     func testASilentMachineTimesOut() throws {

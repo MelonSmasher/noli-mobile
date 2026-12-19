@@ -21,6 +21,8 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
     private var recorded: [Dial] = []
     private var gates: [String: DispatchSemaphore] = [:]
     private var failures: [String: MeshFailure] = [:]
+    private var forwardedGates: [String: DispatchSemaphore] = [:]
+    private var forwardedFailures: [String: MeshFailure] = [:]
     /// Runs on a thread of its own for each dial, with the machine's end.
     var serve: ((Dial) -> Void)?
     var forwardedDialAvailable = true
@@ -42,7 +44,22 @@ final class FakeDialer: MeshDialer, @unchecked Sendable {
         lock.withLock { failures[instanceId] = failure }
     }
 
+    /// Like `hold`, `release` and `fail`, for forwarded dials only.
+    func holdForwarded(_ instanceId: String) {
+        lock.withLock { forwardedGates[instanceId] = DispatchSemaphore(value: 0) }
+    }
+
+    func releaseForwarded(_ instanceId: String) {
+        lock.withLock { forwardedGates[instanceId] }?.signal()
+    }
+
+    func failForwarded(_ instanceId: String, with failure: MeshFailure?) {
+        lock.withLock { forwardedFailures[instanceId] = failure }
+    }
+
     func dial(instanceId: String, forwarded: Bool) throws -> Int32 {
+        if forwarded, let gate = lock.withLock({ forwardedGates[instanceId] }) { gate.wait() }
+        if forwarded, let failure = lock.withLock({ forwardedFailures[instanceId] }) { throw failure }
         if let gate = lock.withLock({ gates[instanceId] }) { gate.wait() }
         if let failure = lock.withLock({ failures[instanceId] }) { throw failure }
         var ends: [Int32] = [0, 0]

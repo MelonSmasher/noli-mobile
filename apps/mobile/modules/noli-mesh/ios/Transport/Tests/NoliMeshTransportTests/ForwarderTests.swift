@@ -215,7 +215,11 @@ final class ForwarderTests: XCTestCase {
         writeAll(client, [1])
         XCTAssertEqual(peerReady.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(transport.openConnections(machineA), 1)
+        let open = transport.forwardersForTests(machineA)
+        XCTAssertEqual(open.count, 1)
         transport.enterBackground()
+        // Synchronous: by the time the background handling returns, no pump can move a byte.
+        XCTAssertTrue(open.allSatisfy(\.isClosed))
         wait(for: [peerEnded], timeout: 5)
         XCTAssertEqual(readToEnd(client).1, .closed)
         XCTAssertEqual(transport.openConnections(machineA), 0)

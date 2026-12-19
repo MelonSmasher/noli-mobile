@@ -147,7 +147,10 @@ class NoliMeshRuntime internal constructor(
     object : DefaultLifecycleObserver {
       override fun onStart(owner: LifecycleOwner) {
         lifecycleState.set(FOREGROUND)
-        submit { foregroundOnWorker() }
+        // Read here, on the main thread: a background before the worker gets
+        // to this transition makes the transport refuse to commit it.
+        val requestedAt = transport.currentEpoch
+        submit { foregroundOnWorker(requestedAt) }
       }
 
       override fun onStop(owner: LifecycleOwner) {
@@ -595,10 +598,11 @@ class NoliMeshRuntime internal constructor(
    * background, so none is rebound; each keeps refusing until its machine
    * grants a fresh session.
    */
-  private fun foregroundOnWorker() {
+  private fun foregroundOnWorker(requestedAt: Long) {
     val current = synchronized(lock) { handle }
     if (current != 0L) meshCall("resume") { NoliMeshNative.resume(current) }
-    val (epoch, listeners) = transport.enterForeground(rebind = false)
+    val (epoch, listeners) = transport.enterForeground(rebind = false, requestedAt = requestedAt)
+      ?: return
     announceLifecycle(LifecycleEvent(FOREGROUND, epoch, listeners))
   }
 

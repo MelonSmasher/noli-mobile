@@ -116,6 +116,8 @@ class FakeDialer : MeshDialer {
   private val lock = Any()
   private val recorded = ArrayList<Peer>()
   private val gates = HashMap<String, Semaphore>()
+  private val forwardedGates = HashMap<String, Semaphore>()
+  private val forwardedFailures = HashMap<String, MeshFailure>()
   private val failures = HashMap<String, MeshFailure>()
 
   @Volatile var serve: ((Peer) -> Unit)? = null
@@ -146,10 +148,29 @@ class FakeDialer : MeshDialer {
     }
   }
 
+  /** Like [hold], [release] and [fail], for forwarded dials only. */
+  fun holdForwarded(instanceId: String) = synchronized(lock) {
+    forwardedGates[instanceId] =
+      Semaphore(0)
+  }
+
+  fun releaseForwarded(instanceId: String) = synchronized(lock) {
+    forwardedGates[instanceId]
+  }?.release()
+
+  fun failForwarded(
+    instanceId: String,
+    failure: MeshFailure
+  ) = synchronized(lock) { forwardedFailures[instanceId] = failure }
+
   override fun dial(
     instanceId: String,
     forwarded: Boolean
   ): MeshStream {
+    if (forwarded) {
+      synchronized(lock) { forwardedGates[instanceId] }?.acquire()
+      synchronized(lock) { forwardedFailures[instanceId] }?.let { throw it }
+    }
     synchronized(lock) { gates[instanceId] }?.acquire()
     synchronized(lock) { failures[instanceId] }?.let { throw it }
     val (mine, theirs) = streamPair()

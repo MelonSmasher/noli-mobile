@@ -112,11 +112,17 @@ public final class MeshForwarder: @unchecked Sendable {
 
     /// Ends both sides at once. Safe from any thread and more than once; on
     /// its own queue it runs inline.
+    ///
+    /// Synchronous: when it returns, both pumps have stopped, so no byte
+    /// moves either way after a listener stops forwarding. Only the
+    /// descriptor's release waits for its dispatch sources' cancel handlers.
+    /// The queue only ever runs short, non-blocking work, and no caller holds
+    /// a lock the queue needs.
     public func close() {
         if DispatchQueue.getSpecific(key: Self.queueKey) == ObjectIdentifier(self) {
             closeOnQueue()
         } else {
-            queue.async { self.closeOnQueue() }
+            queue.sync { self.closeOnQueue() }
         }
     }
 

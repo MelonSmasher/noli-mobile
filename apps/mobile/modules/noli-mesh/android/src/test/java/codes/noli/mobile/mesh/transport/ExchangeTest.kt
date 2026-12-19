@@ -153,6 +153,12 @@ class ExchangeTest {
       "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
       "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n",
       "HTTP/1.1 101 Switching Protocols\r\n\r\n",
+      // Framing that another reader could take another way.
+      "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\n{}",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n123456789\r\nx\r\n0\r\n\r\n",
     )) {
       val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
       assertEquals(
@@ -204,6 +210,18 @@ class ExchangeTest {
     )
   }
 
+  @Test fun aHugeChunkSizeIsRefusedNotTrusted() {
+    // A size near the integer limit must never reach offset arithmetic; one over the limit is too large.
+    for (size in listOf("7fffffff", "ffffffff", "40001", "7fffffffffffffff")) {
+      val dialer = FakeDialer().apply {
+        serve = { answer(it, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n$size\r\nabc") }
+      }
+      val code = MeshTransport(dialer) {
+      }.exchangeNow(MACHINE_A, "GET", "/api/mesh/update").failureCode
+      assertTrue("$size: $code", code == "too_large" || code == "protocol")
+    }
+  }
+
   @Test fun aSilentMachineTimesOut() {
     val dialer = FakeDialer()
     dialer.serve = { peer ->
@@ -247,6 +265,30 @@ class ExchangeTest {
     assertTrue("it ends within a watchdog slice", done.await(2, TimeUnit.SECONDS))
     assertEquals("cancelled", outcome?.failureCode)
     assertTrue("the exchange's stream is closed", closed.await(5, TimeUnit.SECONDS))
+  }
+
+  @Test fun guardDetectionIsStrict() {
+    // Lenient forms org.json would read are not a guard.
+    for (body in listOf(
+      "{\"forwardedGuard\":true}garbage",
+      "{'forwardedGuard':true}",
+      "{forwardedGuard:true}",
+      "{\"forwardedGuard\":true,}",
+      "{\"forwardedGuard\":true;\"a\":1}",
+      "{\"forwardedGuard\":True}",
+      "{\"forwardedGuard\":true",
+      "{\"a\":" + "[".repeat(100) + "]".repeat(100) + ",\"forwardedGuard\":true}",
+      "{\"nested\":{\"forwardedGuard\":true}}",
+      "{\"forwardedGuard\":true,\"forwardedGuard\":false}",
+    )) {
+      assertFalse(body, MeshTransport.carriesGuard(body))
+    }
+    for (body in listOf(
+      " {\"bearerToken\":\"t\\u00e9\\n\",\"protocolVersions\":[2,-1.5e3],\"x\":null,\"forwardedGuard\":true} ",
+      "{\"forwardedGuard\":false,\"forwardedGuard\":true}",
+    )) {
+      assertTrue(body, MeshTransport.carriesGuard(body))
+    }
   }
 
   @Test fun guardDetection() {

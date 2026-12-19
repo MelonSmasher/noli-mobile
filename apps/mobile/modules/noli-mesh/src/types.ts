@@ -62,6 +62,7 @@ export type ListenerMode = "refusing" | "forwarding";
 /** One paired machine's loopback listener on 127.0.0.1. */
 export interface NativeListener {
   readonly instanceId: string;
+  /** 0 while unbound (a rebind found no port). */
   readonly port: number;
   readonly mode: ListenerMode;
   /** In a `foreground` event: the port before the rebind, when it moved. */

@@ -239,7 +239,7 @@ struct HTTPResponseParser {
     /// The body's bytes once complete, by its framing; nil while more must arrive.
     private func body(of head: Head, atEOF: Bool) throws -> ArraySlice<UInt8>? {
         if head.status == 204 || head.status == 304 { return [] }
-        if head.chunked { return try Self.dechunk(data, from: head.bodyStart).map { $0[...] } }
+        if head.chunked { return try Self.dechunk(data, from: head.bodyStart, limit: limit).map { $0[...] } }
         if let length = head.contentLength {
             guard length <= limit else { throw MeshFailure.tooLarge }
             guard data.count - head.bodyStart >= length else { return nil }
@@ -309,39 +309,55 @@ struct HTTPResponseParser {
                 let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
                 let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
                 if name == "content-length" {
-                    guard let length = Int(value), length >= 0, contentLength == nil || contentLength == length else {
+                    guard !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }), let length = Int(value),
+                          contentLength == nil || contentLength == length
+                    else {
                         throw MeshFailure.protocolError("The answer has an invalid Content-Length.")
                     }
                     contentLength = length
                 } else if name == "transfer-encoding" {
-                    guard value.lowercased() == "chunked" else {
+                    // Exactly one `chunked`: anything else frames the body ambiguously.
+                    guard value.lowercased() == "chunked", !chunked else {
                         throw MeshFailure.protocolError("The answer uses a transfer coding this app does not read.")
                     }
                     chunked = true
                 }
             }
+            if chunked && contentLength != nil {
+                throw MeshFailure.protocolError("The answer frames its body two ways.")
+            }
         }
     }
 
     /// The decoded body once the last chunk and its trailers arrived, else nil.
-    private static func dechunk(_ data: [UInt8], from start: Int) throws -> [UInt8]? {
+    /// Chunk sizes are bounded by the response limit before any offset
+    /// arithmetic, so a peer's size can never overflow it.
+    private static func dechunk(_ data: [UInt8], from start: Int, limit: Int) throws -> [UInt8]? {
         var body: [UInt8] = []
         var index = start
         while true {
             guard let lineEnd = find(crlf, in: data, from: index) else { return nil }
-            let sizeText = latin1(data[index..<lineEnd]).split(separator: ";", maxSplits: 1).first ?? ""
-            guard let size = Int(sizeText.trimmingCharacters(in: .whitespaces), radix: 16), size >= 0 else {
+            let sizeText = (latin1(data[index..<lineEnd]).split(separator: ";", maxSplits: 1).first ?? "")
+                .trimmingCharacters(in: .whitespaces)
+            guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(Self.isHex),
+                  let size = Int(sizeText, radix: 16)
+            else {
                 throw MeshFailure.protocolError("The answer has a malformed chunk.")
             }
+            guard size <= limit else { throw MeshFailure.tooLarge }
             index = lineEnd + 2
             if size == 0 { return trailersEnd(data, from: index) == nil ? nil : body }
-            guard data.count >= index + size + 2 else { return nil }
+            guard data.count - index >= size + 2 else { return nil }
             body.append(contentsOf: data[index..<(index + size)])
             guard data[index + size] == 13, data[index + size + 1] == 10 else {
                 throw MeshFailure.protocolError("The answer has a malformed chunk.")
             }
             index += size + 2
         }
+    }
+
+    private static func isHex(_ byte: UInt8) -> Bool {
+        (48...57).contains(byte) || (65...70).contains(byte) || (97...102).contains(byte)
     }
 
     /// Where the trailers after the last chunk end (past their empty line), or nil while incomplete.

@@ -147,15 +147,22 @@ extension MeshRuntime {
     /// `ready`), or on a new port if its own cannot be bound; then
     /// JavaScript hears `foreground` with the listeners. Each listener keeps
     /// refusing until its machine grants a fresh session.
+    ///
+    /// The transport's epoch is read here, on the main thread: if the app goes
+    /// to the background again before the worker gets to this transition, the
+    /// transport refuses to commit it, so a stale foreground never reopens it.
     func enterForeground() {
         lock.withLock { lifecycle = "foreground" }
+        let requestedAt = transport.currentEpoch
         worker.async {
             let current = self.lock.withLock { self.handle }
             if current != 0 {
                 try? MeshCore.resume(current)
                 self.lock.withLock { self.suspendedHandle = 0 }
             }
-            let (epoch, listeners) = self.transport.enterForeground(rebind: true)
+            guard let (epoch, listeners) = self.transport.enterForeground(rebind: true, requestedAt: requestedAt) else {
+                return
+            }
             self.announceLifecycle(LifecycleEvent(phase: "foreground", epoch: epoch, listeners: listeners))
         }
     }

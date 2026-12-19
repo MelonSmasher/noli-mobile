@@ -129,6 +129,8 @@ object MeshExchange {
         start()
       }
     try {
+      // Nothing is written once the caller gave up: the stream carries this phone's identity.
+      if (isCancelled()) throw MeshFailure.cancelled()
       val bytes = request.encoded()
       try {
         stream.write(bytes, 0, bytes.size)
@@ -302,18 +304,18 @@ internal class HttpResponseParser(
       val value = line.substring(colon + 1).trim()
       when (name) {
         "content-length" -> {
-          val length = value.toIntOrNull()
-          if (length == null || length < 0 ||
-            (contentLength != null && contentLength != length)
-          ) {
+          val length = value.takeIf {
+            it.isNotEmpty() && it.all { c -> c in '0'..'9' }
+          }?.toIntOrNull()
+          if (length == null || (contentLength != null && contentLength != length)) {
             throw MeshFailure.protocol("The answer has an invalid Content-Length.")
           }
           contentLength = length
         }
 
         "transfer-encoding" -> {
-          val codings = value.lowercase().split(",").map { it.trim() }
-          if (codings != listOf("chunked")) {
+          // Exactly one `chunked`: anything else frames the body ambiguously.
+          if (value.lowercase() != "chunked" || chunked) {
             throw MeshFailure.protocol(
               "The answer uses a transfer coding this app does not read."
             )
@@ -322,7 +324,10 @@ internal class HttpResponseParser(
         }
       }
     }
-    return Head(status, end + HEAD_END.size, if (chunked) null else contentLength, chunked)
+    if (chunked && contentLength != null) {
+      throw MeshFailure.protocol("The answer frames its body two ways.")
+    }
+    return Head(status, end + HEAD_END.size, contentLength, chunked)
   }
 
   /** The decoded body once the last chunk and its trailers arrived, else null. */
@@ -338,11 +343,15 @@ internal class HttpResponseParser(
         lineEnd - index,
         Charsets.ISO_8859_1
       ).substringBefore(';').trim()
+      // Bounded before any offset arithmetic, so a peer's size can never overflow it.
       val size =
-        sizeText.toIntOrNull(16)?.takeIf { it >= 0 }
+        sizeText
+          .takeIf { it.isNotEmpty() && it.length <= 8 && it.all { c -> c in HEX } }
+          ?.toLong(16)
           ?: throw MeshFailure.protocol("The answer has a malformed chunk.")
+      if (size > limit) throw MeshFailure.tooLarge()
       index = lineEnd + 2
-      if (size == 0) {
+      if (size == 0L) {
         // Trailers, then an empty line.
         while (true) {
           val trailerEnd = find(CRLF, index)
@@ -351,12 +360,13 @@ internal class HttpResponseParser(
           index = trailerEnd + 2
         }
       }
-      if (data.size < index + size + 2) return null
-      body.write(data, index, size)
-      if (data[index + size] != CR || data[index + size + 1] != LF) {
+      val length = size.toInt()
+      if (data.size - index < length + 2) return null
+      body.write(data, index, length)
+      if (data[index + length] != CR || data[index + length + 1] != LF) {
         throw MeshFailure.protocol("The answer has a malformed chunk.")
       }
-      index += size + 2
+      index += length + 2
     }
   }
 
@@ -364,6 +374,7 @@ internal class HttpResponseParser(
     const val CR: Byte = 13
     const val LF: Byte = 10
     val CRLF = byteArrayOf(CR, LF)
+    val HEX = ('0'..'9').toSet() + ('a'..'f') + ('A'..'F')
     val HEAD_END = byteArrayOf(CR, LF, CR, LF)
   }
 }
