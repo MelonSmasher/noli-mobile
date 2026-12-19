@@ -213,30 +213,38 @@ final class ShareSheetTests: XCTestCase {
   private func pickNoli(in host: XCUIApplication) {
     let isTarget = NSPredicate(format: "label == %@", targetName)
     let isMore = NSPredicate(format: "label == 'More'")
-    let target = host.cells.matching(isTarget).firstMatch
-    let more = host.cells.matching(isMore).firstMatch
+    // The sheet can hold hidden copies of its cells: only one on screen will do.
+    let onScreen = { (predicate: NSPredicate) in
+      host.cells.matching(predicate).allElementsBoundByIndex.first { $0.isHittable }
+    }
     XCTAssertTrue(
-      waitUntil(timeout: 20) { target.exists || more.exists },
+      waitUntil(timeout: 20) { onScreen(isTarget) != nil || onScreen(isMore) != nil },
       "The share sheet did not open, or has no row of apps"
     )
-    let appRow = (target.exists ? host.collectionViews.containing(isTarget) : host.collectionViews.containing(isMore))
-      .firstMatch
-    for _ in 0..<8 where !target.isHittable {
-      appRow.swipeLeft()
-    }
-    if target.isHittable {
-      target.tap()
+    if let cell = onScreen(isTarget) {
+      cell.tap()
       return
     }
-    let rowMore = appRow.cells.matching(isMore).firstMatch
-    for _ in 0..<8 where !rowMore.isHittable {
-      appRow.swipeLeft()
+    // The apps row scrolls sideways: swipe only rows on screen that hold Noli or More.
+    let rows = (host.collectionViews.containing(isTarget).allElementsBoundByIndex
+      + host.collectionViews.containing(isMore).allElementsBoundByIndex)
+      .filter { $0.exists && !$0.frame.isEmpty && $0.isHittable }
+    for row in rows {
+      for _ in 0..<8 {
+        if let cell = onScreen(isTarget) {
+          cell.tap()
+          return
+        }
+        row.swipeLeft()
+      }
     }
-    XCTAssertTrue(rowMore.isHittable, "\(targetName) is not in the share sheet's apps, and More cannot be reached")
-    rowMore.tap()
-    let listed = host.cells.matching(isTarget).firstMatch
-    XCTAssertTrue(listed.waitForExistence(timeout: 10), "\(targetName) is not among the share sheet's apps")
-    listed.tap()
+    guard let more = onScreen(isMore) else {
+      XCTFail("\(targetName) is not in the share sheet's apps, and More cannot be reached")
+      return
+    }
+    more.tap()
+    XCTAssertTrue(waitUntil(timeout: 10) { onScreen(isTarget) != nil }, "\(targetName) is not among the share sheet's apps")
+    onScreen(isTarget)?.tap()
   }
 
   /// Where the share opened: true for a new-task draft, false for the project picker, nil for neither.
