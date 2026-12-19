@@ -13,6 +13,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { MeshFollowerService, type PendingMachine } from "./follower";
+import { readUnsentCounts, unsentSummary } from "./unsent";
 
 /**
  * The user's Forget, enable switch and Retry for a paired machine. The registry neither removes a
@@ -133,20 +134,24 @@ export const pendingMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(pendingMachinesResultAtom), () => EMPTY_PENDING),
 ).pipe(Atom.withLabel("mesh-pending-machines"));
 
-/** Asks before Forget. The follower's version first says how many unsent items Forget deletes. */
-export function confirmForgetMachine(
+/** Asks before Forget, saying first how many unsent drafts and outbox items it deletes. */
+export async function confirmForgetMachine(
   machine: { readonly environmentId: EnvironmentId; readonly label: string },
   forget: () => void,
-): void {
-  const label = machine.label;
+): Promise<void> {
+  const counts = await readUnsentCounts([machine.environmentId]);
+  const name = machine.label;
   Dialog.alert(
-    m(msg("Remove from this device?")),
-    m(
-      msg`Forget ${{ name: label }} and its cached threads on this device. Switch it off instead to keep it saved.`,
-    ),
+    m(msg`Forget ${{ name }}?`),
+    [
+      unsentSummary(counts),
+      m(
+        msg`This phone stops trusting ${{ name }} and deletes its cached threads here. It does not revoke this phone on ${{ name }}: revoke it there to end its access. Switch it off instead to keep it saved.`,
+      ),
+    ].join("\n\n"),
     [
       { text: m(msg("Cancel")), style: "cancel" },
-      { text: m(msg("Remove")), style: "destructive", onPress: forget },
+      { text: m(msg("Forget")), style: "destructive", onPress: forget },
     ],
   );
 }

@@ -1,0 +1,63 @@
+import { EnvironmentId, ProjectId } from "@noli/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { countUnsent, unsentSummary } from "./unsent";
+
+const studio = EnvironmentId.make("environment-studio");
+const laptop = EnvironmentId.make("environment-laptop");
+
+const text = (value: string) => ({ text: value, attachments: [] });
+
+describe("unsent counts", () => {
+  const sources = {
+    queued: [{ environmentId: studio }, { environmentId: studio }, { environmentId: laptop }],
+    drafts: {
+      [`${studio}:thread-1`]: text("half a reply"),
+      [`${studio}:thread-2`]: text(""),
+      [`${laptop}:thread-3`]: text("for the laptop"),
+      "new-task:abc": {
+        ...text("a new task"),
+        project: { environmentId: studio, projectId: ProjectId.make("p"), createdAt: "" },
+      },
+      // A queued new task's editor draft: its outbox message already counts for it.
+      "pending-task:message-1": {
+        ...text("queued task"),
+        project: { environmentId: studio, projectId: ProjectId.make("p"), createdAt: "" },
+      },
+    },
+    triage: [{ environmentId: studio }, { environmentId: laptop }],
+  };
+
+  it("counts drafts with something in them, queued messages and offline triage, per environment", () => {
+    expect(countUnsent(sources, [studio])).toEqual({ drafts: 2, outbox: 3 });
+    expect(countUnsent(sources, [laptop])).toEqual({ drafts: 1, outbox: 2 });
+    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 3, outbox: 5 });
+  });
+
+  it("counts nothing for no environment, or one with nothing unsent", () => {
+    expect(countUnsent(sources, [])).toEqual({ drafts: 0, outbox: 0 });
+    expect(countUnsent(sources, [EnvironmentId.make("environment-other")])).toEqual({
+      drafts: 0,
+      outbox: 0,
+    });
+  });
+
+  it("does not take an environment whose id starts another's for that one", () => {
+    const prefixed = EnvironmentId.make(`${studio}-2`);
+    expect(
+      countUnsent({ queued: [], drafts: { [`${prefixed}:t`]: text("x") }, triage: [] }, [studio]),
+    ).toEqual({ drafts: 0, outbox: 0 });
+  });
+
+  it("says what goes, and says so when it could not count", () => {
+    expect(unsentSummary({ drafts: 2, outbox: 1 })).toBe(
+      "This deletes 2 unsent drafts and 1 outbox item.",
+    );
+    expect(unsentSummary({ drafts: 1, outbox: 0 })).toBe("This deletes 1 unsent draft.");
+    expect(unsentSummary({ drafts: 0, outbox: 3 })).toBe("This deletes 3 outbox items.");
+    expect(unsentSummary({ drafts: 0, outbox: 0 })).toBe(
+      "No unsent drafts or outbox items are deleted.",
+    );
+    expect(unsentSummary(null)).toMatch(/could not be counted/);
+  });
+});
