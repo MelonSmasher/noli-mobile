@@ -88,8 +88,9 @@ for (const [label, denied] of DENIED_PACKAGES) {
 
 // App source. "relay" alone also names the MCP app's message relay, so the pattern is the hosted
 // relay's own names; "axiom" alone also names an MCP server in an example, so it is the host.
-const SOURCE = tracked(APP).filter((file) =>
-  /\.(?:[cm]?[jt]sx?|json|kt|swift|mm?|java|c|cc|cpp|hpp|h|inc|xml|plist|entitlements|html|css|sh|rb|cmake)$|\/CMakeLists\.txt$/.test(
+// The app's own files and the patches applied to its dependencies.
+const SOURCE = [...tracked(APP), ...tracked("patches")].filter((file) =>
+  /\.(?:[cm]?[jt]sx?|json|kt|swift|mm?|java|c|cc|cpp|hpp|h|inc|xml|plist|entitlements|html|css|sh|rb|cmake|gradle|kts|podspec|patch)$|(?:\/CMakeLists\.txt|\/Podfile)$/.test(
     file,
   ),
 );
@@ -119,8 +120,8 @@ for (const pattern of SOURCE_PATTERNS) {
 
 // Native build files. The native dependency gate resolves the real graph at promotion; this
 // catches a declaration on every pull request.
-const NATIVE = tracked(APP).filter((file) =>
-  /(?:\.gradle(?:\.kts)?|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins\/.+\.[cm]?[jt]s)$/.test(
+const NATIVE = [...tracked(APP), ...tracked("patches")].filter((file) =>
+  /(?:\.gradle(?:\.kts)?|\.podspec|Podfile|AndroidManifest\.xml|app\.config\.ts|plugins?\/.+\.[cm]?[jt]s|app\.plugin\.[cm]?[jt]s|\.patch)$/.test(
     file,
   ),
 );

@@ -17,6 +17,9 @@ class NoliStorageModule : Module() {
             Name("NoliStorage")
 
             AsyncFunction("copyContentBounded") { from: String, to: String, maxBytes: Double ->
+                require(maxBytes.isFinite() && maxBytes >= 0 && maxBytes <= Long.MAX_VALUE.toDouble()) {
+                    "maxBytes must be a non-negative byte count: $maxBytes"
+                }
                 val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
                 val targetUri = Uri.parse(to)
                 val target =

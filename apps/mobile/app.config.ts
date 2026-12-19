@@ -31,9 +31,11 @@ export function storeBuildNumber(version: string): number {
   }
   const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
   const number = major * 10000 + minor * 100 + patch;
-  // Google Play's largest versionCode.
-  if (number > 2_100_000_000) {
-    throw new Error(`${version} gives build number ${number}, above Google Play's 2100000000.`);
+  // Both stores need at least 1, and Google Play's largest versionCode is 2100000000.
+  if (number < 1 || number > 2_100_000_000) {
+    throw new Error(
+      `${version} gives build number ${number}, outside the stores' 1 to 2100000000.`,
+    );
   }
   return number;
 }
