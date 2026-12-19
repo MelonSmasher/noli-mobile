@@ -272,7 +272,12 @@ function OpenVsxSearch(props: {
       />
       <Text
         accessibilityLiveRegion="polite"
-        className="px-2 font-chrome text-chrome-sm text-foreground-muted"
+        // Status and counts are chrome; the introduction before a search is prose.
+        className={
+          search.searching || results
+            ? "px-2 font-chrome text-chrome-sm text-foreground-muted"
+            : "px-2 text-sm text-foreground-muted"
+        }
       >
         {status}
       </Text>

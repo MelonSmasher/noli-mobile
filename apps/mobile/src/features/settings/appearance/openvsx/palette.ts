@@ -1,7 +1,8 @@
 // Copied from the `themes` subpath of @melonsmasher/noli-presentation 0.1.0 (palette.js and
 // type-guard.js; PORT-PLAN.md §9.2), typed. The colours kept now include those the desktop's
 // VS Code import reads (noli:apps/web/src/vscodeThemeImport.ts); theme-colors.ts maps them.
-import { parse, type ParseError } from "jsonc-parser";
+// The ESM build: Metro cannot follow the UMD main's wrapped requires ("./impl/format").
+import { parse, type ParseError } from "jsonc-parser/lib/esm/main.js";
 
 export type Appearance = "light" | "dark";
 
