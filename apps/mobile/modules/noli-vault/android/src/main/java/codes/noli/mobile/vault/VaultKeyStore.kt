@@ -11,7 +11,6 @@ import java.io.File
 import java.io.IOException
 import java.security.KeyStore
 import java.security.SecureRandom
-import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -185,8 +184,8 @@ class KeystoreVaultKeyStore(
  * Why a Keystore call failed: the key is gone (MISSING, so new keys replace it and what it
  * protected), or it cannot be used now (LOCKED, UNAVAILABLE: nothing is erased and the storage gate
  * tries again). The most specific reason in the chain wins. `KeyStore.getKey` wraps every Keystore
- * failure but a missing key in an UnrecoverableKeyException, so from API 33 its Keystore code
- * decides, and a wrapper without one is not proof the key is gone.
+ * failure but a missing key (which it returns as null) in an UnrecoverableKeyException, so from
+ * API 33 its Keystore code decides, and the wrapper alone is never proof the key is gone.
  */
 internal fun classifyKeystoreFailure(error: Throwable): Int {
     val chain = generateSequence(error) { it.cause }.toList()
@@ -196,9 +195,6 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
     return when {
         chain.any { it is UserNotAuthenticatedException } -> KeystoreVaultKeyStore.LOCKED
         chain.any { it is KeyPermanentlyInvalidatedException } -> KeystoreVaultKeyStore.MISSING
-        // Before API 33 the cause carries no code, so this is the best evidence there is.
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && chain.any { it is UnrecoverableKeyException } ->
-            KeystoreVaultKeyStore.MISSING
         else -> KeystoreVaultKeyStore.UNAVAILABLE
     }
 }

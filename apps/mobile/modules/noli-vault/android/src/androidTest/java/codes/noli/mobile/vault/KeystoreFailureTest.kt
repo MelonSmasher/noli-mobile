@@ -1,6 +1,5 @@
 package codes.noli.mobile.vault
 
-import android.os.Build
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,9 +25,11 @@ class KeystoreFailureTest {
 
     @Test
     fun getKeysWrapperAloneIsNotProofTheKeyIsGone() {
-        // From API 33 the Keystore code decides; without one, nothing is erased.
-        val expected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) KeystoreVaultKeyStore.UNAVAILABLE else KeystoreVaultKeyStore.MISSING
-        assertEquals(expected, classifyKeystoreFailure(UnrecoverableKeyException("Failed to obtain information about key")))
+        // A missing key comes back as null, not as this; without a Keystore code nothing is erased.
+        assertEquals(
+            KeystoreVaultKeyStore.UNAVAILABLE,
+            classifyKeystoreFailure(UnrecoverableKeyException("Failed to obtain information about key")),
+        )
     }
 
     @Test
