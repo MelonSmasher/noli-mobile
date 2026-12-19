@@ -9937,7 +9937,19 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "Kunde inte spara inställningarna",
   "ccebb91c05069165": "Kunde inte importera delat innehåll.",
+  "25db7d1981068f6c": [
+    "Noli kunde inte behålla ",
+    ["names"],
+    ": för stor eller gick inte att läsa."
+  ],
+  "df7e0cc2f2736610": "De delade filerna kunde inte sparas. Delningen finns kvar; försök igen.",
+  "f6b69f692f26757e": [
+    "Noli kunde inte importera ",
+    ["names"],
+    ". Delningen finns kvar; försök igen."
+  ],
   "e35396ecf826c594": "Kunde inte importera delat innehåll",
+  "ec23b9388c0fc60f": "Släng delningen",
   "e1b165f1d98ec781": "Visst delat innehåll hoppades över",
   "e081de9587c0d7b0": "Det delade innehållet kunde inte sparas.",
   "d7bbfa130e6339e5": "Avbryt importen",

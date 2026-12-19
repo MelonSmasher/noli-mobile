@@ -10009,7 +10009,15 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "Einstellungen konnten nicht gespeichert werden",
   "ccebb91c05069165": "Geteilte Inhalte konnten nicht importiert werden.",
+  "25db7d1981068f6c": ["Noli konnte ", ["names"], " nicht übernehmen: zu groß oder nicht lesbar."],
+  "df7e0cc2f2736610": "Die geteilten Dateien konnten nicht gespeichert werden. Die Freigabe bleibt erhalten; versuche es erneut.",
+  "f6b69f692f26757e": [
+    "Noli konnte ",
+    ["names"],
+    " nicht importieren. Die Freigabe bleibt erhalten; versuche es erneut."
+  ],
   "e35396ecf826c594": "Geteilte Inhalte konnten nicht importiert werden",
+  "ec23b9388c0fc60f": "Freigabe verwerfen",
   "e1b165f1d98ec781": "Einige geteilte Inhalte wurden übersprungen",
   "e081de9587c0d7b0": "Die geteilten Inhalte konnten nicht gespeichert werden.",
   "d7bbfa130e6339e5": "Import abbrechen",

@@ -11024,7 +11024,19 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "Nie udało się zapisać ustawień",
   "ccebb91c05069165": "Nie udało się zaimportować udostępnionej treści.",
+  "25db7d1981068f6c": [
+    "Noli nie mógł zachować ",
+    ["names"],
+    ": plik jest za duży lub nie można go odczytać."
+  ],
+  "df7e0cc2f2736610": "Nie udało się zapisać udostępnionych plików. Udostępnienie zostało zachowane; spróbuj ponownie.",
+  "f6b69f692f26757e": [
+    "Noli nie mogło zaimportować ",
+    ["names"],
+    ". Udostępnienie zostało zachowane; spróbuj ponownie."
+  ],
   "e35396ecf826c594": "Nie udało się zaimportować udostępnionej treści",
+  "ec23b9388c0fc60f": "Odrzuć udostępnienie",
   "e1b165f1d98ec781": "Część udostępnionej treści została pominięta",
   "e081de9587c0d7b0": "Nie udało się zapisać udostępnionej treści.",
   "d7bbfa130e6339e5": "Anuluj import",

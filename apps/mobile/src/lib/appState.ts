@@ -20,6 +20,23 @@ export function subscribeAppActive(onActive: Listener): () => void {
   return () => subscription.remove();
 }
 
+/**
+ * Runs `onReturn` each time the app comes back from the background. Unlike subscribeAppActive, a
+ * passing "inactive" (Control Center, a Face ID sheet, the app switcher) is not a return.
+ */
+export function subscribeAppReturn(onReturn: Listener): () => void {
+  let away = AppState.currentState === "background";
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "background") {
+      away = true;
+    } else if (state === "active" && away) {
+      away = false;
+      onReturn();
+    }
+  });
+  return () => subscription.remove();
+}
+
 export function useAppActive(): boolean {
   return useSyncExternalStore(subscribeAppState, isAppActive);
 }

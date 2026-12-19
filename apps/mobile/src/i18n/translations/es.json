@@ -10012,7 +10012,19 @@
   "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
   "2766377be360c044": "No se pudieron guardar los ajustes",
   "ccebb91c05069165": "No se pudo importar el contenido compartido.",
+  "25db7d1981068f6c": [
+    "Noli no pudo conservar ",
+    ["names"],
+    ": es demasiado grande o no se pudo leer."
+  ],
+  "df7e0cc2f2736610": "No se pudieron guardar los archivos compartidos. Se conserva el contenido compartido; inténtalo de nuevo.",
+  "f6b69f692f26757e": [
+    "Noli no pudo importar ",
+    ["names"],
+    ". Se conserva el contenido compartido; inténtalo de nuevo."
+  ],
   "e35396ecf826c594": "No se pudo importar el contenido compartido",
+  "ec23b9388c0fc60f": "Descartar lo compartido",
   "e1b165f1d98ec781": "Se omitió parte del contenido compartido",
   "e081de9587c0d7b0": "No se pudo guardar el contenido compartido.",
   "d7bbfa130e6339e5": "Cancelar importación",

@@ -3,10 +3,17 @@ import { describe, expect, it, vi } from "vite-plus/test";
 const native = vi.hoisted(() => ({
   enabled: false,
   listeners: new Set<(enabled: boolean) => void>(),
+  appState: new Set<(state: string) => void>(),
 }));
 
 vi.mock("react-native", () => ({
-  AppState: { currentState: "active", addEventListener: vi.fn() },
+  AppState: {
+    currentState: "active",
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      native.appState.add(listener);
+      return { remove: () => native.appState.delete(listener) };
+    },
+  },
   AccessibilityInfo: {
     addEventListener: (_event: string, listener: (enabled: boolean) => void) => {
       native.listeners.add(listener);
@@ -16,7 +23,33 @@ vi.mock("react-native", () => ({
   },
 }));
 
-import { readReduceMotionEnabled, subscribeReduceMotion } from "./appState";
+import { readReduceMotionEnabled, subscribeAppReturn, subscribeReduceMotion } from "./appState";
+
+describe("returns from the background", () => {
+  it("counts a return from the background, not a passing inactive state", () => {
+    const onReturn = vi.fn();
+    const unsubscribe = subscribeAppReturn(onReturn);
+    const change = (state: string) => {
+      for (const listener of native.appState) listener(state);
+    };
+    // Control Center, a Face ID sheet or the app switcher, while Noli stays in front.
+    change("inactive");
+    change("active");
+    expect(onReturn).not.toHaveBeenCalled();
+    // Away to another app and back (iOS goes through inactive on the way out).
+    change("inactive");
+    change("background");
+    change("active");
+    expect(onReturn).toHaveBeenCalledTimes(1);
+    change("background");
+    change("active");
+    expect(onReturn).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    change("background");
+    change("active");
+    expect(onReturn).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("reduce motion store", () => {
   it("reads as reduced until the native seed lands", async () => {

@@ -12,6 +12,8 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
   return (
     !route.includes("://expo-development-client") &&
     !route.includes("://expo-sharing") &&
+    // Noli's share extension opens `<scheme>://share`; the share inbox reads the queue on resume.
+    !/^noli(-dev|-preview)?:\/\/share\/?$/.test(route) &&
     !/^noli(-dev|-preview)?:\/*$/.test(url) &&
     (cloudConfigured || !CLOUD_ONLY_LINK_PATH.test(route))
   );
