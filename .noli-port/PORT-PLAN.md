@@ -365,7 +365,8 @@ The phone does not learn its role or grant generation from Mesh status, and the 
     - Its id deliberately fails client-runtime's `mesh:` prefix test (`connection/mesh.ts:3,13`), so it gets no Mesh bearer handling.
     - Removing it runs `credentials.remove` on that id, not the live machine's (`registry.ts:999-1008`);
   - the user sees "{machine} was reset", with a count of unsent drafts and outbox items;
-  - the old binding is removed only after the user acknowledges.
+  - the old binding is removed only after the user acknowledges;
+  - a paired machine whose descriptor reports a retired environment id takes it over, with its cached threads, drafts and outbox: the same machine whose server came back, or one paired again under a new Mesh identity after its state was reset. Pairing was the user's approval of that machine.
 - **What removes a machine:** only Forget, Reset this phone's identity, acknowledging a `state_reset`, or acknowledging a changed environment id.
   - Each first says how many unsent drafts and outbox items it would delete.
   - Until a `state_reset` is acknowledged, its machines stay registered and suspended.

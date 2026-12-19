@@ -1267,11 +1267,18 @@ describe("the Mesh route follower", () => {
         },
       }),
       stored(),
-      ({ sessions }) =>
+      ({ changes, sessions }) =>
         Effect.gen(function* () {
           yield* Queue.take(sessions);
           // The rebind is tried at once; it fails again, so the next session waits its backoff.
           yield* Queue.take(sessions);
+          // Each turn suspends before forwarding and again as forwarding fails: four, then a pause.
+          for (let suspended = 0; suspended < 4; suspended += 1) {
+            yield* until(changes, `suspend ${envA}`);
+          }
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(yield* Queue.size(sessions)).toBe(0);
           yield* TestClock.adjust("1 second");
           yield* Queue.take(sessions);
         }),
@@ -1712,6 +1719,55 @@ describe("the Mesh route follower", () => {
           });
           yield* until(changes, `resume ${envA}`);
           expect(laptopReads).toBe(1);
+        }),
+    );
+  });
+
+  it.effect(
+    "suspends on a late lost guard without refusing the grant after it, and asks again",
+    () =>
+      run(fake(), stored(), ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          const before = driver.calls.length;
+          driver.emitMachine({ instanceId: A, port: 50_001, reason: "guard_lost" });
+          yield* until(changes, `suspend ${envA}`);
+          // Not left for the next refresh: a fresh session, forwarding, and the end of the suspension.
+          yield* until(changes, `resume ${envA}`);
+          expect(driver.calls.slice(before)).toEqual(["session a", "forward a true"]);
+        }),
+      ),
+  );
+
+  it.effect("asks again at once only once after a move, then backs off", () => {
+    let sessionsAsked = 0;
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        // Every session brings a new token, and the descriptor flips between two environments.
+        session: async () => {
+          sessionsAsked += 1;
+          return { ...guardedGrant, body: guardedGrant.body.replace("fresh", `t${sessionsAsked}`) };
+        },
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(descriptorsRead % 2 === 1 ? envA : envB, "Studio");
+        },
+      }),
+      stored(),
+      ({ changes, sessions }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Queue.take(sessions);
+          // The refresh finds it moved, asks again at once, and finds it moved back.
+          yield* TestClock.adjust("20 seconds");
+          yield* Queue.take(sessions);
+          yield* Queue.take(sessions);
+          yield* until(changes, `suspend ${envB}`);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(yield* Queue.size(sessions)).toBe(0);
+          expect(descriptorsRead).toBe(3);
         }),
     );
   });
