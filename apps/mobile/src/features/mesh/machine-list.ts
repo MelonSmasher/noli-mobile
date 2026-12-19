@@ -1,0 +1,250 @@
+import type { ConnectionCatalogEntry } from "@noli/client-runtime/connection";
+import type { EnvironmentId } from "@noli/contracts";
+import { msg } from "gt-react-native";
+
+import type { NodeStatus } from "../../../modules/noli-mesh";
+import type { PendingMachine } from "../../connection/mesh/follower";
+import { m, type MessageResolver } from "../../i18n/messages";
+
+const MESH = "mesh:";
+const RETIRED = "mesh-retired:";
+
+export type MachineState =
+  /** Registered under its environment: it connects, or shows why not. */
+  | {
+      readonly kind: "registered";
+      readonly environmentId: EnvironmentId;
+      readonly enabled: boolean;
+    }
+  /** It refused this phone before its environment was known. */
+  | { readonly kind: "denied" }
+  /**
+   * An older record of it holds the environment it names. `holderOnline`: that record's machine is
+   * on the tailnet now, so it is another machine, not this one reset.
+   */
+  | {
+      readonly kind: "waiting";
+      readonly holder: NonNullable<PendingMachine["holder"]> | null;
+      readonly holderOnline: boolean;
+    }
+  /** Paired, and its environment not read yet. */
+  | { readonly kind: "settingUp" };
+
+export interface MeshMachineRow {
+  readonly instanceId: string;
+  readonly name: string;
+  readonly presence: "online" | "offline" | "unknown";
+  /** Whether Mesh Core pairs it now; null before the node reported. */
+  readonly paired: boolean | null;
+  readonly state: MachineState;
+  /** A machine waiting for this one's environment, which could take its data over. */
+  readonly claimant?: string;
+  /** This phone's identity was reset: an unpaired machine is to be paired again, not forgotten. */
+  readonly afterReset?: true;
+}
+
+/** A machine's earlier environment, kept with its data until the user lets it go. */
+export interface RetiredRow {
+  readonly instanceId: string;
+  readonly environmentId: EnvironmentId;
+  readonly machineName: string;
+}
+
+export interface MeshMachines {
+  readonly machines: readonly MeshMachineRow[];
+  readonly retired: readonly RetiredRow[];
+  /** Every environment a Mesh machine holds: what a reset of this phone's identity deletes. */
+  readonly environmentIds: readonly EnvironmentId[];
+}
+
+const connectionIdOf = (entry: ConnectionCatalogEntry) =>
+  entry.target._tag === "BearerConnectionTarget" ? entry.target.connectionId : null;
+
+/** The machine of a `mesh-retired:<instance>:<environment>` connection id. */
+function retiredInstance(connectionId: string, environmentId: EnvironmentId): string | null {
+  if (!connectionId.startsWith(RETIRED)) return null;
+  const rest = connectionId.slice(RETIRED.length);
+  const suffix = `:${environmentId}`;
+  return rest.endsWith(suffix) ? rest.slice(0, -suffix.length) : null;
+}
+
+/**
+ * Settings' machines: those Mesh Core pairs (from status), those registered (from the catalog),
+ * and the follower's pending ones, by instance id and then by name; and the retired environments.
+ */
+export function meshMachines(input: {
+  readonly status: NodeStatus | null;
+  readonly entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>;
+  readonly pending: ReadonlyMap<string, PendingMachine>;
+}): MeshMachines {
+  const servers = new Map(input.status?.servers.map((server) => [server.instance_id, server]));
+  const presenceOf = (instanceId: string): MeshMachineRow["presence"] => {
+    const peer = input.status?.peers.find((candidate) => candidate.instance_id === instanceId);
+    return peer === undefined ? "unknown" : peer.online ? "online" : "offline";
+  };
+  const pairedOf = (instanceId: string) => (input.status === null ? null : servers.has(instanceId));
+
+  const rows = new Map<string, MeshMachineRow>();
+  const retired: RetiredRow[] = [];
+  const environmentIds: EnvironmentId[] = [];
+  for (const [environmentId, entry] of input.entries) {
+    const connectionId = connectionIdOf(entry);
+    if (connectionId === null) continue;
+    const old = retiredInstance(connectionId, environmentId);
+    if (old !== null) {
+      environmentIds.push(environmentId);
+      retired.push({
+        instanceId: old,
+        environmentId,
+        machineName: servers.get(old)?.name ?? entry.target.label,
+      });
+      continue;
+    }
+    if (!connectionId.startsWith(MESH)) continue;
+    const instanceId = connectionId.slice(MESH.length);
+    environmentIds.push(environmentId);
+    const claimant = [...input.pending.values()].find(
+      (machine) => machine.holder?.instanceId === instanceId,
+    );
+    rows.set(instanceId, {
+      instanceId,
+      name: servers.get(instanceId)?.name ?? entry.target.label,
+      presence: presenceOf(instanceId),
+      paired: pairedOf(instanceId),
+      state: { kind: "registered", environmentId, enabled: entry.enabled },
+      ...(claimant === undefined ? {} : { claimant: claimant.name }),
+      ...(input.status?.state_reset === undefined ? {} : { afterReset: true as const }),
+    });
+  }
+  const unregistered = new Map<string, string>([
+    ...[...input.pending.values()].map((machine) => [machine.instanceId, machine.name] as const),
+    ...[...servers.values()].map((server) => [server.instance_id, server.name] as const),
+  ]);
+  for (const [instanceId, name] of unregistered) {
+    if (rows.has(instanceId)) continue;
+    const pending = input.pending.get(instanceId);
+    rows.set(instanceId, {
+      instanceId,
+      name,
+      presence: presenceOf(instanceId),
+      paired: pairedOf(instanceId),
+      state:
+        pending === undefined
+          ? { kind: "settingUp" }
+          : pending.reason === "denied"
+            ? { kind: "denied" }
+            : {
+                kind: "waiting",
+                holder: pending.holder ?? null,
+                holderOnline:
+                  pending.holder !== undefined &&
+                  presenceOf(pending.holder.instanceId) === "online",
+              },
+    });
+  }
+  const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
+    a.name.localeCompare(b.name);
+  return {
+    machines: distinct([...rows.values()]).sort(byName),
+    retired: retired.sort((a, b) => a.machineName.localeCompare(b.machineName)),
+    environmentIds,
+  };
+}
+
+/**
+ * Machines that share a name are told apart by the start of their instance id: a hand-over or a
+ * Forget must say which one it acts on.
+ */
+function distinct(rows: readonly MeshMachineRow[]): MeshMachineRow[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
+  return rows.map((row) =>
+    (counts.get(row.name) ?? 0) > 1
+      ? { ...row, name: `${row.name} (${row.instanceId.slice(0, 8)})` }
+      : row,
+  );
+}
+
+/**
+ * A waiting machine can take the older record's place unless that record's machine is online: a
+ * machine reset or reinstalled keeps no old key, so its old pin never comes online again.
+ */
+export const canHandOver = (state: MachineState): boolean =>
+  state.kind === "waiting" && state.holder !== null && !state.holderOnline;
+
+/**
+ * What a machine's row says under its name. `connection` is the registry's status line for a
+ * registered machine (Connected, Offline, Update Noli on it), shown only while it is switched on.
+ */
+export function machineDescription(
+  row: MeshMachineRow,
+  connection: string | null,
+  resolve: MessageResolver = m,
+): string {
+  const presence =
+    row.presence === "online"
+      ? resolve(msg({ context: "a machine seen on the tailnet now" })`Online`)
+      : row.presence === "offline"
+        ? resolve(msg({ context: "a machine not on the tailnet now" })`Offline`)
+        : null;
+  const join = (...parts: ReadonlyArray<string | null>) =>
+    parts.filter((part): part is string => part !== null && part !== "").join(" · ");
+  const state = row.state;
+  switch (state.kind) {
+    case "registered":
+      if (row.paired === false) {
+        // After a reset of this phone's identity, pairing it again keeps what Forget deletes.
+        if (row.afterReset === true) {
+          return resolve(
+            msg(
+              "Paired with this phone's old identity. Pair it again to keep what this phone holds for it.",
+            ),
+          );
+        }
+        // A machine waiting for its environment could keep what Forget would delete.
+        return row.claimant === undefined
+          ? resolve(
+              msg(
+                "No longer paired with this phone. Forget it to delete what this phone keeps of it.",
+              ),
+            )
+          : resolve(
+              msg`No longer paired with this phone. ${{ machine: row.claimant }} can use what this phone keeps of it, if it is the same machine.`,
+            );
+      }
+      return join(
+        presence,
+        state.enabled
+          ? connection
+          : resolve(msg({ context: "a machine switched off on this phone" })`Off`),
+        // Paired still (a reinstalled machine's old pin stays), it can be handed over all the same.
+        row.claimant === undefined
+          ? null
+          : resolve(
+              msg`${{ machine: row.claimant }} reports the same environment and can use what this phone keeps of it, if it is the same machine.`,
+            ),
+      );
+    case "denied":
+      return join(presence, resolve(msg("This machine no longer accepts this phone.")));
+    case "waiting": {
+      // No holder: the environment is being removed by a Forget, and it is let in once it has.
+      if (state.holder === null) {
+        return resolve(msg("Waiting while this phone deletes what it kept for this environment."));
+      }
+      // Only the environment is known to match: whether it is the same machine is the user's call.
+      const waiting = resolve(
+        msg`Waiting: it reports the same environment as ${{ holder: state.holder.label }}, which this phone keeps data for.`,
+      );
+      return state.holderOnline
+        ? join(
+            waiting,
+            resolve(
+              msg`${{ label: state.holder.label }} is online, so it is another machine. Forget the one that isn't yours.`,
+            ),
+          )
+        : waiting;
+    }
+    case "settingUp":
+      return join(presence, resolve(msg("Setting up the connection.")));
+  }
+}

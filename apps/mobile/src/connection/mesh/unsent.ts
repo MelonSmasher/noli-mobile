@@ -1,0 +1,113 @@
+import type { EnvironmentId } from "@noli/contracts";
+import * as Effect from "effect/Effect";
+import { msg, part, plural } from "gt-react-native";
+
+import { m, type MessageResolver } from "../../i18n/messages";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { flattenQueuedThreadMessages, threadOutboxManager } from "../../state/thread-outbox";
+import { mobileThreadTriageOutboxStore } from "../../state/thread-triage-outbox-storage";
+import {
+  type ComposerDraft,
+  composerDraftsAtom,
+  isComposerDraftEmpty,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
+
+/** What removing a set of environments deletes that never reached their machines. */
+export interface UnsentCounts {
+  readonly drafts: number;
+  /** Queued messages, and settles and snoozes taken offline. */
+  readonly outbox: number;
+}
+
+export interface UnsentSources {
+  readonly queued: ReadonlyArray<{ readonly environmentId: EnvironmentId }>;
+  readonly drafts: Readonly<Record<string, ComposerDraft>>;
+  readonly triage: ReadonlyArray<{ readonly environmentId: EnvironmentId }>;
+}
+
+// A queued new task keeps its editor draft under this prefix; its outbox message counts for it.
+const PENDING_TASK_DRAFT = "pending-task:";
+
+/**
+ * Counts what `EnvironmentOwnedDataCleanup` would delete for these environments: the drafts it
+ * matches as `removeComposerDraftsForEnvironment` does, when they hold anything, and both outboxes.
+ */
+export function countUnsent(
+  sources: UnsentSources,
+  environmentIds: Iterable<EnvironmentId>,
+): UnsentCounts {
+  const ids = new Set(environmentIds);
+  if (ids.size === 0) return { drafts: 0, outbox: 0 };
+  const prefixes = [...ids].map((environmentId) => `${environmentId}:`);
+  const drafts = Object.entries(sources.drafts).filter(
+    ([key, draft]) =>
+      !key.startsWith(PENDING_TASK_DRAFT) &&
+      !isComposerDraftEmpty(draft) &&
+      (prefixes.some((prefix) => key.startsWith(prefix)) ||
+        (draft.project !== undefined && ids.has(draft.project.environmentId))),
+  ).length;
+  const outbox =
+    sources.queued.filter((message) => ids.has(message.environmentId)).length +
+    sources.triage.filter((entry) => ids.has(entry.environmentId)).length;
+  return { drafts, outbox };
+}
+
+/** The counts as stored now, or null when a store could not be read. */
+export async function readUnsentCounts(
+  environmentIds: Iterable<EnvironmentId>,
+): Promise<UnsentCounts | null> {
+  try {
+    const [loaded, , triage] = await Promise.all([
+      threadOutboxManager.load(),
+      waitForComposerDraftsLoaded(),
+      Effect.runPromise(mobileThreadTriageOutboxStore.update((stored) => stored)),
+    ]);
+    // A partial outbox load would undercount what goes.
+    if (!loaded) return null;
+    return countUnsent(
+      {
+        queued: flattenQueuedThreadMessages(
+          appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
+        ),
+        drafts: appAtomRegistry.get(composerDraftsAtom),
+        triage,
+      },
+      environmentIds,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** One sentence on what a destructive step deletes that was never sent, for its confirmation. */
+export function unsentSummary(counts: UnsentCounts | null, resolve: MessageResolver = m): string {
+  if (counts === null) {
+    return resolve(
+      msg(
+        "The unsent drafts and outbox items could not be counted. Any there are will be deleted too.",
+      ),
+    );
+  }
+  const { drafts, outbox } = counts;
+  const draftsPart = plural(
+    { drafts },
+    {
+      one: part`${{ drafts }} unsent draft`,
+      other: part`${{ drafts }} unsent drafts`,
+    },
+  );
+  const outboxPart = plural(
+    { outbox },
+    {
+      one: part`${{ outbox }} outbox item`,
+      other: part`${{ outbox }} outbox items`,
+    },
+  );
+  if (drafts > 0 && outbox > 0) {
+    return resolve(msg`This deletes ${draftsPart} and ${outboxPart}.`);
+  }
+  if (drafts > 0) return resolve(msg`This deletes ${draftsPart}.`);
+  if (outbox > 0) return resolve(msg`This deletes ${outboxPart}.`);
+  return resolve(msg("No unsent drafts or outbox items are deleted."));
+}

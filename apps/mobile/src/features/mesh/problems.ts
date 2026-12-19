@@ -1,0 +1,182 @@
+import { msg } from "gt-react-native";
+
+import { m, type MessageResolver } from "../../i18n/messages";
+
+/** What the user was doing when a Mesh command failed. */
+export type MeshAction =
+  | "start"
+  | "discard"
+  | "turnOn"
+  | "turnOff"
+  | "signIn"
+  | "newLink"
+  | "restart"
+  | "discover"
+  | "pair"
+  | "confirm"
+  | "cancel"
+  | "retry"
+  | "switch"
+  | "forget"
+  | "handOver"
+  | "reset"
+  | "acknowledge";
+
+/** A failed command as the user reads it: what failed, why, and the error as it came. */
+export interface Problem {
+  readonly title: string;
+  readonly detail: string;
+  readonly raw: string | null;
+}
+
+function titleOf(action: MeshAction, resolve: MessageResolver): string {
+  switch (action) {
+    case "start":
+      return resolve(msg`${{ product: "Noli Mesh" }} didn't start`);
+    case "discard":
+      return resolve(msg("Couldn't discard the saved state"));
+    case "turnOn":
+      return resolve(msg`Couldn't turn on ${{ product: "Noli Mesh" }}`);
+    case "turnOff":
+      return resolve(msg`Couldn't turn off ${{ product: "Noli Mesh" }}`);
+    case "signIn":
+      return resolve(msg("Couldn't open sign-in"));
+    case "newLink":
+      return resolve(msg("Couldn't get a new sign-in link"));
+    case "restart":
+      return resolve(msg`Couldn't restart ${{ product: "Noli Mesh" }}`);
+    case "discover":
+      return resolve(msg("Couldn't look for machines"));
+    case "pair":
+      return resolve(msg("Couldn't start pairing"));
+    case "confirm":
+      return resolve(msg("Couldn't confirm the pairing"));
+    case "cancel":
+      return resolve(msg("Couldn't cancel the pairing"));
+    case "retry":
+      return resolve(msg("Couldn't retry the machine"));
+    case "switch":
+      return resolve(msg("Couldn't switch the machine"));
+    case "forget":
+      return resolve(msg("Couldn't forget the machine"));
+    case "handOver":
+      return resolve(msg("Couldn't use the older record's data"));
+    case "reset":
+      return resolve(msg("Couldn't reset this phone's identity"));
+    case "acknowledge":
+      return resolve(msg("Couldn't finish the new identity"));
+  }
+}
+
+/** The native code (`MeshError`, `MeshNativeCallError`) or a hand-over's reason, if the error has one. */
+export function problemCode(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) return null;
+  if ("_tag" in error && error._tag === "MeshTargetsChangedError") return "targets_changed";
+  if ("_tag" in error && error._tag === "PlatformEnvironmentRemovalError") return "removal";
+  if ("code" in error && typeof error.code === "string") return error.code;
+  if ("reason" in error && typeof error.reason === "string") return error.reason;
+  return null;
+}
+
+function hintFor(code: string | null, action: MeshAction, resolve: MessageResolver): string {
+  switch (code) {
+    case "key_locked":
+      return action === "reset"
+        ? resolve(
+            msg(
+              "The phone's keychain is locked, so nothing changed. Unlock the phone and try again.",
+            ),
+          )
+        : resolve(msg("The phone's keychain is locked. Unlock the phone and try again."));
+    case "key_unavailable":
+      return resolve(
+        msg(
+          "The phone's secure key storage didn't answer. Try again, and restart the phone if it keeps failing.",
+        ),
+      );
+    case "storage":
+      return resolve(
+        msg("Noli Mesh couldn't write to this phone's storage. Free some space and try again."),
+      );
+    case "busy":
+      return resolve(msg("Noli Mesh is busy with another step. Try again in a moment."));
+    case "state":
+      return action === "confirm"
+        ? resolve(
+            msg(
+              "The machine hasn't approved this pairing yet. Approve it there, then confirm here.",
+            ),
+          )
+        : action === "pair"
+          ? resolve(msg("This machine can't be paired right now. Look for machines again."))
+          : resolve(msg("Noli Mesh can't do that right now."));
+    case "unavailable":
+      if (action === "handOver") {
+        return resolve(
+          msg(
+            "The older record's machine could not be asked whether it is still there, so nothing was handed over. Try again in a moment.",
+          ),
+        );
+      }
+      return action === "pair"
+        ? resolve(
+            msg(
+              "The machine didn't answer. Noli must be running on it, and the tailnet must let this phone reach it.",
+            ),
+          )
+        : resolve(msg("Noli Mesh couldn't reach the tailnet in time."));
+    case "not_started":
+      return resolve(msg("Noli Mesh hasn't started on this phone yet."));
+    case "not_paired":
+      return resolve(msg("This phone isn't paired with that machine."));
+    case "denied":
+      return resolve(msg("That machine no longer accepts this phone."));
+    case "holder_online":
+      return resolve(
+        msg(
+          "The older record's machine is online, so it is another machine, not this one reset. Nothing was handed over.",
+        ),
+      );
+    case "not_waiting":
+      return resolve(msg("This machine no longer waits for the older record's data."));
+    case "background":
+      return resolve(msg("The app left the foreground, so nothing was done. Try again."));
+    case "removal":
+      return resolve(
+        msg(
+          "This phone couldn't finish deleting yet. It tries again, at the latest when the app next starts.",
+        ),
+      );
+    case "claimant_unreachable":
+      return resolve(
+        msg(
+          "The machine waiting for the data could not be reached, so nothing was handed over. Try again once it is online.",
+        ),
+      );
+    case "targets_changed":
+      return resolve(
+        msg("What this would delete changed since you were asked, so nothing was done. Try again."),
+      );
+    default:
+      return resolve(msg("Something went wrong. Try again."));
+  }
+}
+
+/** Turns a failure into what the user sees, keeping the error's own words for the record. */
+export function describeProblem(
+  action: MeshAction,
+  error: unknown,
+  resolve: MessageResolver = m,
+): Problem {
+  const code = problemCode(error);
+  const message =
+    typeof error === "object" && error !== null && "message" in error
+      ? String(error.message)
+      : null;
+  const raw = [code, message].filter((part) => part !== null && part !== "").join(": ");
+  return {
+    title: titleOf(action, resolve),
+    detail: hintFor(code, action, resolve),
+    raw: raw === "" ? null : raw,
+  };
+}

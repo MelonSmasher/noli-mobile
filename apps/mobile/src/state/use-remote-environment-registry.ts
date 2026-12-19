@@ -127,7 +127,7 @@ export function useRemoteConnections() {
     if (!environment) {
       return;
     }
-    confirmForgetMachine({ environmentId, label: environment.environmentLabel }, () => {
+    void confirmForgetMachine({ environmentId, label: environment.environmentLabel }, () => {
       void controller.removeEnvironment(environmentId);
     });
   };

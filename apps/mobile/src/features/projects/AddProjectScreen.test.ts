@@ -92,6 +92,7 @@ vi.mock("@react-navigation/native", () => ({
   StackActions: {
     push: (name: string, params: unknown) => ({ type: "PUSH", payload: { name, params } }),
   },
+  createNavigationContainerRef: () => ({ current: null, isReady: () => false }),
 }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ bottom: 0 }),

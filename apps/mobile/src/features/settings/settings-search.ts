@@ -8,13 +8,19 @@ import type { SettingsPageTarget } from "./components/settings-page-targets";
 /** What each page holds besides its row's label, so search finds a setting by its own name. */
 const SETTINGS_SEARCH_TERMS = {
   SettingsEnvironments: [
+    msg({ context: "settings search keyword" })`machines`,
+    msg({ context: "settings search keyword" })`environments`,
     msg({ context: "settings search keyword" })`servers`,
     msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`pair`,
     msg({ context: "settings search keyword" })`add environment`,
+    msg({ context: "settings search keyword" })`forget machine`,
+    msg({ context: "settings search keyword" })`sign in`,
+    msg({ context: "settings search keyword" })`reset identity`,
     msg({ context: "settings search keyword" })`remote`,
     msg({ context: "settings search keyword" })`linked environments`,
     msg({ context: "settings search keyword" })`link machine`,
+    "mesh",
     "tailscale",
   ],
   SettingsAppearance: [
