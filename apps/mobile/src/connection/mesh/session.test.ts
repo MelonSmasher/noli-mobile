@@ -65,6 +65,9 @@ describe("readSessionAnswer", () => {
     expect(readSessionAnswer({ status: 403, body: "" })).toEqual({ _tag: "refused" });
     expect(readSessionAnswer({ status: 200, body: "{" })).toEqual({ _tag: "malformed" });
     expect(readSessionAnswer({ status: 409, body: "{}" })).toEqual({ _tag: "malformed" });
+    expect(
+      readSessionAnswer(grant({ bearerToken: "", protocolVersions: [2], forwardedGuard: true })),
+    ).toEqual({ _tag: "malformed" });
     // Only the literal true is a guard.
     expect(readSessionAnswer(grant({ forwardedGuard: "true" }))._tag).toBe("malformed");
   });

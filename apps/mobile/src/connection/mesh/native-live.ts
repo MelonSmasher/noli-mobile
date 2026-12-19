@@ -1,3 +1,5 @@
+import { AppState } from "react-native";
+
 import {
   DESCRIPTOR_PATH,
   NoliMesh,
@@ -5,6 +7,21 @@ import {
   SESSION_PATH,
 } from "../../../modules/noli-mesh";
 import type { MeshNative } from "./follower";
+
+/**
+ * Settles once the app is not in the background. Until the module observes the app (at its first
+ * start or bind), its lifecycle reads as foreground: a cold start in the background must not take
+ * that for one, or it would open the node there.
+ */
+const outOfBackground = () =>
+  new Promise<void>((resolve) => {
+    if (AppState.currentState !== "background") return resolve();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") return;
+      subscription.remove();
+      resolve();
+    });
+  });
 
 /** The follower's view of the native Mesh module. */
 export const liveMeshNative: MeshNative = {
@@ -21,7 +38,7 @@ export const liveMeshNative: MeshNative = {
     ),
   bind: (instanceId) => NoliMeshMachines.bind(instanceId),
   setForwarding: (instanceId, forwarding) => NoliMeshMachines.setForwarding(instanceId, forwarding),
-  lifecycle: () => NoliMeshMachines.lifecycle(),
+  lifecycle: () => outOfBackground().then(() => NoliMeshMachines.lifecycle()),
   onLifecycle: (listener) => NoliMeshMachines.onLifecycle(listener),
   onMachineChanged: (listener) => NoliMeshMachines.onMachineChanged(listener),
   waitReady: (instanceId, timeoutMs) => NoliMeshMachines.waitReady(instanceId, timeoutMs),

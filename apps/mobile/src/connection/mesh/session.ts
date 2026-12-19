@@ -68,7 +68,8 @@ export function readSessionAnswer(answer: ExchangeAnswer): SessionAnswer {
   }
   if (answer.status !== 200) return { _tag: "refused" };
   const grant = decodeGrant(answer.body);
-  if (Option.isNone(grant)) return { _tag: "malformed" };
+  // An empty token grants nothing: it would also pass for the token a machine had before.
+  if (Option.isNone(grant) || grant.value.bearerToken === "") return { _tag: "malformed" };
   const serverVersion = grant.value.serverVersion ?? "";
   // A shared version must be stated: a grant that lists none comes from a server too old to trust.
   const selected =

@@ -95,8 +95,14 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     grants.delete(instanceId);
     forwarding.delete(instanceId);
   };
-  /** Checks, as the follower tells a listener to refuse, that its entry connects nothing. */
-  const refusing = { check: (_instanceId: string) => undefined as void };
+  /**
+   * Checks, as the follower tells a listener to refuse, that its entry connects nothing, and, as
+   * it tells one to forward, that the registry holds that machine's own registration.
+   */
+  const refusing = {
+    check: (_instanceId: string) => undefined as void,
+    forwarding: (_instanceId: string) => undefined as void,
+  };
   let lifecycle: ((event: Follower.MeshLifecycle) => void) | undefined;
   let machine: ((event: { instanceId: string; port: number; reason: string }) => void) | undefined;
   let pairedListener:
@@ -129,6 +135,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     setForwarding: async (instanceId, on) => {
       calls.push(`forward ${instanceId.slice(0, 1)} ${on}`);
       if (!on) refusing.check(instanceId);
+      else refusing.forwarding(instanceId);
       if (on && !fake.forwardedDial) throw nativeFailure("unsupported");
       if (on && !grants.has(instanceId)) throw nativeFailure("no_guard");
       const result = await fake.setForwarding(instanceId, on);
@@ -211,7 +218,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
  */
 const makeRegistry = (
   forwarding: ReadonlySet<string>,
-  refusing: { check: (instanceId: string) => void },
+  refusing: { check: (instanceId: string) => void; forwarding: (instanceId: string) => void },
   {
     beforeResume,
     keptRemovals = 0,
@@ -225,7 +232,11 @@ const makeRegistry = (
     const listed = yield* SubscriptionRef.make<
       ReadonlyMap<
         EnvironmentId,
-        { target: { _tag: string; connectionId: string }; unsupportedReason?: string }
+        {
+          target: { _tag: string; connectionId: string };
+          enabled: boolean;
+          unsupportedReason?: string;
+        }
       >
     >(new Map());
     const snapshots = yield* Queue.unbounded<ReadonlyArray<PlatformConnectionRegistration>>();
@@ -250,6 +261,12 @@ const makeRegistry = (
         violations.push(`${entry.connectionId} connectable while its listener refuses`);
       }
     };
+    // A listener forwards only for a machine whose own registration the registry holds.
+    refusing.forwarding = (instanceId) => {
+      if (![...entries.values()].some((entry) => entry.connectionId === `mesh:${instanceId}`)) {
+        violations.push(`mesh:${instanceId} forwards before its registration is installed`);
+      }
+    };
     // The follower suspends (or blocks) an entry before it tells the listener to refuse.
     refusing.check = (instanceId) => {
       for (const entry of entries.values()) {
@@ -259,6 +276,22 @@ const makeRegistry = (
         }
       }
     };
+    // Read when it runs: what the registry holds at that moment.
+    const publish = Effect.suspend(() =>
+      SubscriptionRef.set(
+        listed,
+        new Map(
+          [...entries].map(([id, entry]) => [
+            id,
+            {
+              target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
+              enabled: entry.enabled,
+              ...(entry.blocked ? { unsupportedReason: "blocked" } : {}),
+            },
+          ]),
+        ),
+      ),
+    );
     const registry = {
       entries: listed,
       // Asynchronous, as the real one is (it takes locks and clears storage): an interruption can
@@ -291,18 +324,7 @@ const makeRegistry = (
           if (left.length > 0 && keeping > 0) keeping -= 1;
           else for (const id of left) entries.delete(id);
           for (const id of entries.keys()) check(id);
-          yield* SubscriptionRef.set(
-            listed,
-            new Map(
-              [...entries].map(([id, entry]) => [
-                id,
-                {
-                  target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
-                  ...(entry.blocked ? { unsupportedReason: "blocked" } : {}),
-                },
-              ]),
-            ),
-          );
+          yield* publish;
           yield* Queue.offer(
             installs,
             new Map(
@@ -320,6 +342,7 @@ const makeRegistry = (
           const entry = entries.get(environmentId);
           if (entry !== undefined) entry.suspended = suspended;
           check(environmentId);
+          yield* publish;
           yield* Queue.offer(changes, `${suspended ? "suspend" : "resume"} ${environmentId}`);
         }),
       setEnabled: (environmentId: EnvironmentId, enabled: boolean) =>
@@ -327,6 +350,7 @@ const makeRegistry = (
           const entry = entries.get(environmentId);
           if (entry !== undefined) entry.enabled = enabled;
           check(environmentId);
+          yield* publish;
           yield* Queue.offer(changes, `${enabled ? "enable" : "disable"} ${environmentId}`);
         }),
       retryNow: (environmentId: EnvironmentId) =>
@@ -2153,6 +2177,101 @@ describe("the Mesh route follower", () => {
             listeners: [{ instanceId: A, port: 50_001 }],
           });
           yield* Queue.take(sessions);
+        }),
+    ),
+  );
+
+  it.live("forwards for a machine only once the registry holds its own registration", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => descriptor(envA, "Studio"),
+        // Taking the retired environment over: the registry keeps the retired entry three times,
+        // through the turn's own check, so that turn may not forward.
+        keptReplacements: 3,
+      }),
+      { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+        }),
+      quickBackoff,
+    ),
+  );
+
+  it.effect("follows a denied machine paired again, though no status listed it before", () => {
+    let answers = 0;
+    return run(
+      fake({
+        session: () => {
+          answers += 1;
+          return answers === 1
+            ? Promise.reject(nativeFailure("denied"))
+            : Promise.resolve(guardedGrant);
+        },
+      }),
+      stored(),
+      ({ driver, snapshots, changes }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          // Dropped (forgotten or reset on Mesh Core's side) before any status listed it, then
+          // paired again.
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([]);
+          driver.emitPaired([{ instanceId: A, name: "studio" }]);
+          yield* until(changes, `resume ${envA}`);
+          expect(answers).toBe(2);
+        }),
+    );
+  });
+
+  it.effect("follows a machine again when its switch-off is interrupted before it is saved", () => {
+    let descriptorsRead = 0;
+    const save = heldSave();
+    return run(
+      fake({
+        session: rotating(),
+        // The rotated token's descriptor read finds a new label: the loop saves it, held.
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptor(envA, descriptorsRead <= 2 ? "Studio" : "Studio 2");
+        },
+        beforeSave: save.beforeSave,
+      }),
+      stored(),
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          yield* Effect.promise(() => save.started);
+          // The switch-off waits for the loop's save, and is interrupted there.
+          const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          switching.interruptUnsafe();
+          save.release();
+          yield* Fiber.await(switching);
+          yield* until(changes, `resume ${envA}`);
+        }),
+    );
+  });
+
+  it.effect("keeps a retired binding's switch off when a machine takes its environment over", () =>
+    run(
+      fake({ ports: new Map([[B, 50_002]]), descriptor: async () => descriptor(envA, "Studio") }),
+      { machines: [], retired: [{ instanceId: A, environmentId: envA, label: "Studio" }] },
+      ({ follower, driver, changes, saves }) =>
+        Effect.gen(function* () {
+          yield* follower.setEnabled(envA, false);
+          yield* until(changes, `disable ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          const taken = yield* Queue.take(saves);
+          expect(taken.machines).toEqual([
+            { instanceId: B, environmentId: envA, label: "Studio", enabled: false },
+          ]);
         }),
     ),
   );
