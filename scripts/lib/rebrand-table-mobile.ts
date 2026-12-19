@@ -63,8 +63,6 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "src/features/threads/useCanShareWithGuest.ts",
   "src/features/threads/ComposerFeedback.tsx",
   "src/features/threads/ChatGptSharingStatus.tsx",
-  // Cloud voice destinations (section 3.3).
-  "src/features/settings/CloudVoiceSection.tsx",
   // Google's ML Kit speech engine on Android (section 10.1); recordings still decode for a machine.
   ...[
     "main/java/expo/modules/t3voicetranscription/GoogleVoiceTranscriber.kt",
