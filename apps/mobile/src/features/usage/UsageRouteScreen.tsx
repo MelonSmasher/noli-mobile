@@ -387,7 +387,7 @@ function UsageScreen(props: {
                       <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
                         {wide ? (
                           <View className="flex-row gap-6">
-                            <View className="w-72 gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
+                            <View className="w-72 gap-4 rounded-xl border-continuous bg-grouped-card p-4">
                               <UsageSummary merged={merged} metric={metric} />
                               <UsageRows entries={merged.providers} metric={metric} />
                             </View>
@@ -513,7 +513,7 @@ function ChartCard(props: {
 
   return (
     <View
-      className={`gap-4 rounded-[24px] border-continuous bg-grouped-card p-4${props.fill ? " flex-1" : ""}`}
+      className={`gap-4 rounded-xl border-continuous bg-grouped-card p-4${props.fill ? " flex-1" : ""}`}
     >
       {props.title ? (
         <Text className="text-sm font-noli-medium text-foreground">{props.title}</Text>

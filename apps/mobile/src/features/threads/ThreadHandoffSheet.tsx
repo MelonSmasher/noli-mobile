@@ -22,6 +22,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const TITLE = msg("Continue on another machine");
 
@@ -164,7 +165,7 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
 
   return (
     <View collapsable={false} className="flex-1 bg-header">
-      <NativeStackScreenOptions options={{ sheetCornerRadius: 28 }} />
+      <NativeStackScreenOptions options={{ sheetCornerRadius: NOLI_RADIUS.floating }} />
       <AppBar sheet title={m(TITLE)} hideBottomBorder onBack={close} />
       <ScreenContent>{content}</ScreenContent>
     </View>

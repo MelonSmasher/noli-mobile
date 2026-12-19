@@ -205,7 +205,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         onPress={props.onToggleCollapsed}
         className="min-h-10 flex-1 flex-row items-center gap-2 active:opacity-70"
       >
-        <Text className="font-noli-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
+        <Text className="font-chrome-bold text-chrome-sm uppercase tracking-[1.1px] text-foreground-secondary">
           <T>User input needed</T>
         </Text>
         <Text className="font-sans text-xs text-foreground-muted">
@@ -239,7 +239,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       pointerEvents={props.collapsed ? "none" : "auto"}
       accessibilityElementsHidden={props.collapsed}
       importantForAccessibility={props.collapsed ? "no-hide-descendants" : "auto"}
-      className="overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
+      className="overflow-hidden gap-2.5 rounded-xl border border-border bg-card-alt p-4"
       style={cardAnimatedStyle}
     >
       <ScrollView

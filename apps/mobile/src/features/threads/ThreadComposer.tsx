@@ -124,6 +124,7 @@ import {
   useThreadSettingsSheetPresentation,
   type NavigationWithFinishTransitioning,
 } from "./use-thread-settings-sheet-presentation";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export const COMPOSER_COLLAPSED_CHROME = 60;
 export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
@@ -874,7 +875,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         <ComposerSurface
           animateLayout={false}
           style={{
-            borderRadius: usesLargeControls ? 31 : 27,
+            borderRadius: NOLI_RADIUS.floating,
             borderCurve: "circular",
             overflow: "hidden",
             paddingVertical: surfacePaddingVertical,
@@ -1122,7 +1123,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       key={attachment.id}
                       attachment={attachment}
                       size={30}
-                      borderRadius={8}
+                      borderRadius={NOLI_RADIUS.control}
                       compact
                       onPressPreview={isSubmissionLocked ? undefined : onPressPreview}
                       onPressVideo={isSubmissionLocked ? undefined : onPressVideo}

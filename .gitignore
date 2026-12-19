@@ -18,6 +18,8 @@ apps/mobile/.showcase/
 *.xcarchive
 DerivedData/
 .gradle/
+# CMake's Android build tree, wherever a native module builds
+.cxx/
 local.properties
 *.keystore
 *.p12

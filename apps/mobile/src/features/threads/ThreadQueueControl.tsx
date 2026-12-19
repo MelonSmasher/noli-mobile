@@ -57,6 +57,7 @@ import {
   buildCancelQueuedRunCommand,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const REMOVE_ACTION_WIDTH = 76;
 const THUMBNAIL_LIMIT = 3;
@@ -401,7 +402,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                       </Text>
                     </View>
                     {controls.isEditing ? (
-                      <Text className="shrink-0 text-2xs uppercase tracking-wide text-primary-text">
+                      <Text className="shrink-0 font-chrome-medium text-chrome-sm uppercase tracking-wide text-primary-text">
                         {gt({
                           context: "status badge on the queued message being edited",
                         })`Editing`}
@@ -424,7 +425,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         size={13}
                         tintColorClassName="accent-primary-foreground"
                       />
-                      <Text className="font-noli-medium text-sm text-primary-foreground">
+                      <Text className="font-chrome-medium text-chrome text-primary-foreground">
                         <T>Send now</T>
                       </Text>
                     </View>
@@ -528,7 +529,7 @@ function QueueAttachmentThumbnails(props: {
         />
       ))}
       {overflow > 0 ? (
-        <View className="h-6 min-w-6 items-center justify-center rounded bg-subtle px-1">
+        <View className="h-6 min-w-6 items-center justify-center rounded-sm bg-subtle px-1">
           <Text className="text-2xs tabular-nums text-foreground-muted">
             {shown.length === 0 ? `${overflow}` : `+${overflow}`}
           </Text>
@@ -583,13 +584,13 @@ function QueueAttachmentThumbnail(props: {
       className="active:opacity-70"
     >
       {url === null ? (
-        <View className="h-6 w-6 rounded bg-subtle" />
+        <View className="h-6 w-6 rounded-sm bg-subtle" />
       ) : (
         <Image
           source={assetImageSource(props.environmentId, resource, url)}
           cachePolicy="memory-disk"
           contentFit="cover"
-          style={{ width: 24, height: 24, borderRadius: 4 }}
+          style={{ width: 24, height: 24, borderRadius: NOLI_RADIUS.control }}
           accessibilityIgnoresInvertColors
         />
       )}

@@ -2,13 +2,14 @@ import { NATIVE_WORKSPACE_COLUMNS_SUPPORTED } from "../native/NativeWorkspaceCol
 import Constants from "expo-constants";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { Platform, View } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 
 import { AppText as Text } from "./ui/AppText";
 import { NoliWordmark } from "./NoliWordmark";
 import { IPAD_HOME_TITLE_OFFSET } from "../lib/layoutMetrics";
 import { resolveMobileStageLabel } from "../lib/mobileBranding";
 import { useAndroidControlSizing } from "./ui/useAndroidControlSizing";
+import { chromeTextFloor } from "../lib/typography";
 
 const BRAND_MAX_FONT_SCALE = 1.4;
 
@@ -29,6 +30,7 @@ export function CompactBrandTitle(
   const stageLabel = resolveMobileStageLabel(Constants.expoConfig?.extra?.appVariant);
   const titleOffset = brandTitleOffset();
   const { scale } = useAndroidControlSizing();
+  const { fontScale } = useWindowDimensions();
   const [availableWidth, setAvailableWidth] = useState<number | null>(null);
   // Measured only while the badge shows, so hiding it does not make it look like it fits.
   const [fullWidth, setFullWidth] = useState<number | null>(null);
@@ -65,8 +67,11 @@ export function CompactBrandTitle(
           <Text
             allowFontScaling={props.allowFontScaling}
             maxFontSizeMultiplier={BRAND_MAX_FONT_SCALE}
-            className="font-noli-bold text-foreground-muted uppercase"
-            style={{ fontSize: 9 * scale, letterSpacing: 0.9 * scale }}
+            className="font-chrome-bold text-foreground-muted uppercase"
+            style={{
+              fontSize: Math.max(chromeTextFloor(fontScale), 9 * scale),
+              letterSpacing: 0.9 * scale,
+            }}
           >
             {stageLabel}
           </Text>

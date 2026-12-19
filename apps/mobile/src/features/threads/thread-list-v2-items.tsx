@@ -67,6 +67,7 @@ import {
   providerInstanceNameLabel,
 } from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
@@ -207,11 +208,10 @@ const DONE_STATUS_LABEL: StatusLabel = {
   iconTintClassName: "accent-adaptive-emerald-700-300",
 };
 
-// DM Sans has no tabular figures, so a ticking timer in it reflows the row every second.
+// A running clock is chrome, and mono keeps a ticking timer from reflowing the row every second.
 const TABULAR_DURATION_STYLE = {
-  fontFamily: Platform.OS === "ios" ? "System" : "sans-serif",
+  fontFamily: CHROME_FONT_FAMILIES.bold,
   fontWeight: "700",
-  fontVariant: ["tabular-nums"],
 } as const;
 
 function ThreadListV2Duration(props: {
@@ -287,7 +287,7 @@ export function ThreadRowStatus(props: {
         />
         <Text
           className={cn(
-            "text-xs font-noli-bold",
+            "font-chrome-bold text-chrome-sm",
             selected ? selectedThreadRowColors.foregroundClassName : "text-warning-foreground",
           )}
         >
@@ -310,7 +310,7 @@ export function ThreadRowStatus(props: {
       />
       <Text
         className={cn(
-          "text-xs font-noli-bold",
+          "font-chrome-bold text-chrome-sm",
           selected ? selectedThreadRowColors.foregroundClassName : label.className,
         )}
       >
@@ -918,7 +918,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             />
             <Text
               className={cn(
-                "text-xs font-noli-bold",
+                "font-chrome-bold text-chrome-sm",
                 selected
                   ? selectedThreadRowColors.foregroundClassName
                   : "text-adaptive-amber-700-300",
@@ -968,7 +968,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             {branch ? (
               <Text
                 className={cn(
-                  "font-mono text-xs",
+                  "font-chrome text-chrome",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : rowAppearance.mutedForegroundClassName,
@@ -2263,7 +2263,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
               />
               <Text
                 className={cn(
-                  "font-mono text-sm tabular-nums",
+                  "font-chrome text-chrome",
                   selected
                     ? selectedThreadRowColors.mutedForegroundClassName
                     : "text-adaptive-sky-600-400",
@@ -2275,7 +2275,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ) : (
             <Text
               className={cn(
-                inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
+                inFolder ? "font-chrome text-chrome-sm" : "font-chrome text-chrome",
                 selected
                   ? selectedThreadRowColors.mutedForegroundClassName
                   : rowAppearance.tertiaryForegroundClassName,
@@ -2526,7 +2526,7 @@ export function threadRowItemNode(
       const badge = (
         <>
           <SymbolView name="git.issue" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>
+          <Text className={cn("font-chrome text-chrome", tone.text)}>
             {content.issues.length === 1
               ? content.issues[0].displayKey.replace(/^#/, "")
               : `+${content.issues.length}`}
@@ -2573,7 +2573,7 @@ export function threadRowItemNode(
           />
           <Text
             accessibilityLabel={pr.accessibilityLabel}
-            className={cn("font-mono text-xs", pr.textClassName)}
+            className={cn("font-chrome text-chrome", pr.textClassName)}
           >
             {pr.label}
           </Text>
@@ -2632,7 +2632,7 @@ export function threadRowItemNode(
       return content.subagents > 0 ? (
         <View className="flex-row items-center gap-1">
           <SymbolView name="robot" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
+          <Text className={cn("font-chrome text-chrome", tone.text)}>{content.subagents}</Text>
         </View>
       ) : null;
     case "time":

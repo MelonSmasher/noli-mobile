@@ -90,7 +90,17 @@
     "--color-drawer-shadow": "rgba(0, 0, 0, 0.12)",
     "--color-dot-separator": "rgba(99, 111, 118, 0.35)",
     "--color-wordmark": "#5c6a72",
-    "--color-chevron": "rgba(99, 111, 118, 0.42)"
+    "--color-chevron": "rgba(99, 111, 118, 0.42)",
+    "--color-instrument-lit": "#8da101",
+    "--color-instrument-lit-ink": "#637100",
+    "--color-instrument-lit-foreground": "#000000",
+    "--color-instrument-focus": "#849700",
+    "--color-instrument-warn": "#d69a00",
+    "--color-instrument-hot": "#f85552",
+    "--color-instrument-dim": "#636f76",
+    "--color-instrument-unlit": "rgba(92, 106, 114, 0.17)",
+    "--glow": "0",
+    "--shadow-floating": "4px 4px 0 rgba(92, 106, 114, 0.09), 0 1px 2px rgba(0, 0, 0, 0.06)"
   },
   "dark": {
     "--color-screen": "#1d2021",
@@ -183,6 +193,16 @@
     "--color-drawer-shadow": "rgba(0, 0, 0, 0.32)",
     "--color-dot-separator": "rgba(169, 154, 126, 0.35)",
     "--color-wordmark": "#ddc7a1",
-    "--color-chevron": "rgba(169, 154, 126, 0.42)"
+    "--color-chevron": "rgba(169, 154, 126, 0.42)",
+    "--color-instrument-lit": "#d8a657",
+    "--color-instrument-lit-ink": "#d8a657",
+    "--color-instrument-lit-foreground": "#141617",
+    "--color-instrument-focus": "#d8a657",
+    "--color-instrument-warn": "#d8a657",
+    "--color-instrument-hot": "#ea6962",
+    "--color-instrument-dim": "#a99a7e",
+    "--color-instrument-unlit": "rgba(221, 199, 161, 0.13)",
+    "--glow": "1",
+    "--shadow-floating": "4px 4px 0 rgba(0, 0, 0, 0.55)"
   }
 }

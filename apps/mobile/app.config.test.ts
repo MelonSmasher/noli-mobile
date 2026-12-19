@@ -1,4 +1,10 @@
+import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
+import * as NodeURL from "node:url";
+import { EVERGRUV_THEME } from "@noli/shared/themePalettes";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+
+import { CHROME_FONT_FAMILIES, INTER_FONT_FAMILIES } from "./src/lib/fontNames";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
@@ -40,4 +46,87 @@ it("numbers store builds from the version, within what both stores accept", asyn
   expect(() => storeBuildNumber("0.0.0")).toThrow("outside the stores");
   expect(() => storeBuildNumber("210001.0.0")).toThrow("outside the stores");
   expect(() => storeBuildNumber("0.100.0")).toThrow("major.minor.patch");
+});
+
+it("paints the splash on Evergruv's canvas in light and dark", async () => {
+  const config = await loadConfig(undefined);
+  const splash = config.plugins?.find(
+    (plugin) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
+  ) as [string, { backgroundColor: string; dark: { backgroundColor: string } }] | undefined;
+  expect(splash?.[1].backgroundColor).toBe(EVERGRUV_THEME.colors.canvas);
+  expect(splash?.[1].dark.backgroundColor).toBe(EVERGRUV_THEME.variants?.dark?.canvas);
+});
+
+/** The PostScript name (name ID 6) of a TrueType font, the name iOS resolves a family by. */
+function postScriptName(path: string): string {
+  const data = NodeFS.readFileSync(path);
+  const tables = data.readUInt16BE(4);
+  for (let index = 0; index < tables; index++) {
+    const record = 12 + 16 * index;
+    if (data.toString("latin1", record, record + 4) !== "name") continue;
+    const table = data.readUInt32BE(record + 8);
+    const count = data.readUInt16BE(table + 2);
+    const strings = table + data.readUInt16BE(table + 4);
+    for (let entry = 0; entry < count; entry++) {
+      const at = table + 6 + 12 * entry;
+      if (data.readUInt16BE(at) !== 3 || data.readUInt16BE(at + 6) !== 6) continue;
+      const start = strings + data.readUInt16BE(at + 10);
+      const bytes = data.subarray(start, start + data.readUInt16BE(at + 8));
+      return bytes.swap16().toString("utf16le");
+    }
+  }
+  throw new Error(`no PostScript name in ${path}`);
+}
+
+it("registers every face the app asks for, under the name the face carries", async () => {
+  const config = await loadConfig(undefined);
+  const plugin = config.plugins?.find(
+    (entry) => Array.isArray(entry) && entry[0] === "expo-font",
+  ) as
+    | [string, { ios: { fonts: string[] }; android: { fonts: Array<{ fontFamily: string }> } }]
+    | undefined;
+  const families = [...Object.values(INTER_FONT_FAMILIES), ...Object.values(CHROME_FONT_FAMILIES)];
+  const android = plugin![1].android.fonts.map((font) => font.fontFamily);
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  const ios = plugin![1].ios.fonts.map((path) =>
+    postScriptName(
+      path.startsWith("./") ? new URL(path, import.meta.url).pathname : require.resolve(path),
+    ),
+  );
+  for (const family of families) {
+    expect(android, family).toContain(family);
+    expect(ios, family).toContain(family);
+  }
+
+  const css = NodeFS.readFileSync(new URL("./global.css", import.meta.url), "utf8");
+  expect(css).toContain(`--font-sans: "${INTER_FONT_FAMILIES.regular}";`);
+  expect(css).toContain(`--font-medium: "${INTER_FONT_FAMILIES.medium}";`);
+  expect(css).toContain(`--noli-font-semibold: "${INTER_FONT_FAMILIES.semibold}";`);
+  expect(css).toContain(`--font-bold: "${INTER_FONT_FAMILIES.bold}";`);
+  expect(css).toContain(`--font-chrome: "${CHROME_FONT_FAMILIES.regular}";`);
+  expect(css).toContain(`--noli-font-chrome-medium: "${CHROME_FONT_FAMILIES.medium}";`);
+  expect(css).toContain(`--noli-font-chrome-bold: "${CHROME_FONT_FAMILIES.bold}";`);
+});
+
+it("names Android font resources in the native styles as expo-font registers them", () => {
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  // expo-font's own naming; its package exports do not list the plugin's helpers.
+  const utils = new URL(
+    "plugin/build/utils.js",
+    NodeURL.pathToFileURL(require.resolve("expo-font/package.json")),
+  );
+  const { toValidAndroidResourceName } = require(NodeURL.fileURLToPath(utils)) as {
+    toValidAndroidResourceName: (value: string) => string;
+  };
+  const registered = new Set(
+    [...Object.values(INTER_FONT_FAMILIES), ...Object.values(CHROME_FONT_FAMILIES)].map(
+      (family) => `xml_${toValidAndroidResourceName(family)}`,
+    ),
+  );
+  for (const plugin of ["withAndroidModernAlertDialog.cjs", "withAndroidModernPopupMenu.cjs"]) {
+    const source = NodeFS.readFileSync(new URL(`./plugins/${plugin}`, import.meta.url), "utf8");
+    const used = [...source.matchAll(/@font\/([a-z0-9_]+)/g)].map((match) => match[1]);
+    expect(used.length, plugin).toBeGreaterThan(0);
+    for (const name of used) expect(registered, `${plugin}: ${name}`).toContain(name);
+  }
 });

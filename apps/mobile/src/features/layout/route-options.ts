@@ -1,7 +1,9 @@
 import { Platform } from "react-native";
+import { NATIVE_HEADER_TITLE_STYLE } from "../../lib/fontFamilies";
 
 import { GLASS_HEADER_OPTIONS, type AppScreenOptions } from "../../native/glass-header-options";
 import { formSheetDetents } from "../../native/sheet-surface";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 /**
  * Route presets for the root stack. A route says what it is (a page, a sheet, a modal); the
@@ -19,7 +21,7 @@ const SOLID_HEADER_OPTIONS: AppScreenOptions = {
   headerLargeTitle: false,
   headerShadowVisible: false,
   headerShown: true,
-  headerTitleStyle: { fontSize: 18, fontWeight: "800" },
+  headerTitleStyle: NATIVE_HEADER_TITLE_STYLE,
   headerTransparent: false,
 };
 
@@ -119,7 +121,7 @@ export function sheetRoute(options: SheetRouteOptions): AppScreenOptions {
     sheetGrabberVisible: true,
     sheetAllowedDetents:
       Platform.OS === "android" && options.androidFit ? "fitToContents" : sheetDetents(options),
-    ...(Platform.OS === "android" ? { sheetCornerRadius: 28 } : undefined),
+    ...(Platform.OS === "android" ? { sheetCornerRadius: NOLI_RADIUS.floating } : undefined),
     ...(options.spansRail ? { nativeContentInsetHorizontally: false } : undefined),
   } as AppScreenOptions;
 }

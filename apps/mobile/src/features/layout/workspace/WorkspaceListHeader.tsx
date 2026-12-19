@@ -6,6 +6,7 @@ import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { getConnectionAwareBrandHeaderOptions } from "./brand-header-options";
 import { createWorkspaceListHeaderItems } from "./workspace-list-header-items";
+import { NATIVE_HEADER_TITLE_STYLE } from "../../../lib/fontFamilies";
 import { useThreadSearchHistory } from "../../home/useThreadSearchHistory";
 import {
   workspaceListFilterIcon,
@@ -77,7 +78,7 @@ function SidebarColumnHeader(
           headerWidth: sidebar.width,
           trailingItemCount: items.length,
           onOpenEnvironments: props.onOpenEnvironments,
-          fallbackTitleStyle: { fontSize: 18, fontWeight: "800" },
+          fallbackTitleStyle: NATIVE_HEADER_TITLE_STYLE,
           resolve: m,
         }),
         headerSearchBarOptions: {

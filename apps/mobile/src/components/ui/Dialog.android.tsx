@@ -13,7 +13,10 @@ import {
 import { verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
+import {
+  useChromeTextRole,
+  useScaledTextRole,
+} from "../../features/settings/appearance/useScaledTextRole";
 
 import { msg, useGT } from "gt-react-native";
 import { useSyncExternalStore } from "react";
@@ -21,6 +24,7 @@ import { m } from "../../i18n/messages";
 import { themeColorWithContrast } from "../../lib/mobileTheme";
 import type { Alert, AlertButton } from "react-native";
 import type { ConfirmDialogRequest, TextInputDialogRequest } from "./Dialog.types";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 
 export type { ConfirmDialogRequest, TextInputDialogRequest } from "./Dialog.types";
 
@@ -154,10 +158,15 @@ export function Host() {
 
 function DialogPresentation(props: DialogPresentationProps) {
   const gt = useGT();
-  const { themeVariables: colors } = useAppearancePreferences();
-  const titleTypography = useScaledTextRole("title");
-  const bodyTypography = useScaledTextRole("footnote");
-  const inputTypography = useScaledTextRole("body");
+  const { themeVariables: colors, fontFamilies } = useAppearancePreferences();
+  const titleTypography = { ...useScaledTextRole("title"), fontFamily: fontFamilies.semibold };
+  const bodyTypography = { ...useScaledTextRole("footnote"), fontFamily: fontFamilies.regular };
+  // A dialog's actions are buttons, so chrome.
+  const actionTypography = {
+    ...useChromeTextRole("label"),
+    fontFamily: CHROME_FONT_FAMILIES.medium,
+  };
+  const inputTypography = { ...useScaledTextRole("body"), fontFamily: fontFamilies.regular };
   const inputState = useNativeState(props.inputInitialValue ?? "");
   const inputSelection = useNativeState({ start: 0, end: props.inputInitialValue?.length ?? 0 });
   const confirm = () => {
@@ -196,7 +205,7 @@ function DialogPresentation(props: DialogPresentationProps) {
               : colors["--color-foreground"],
         }}
       >
-        <Text style={bodyTypography}>{action.text ?? ""}</Text>
+        <Text style={actionTypography}>{action.text ?? ""}</Text>
       </Component>
     );
   };

@@ -319,6 +319,277 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+/*
+ * A port of the desktop's ink solver (themeInkOn and its helpers in noli/apps/web/src/themePalette.ts):
+ * it moves only OKLCH lightness, keeps chroma in sRGB and measures surfaces painted on the canvas.
+ * designLanguage.golden.test.ts pins its output to the desktop's, theme by theme.
+ */
+type InkOklch = { readonly L: number; readonly C: number; readonly h: number };
+type InkRgb = { readonly r: number; readonly g: number; readonly b: number };
+
+const INK_WHITE: InkRgb = { r: 255, g: 255, b: 255 };
+const INK_BLACK: InkRgb = { r: 0, g: 0, b: 0 };
+
+function inkChannelToLinear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function inkRgbToOklch(color: InkRgb): InkOklch {
+  const r = inkChannelToLinear(color.r);
+  const g = inkChannelToLinear(color.g);
+  const b = inkChannelToLinear(color.b);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { L, C: Math.hypot(a, bb), h: (Math.atan2(bb, a) * 180) / Math.PI };
+}
+
+/** A literal theme colour (hex, rgb() or oklch()) as OKLCH and alpha. */
+function parseInkColor(value: string): { color: InkOklch; alpha: number } | null {
+  const input = value.trim();
+  const oklch = OKLCH_PATTERN.exec(input);
+  if (oklch) {
+    return {
+      color: {
+        L: Math.min(1, Math.max(0, Number(oklch[1]))),
+        C: Math.max(0, Number(oklch[2])),
+        h: Number(oklch[3]),
+      },
+      alpha: oklch[4] === undefined ? 1 : Math.min(1, Math.max(0, Number(oklch[4]))),
+    };
+  }
+  const hex = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input)?.[1];
+  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i.exec(
+    input,
+  );
+  let channels: readonly number[] | null = null;
+  let alpha = 1;
+  if (hex) {
+    const full = hex.length <= 4 ? [...hex].map((digit) => digit + digit).join("") : hex;
+    channels = [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16));
+    if (full.length === 8) alpha = Number.parseInt(full.slice(6, 8), 16) / 255;
+  } else if (rgb) {
+    channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    if (rgb[4] !== undefined) alpha = Number(rgb[4]);
+  }
+  if (!channels) return null;
+  const [r = 0, g = 0, b = 0] = channels;
+  const { L, C, h } = inkRgbToOklch({ r, g, b });
+  return {
+    color: { L: Math.min(1, Math.max(0, L)), C, h },
+    alpha: Math.min(1, Math.max(0, alpha)),
+  };
+}
+
+function inkOklchToLinear({ L, C, h }: InkOklch) {
+  const hr = (h * Math.PI) / 180;
+  const a = C * Math.cos(hr);
+  const bb = C * Math.sin(hr);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * bb) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * bb) ** 3;
+  return {
+    r: 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    b: -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  };
+}
+
+function inkToSrgbGamut(color: InkOklch): InkOklch {
+  const inGamut = (C: number) => {
+    const linear = inkOklchToLinear({ ...color, C });
+    return [linear.r, linear.g, linear.b].every(
+      (channel) => channel >= -0.0001 && channel <= 1.0001,
+    );
+  };
+  if (inGamut(color.C)) return color;
+  let low = 0;
+  let high = color.C;
+  const resolution = 0.000001;
+  const steps = Math.max(
+    1,
+    Math.ceil(Math.log2(Math.max(color.C, resolution)) - Math.log2(resolution)),
+  );
+  for (let step = 0; step < steps; step += 1) {
+    const mid = (low + high) / 2;
+    if (inGamut(mid)) low = mid;
+    else high = mid;
+  }
+  return { ...color, C: low };
+}
+
+function inkOklchToRgb(color: InkOklch, round = true): InkRgb {
+  const linear = inkOklchToLinear(inkToSrgbGamut(color));
+  const toSrgb = (channel: number) => {
+    const c = channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
+    const srgb = Math.min(1, Math.max(0, c)) * 255;
+    return round ? Math.round(srgb) : srgb;
+  };
+  return { r: toSrgb(linear.r), g: toSrgb(linear.g), b: toSrgb(linear.b) };
+}
+
+function inkLuminance(color: InkRgb): number {
+  const linearize = (channel: number) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linearize(color.r) + 0.7152 * linearize(color.g) + 0.0722 * linearize(color.b);
+}
+
+function inkContrast(first: InkRgb, second: InkRgb): number {
+  const a = inkLuminance(first);
+  const b = inkLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function inkHex(color: InkRgb): string {
+  return `#${[color.r, color.g, color.b]
+    .map((channel) =>
+      Math.round(Math.min(255, Math.max(0, channel)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function solveInkLightness(
+  base: InkOklch,
+  against: ReadonlyArray<InkRgb>,
+  minContrast: number,
+  direction: "lighter" | "darker",
+): InkOklch {
+  const contrastOf = (color: InkOklch) =>
+    Math.min(...against.map((surface) => inkContrast(inkOklchToRgb(color), surface)));
+  let low = direction === "lighter" ? base.L : 0;
+  let high = direction === "lighter" ? 1 : base.L;
+  let candidate = { ...base };
+  if (contrastOf(candidate) >= minContrast) return candidate;
+  for (let step = 0; step < 18; step += 1) {
+    const mid = (low + high) / 2;
+    candidate = { ...base, L: mid };
+    if (contrastOf(candidate) >= minContrast) {
+      if (direction === "lighter") high = mid;
+      else low = mid;
+    } else if (direction === "lighter") low = mid;
+    else high = mid;
+  }
+  return { ...base, L: direction === "lighter" ? high : low };
+}
+
+/** CSS paints surfaces from their unrounded OKLCH, so measure them unrounded. */
+function paintedInkSurfaces(colors: ThemeColors) {
+  const parsedCanvas = parseInkColor(colors.canvas);
+  const canvas = parsedCanvas ? inkOklchToRgb(parsedCanvas.color, false) : INK_WHITE;
+  const onCanvas = (value: string): InkRgb => {
+    const parsed = parseInkColor(value);
+    if (!parsed) return canvas;
+    const over = inkOklchToRgb(parsed.color, false);
+    return {
+      r: canvas.r + (over.r - canvas.r) * parsed.alpha,
+      g: canvas.g + (over.g - canvas.g) * parsed.alpha,
+      b: canvas.b + (over.b - canvas.b) * parsed.alpha,
+    };
+  };
+  return { canvas, onCanvas };
+}
+
+/** `color` with only its lightness moved until it reaches `minContrast` on every surface. */
+function inkOn(color: string, surfaces: ReadonlyArray<InkRgb>, minContrast: number): string | null {
+  const parsed = parseInkColor(color);
+  if (!parsed) return null;
+  const contrastOnSurfaces = (candidate: InkRgb) =>
+    Math.min(...surfaces.map((surface) => inkContrast(candidate, surface)));
+  const blackContrast = contrastOnSurfaces(INK_BLACK);
+  const whiteContrast = contrastOnSurfaces(INK_WHITE);
+  const solved = solveInkLightness(
+    parsed.color,
+    surfaces,
+    Math.min(minContrast, Math.max(blackContrast, whiteContrast)),
+    blackContrast >= whiteContrast ? "darker" : "lighter",
+  );
+  return inkHex(inkOklchToRgb(solved));
+}
+
+/** The candidate with the most contrast on `fill`: the first that reaches 4.5:1. */
+function readableOnFill(fill: string, candidates: ReadonlyArray<string>): string | null {
+  const parsedFill = parseInkColor(fill);
+  if (!parsedFill) return null;
+  let best: { color: string; contrast: number } | null = null;
+  for (const candidate of candidates) {
+    const parsed = parseInkColor(candidate);
+    if (!parsed) continue;
+    const contrast = inkContrast(inkOklchToRgb(parsed.color), inkOklchToRgb(parsedFill.color));
+    if (contrast >= 4.5) return candidate;
+    if (!best || contrast > best.contrast) best = { color: candidate, contrast };
+  }
+  return best?.color ?? null;
+}
+
+/**
+ * The instrument tokens of Noli's design language (noli/docs/internals/11_design-language.md,
+ * "Lit means live"), as the desktop derives them for a theme. designLanguage.golden.test.ts pins
+ * these numbers to noli/apps/web/src/index.css.
+ */
+export const INSTRUMENT_UNLIT_ALPHA: Readonly<Record<MobileThemeAppearance, number>> = {
+  light: 0.17,
+  dark: 0.13,
+};
+/** Glow strength: off in light, on in dark, and a theme's `signal.glow` wins. */
+export const INSTRUMENT_GLOW_DEFAULT: Readonly<Record<MobileThemeAppearance, number>> = {
+  light: 0,
+  dark: 1,
+};
+/** The hard floating shadow, `4px 4px 0`: the foreground at 9% (with a faint soft drop) in light, black at 55% in dark. */
+export const FLOATING_SHADOW = {
+  offset: 4,
+  light: { foregroundAlpha: 0.09, soft: "0 1px 2px rgba(0, 0, 0, 0.06)" },
+  dark: { blackAlpha: 0.55 },
+} as const;
+
+function instrumentVariables(
+  colors: ThemeColors,
+  c: ThemeColors,
+  appearance: MobileThemeAppearance,
+  signal: ThemeSignal | undefined,
+) {
+  const { canvas, onCanvas } = paintedInkSurfaces(colors);
+  const surfaces = [canvas, onCanvas(colors.surface)];
+  // Lit labels also sit on the sidebar when it has the canvas's polarity, as on the desktop.
+  const isDark = (color: InkRgb) => inkLuminance(color) < 0.179;
+  const sidebar = onCanvas(colors.sidebar);
+  const litSurfaces = isDark(sidebar) === isDark(canvas) ? [...surfaces, sidebar] : surfaces;
+  const litForeground = readableOnFill(colors.accent, [
+    colors.accentForeground,
+    colors.canvas,
+    colors.text,
+    "#000000",
+    "#ffffff",
+  ]);
+  const offset = `${FLOATING_SHADOW.offset}px ${FLOATING_SHADOW.offset}px 0`;
+  return {
+    "--color-instrument-lit": c.accent,
+    "--color-instrument-lit-ink": inkOn(colors.accent, litSurfaces, 4.5) ?? c.accent,
+    "--color-instrument-lit-foreground": litForeground
+      ? themeColorToNativeColor(litForeground)
+      : c.accentForeground,
+    // A non-text indicator, so 3:1 (WCAG 1.4.11).
+    "--color-instrument-focus": inkOn(colors.focus, surfaces, 3) ?? c.focus,
+    "--color-instrument-warn": c.warning,
+    "--color-instrument-hot": c.error,
+    "--color-instrument-dim": c.textMuted,
+    "--color-instrument-unlit": themeColorWithAlpha(c.text, INSTRUMENT_UNLIT_ALPHA[appearance]),
+    "--glow": String(signal?.glow ?? INSTRUMENT_GLOW_DEFAULT[appearance]),
+    "--shadow-floating":
+      appearance === "dark"
+        ? `${offset} rgba(0, 0, 0, ${FLOATING_SHADOW.dark.blackAlpha})`
+        : `${offset} ${themeColorWithAlpha(c.text, FLOATING_SHADOW.light.foregroundAlpha)}, ${FLOATING_SHADOW.light.soft}`,
+  };
+}
+
 /** The web's stock success and info text inks, for themes without a signal block. */
 const STANDARD_SIGNAL_INKS: Readonly<
   Record<MobileThemeAppearance, Readonly<{ ok: string; info: string }>>
@@ -477,6 +748,7 @@ export function createMobileThemeVariables(
     "--color-dot-separator": withAlpha(c.textMuted, 0.35),
     "--color-wordmark": c.text,
     "--color-chevron": withAlpha(c.textMuted, 0.42),
+    ...instrumentVariables(colors, c, appearance, signal),
   };
 }
 

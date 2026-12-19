@@ -139,7 +139,7 @@ function TimelineComment({
         </Text>
       </View>
       {comment.path ? (
-        <Text className="font-mono text-2xs text-foreground-muted" numberOfLines={2}>
+        <Text className="font-chrome text-chrome-sm text-foreground-muted" numberOfLines={2}>
           {comment.path}
         </Text>
       ) : null}
@@ -318,7 +318,7 @@ export function pullRequestTimelineRows(
               ) : (
                 <>
                   <SymbolView name="doc.text" size={14} tintColorClassName="accent-icon-muted" />
-                  <Text className="flex-1 font-mono text-xs" numberOfLines={2}>
+                  <Text className="flex-1 font-chrome text-chrome" numberOfLines={2}>
                     {thread.path}
                     {thread.line ? `:${thread.line}` : ""}
                   </Text>
@@ -361,7 +361,7 @@ export function pullRequestTimelineRows(
             <Text className="min-w-0 flex-1 text-sm" numberOfLines={1}>
               {commit.messageHeadline}
             </Text>
-            <Text className="font-mono text-2xs text-foreground-muted">
+            <Text className="font-chrome text-chrome-sm text-foreground-muted">
               {commit.oid.slice(0, 7)}
             </Text>
           </Pressable>

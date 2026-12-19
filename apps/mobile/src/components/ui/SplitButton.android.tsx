@@ -20,7 +20,8 @@ import {
 import { useState } from "react";
 import { Pressable } from "react-native";
 
-import { useScaledTextRole } from "../../features/settings/appearance/useScaledTextRole";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
+import { useChromeTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import { SymbolView } from "./AppSymbol";
 import { Button } from "./Button";
 import { MenuPopupItems } from "./MenuPopup.android";
@@ -28,10 +29,11 @@ import { NativeThemeHost } from "./NativeThemeHost.android";
 import type { SplitButtonProps } from "./SplitButton.types";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { useControlTheme } from "./useControlTheme";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export function SplitButton(props: SplitButtonProps) {
   const { colors } = useControlTheme();
-  const typography = useScaledTextRole("footnote");
+  const typography = useChromeTextRole("label");
   const { scale, iconSize, mediumIconSize, menuWidth } = useAndroidControlSizing();
   const [expanded, setExpanded] = useState(false);
   if (props.actions.length === 0) return <Button {...props} tone="primary" fullWidth />;
@@ -82,7 +84,7 @@ export function SplitButton(props: SplitButtonProps) {
           <Box modifiers={[size(8 * scale, 1)]} />
         </>
       ) : null}
-      <Text style={{ ...typography, fontWeight: "500" }}>{props.label}</Text>
+      <Text style={{ ...typography, fontFamily: CHROME_FONT_FAMILIES.medium }}>{props.label}</Text>
     </Row>
   );
   return (
@@ -121,6 +123,7 @@ export function SplitButton(props: SplitButtonProps) {
               expanded={expanded && menuEnabled}
               onDismissRequest={() => setExpanded(false)}
               color={colors["--color-card-alt"]}
+              cornerRadius={NOLI_RADIUS.floating}
             >
               <DropdownMenu.Trigger>
                 <Icon

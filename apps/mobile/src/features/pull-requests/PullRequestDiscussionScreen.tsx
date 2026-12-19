@@ -215,7 +215,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
             {thread ? (
               <View className="gap-2 pb-4">
                 {thread.path === null ? null : (
-                  <Text selectable className="font-mono text-xs text-foreground-muted">
+                  <Text selectable className="font-chrome text-chrome text-foreground-muted">
                     {thread.path}
                     {thread.line ? `:${thread.line}` : ""}
                   </Text>
@@ -322,7 +322,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                 value={body}
                 onChangeText={setBody}
                 editable={!busy}
-                className="max-h-36 min-h-12 min-w-0 flex-1 rounded-[24px] border-0 bg-transparent px-4 py-3 text-base text-foreground"
+                className="max-h-36 min-h-12 min-w-0 flex-1 rounded-sm border-0 bg-transparent px-4 py-3 text-base text-foreground"
               />
               <View>
                 <Button

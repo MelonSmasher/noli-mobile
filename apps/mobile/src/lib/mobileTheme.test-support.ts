@@ -30,7 +30,7 @@ export function readGeneratedMobileThemeVariables(themeName: string): MobileThem
   if (variant === undefined) throw new Error(`Missing generated ${themeName} theme.`);
 
   return Object.fromEntries(
-    Array.from(variant.matchAll(/(--color-[a-z0-9-]+):\s*([^;]+);/gu), ([, name, value]) => [
+    Array.from(variant.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/gu), ([, name, value]) => [
       name,
       (value ?? "").trim(),
     ]).filter(([name]) =>

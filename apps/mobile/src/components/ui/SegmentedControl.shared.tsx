@@ -126,7 +126,7 @@ export function SegmentedControl<Value extends string | number>(
               });
             }}
           >
-            <AppText textRole="footnote" className="font-noli-bold" numberOfLines={1}>
+            <AppText className="font-chrome-bold text-chrome" numberOfLines={1}>
               {option.label}
             </AppText>
           </View>
@@ -172,8 +172,10 @@ export function SegmentedControl<Value extends string | number>(
               }}
             >
               <AppText
-                textRole="footnote"
-                className={cn("text-center", selected ? "font-noli-bold" : "font-noli-medium")}
+                className={cn(
+                  "text-center text-chrome",
+                  selected ? "font-chrome-bold" : "font-chrome-medium",
+                )}
                 style={{
                   color: selected ? selectedTextColor : mutedColor,
                 }}

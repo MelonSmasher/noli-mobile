@@ -8,6 +8,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAssetUrl } from "../../state/assets";
 import { assetImageSource } from "../../lib/assetImageSource";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export function ComposerQueuedEditBanner(props: {
   readonly saving: boolean;
@@ -84,7 +85,7 @@ function QueuedEditAttachmentChip(props: {
           source={assetImageSource(props.environmentId, resource, url)}
           cachePolicy="memory-disk"
           contentFit="cover"
-          style={{ width: 24, height: 24, borderRadius: 6 }}
+          style={{ width: 24, height: 24, borderRadius: NOLI_RADIUS.control }}
           accessibilityIgnoresInvertColors
         />
       ) : (

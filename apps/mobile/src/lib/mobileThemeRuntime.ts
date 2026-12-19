@@ -18,6 +18,8 @@ export type MobileUniwindThemeName =
 
 export interface MobileThemeRuntimeState {
   readonly baseFontSize: number;
+  /** The OS text scale, so chrome text still renders at 10 when it is below 1. */
+  readonly fontScale: number;
   readonly fontId: MobileFontId;
   readonly monoFontId: MobileMonoFontId;
   readonly themeAppearance: MobileThemeAppearance;
@@ -61,11 +63,12 @@ export function createMobileThemeRuntimeOperations(
   if (
     previous === null ||
     previous.baseFontSize !== next.baseFontSize ||
+    previous.fontScale !== next.fontScale ||
     previous.fontId !== next.fontId ||
     previous.monoFontId !== next.monoFontId
   ) {
     const variables = {
-      ...resolveTextScaleVariables(next.baseFontSize),
+      ...resolveTextScaleVariables(next.baseFontSize, next.fontScale),
       ...resolveFontFamilyVariables(next.fontId, next.monoFontId),
     };
     for (const themeName of UNIWIND_THEME_NAMES) {

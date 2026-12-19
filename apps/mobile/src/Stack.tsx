@@ -159,6 +159,7 @@ import { deriveLayout } from "./lib/layout";
 import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
+import { NATIVE_HEADER_TITLE_STYLE } from "./lib/fontFamilies";
 
 const settingsPage = () => pageRoute({ itemStyle: "standard" });
 
@@ -371,7 +372,7 @@ const SETTINGS_SCREENS = {
     linking: "settings/scheduled-tasks",
     options: {
       ...settingsPage(),
-      headerTitleStyle: { fontSize: 16, fontWeight: "800" },
+      headerTitleStyle: { ...NATIVE_HEADER_TITLE_STYLE, fontSize: 15 },
     },
   }),
   SettingsScheduledTaskNew: createNativeStackScreen({

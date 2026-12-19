@@ -203,7 +203,7 @@ function ReviewHeader(
 const ReviewNotice = function ReviewNotice(props: { readonly notice: string }) {
   return (
     <ContentBand tone="warning">
-      <Text className="text-xs font-noli-bold uppercase text-warning-foreground">
+      <Text className="font-chrome-bold text-chrome uppercase text-warning-foreground">
         <T>Partial diff</T>
       </Text>
       <Text className="text-xs leading-normal text-warning-foreground">{props.notice}</Text>
@@ -272,10 +272,10 @@ export function ReviewSelectionActionBar(props: {
         bottom: Math.max(props.bottomInset, 10) + 14,
       }}
     >
-      <View className="gap-2.5 rounded-[22px] border border-border bg-card p-3">
+      <View className="gap-2.5 rounded-xl border border-border bg-card p-3">
         <View className="flex-row items-center gap-2 pl-1">
           <View className="min-w-0 flex-1 flex-row items-center gap-2">
-            <Text className="font-mono text-xs font-noli-bold text-foreground" numberOfLines={1}>
+            <Text className="font-chrome-bold text-chrome text-foreground" numberOfLines={1}>
               {action.title}
             </Text>
             {action.subtitle ? (

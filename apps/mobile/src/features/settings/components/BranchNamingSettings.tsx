@@ -95,7 +95,7 @@ export function BranchNamingSettings(props: {
             editable={!props.disabled.prefix}
             autoCapitalize="none"
             autoCorrect={false}
-            className="min-h-10 rounded-xl px-3 py-2 text-base text-foreground"
+            className="min-h-10 rounded-sm px-3 py-2 text-base text-foreground"
             onEndEditing={() => send(take("branchNamePrefix"))}
           />
         </View>
@@ -118,7 +118,7 @@ export function BranchNamingSettings(props: {
             editable={!props.disabled.instructions}
             multiline
             autoCapitalize="sentences"
-            className="min-h-24 rounded-xl px-3 py-2 text-base text-foreground"
+            className="min-h-24 rounded-sm px-3 py-2 text-base text-foreground"
             onEndEditing={() => send(take("branchNameInstructions"))}
           />
         </View>

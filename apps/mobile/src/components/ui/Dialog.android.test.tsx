@@ -33,10 +33,11 @@ vi.mock("./NativeThemeHost.android", () => ({
   NativeThemeHost: (props: { readonly children?: ReactNode }) => <div>{props.children}</div>,
 }));
 vi.mock("../../features/settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ themeVariables: {} }),
+  useAppearancePreferences: () => ({ themeVariables: {}, fontFamilies: {} }),
 }));
 vi.mock("../../features/settings/appearance/useScaledTextRole", () => ({
   useScaledTextRole: () => ({}),
+  useChromeTextRole: () => ({}),
 }));
 vi.mock("../../lib/mobileTheme", () => ({ themeColorWithContrast: () => "#ffffff" }));
 

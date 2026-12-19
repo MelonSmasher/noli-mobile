@@ -171,7 +171,7 @@ function LoadedMarkdownImageView(props: ThreadMarkdownImageViewProps) {
             accessibilityHint={
               mediaActions.actions.length > 0 ? gt`Touch and hold for media actions` : undefined
             }
-            className="items-center justify-center rounded-[10px] bg-md-code-bg"
+            className="items-center justify-center rounded-xl bg-md-code-bg"
             style={frameStyle}
           >
             {failed ? (
@@ -206,7 +206,7 @@ function LoadedMarkdownImageView(props: ThreadMarkdownImageViewProps) {
                   }),
                 )
               }
-              className="overflow-hidden rounded-[10px] bg-md-code-bg"
+              className="overflow-hidden rounded-xl bg-md-code-bg"
               style={{ alignSelf: "flex-start", ...frameStyle }}
             >
               {props.format === "svg" ? (

@@ -260,7 +260,7 @@ function PullRequestIdentity(props: {
             )}`}
           </Text>
         ) : (
-          <View className="h-3 w-12 rounded bg-subtle-strong" />
+          <View className="h-3 w-12 rounded-sm bg-subtle-strong" />
         )}
       </View>
       <Text selectable className="text-xl font-noli-bold leading-7">
@@ -289,7 +289,7 @@ function PullRequestIdentity(props: {
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
         >
-          <Text className="font-mono text-2xs text-foreground-muted">{pr.baseBranch}</Text>
+          <Text className="font-chrome text-chrome-sm text-foreground-muted">{pr.baseBranch}</Text>
         </Pressable>
         <View className="pt-0.5">
           <SymbolView name="arrow.left" size={11} tintColorClassName="accent-icon-muted" />
@@ -301,7 +301,7 @@ function PullRequestIdentity(props: {
           className="min-w-0 shrink active:opacity-70"
           hitSlop={8}
         >
-          <Text className="font-mono text-2xs text-foreground-muted">{pr.headBranch}</Text>
+          <Text className="font-chrome text-chrome-sm text-foreground-muted">{pr.headBranch}</Text>
         </Pressable>
       </View>
     </View>

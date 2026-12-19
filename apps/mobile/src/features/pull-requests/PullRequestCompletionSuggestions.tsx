@@ -6,6 +6,7 @@ import { GlassSurface } from "../../components/ui/GlassSurface";
 import { PullRequestAvatar } from "./PullRequestPresentation";
 import type { PullRequestCompletion } from "@noli/shared/pullRequestComposerTrigger";
 import type { usePullRequestCompletions } from "./usePullRequestCompletions";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const COPY = {
   mention: {
@@ -76,7 +77,7 @@ export function PullRequestCompletionSuggestions({
     <GlassSurface
       glassEffectStyle="clear"
       tintColorClassName="accent-glass-surface"
-      style={{ borderRadius: 16, overflow: "hidden" }}
+      style={{ borderRadius: NOLI_RADIUS.floating, overflow: "hidden" }}
     >
       {completions.candidates.length > 0 ? (
         <ScrollView

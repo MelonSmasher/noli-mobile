@@ -49,8 +49,8 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const detail =
     !pushHooks && props.approval.detail ? approvalTextParts(props.approval.detail) : null;
   return (
-    <View className="gap-2.5 rounded-[20px] border border-border bg-card-alt p-4">
-      <Text className="font-noli-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
+    <View className="gap-2.5 rounded-xl border border-border bg-card-alt p-4">
+      <Text className="font-chrome-bold text-chrome-sm uppercase tracking-[1.1px] text-foreground-secondary">
         <T>Approval needed</T>
       </Text>
       <Text className="font-noli-bold text-lg text-foreground">

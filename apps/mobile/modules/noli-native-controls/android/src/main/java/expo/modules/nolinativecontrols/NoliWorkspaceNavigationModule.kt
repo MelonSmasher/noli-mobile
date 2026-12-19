@@ -296,7 +296,7 @@ class NoliWorkspaceNavigationView(
       },
     ) {
       val fraction = progress.coerceIn(0f, 1f)
-      val railShape = RoundedCornerShape(topEnd = 16.dp * fraction, bottomEnd = 16.dp * fraction)
+      val railShape = RoundedCornerShape(topEnd = 4.dp * fraction, bottomEnd = 4.dp * fraction)
       if (fraction > 0f) {
         Scrim(
           contentDescription = "Close navigation rail",

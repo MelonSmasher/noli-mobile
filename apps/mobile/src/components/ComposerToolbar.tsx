@@ -99,7 +99,9 @@ export function ComposerInlineControl(props: {
           >
             <Text
               className={cn(
-                props.size === "large" ? "text-base font-noli-medium" : "text-sm font-noli-medium",
+                props.size === "large"
+                  ? "font-chrome-medium text-chrome-lg"
+                  : "font-chrome-medium text-chrome",
                 props.tone === "warning"
                   ? "text-warning-foreground"
                   : props.emphasized || props.selected

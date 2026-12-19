@@ -149,7 +149,7 @@ function PendingSecretRequestForm(props: {
   const link = secretRequestLink(item);
 
   return (
-    <View className="mb-3 gap-3 rounded-[20px] border border-border bg-card-alt p-4">
+    <View className="mb-3 gap-3 rounded-xl border border-border bg-card-alt p-4">
       <View className="gap-1">
         <Text className="font-noli-bold text-base text-foreground">{item.label}</Text>
         {item.reason.trim() ? (
@@ -168,7 +168,7 @@ function PendingSecretRequestForm(props: {
           />
           {/* A link found in the reason is already shown there. */}
           {item.url !== undefined ? (
-            <Text selectable className="font-mono text-xs text-foreground-muted">
+            <Text selectable className="font-chrome text-chrome text-foreground-muted">
               {item.url}
             </Text>
           ) : null}

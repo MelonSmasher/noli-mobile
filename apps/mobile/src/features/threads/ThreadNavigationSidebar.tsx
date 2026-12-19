@@ -111,6 +111,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useThreadSearchHistory } from "../home/useThreadSearchHistory";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useThreadListSelection } from "./ThreadListSelectionBar";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 type SidebarListItem =
   | ThreadListV2ListItem
@@ -864,8 +865,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           marginHorizontal: 4,
           paddingBottom: insets.bottom,
           backgroundColor: drawerColor,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
+          borderTopLeftRadius: NOLI_RADIUS.floating,
+          borderTopRightRadius: NOLI_RADIUS.floating,
           overflow: "hidden",
         }}
       >

@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import { AppText } from "./AppText";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
 import { GlassSurface } from "./GlassSurface";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export function Notice(props: {
   readonly message: string;
@@ -70,7 +71,7 @@ export function Notice(props: {
   );
   if (props.floating && Platform.OS === "ios")
     return (
-      <GlassSurface className="p-4" style={{ borderRadius: 20 }}>
+      <GlassSurface className="p-4" style={{ borderRadius: NOLI_RADIUS.floating }}>
         {content}
       </GlassSurface>
     );

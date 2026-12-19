@@ -31,6 +31,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import type { ArchivedThreadGroup, ArchivedThreadSortOrder } from "./archivedThreadList";
 import { SettingsScreenContent } from "../settings/components/SettingsScreen";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export interface ArchivedThreadsHeaderEnvironment {
   readonly environmentId: EnvironmentId;
@@ -152,7 +153,7 @@ function ProjectGroupLabel(props: {
         workspaceRoot={props.project.workspaceRoot}
       />
       <Text
-        className="flex-1 text-xs font-noli-medium tracking-[0.5px] uppercase text-foreground-muted"
+        className="flex-1 font-chrome-medium text-chrome tracking-[0.5px] uppercase text-foreground-muted"
         numberOfLines={1}
       >
         {props.project.title}
@@ -198,7 +199,7 @@ function ArchivedThreadRow(props: {
     <View
       className={`flex-row items-center gap-3 bg-grouped-card px-4 py-3 ${props.isLast ? "" : "border-b border-separator"}`}
     >
-      <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-subtle">
+      <View className="h-[34px] w-[34px] items-center justify-center rounded-xl bg-subtle">
         <SymbolView
           name="archivebox.fill"
           size={15}
@@ -228,7 +229,7 @@ function ArchivedThreadRow(props: {
               type="monochrome"
             />
             <Text
-              className="min-w-0 flex-1 font-mono text-2xs text-foreground-tertiary"
+              className="min-w-0 flex-1 font-chrome text-chrome-sm text-foreground-tertiary"
               numberOfLines={1}
             >
               {subtitle.join(" · ")}
@@ -239,10 +240,10 @@ function ArchivedThreadRow(props: {
     </View>
   );
   const containerStyle = {
-    borderTopLeftRadius: props.isFirst ? 20 : 0,
-    borderTopRightRadius: props.isFirst ? 20 : 0,
-    borderBottomLeftRadius: props.isLast ? 20 : 0,
-    borderBottomRightRadius: props.isLast ? 20 : 0,
+    borderTopLeftRadius: props.isFirst ? NOLI_RADIUS.card : 0,
+    borderTopRightRadius: props.isFirst ? NOLI_RADIUS.card : 0,
+    borderBottomLeftRadius: props.isLast ? NOLI_RADIUS.card : 0,
+    borderBottomRightRadius: props.isLast ? NOLI_RADIUS.card : 0,
     overflow: "hidden" as const,
   };
   if (!canOperateThread) return <View style={containerStyle}>{rowContent}</View>;
@@ -274,7 +275,7 @@ function ArchivedThreadRow(props: {
 function ArchiveError(props: { readonly message: string; readonly onRetry: () => void }) {
   const gt = useGT();
   return (
-    <View className="mb-4 rounded-[20px] border border-danger-border bg-danger p-4">
+    <View className="mb-4 rounded-xl border border-danger-border bg-danger p-4">
       <Text className="text-base font-noli-bold text-danger-foreground">
         <T>Could not load every archive</T>
       </Text>

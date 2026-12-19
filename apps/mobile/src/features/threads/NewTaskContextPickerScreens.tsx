@@ -193,17 +193,7 @@ function ToggleRow(props: {
 }
 
 function PickerSurface(props: { readonly children: ReactNode }) {
-  return (
-    <View
-      className={
-        Platform.OS === "android"
-          ? "overflow-hidden rounded-[28px] bg-grouped-card"
-          : "overflow-hidden rounded-2xl bg-grouped-card"
-      }
-    >
-      {props.children}
-    </View>
-  );
+  return <View className="overflow-hidden rounded-xl bg-grouped-card">{props.children}</View>;
 }
 
 export function NewTaskEnvironmentPickerRouteScreen() {
@@ -256,14 +246,14 @@ export function NewTaskEnvironmentPickerRouteScreen() {
           {pinnedEnvironments.length > 0 ? (
             <>
               <View className="gap-2">
-                <Text className="px-1 text-xs font-noli-bold uppercase text-foreground-muted">
+                <Text className="px-1 font-chrome-bold text-chrome uppercase text-foreground-muted">
                   <T context="section heading for pinned environments">Pinned</T>
                 </Text>
                 {renderRows(pinnedEnvironments)}
               </View>
               {otherEnvironments.length > 0 ? (
                 <View className="gap-2">
-                  <Text className="px-1 text-xs font-noli-bold uppercase text-foreground-muted">
+                  <Text className="px-1 font-chrome-bold text-chrome uppercase text-foreground-muted">
                     <T context="section heading for unpinned environments">Other environments</T>
                   </Text>
                   {renderRows(otherEnvironments)}
@@ -555,12 +545,7 @@ export function BranchPickerScreen(props: {
   );
 
   const branchListHeader = props.worktree ? (
-    <View
-      className={cn(
-        "mb-3 overflow-hidden",
-        Platform.OS === "android" ? "rounded-[28px]" : "rounded-2xl",
-      )}
-    >
+    <View className="mb-3 overflow-hidden rounded-xl">
       <ToggleRow
         onValueChange={props.worktree.onChangeStartFromOrigin}
         title={gt`Start from remote`}

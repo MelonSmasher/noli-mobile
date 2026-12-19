@@ -503,7 +503,7 @@ class NoliComposerEditorView(context: Context, appContext: AppContext) : ExpoVie
       x >= minOf(left, right) && x <= maxOf(left, right)
   }
 
-  private var chipTypeface = NoliContextChip.typefaceFor("DMSans-Regular")
+  private var chipTypeface = NoliContextChip.typefaceFor("Inter-Regular")
 
   private fun applyTokenSpans() {
     val editable = editor.text ?: return

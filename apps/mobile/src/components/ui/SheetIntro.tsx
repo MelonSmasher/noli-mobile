@@ -8,7 +8,7 @@ export function SheetIntro(props: SheetIntroProps) {
   return (
     <View className="items-center gap-1 pt-2 pb-1">
       {props.eyebrow ? (
-        <Text className="text-xs font-noli-bold tracking-[1px] uppercase text-foreground-muted">
+        <Text className="font-chrome-bold text-chrome tracking-[1px] uppercase text-foreground-muted">
           {props.eyebrow}
         </Text>
       ) : null}

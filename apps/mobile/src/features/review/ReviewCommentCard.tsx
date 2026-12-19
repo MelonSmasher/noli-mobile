@@ -142,7 +142,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
 
   return (
     <View
-      className="w-full overflow-hidden rounded-[16px] border border-continuous"
+      className="w-full overflow-hidden rounded-xl border border-continuous"
       style={{
         backgroundColor: props.colors.background,
         borderColor: props.colors.border,
@@ -153,7 +153,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
         style={{ borderColor: props.colors.border }}
       >
         <View
-          className="size-6 items-center justify-center rounded-[7px] border-continuous"
+          className="size-6 items-center justify-center rounded-sm border-continuous"
           style={{ backgroundColor: props.colors.mutedBackground }}
         >
           <SymbolView
@@ -165,7 +165,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
         </View>
         <View className="min-w-0 flex-1">
           <Text
-            className="font-mono text-xs"
+            className="font-chrome text-chrome"
             numberOfLines={1}
             style={{ color: props.colors.text }}
           >

@@ -6,6 +6,7 @@ import { Pressable, type ColorValue } from "react-native";
 
 import { useDeadlinePassed } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const COPY_FEEDBACK_DURATION_MS = 1200;
 
@@ -56,7 +57,7 @@ export const CopyTextButton = memo(function CopyTextButton(props: {
         height: props.buttonSize ?? 30,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: 9,
+        borderRadius: NOLI_RADIUS.control,
         borderWidth: props.borderColor ? 1 : 0,
         borderColor: props.borderColor,
         backgroundColor: props.backgroundColor,

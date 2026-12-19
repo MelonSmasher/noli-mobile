@@ -226,7 +226,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
           onChangeText={setDialogCommitMessage}
           placeholder={gt`Describe your changes…`}
           textAlignVertical="top"
-          className="min-h-24 rounded-xl bg-subtle px-4 py-3 text-base"
+          className="min-h-24 rounded-sm bg-subtle px-4 py-3 text-base"
         />
         <Text className="text-xs text-foreground-muted">
           <T>Leave empty to generate a message automatically.</T>

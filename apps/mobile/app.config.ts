@@ -2,6 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { CHROME_FONT_FAMILIES, INTER_FONT_FAMILIES } from "./src/lib/fontNames.ts";
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -124,10 +125,19 @@ const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
   : variant.iosBundleIdentifier;
 
-const dmSansFonts = {
-  regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
-  medium: "@expo-google-fonts/dm-sans/500Medium/DMSans_500Medium.ttf",
-  bold: "@expo-google-fonts/dm-sans/700Bold/DMSans_700Bold.ttf",
+// Noli's type (noli/docs/internals/11_design-language.md, principle 2): Inter, the desktop's
+// sans, for prose, and JetBrains Mono for chrome. Code keeps its own monospace choice.
+const interFonts = {
+  regular: "@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+  medium: "@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf",
+  semibold: "@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+  bold: "@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+} as const;
+
+const chromeFonts = {
+  regular: "@expo-google-fonts/jetbrains-mono/400Regular/JetBrainsMono_400Regular.ttf",
+  medium: "@expo-google-fonts/jetbrains-mono/500Medium/JetBrainsMono_500Medium.ttf",
+  bold: "@expo-google-fonts/jetbrains-mono/700Bold/JetBrainsMono_700Bold.ttf",
 } as const;
 
 const mesloFonts = {
@@ -235,9 +245,13 @@ const config: ExpoConfig = {
       {
         ios: {
           fonts: [
-            dmSansFonts.regular,
-            dmSansFonts.medium,
-            dmSansFonts.bold,
+            interFonts.regular,
+            interFonts.medium,
+            interFonts.semibold,
+            interFonts.bold,
+            chromeFonts.regular,
+            chromeFonts.medium,
+            chromeFonts.bold,
             mesloFonts.regular,
             mesloFonts.bold,
           ],
@@ -245,20 +259,43 @@ const config: ExpoConfig = {
         android: {
           fonts: [
             {
-              fontFamily: "DMSans-Regular",
-              fontDefinitions: [{ path: dmSansFonts.regular, weight: 400 }],
+              fontFamily: INTER_FONT_FAMILIES.regular,
+              fontDefinitions: [{ path: interFonts.regular, weight: 400 }],
             },
             {
-              fontFamily: "DMSans-Medium",
-              fontDefinitions: [{ path: dmSansFonts.medium, weight: 500 }],
+              fontFamily: INTER_FONT_FAMILIES.medium,
+              fontDefinitions: [{ path: interFonts.medium, weight: 500 }],
             },
             {
-              fontFamily: "DMSans-Bold",
+              fontFamily: INTER_FONT_FAMILIES.semibold,
+              fontDefinitions: [{ path: interFonts.semibold, weight: 600 }],
+            },
+            {
+              fontFamily: INTER_FONT_FAMILIES.bold,
               // Android picks fallback glyphs (such as Vietnamese) at the requested weight, so bold text
               // asks for 700; the 400 entry lets a relative bold step (Typeface.BOLD) land on 700 too.
               fontDefinitions: [
-                { path: dmSansFonts.bold, weight: 400 },
-                { path: dmSansFonts.bold, weight: 700 },
+                { path: interFonts.bold, weight: 400 },
+                { path: interFonts.bold, weight: 700 },
+              ],
+            },
+            {
+              // Chrome takes one family name per weight, as on iOS, where each face is its own name.
+              fontFamily: CHROME_FONT_FAMILIES.regular,
+              fontDefinitions: [
+                { path: chromeFonts.regular, weight: 400 },
+                { path: chromeFonts.bold, weight: 700 },
+              ],
+            },
+            {
+              fontFamily: CHROME_FONT_FAMILIES.medium,
+              fontDefinitions: [{ path: chromeFonts.medium, weight: 500 }],
+            },
+            {
+              fontFamily: CHROME_FONT_FAMILIES.bold,
+              fontDefinitions: [
+                { path: chromeFonts.bold, weight: 400 },
+                { path: chromeFonts.bold, weight: 700 },
               ],
             },
             {
