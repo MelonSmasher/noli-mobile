@@ -108,8 +108,10 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingF
 
   const dismiss = (requestId: string) =>
     setDismissed((current) => new Set([...current, requestId]));
-  const pair = (peerId: string) =>
+  /** `starting` runs once the command is under way, before the machine answers. */
+  const pair = (peerId: string, starting?: () => void) =>
     commands.run("pair", async () => {
+      starting?.();
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
       if (requestId === null || !ownership.started(requestId)) return;
       setStarted((current) => new Set([...current, requestId]));
@@ -146,9 +148,10 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingF
     );
     return () => clearTimeout(timer);
   }, [lookingUntil]);
-  // The scan ends once its pairing was asked for, whether it started or failed.
+  // The scan ends as its pairing starts: once the command settles, its machine must not read as
+  // found again and start a second one.
   const pairScanned = useEffectEvent((peerId: string) => {
-    void pair(peerId).then(() => setScan({ kind: "off" }));
+    void pair(peerId, () => setScan({ kind: "off" }));
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a scanned code named once discovery reports it
   useEffect(() => {

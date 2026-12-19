@@ -37,6 +37,11 @@ export function matchPairingCode(
 ): CodeMatch {
   const paired = status.servers.find((server) => server.instance_id === instanceId);
   if (paired !== undefined) return { kind: "paired", name: paired.name };
+  // Discovery can report the pairing before the paired servers list does.
+  const pairedPeer = status.peers.find(
+    (candidate) => candidate.instance_id === instanceId && candidate.paired,
+  );
+  if (pairedPeer !== undefined) return { kind: "paired", name: pairedPeer.name };
   const peer = status.peers.find(
     (candidate) => candidate.instance_id === instanceId && candidate.online && !candidate.paired,
   );

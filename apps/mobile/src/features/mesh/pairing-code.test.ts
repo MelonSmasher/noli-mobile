@@ -71,6 +71,11 @@ describe("a scanned pairing code", () => {
       servers: [{ instance_id: A, peer_id: "p-a", name: "studio" }],
     });
     expect(matchPairingCode(A, paired, true)).toEqual({ kind: "paired", name: "studio" });
+    // Discovery may report it paired before the servers list has it.
+    expect(matchPairingCode(A, status({ peers: [peer({ paired: true })] }), false)).toEqual({
+      kind: "paired",
+      name: "studio",
+    });
   });
 });
 

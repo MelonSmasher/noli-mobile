@@ -69,11 +69,14 @@ export function ScanPanel(props: {
       ) : null}
       {state.kind === "looking" &&
       (match === null || match.kind === "looking" || match.kind === "found") ? (
-        <View className="flex-row items-center gap-3 px-1 py-4">
-          <AppActivityIndicator />
-          <Text textRole="body" className="text-foreground">
-            {gt`Looking for that machine on your tailnet…`}
-          </Text>
+        <View className="gap-3">
+          <View className="flex-row items-center gap-3 px-1 py-4">
+            <AppActivityIndicator />
+            <Text textRole="body" className="text-foreground">
+              {gt`Looking for that machine on your tailnet…`}
+            </Text>
+          </View>
+          <View className="flex-row flex-wrap gap-3">{back}</View>
         </View>
       ) : null}
       {state.kind === "looking" && match?.kind === "paired" ? (
