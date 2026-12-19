@@ -1,0 +1,105 @@
+# The mobile overlay: what upstream's pnpm-workspace.yaml (v0.1.16) adds for apps/mobile,
+# with upstream's comments. scripts/sync-workspace.ts merges it into noli/pnpm-workspace.yaml to
+# write the root pnpm-workspace.yaml, and fails when an entry here differs from Noli's.
+# Upstream's Clerk and expo-widgets entries are not carried (section 3.3 of .noli-port/PORT-PLAN.md).
+
+allowBuilds:
+  "react-native-enriched-markdown@file:apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.21-cc403e25.tgz": true
+
+catalog:
+  "@formatjs/intl-displaynames": 6.8.13
+  "@formatjs/intl-getcanonicallocales": 2.5.6
+  "@formatjs/intl-locale": 4.2.13
+  "@formatjs/intl-pluralrules": 5.4.6
+
+overrides:
+  # Pin every patched package, including transitive dependencies, so lockfile-free
+  # release installs cannot drift past the patch. Update these with patchedDependencies.
+  react-native-image-viewing: 0.2.2
+  "@react-native/normalize-colors": 0.88.1
+  expo-audio: 58.0.12
+  expo-network: 58.0.5
+  expo-sharing: 58.0.23
+  "@react-native-menu/menu": 2.0.0
+  "@react-navigation/native-stack": 7.21.0
+  react-native-gesture-handler: 3.5.0
+  react-native-reanimated: 4.8.0
+  react-native-worklets: 0.14.0
+  react-native-keyboard-controller: 1.23.0
+  # 6.1.1 cannot build Android: it downloads PDFium from a release asset that was never published.
+  react-native-pdf-jsi: 6.1.0
+  react-native-webview: 14.0.1
+  react-native-svg: 15.16.1
+  expo-modules-core: 58.1.0
+  # Earlier React Navigation declarations create a circular type alias in TypeScript 7.
+  # Move this with @react-navigation/native: an older core than it requires crashes
+  # every native stack at launch.
+  "@react-navigation/core": 7.24.0
+  "@expo/dom-webview": 58.0.2
+  expo-constants: 58.0.16
+  "expo-sharing>@expo/config-plugins": 58.0.13
+  "expo-sharing>@expo/config-types": 58.0.3
+  # react-native-worklets peers on any version, so a fresh resolve takes the newest
+  # one; React Native's CLI plugin wants exactly its own. Move with react-native.
+  "@react-native/metro-config": 0.88.1
+
+packageExtensions:
+  # Our patch makes react-native-image-viewing's Android item import expo-image.
+  "react-native-image-viewing@*":
+    peerDependencies:
+      expo-image: "*"
+
+patchedDependencies:
+  # Mobile's GB18030 TextDecoder polyfill imports these typings; their unused Node reference would
+  # give the React Native program Node's globals.
+  "@exodus/bytes@1.15.1": patches/@exodus__bytes@1.15.1.patch
+  react-native-image-viewing@0.2.2: patches/react-native-image-viewing@0.2.2.patch
+  expo-audio@58.0.12: patches/expo-audio@58.0.12.patch
+  expo-video@58.0.14: patches/expo-video@58.0.14.patch
+  expo-network@58.0.5: patches/expo-network@58.0.5.patch
+  expo-sharing@58.0.23: patches/expo-sharing@58.0.23.patch
+  # Android: an RNHostView without a scrolling descendant (an app bar's buttons) is no longer the
+  # scroll target a Material bottom sheet picks, so sheet content can sit below its header.
+  "@expo/ui@58.0.29": patches/@expo__ui@58.0.29.patch
+  "@react-native-menu/menu@2.0.0": patches/@react-native-menu__menu@2.0.0.patch
+  "@react-navigation/native-stack@7.21.0": patches/@react-navigation%2Fnative-stack@7.21.0.patch
+  react-native-gesture-handler@3.5.0: patches/react-native-gesture-handler@3.5.0.patch
+  # Screens v5 stack, split and tab screens leave at once, like legacy screens. Exiting animations
+  # inside one otherwise hold its removal for a later mount, after its stack has moved on.
+  react-native-reanimated@4.8.0: patches/react-native-reanimated@4.8.0.patch
+  # iOS: the frame queue's display link stays running through a few idle frames, so mappers fed by
+  # scroll events no longer toggle it every vsync and halve ProMotion scrolling to 30 Hz.
+  react-native-worklets@0.14.0: patches/react-native-worklets@0.14.0.patch
+  react-native-keyboard-controller@1.23.0: patches/react-native-keyboard-controller@1.23.0.patch
+  # Android: a nested WebView hands a vertical drag to its scrolling parent at the page's edge.
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
+  # Android: a Compose host that requests layout in a mount (a new screen's app bar) is laid out
+  # before that frame is drawn, instead of a frame later.
+  expo-modules-core@58.1.0: patches/expo-modules-core@58.1.0.patch
+  # Android: a marker orient other than "auto" or a number (auto-start-reverse) no longer throws.
+  react-native-svg@15.16.1: patches/react-native-svg@15.16.1.patch
+  # Android: double-tap zoom no longer cancels itself, and taps near a link open it.
+  react-native-pdf-jsi@6.1.0: patches/react-native-pdf-jsi@6.1.0.patch
+  # Android: a color cache hit no longer deletes and re-adds its entry, which stalled renders of
+  # SVG icons on Hermes.
+  "@react-native/normalize-colors@0.88.1": patches/@react-native__normalize-colors@0.88.1.patch
+
+# Unmet peers fail resolution, so a pin outside a dependency's peer range is
+# caught when the lockfile changes instead of scrolling past as a warning.
+strictPeerDependencies: true
+
+peerDependencyRules:
+  allowedVersions:
+    # Our react-native-screens fork is a 5.x prerelease, which ">= 4.0.0" excludes.
+    "@react-navigation/native-stack>react-native-screens": "*"
+    # ws 7 (React Native dev tooling) only calls isValidUTF8, unchanged in v6.
+    "ws@7>utf-8-validate": "6"
+
+# pnpm 12 links agent skills that dependencies ship into .claude/skills once
+# approved. We curate our own skills, so deny these to keep installs quiet.
+permissions:
+  expo-sqlite:
+    skills: false
+
+minimumReleaseAgeExclude:
+  - "gt-react-native@12.0.0-samsara.15"

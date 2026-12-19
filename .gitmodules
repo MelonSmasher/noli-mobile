@@ -1,0 +1,3 @@
+[submodule "noli"]
+	path = noli
+	url = https://github.com/MelonSmasher/noli
