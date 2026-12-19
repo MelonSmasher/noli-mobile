@@ -5,6 +5,7 @@ import {
   armPlanFirst,
   canPlanFirstOn,
   canSendPlanFirst,
+  canSendPlanFirstOn,
   disarmPlanFirst,
   planFirstOffered,
   readPlanFirstArm,
@@ -46,6 +47,17 @@ describe("which models plan first", () => {
     expect(canSendPlanFirst(gemini, { instanceId: claude, model: "opus" }, providers)).toBe(true);
     expect(canSendPlanFirst(claude, { instanceId: gemini, model: "gem" }, providers)).toBe(false);
     expect(canSendPlanFirst(claude, undefined, providers)).toBe(true);
+  });
+
+  it("never sends Plan first before the machine's config loads, where the chip cannot show it", () => {
+    const codexAnyAccount = ProviderInstanceId.make("codex");
+    expect(canSendPlanFirstOn(codexAnyAccount, null)).toBe(false);
+    expect(
+      canSendPlanFirstOn(codexAnyAccount, {
+        settings: { accountRouting: { prewalk: { auto: "off" } } },
+        providers: [],
+      } as never),
+    ).toBe(true);
   });
 
   it("is offered, disabled, on a model that cannot plan while some enabled provider can", () => {

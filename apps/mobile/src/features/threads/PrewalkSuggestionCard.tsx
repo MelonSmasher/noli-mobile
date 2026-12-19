@@ -12,7 +12,7 @@ import {
 } from "@noli/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -44,10 +44,14 @@ export function PrewalkSuggestionCard(props: {
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
   // Per run, as on the desktop: a later suggestion on another turn shows again.
   const [dismissedRunId, setDismissedRunId] = useState<RunId | null>(null);
+  // Two presses before the card hides must not queue the plan twice.
+  const restartedRunId = useRef<RunId | null>(null);
   const suggestion = structure === null ? null : prewalkSuggestionFor(structure.projection);
   if (suggestion === null || suggestion.runId === dismissedRunId) return null;
 
   const restartAsPlanFirst = async () => {
+    if (restartedRunId.current === suggestion.runId) return;
+    restartedRunId.current = suggestion.runId;
     setDismissedRunId(suggestion.runId);
     const { start, interrupt } = prewalkRestartInputs(suggestion, MessageId.make(uuidv4()));
     // The plan turn queues first, so a refused send leaves the running turn untouched.

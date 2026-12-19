@@ -4,6 +4,7 @@ import {
   PREWALK_PLANNER_DRIVERS,
   type ModelSelection,
   type ProviderInstanceId,
+  type ServerConfig,
   type ServerProvider,
 } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
@@ -65,6 +66,24 @@ export function canSendPlanFirst(
   providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">>,
 ): boolean {
   return canPlanFirstOn(savedPlanner?.instanceId ?? threadInstanceId, providers);
+}
+
+/**
+ * `canSendPlanFirst` on a machine's config, false until it loads. The composer's chip and both
+ * sends use it, so a message never goes as Plan first while the chip does not say so.
+ */
+export function canSendPlanFirstOn(
+  threadInstanceId: ProviderInstanceId,
+  config: Pick<ServerConfig, "settings" | "providers"> | null | undefined,
+): boolean {
+  return (
+    config != null &&
+    canSendPlanFirst(
+      threadInstanceId,
+      config.settings.accountRouting.prewalk.from,
+      config.providers,
+    )
+  );
 }
 
 /**

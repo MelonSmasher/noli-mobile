@@ -83,7 +83,7 @@ import {
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import {
   armPlanFirst,
-  canSendPlanFirst,
+  canSendPlanFirstOn,
   disarmPlanFirst,
   readPlanFirstArm,
 } from "./plan-first-arms";
@@ -864,15 +864,13 @@ export function useThreadComposerState(input: {
     // Read once, so an arm made while this send is in flight belongs to the next message.
     const arm = beforeDispatch === undefined ? readPlanFirstArm(threadKey) : undefined;
     const planFirstArm =
-      arm !== undefined &&
-      canSendPlanFirst(
-        modelSelection.instanceId,
-        serverConfig?.settings.accountRouting.prewalk.from,
-        serverConfig?.providers ?? [],
-      )
+      arm !== undefined && canSendPlanFirstOn(modelSelection.instanceId, serverConfig)
         ? arm
         : undefined;
-    if (arm !== undefined && planFirstArm === undefined) disarmPlanFirst(threadKey, arm);
+    // An arm the machine rules out ends here, as on the desktop. Before its config loads, the arm
+    // waits for a later message, as the chip shows it off meanwhile.
+    if (arm !== undefined && planFirstArm === undefined && serverConfig != null)
+      disarmPlanFirst(threadKey, arm);
     const metadata = makeQueuedMessageMetadata();
     // A fresh session drops the context a compaction would summarize. Only a send the notice
     // announced compacts, since the notice's minute clock can trail the exact deadline.

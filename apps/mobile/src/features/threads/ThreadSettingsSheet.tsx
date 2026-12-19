@@ -335,8 +335,8 @@ type ThreadSettingsSessionProps = {
   readonly autoModel?: AutoModelChoice;
   /** Offers Plan first for the next message, where the composer offers it. */
   readonly planFirst?: PlanFirstChoice;
-  /** A pick for a setting rather than a turn: no runtime row. */
-  readonly hideRuntime?: boolean;
+  /** A pick for a setting rather than a turn: the model only, with no options or runtime. */
+  readonly modelOnly?: boolean;
 };
 
 /** Auto: it chooses a model and effort for a new thread's first message. */
@@ -593,12 +593,14 @@ function ThreadSettingsSessionProvider(
   const isDisplayed = (option: ModelOption) =>
     pendingModel ? option.key === pendingModel.key : !props.autoModel?.picked && isApplied(option);
 
-  const displayedDescriptors = pendingModel
-    ? resolveProviderOptionDescriptors({
-        capabilities: pendingModel.capabilities,
-        selections: pendingModel.selection.options,
-      })
-    : props.optionDescriptors;
+  const displayedDescriptors = props.modelOnly
+    ? []
+    : pendingModel
+      ? resolveProviderOptionDescriptors({
+          capabilities: pendingModel.capabilities,
+          selections: pendingModel.selection.options,
+        })
+      : props.optionDescriptors;
   const promptTraits = getPromptControlledTraits(displayedDescriptors, displayedPrompt);
   const appliedModel =
     props.providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ??
@@ -795,7 +797,7 @@ function ThreadSettingsSessionProvider(
     autoModel: props.autoModel,
     planFirst,
     setPlanFirst,
-    showsRuntime: props.hideRuntime !== true,
+    showsRuntime: props.modelOnly !== true,
   } satisfies ThreadSettingsSessionValue;
 
   return (

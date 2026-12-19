@@ -200,7 +200,7 @@ export function SettingsPrewalkModelRouteScreen({
       onUpdateOptionSelections={() => undefined}
       runtimeMode={DEFAULT_RUNTIME_MODE}
       onUpdateRuntimeMode={() => undefined}
-      hideRuntime
+      modelOnly
       onClose={() => navigation.goBack()}
     />
   );

@@ -82,7 +82,7 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@noli/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
-import { canSendPlanFirst, usePlanFirstArmed } from "../../state/plan-first-arms";
+import { canSendPlanFirstOn, usePlanFirstArmed } from "../../state/plan-first-arms";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -364,12 +364,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           : null,
     ) &&
     !showsAuto &&
-    props.serverConfig !== null &&
-    canSendPlanFirst(
-      currentModelSelection.instanceId,
-      props.serverConfig.settings.accountRouting.prewalk.from,
-      props.serverConfig.providers,
-    );
+    canSendPlanFirstOn(currentModelSelection.instanceId, props.serverConfig);
   // On Auto the draft's model is only a fallback the server may not use: it never blocks a send.
   const modelUnavailable =
     !showsAuto &&

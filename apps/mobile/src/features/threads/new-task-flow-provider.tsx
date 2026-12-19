@@ -49,6 +49,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import {
   armPlanFirst,
   canSendPlanFirst,
+  canSendPlanFirstOn,
   disarmPlanFirst,
   planFirstOffered,
   readPlanFirstArm,
@@ -920,11 +921,7 @@ export function NewTaskFlowProvider(
     const planFirst =
       !autoModelPicked &&
       readPlanFirstArm(selectedProjectDraftKey) !== undefined &&
-      canSendPlanFirst(
-        draftModelSelection.instanceId,
-        selectedEnvironmentServerConfig?.settings.accountRouting.prewalk.from,
-        selectedEnvironmentServerConfig?.providers ?? [],
-      );
+      canSendPlanFirstOn(draftModelSelection.instanceId, selectedEnvironmentServerConfig);
     return {
       environmentId: selectedProject.environmentId,
       threadId: ThreadId.make(metadata.threadId),
