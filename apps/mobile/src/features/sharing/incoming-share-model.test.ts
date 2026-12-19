@@ -208,6 +208,52 @@ describe("incoming native shares", () => {
     expect(removeTemporaryFile).toHaveBeenCalledWith("file:///cache/resized.png");
   });
 
+  it("refuses to convert a shared image past 32 MB before reading it, and names a bare JPEG", async () => {
+    const raw: SharePayload = {
+      shareType: "image",
+      value: "content://camera/raw-1",
+      mimeType: "image/x-adobe-dng",
+    };
+    const photo: SharePayload = {
+      shareType: "image",
+      value: "content://camera/photo-2",
+      mimeType: "image/heif",
+    };
+    const readBase64 = vi.fn(async () => "AAAA");
+    const draft = await buildIncomingShareDraft({
+      id: "share-raw",
+      createdAt: "2026-07-15T10:00:00.000Z",
+      payloads: [raw, photo],
+      resolvedPayloads: [
+        {
+          ...raw,
+          contentUri: raw.value,
+          contentType: "image",
+          contentMimeType: "image/x-adobe-dng",
+          contentSize: 80 * 1024 * 1024,
+          originalName: "RAW_0001.dng",
+        },
+        {
+          ...photo,
+          contentUri: photo.value,
+          contentType: "image",
+          contentMimeType: "image/heif",
+          contentSize: 3 * 1024 * 1024,
+          originalName: "IMG_0002",
+        },
+      ],
+      fileReader: {
+        readBase64,
+        persistFile: async (uri) => uri,
+        readSize: async () => 3,
+        removeOwnedFile: () => {},
+      },
+    });
+    expect(readBase64).toHaveBeenCalledTimes(1);
+    expect(draft.warnings).toEqual(["'RAW_0001.dng' exceeds the 32 MB attachment limit."]);
+    expect(draft.attachments.map((attachment) => attachment.name)).toEqual(["IMG_0002.jpg"]);
+  });
+
   it("names a shared image that cannot be rendered as a JPEG as unsupported", async () => {
     nativeImage.renderError = new Error("Could not decode the image");
     const persistFile = vi.fn(async () => "file:///documents/unused");

@@ -275,6 +275,9 @@ function fallbackName(uri: string, index: number, mimeType: string): string {
   return `shared-${kind}-${index + 1}.${extension}`;
 }
 
+/** The largest shared image converted to JPEG: the iOS share extension's limit per file. */
+const SHARED_IMAGE_CONVERT_MAX_BYTES = 32 * 1024 * 1024;
+
 /** A rendered JPEG's name: the shared name with a .jpg extension. */
 function jpegFileName(name: string): string {
   return /\.jpe?g$/i.test(name) ? name : `${name.replace(/\.[^.]+$/, "")}.jpg`;
@@ -436,13 +439,16 @@ export async function buildIncomingShareDraft(input: {
     // rendered as a JPEG, upright and without its metadata (location included), as the photo
     // picker does; one that cannot be rendered is not a supported image.
     const renderAsJpeg = !isProviderSendTurnSupportedImageMimeType(mimeType);
-    if (
-      !renderAsJpeg &&
-      resolved?.contentSize !== null &&
-      resolved?.contentSize !== undefined &&
-      resolved.contentSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-    ) {
+    const knownSize = resolved?.contentSize ?? null;
+    if (!renderAsJpeg && knownSize !== null && knownSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
       warnings.push(m(msg`'${{ name }}' exceeds the 10 MB attachment limit.`));
+      await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
+      continue;
+    }
+    // One to convert is read whole and decoded: past the share extension's own limit (a camera's
+    // raw file on Android), it is refused before it is read.
+    if (renderAsJpeg && knownSize !== null && knownSize > SHARED_IMAGE_CONVERT_MAX_BYTES) {
+      warnings.push(fileAttachmentTooLargeMessage(name, SHARED_IMAGE_CONVERT_MAX_BYTES, m));
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
