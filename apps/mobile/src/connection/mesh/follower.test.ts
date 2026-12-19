@@ -4489,4 +4489,66 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("dates a claim for another environment anew", () => {
+    let bReports: EnvironmentId = envA;
+    let dGone = false;
+    const dUnless = <T>(value: T) =>
+      dGone ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(value);
+    const envD = EnvironmentId.make("environment-d");
+    const D = "d".repeat(64);
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+          [D, 50_004],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : instanceId === D
+              ? dUnless(undefined)
+              : Promise.resolve(),
+        descriptor: (instanceId) => {
+          if (instanceId === A) return Promise.reject(nativeFailure("unavailable"));
+          if (instanceId === D) return dUnless(descriptor(envD, "Desk"));
+          return Promise.resolve(descriptor(bReports, "Studio"));
+        },
+        session: (instanceId) =>
+          instanceId === D ? dUnless(guardedGrant) : new Promise(() => undefined),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: D, environmentId: envD, label: "Desk", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envD}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: B, name: "studio" },
+            { instanceId: D, name: "desk" },
+          ]);
+          // B first waits for A's environment; D answers after that.
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.instanceId === A);
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `resume ${envD}`);
+          // Then D is reinstalled, and B (D under its new key) reports D's environment.
+          dGone = true;
+          bReports = envD;
+          yield* follower.retryMachine(B);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.instanceId === D);
+          yield* follower.handOver({ instanceId: B, holderInstanceId: D, environmentId: envD });
+          expect(
+            current()
+              .machines.map((machine) => machine.instanceId)
+              .sort(),
+          ).toEqual([A, B].sort());
+        }),
+    );
+  });
 });

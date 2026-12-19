@@ -346,12 +346,21 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    */
   let moment = 0;
   const answeredAt = new Map<string, number>();
-  const claimedAt = new Map<string, number>();
-  const answered = (instanceId: string) =>
-    Effect.sync(() => {
-      moment += 1;
-      answeredAt.set(instanceId, moment);
-    });
+  /** Each claim's first moment, with the environment it claims: a changed claim is a new one. */
+  const claimedAt = new Map<
+    string,
+    { readonly environmentId: EnvironmentId; readonly at: number }
+  >();
+  const noteAnswer = (instanceId: string) => {
+    moment += 1;
+    answeredAt.set(instanceId, moment);
+  };
+  const answered = (instanceId: string) => Effect.sync(() => noteAnswer(instanceId));
+  /**
+   * The newest lifecycle epoch reported, as the native module reports it, before the queued
+   * report is handled: a hand-over never outlasts a transition still waiting in the queue.
+   */
+  let reportedEpoch = -1n;
   /**
    * Machines with a turn under way, each marked by its own loop: an event lets that turn's answer
    * decide rather than end it, and a loop that ends clears only its own mark.
@@ -431,14 +440,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       }),
     );
 
-  /** `seen`: when the claim was seen (its descriptor came back), if it is a claim. */
-  const pend = (machine: PendingMachine, seen?: number) =>
+  /** `claim`: the environment claimed and when the claim was seen, if it is a claim. */
+  const pend = (
+    machine: PendingMachine,
+    claim?: { readonly environmentId: EnvironmentId; readonly seen: number },
+  ) =>
     Effect.sync(() => {
-      // The claim's first moment is kept while it stands, however often it is made again.
-      if (machine.reason === "waiting" && !claimedAt.has(machine.instanceId)) {
-        if (seen === undefined) moment += 1;
-        claimedAt.set(machine.instanceId, seen ?? moment);
-      }
+      // The claim's first moment is kept while it stands, however often it is made again; one
+      // for another environment is a new claim.
+      if (claim === undefined) return;
+      if (claimedAt.get(machine.instanceId)?.environmentId === claim.environmentId) return;
+      claimedAt.set(machine.instanceId, { environmentId: claim.environmentId, at: claim.seen });
     }).pipe(
       Effect.andThen(
         SubscriptionRef.update(pending, (all) => new Map(all).set(machine.instanceId, machine)),
@@ -741,7 +753,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                 },
               }),
         },
-        seen,
+        { environmentId, seen },
       );
       return "claimed";
     }
@@ -1453,8 +1465,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       const offer = (event: Event) => Queue.offerUnsafe(queue, event);
       yield* Effect.acquireRelease(
         Effect.sync(() => [
-          native.onLifecycle((event) => offer({ _tag: "lifecycle", event })),
-          native.onMachineChanged((event) => offer({ _tag: "machine", event })),
+          native.onLifecycle((event) => {
+            const reported = BigInt(event.epoch);
+            if (reported > reportedEpoch) reportedEpoch = reported;
+            offer({ _tag: "lifecycle", event });
+          }),
+          // A denial is the machine answering as itself, kept as it is reported, before the
+          // events ahead of it are handled.
+          native.onMachineChanged((event) => {
+            if (event.reason === "denied") noteAnswer(event.instanceId);
+            offer({ _tag: "machine", event });
+          }),
           native.onPairedMachines((machines) => offer({ _tag: "paired", machines })),
         ]),
         (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
@@ -1977,7 +1998,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
         /** The command's foreground still holds: the app has not left it, even for a moment. */
         const stillForeground = Effect.gen(function* () {
-          if ((yield* Ref.get(foreground)) && (yield* Ref.get(epoch)) === began) return;
+          const now = yield* Ref.get(epoch);
+          if ((yield* Ref.get(foreground)) && now === began && reportedEpoch <= began) return;
           return yield* new MeshNativeCallError({ code: "background" });
         });
         yield* stillForeground;
@@ -1989,6 +2011,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         // A read of the waiting machine that gets nowhere is that machine's, not the holder's.
         const claimant = readDescriptor(
           yield* call(() => native.descriptor(instanceId)).pipe(
+            Effect.tap(() => answered(instanceId)),
             Effect.catchTags({
               MeshNativeCallError: () =>
                 Effect.fail(new MeshHandOverError({ reason: "claimant_unreachable" })),
@@ -2001,7 +2024,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         // Then the holder. One that answered after the claim was made is another machine
         // answering beside it; one that answered only before may be this one before its reset.
         const answeredSince = () =>
-          (answeredAt.get(holderInstanceId) ?? 0) > (claimedAt.get(instanceId) ?? Infinity);
+          (answeredAt.get(holderInstanceId) ?? 0) > (claimedAt.get(instanceId)?.at ?? Infinity);
         if (answeredSince()) return yield* new MeshHandOverError({ reason: "holder_online" });
         if ((yield* probeHolder(holderInstanceId)) === "answers") {
           yield* answered(holderInstanceId);
