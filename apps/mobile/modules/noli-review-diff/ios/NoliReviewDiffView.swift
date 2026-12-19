@@ -185,6 +185,8 @@ private struct ReviewDiffNativeStylePayload: Decodable {
   let fileHeaderStatusFontWeight: String?
   let codeFontFamily: String?
   let uiFontFamily: String?
+  /// Chrome text (file paths and counts) as Noli's design language sets it; notices and comments stay prose.
+  let chromeFontFamily: String?
 }
 
 private struct ReviewDiffNativeStyle: Equatable {
@@ -219,6 +221,8 @@ private struct ReviewDiffNativeStyle: Equatable {
   let fileHeaderStatusFontWeight: UIFont.Weight
   let codeFontFamily: String?
   let uiFontFamily: String?
+  /// Chrome text (file paths and counts) as Noli's design language sets it; notices and comments stay prose.
+  let chromeFontFamily: String?
 
   static func resolve(_ payload: ReviewDiffNativeStylePayload?) -> ReviewDiffNativeStyle {
     ReviewDiffNativeStyle(
@@ -252,7 +256,8 @@ private struct ReviewDiffNativeStyle: Equatable {
       fileHeaderStatusFontSize: metric(payload?.fileHeaderStatusFontSize, fallback: 10),
       fileHeaderStatusFontWeight: fontWeight(payload?.fileHeaderStatusFontWeight, fallback: .semibold),
       codeFontFamily: payload?.codeFontFamily,
-      uiFontFamily: payload?.uiFontFamily
+      uiFontFamily: payload?.uiFontFamily,
+      chromeFontFamily: payload?.chromeFontFamily
     )
   }
 
@@ -327,7 +332,8 @@ private struct ReviewDiffNativeStyle: Equatable {
       fileHeaderStatusFontSize: fileHeaderStatusFontSize,
       fileHeaderStatusFontWeight: fileHeaderStatusFontWeight,
       codeFontFamily: codeFontFamily,
-      uiFontFamily: uiFontFamily
+      uiFontFamily: uiFontFamily,
+      chromeFontFamily: chromeFontFamily
     )
   }
 }
@@ -1506,13 +1512,21 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
   }
 
   private var fileHeaderFont: UIFont {
-    reviewDiffFont(
-      family: style.uiFontFamily, size: style.fileHeaderFontSize, weight: style.fileHeaderFontWeight, monospaced: false)
+    chromeFont(size: style.fileHeaderFontSize, weight: style.fileHeaderFontWeight)
   }
 
   private var fileHeaderMetaFont: UIFont {
-    reviewDiffFont(
-      family: style.uiFontFamily, size: style.fileHeaderMetaFontSize, weight: style.fileHeaderMetaFontWeight, monospaced: false)
+    chromeFont(size: style.fileHeaderMetaFontSize, weight: style.fileHeaderMetaFontWeight)
+  }
+
+  /// Paths and counts take the chrome face; with none named, the UI face, as before it existed.
+  /// JetBrains Mono ships no semibold, and CSS and Android draw the headers' semibold in its bold,
+  /// while CoreText would take the nearer medium; ask for bold so the headers match.
+  private func chromeFont(size: CGFloat, weight: UIFont.Weight) -> UIFont {
+    guard let chromeFontFamily = style.chromeFontFamily else {
+      return reviewDiffFont(family: style.uiFontFamily, size: size, weight: weight, monospaced: false)
+    }
+    return reviewDiffFont(family: chromeFontFamily, size: size, weight: weight > .medium ? .bold : weight, monospaced: true)
   }
 
   private var fileHeaderSubtextFont: UIFont {

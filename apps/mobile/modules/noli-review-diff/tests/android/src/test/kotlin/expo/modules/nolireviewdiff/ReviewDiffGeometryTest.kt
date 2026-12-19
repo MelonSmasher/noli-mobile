@@ -228,8 +228,10 @@ class ReviewDiffGeometryTest {
       return texts.getValue(piece) + layout.build().getPrimaryHorizontal(offset)
     }
     val lines = CodeLines(intArrayOf(0), 0)
-    for (weight in listOf("medium", "regular")) {
-      val style = DiffStyle.defaults(1f).copy(codeFontWeight = weight, codeFontSizePx = 17f)
+    // A proportional code face kerns; the monospace one doesn't.
+    for ((family, weight) in listOf("sans-serif" to "medium", "monospace" to "regular")) {
+      val style = DiffStyle.defaults(1f)
+        .copy(codeFontFamily = family, codeFontWeight = weight, codeFontSizePx = 17f)
       for (prefix in listOf("if ", "说明 ", "😀 ")) {
         val tokens = listOf(
           DiffToken(prefix, Color.RED, 2),
@@ -259,11 +261,11 @@ class ReviewDiffGeometryTest {
         drawing.drawCode(canvas, row, tokens, 10f, 28f, style, lines)
         assertEquals(3, boxes.size)
         val (box, kernedBox, crossingBox) = boxes
-        val case = "weight=$weight prefix=$prefix"
+        val case = "family=$family weight=$weight prefix=$prefix"
         assertEquals("$case left", requireNotNull(texts["1.27.3"]), box.left, 0.5f)
         assertEquals("$case right", requireNotNull(texts[";"]), box.right, 0.5f)
         val unkerned = texts.getValue(" LTP.") + paints.getValue(" LTP.").measureText(" L")
-        if (weight == "medium") assertTrue("$case L and T kern", caret(" LTP.", 2) < unkerned - 1f)
+        if (family == "sans-serif") assertTrue("$case L and T kern", caret(" LTP.", 2) < unkerned - 1f)
         assertEquals("$case kerned left", caret(" LTP.", 2), kernedBox.left, 0.5f)
         assertEquals("$case kerned right", caret(" LTP.", 4), kernedBox.right, 0.5f)
         assertEquals("$case crossing left", caret(" AV", 2), crossingBox.left, 0.5f)

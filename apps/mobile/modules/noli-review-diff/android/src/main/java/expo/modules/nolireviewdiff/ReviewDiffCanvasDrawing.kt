@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.text.TextPaint
 import com.facebook.react.common.assets.ReactFontManager
 import kotlin.math.ceil
@@ -34,7 +35,8 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
   }
 
   private val assets = context.assets
-  private var typefaces = ReviewDiffTypefaces(assets, "monospace", "sans-serif", "sans-serif")
+  private var typefaces =
+    ReviewDiffTypefaces(assets, "monospace", "sans-serif", "sans-serif", "sans-serif", "sans-serif")
 
   init {
     textPaint.typeface = typefaces.regular
@@ -48,6 +50,8 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
       style.codeFontFamily,
       style.uiFontFamily,
       style.uiBoldFontFamily,
+      style.chromeFontFamily,
+      style.chromeBoldFontFamily,
     )
     textPaint.typeface = typefaces.regular
   }
@@ -175,6 +179,12 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     configureTextPaint(paint, color, size)
   }
 
+  /** File paths and counts: the chrome face, as Noli's design language sets them. */
+  fun configureChromePaint(paint: Paint, color: Int, size: Float, weight: String) {
+    paint.typeface = if (isBoldFontWeight(weight)) typefaces.chromeBold else typefaces.chrome
+    configureTextPaint(paint, color, size)
+  }
+
   fun configureMonospacePaint(color: Int, size: Float, weight: String) {
     textPaint.typeface = typefaces.forWeight(weight)
     configureTextPaint(textPaint, color, size)
@@ -289,7 +299,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
         widthEntries = emptyMap()
         configureCodePaint(theme.text, 0, style)
         asciiCharacterWidth = textPaint.measureText("M")
-        // Some system font weights resolve to proportional fallbacks even for "monospace".
+        // A code face (a custom one, or a weight it lacks) can resolve to a proportional fallback.
         val glyphs = CharArray(95) { (' '.code + it).toChar() }.concatToString()
         val advances = FloatArray(glyphs.length)
         textPaint.getTextWidths(glyphs, advances)
@@ -614,22 +624,34 @@ private class ReviewDiffTypefaces(
   assets: AssetManager,
   private val codeFamily: String,
   private val uiFamily: String,
-  private val uiBoldFamily: String
+  private val uiBoldFamily: String,
+  private val chromeFamily: String,
+  private val chromeBoldFamily: String
 ) {
   private val fonts = ReactFontManager.getInstance()
   val regular: Typeface = fonts.getTypeface(codeFamily, Typeface.NORMAL, assets)
+  // Android has no "monospace-medium" family; asking for it by name returned the sans face. Weight 500
+  // keeps the monospace face (drawn regular where no medium file ships); before API 28, the regular.
   private val medium: Typeface =
-    if (codeFamily == "monospace") Typeface.create("monospace-medium", Typeface.NORMAL) else regular
+    if (codeFamily == "monospace" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      Typeface.create(regular, 500, false)
+    } else {
+      regular
+    }
   val bold: Typeface = fonts.getTypeface(codeFamily, Typeface.BOLD, assets)
   val italic: Typeface = fonts.getTypeface(codeFamily, Typeface.ITALIC, assets)
   val boldItalic: Typeface = fonts.getTypeface(codeFamily, Typeface.BOLD_ITALIC, assets)
   val ui: Typeface = fonts.getTypeface(uiFamily, Typeface.NORMAL, assets)
   val uiBold: Typeface = fonts.getTypeface(uiBoldFamily, Typeface.BOLD, assets)
+  val chrome: Typeface = fonts.getTypeface(chromeFamily, Typeface.NORMAL, assets)
+  val chromeBold: Typeface = fonts.getTypeface(chromeBoldFamily, Typeface.BOLD, assets)
 
   fun matches(style: DiffStyle): Boolean =
     style.codeFontFamily == codeFamily &&
       style.uiFontFamily == uiFamily &&
-      style.uiBoldFontFamily == uiBoldFamily
+      style.uiBoldFontFamily == uiBoldFamily &&
+      style.chromeFontFamily == chromeFamily &&
+      style.chromeBoldFontFamily == chromeBoldFamily
 
   fun forWeight(weight: String): Typeface = when (weight.lowercase()) {
     "medium", "semibold", "semi-bold" -> medium
