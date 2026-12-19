@@ -162,9 +162,23 @@ final class ShareSheetTests: XCTestCase {
       XCTAssertTrue(newTask.waitForExistence(timeout: 10), "No New chat on Home; nothing was shared")
       newTask.tap()
       let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
+      let noProject = noli.descendants(matching: .any)
+        .matching(NSPredicate(format: "label == 'No project'")).firstMatch
+      let picker = noli.staticTexts.matching(
+        NSPredicate(format: "label == 'Start a task' OR label == 'Choose project'")
+      ).firstMatch
+      _ = waitUntil(timeout: 20) { control.exists || noProject.exists || picker.exists }
+      XCTAssertFalse(
+        picker.exists,
+        "New chat opened the project picker: Noli has no remembered project; nothing was shared (\(describeNewTask()))"
+      )
+      XCTAssertFalse(
+        noProject.exists && !control.exists,
+        "New chat started without a project: make \"\(project)\" Noli's remembered project; nothing was shared (\(describeNewTask()))"
+      )
       XCTAssertTrue(
-        control.waitForExistence(timeout: 20),
-        "New task did not open in a project: make \"\(project)\" Noli's remembered project; nothing was shared"
+        control.exists,
+        "New chat did not open in a project; nothing was shared (\(describeNewTask()))"
       )
       XCTAssertTrue(
         isProject(control, project),
@@ -526,6 +540,21 @@ final class ShareSheetTests: XCTestCase {
   private func names(_ element: XCUIElement, _ text: String) -> Bool {
     element.label.contains(text)
       || element.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
+  }
+
+  /// What New chat showed, for a failed preflight on a test install: the screen's known ids and the
+  /// labels of the new-task hero's controls (project names on the test install).
+  private func describeNewTask() -> String {
+    let ids = ["workspace-tab-threads", "BackButton", "new-task-hero", Self.projectControlID]
+      .filter { noli.descendants(matching: .any)[$0].exists }
+    let texts = noli.staticTexts.matching(NSPredicate(
+      format: "label IN {'Start a task', 'Choose project', 'No project', 'What should we work on?'}"
+    )).allElementsBoundByIndex.map(\.label)
+    let hero = noli.descendants(matching: .any)["new-task-hero"].firstMatch
+    let controls = hero.exists
+      ? hero.buttons.allElementsBoundByIndex.prefix(6).map { "\"\($0.label)\"" }
+      : []
+    return "ids \(ids), texts \(texts), hero controls \(controls), alerts \(noli.alerts.count)"
   }
 
   /// Counts only: the draft may hold someone else's text or names.
