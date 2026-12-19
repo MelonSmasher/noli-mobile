@@ -190,6 +190,29 @@
     },
     {
       "bundles": ["mobile"],
+      "license": "Apache-2.0",
+      "name": "ZXing core (QR decoding on Android)",
+      "noticeFile": "apps/mobile/modules/noli-qr-scanner/android/licences/apache-2.0.txt",
+      "sourceUrl": "https://github.com/zxing/zxing",
+      "version": "3.5.4"
+    },
+    {
+      "bundles": ["mobile"],
+      "license": "Apache-2.0",
+      "name": "AndroidX CameraX (the scanner's camera on Android)",
+      "noticeFile": "apps/mobile/modules/noli-qr-scanner/android/licences/apache-2.0.txt",
+      "sourceUrl": "https://developer.android.com/jetpack/androidx/releases/camera",
+      "version": "1.6.2"
+    },
+    {
+      "bundles": ["mobile"],
+      "license": "BSD-3-Clause",
+      "name": "libyuv (in CameraX)",
+      "noticeFile": "apps/mobile/modules/noli-qr-scanner/android/licences/libyuv.txt",
+      "sourceUrl": "https://chromium.googlesource.com/libyuv/libyuv"
+    },
+    {
+      "bundles": ["mobile"],
       "license": "MIT",
       "name": "Expo text editor implementation",
       "noticeFile": "apps/mobile/modules/noli-composer-editor/LICENSE",
