@@ -41,7 +41,7 @@ extension MeshRuntime {
     /// reported to the node, until `view` detaches: JavaScript then wakes the
     /// machines waiting for a retry.
     func observeNetwork(view: Int, _ listener: @escaping () -> Void) {
-        lock.withLock { networkListeners[view] = listener }
+        lock.withLock { if liveViews.contains(view) { networkListeners[view] = listener } }
     }
 
     /// Worker. Tells every view the device network changed. Not in the
@@ -175,7 +175,7 @@ extension MeshRuntime {
     }
 
     func observeLifecycleEvents(view: Int, _ listener: @escaping (LifecycleEvent) -> Void) {
-        lock.withLock { lifecycleListeners[view] = listener }
+        lock.withLock { if liveViews.contains(view) { lifecycleListeners[view] = listener } }
     }
 
     /// Where the app is as the transport sees it, for a JavaScript runtime that starts (or reloads) late.

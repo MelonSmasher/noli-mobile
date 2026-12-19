@@ -192,6 +192,23 @@ describe("createRuntimeClient", () => {
     }
   });
 
+  it("gives a subscriber added during a notification each snapshot once", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native);
+    await client.start();
+    const late: string[] = [];
+    let added = false;
+    client.subscribe(() => {
+      if (added) return;
+      added = true;
+      // It hears the snapshot under way on subscribing; the notification under way skips it.
+      client.subscribe((snapshot) => late.push(snapshot.seq));
+    });
+    await fake.answer("1", "disabled");
+    await fake.answer("2", "online");
+    expect(late).toEqual(["1", "2"]);
+  });
+
   it("stops asking once nobody listens", async () => {
     const fake = fakeNative();
     const client = createRuntimeClient(fake.native);

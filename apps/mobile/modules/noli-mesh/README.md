@@ -33,7 +33,8 @@ The module needs `mobile_c_abi` 2 exactly, for the forwarded dial (`noli_mesh_di
     - After `unbound`, the machine's open connections stay up: the module closes them only when the follower binds again (or calls `setForwarding(false)`), so they never drop before it has suspended the registration and client-runtime never reconnects to the port the listener gave up. A request the app starts before the follower handles the event can still reach that port: events reach JavaScript asynchronously.
   - `onLifecycle` reports two phases:
     - `background`: every listener refuses, its connections close, and work in flight is abandoned. Android hears the stop from `ProcessLifecycleOwner`, about 0.7 s after the last activity stops;
-    - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`. Its listing is the current state: it replaces an earlier `unbound`, since a listener left unbound is bound again on resume.
+    - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`. Its listing is the current state: it replaces an earlier `unbound`, since a listener left unbound is bound again on resume. A listener that moved carries the port JavaScript last heard as `previousPort`, even when the foreground that moved it was cut short by a background.
+    - Both platforms watch the app from the module's creation on, and `lifecycle()` reads where it is now. On iOS, a listener that fails in the background is not reported then: the next foreground binds it again.
   - `listenerUrls(port)` gives `http://127.0.0.1:<port>` and `ws://127.0.0.1:<port>`.
 - `NoliMeshNetwork`: device network changes the node was told about.
 
@@ -53,6 +54,7 @@ A Mesh stream carries no half-close, so the forwarder handles each end this way:
 
 - **The TCP client half-closes:** the forwarder keeps reading the stream until it ends, then closes both.
 - **The stream ends first:** what was read reaches TCP, then TCP gets its FIN.
+- **The machine stops reading mid-upload** (it answered early, with a 401 or a 413): the forwarder stops sending, keeps reading the stream so the answer reaches TCP, then reads what the client still sends, briefly, before it closes, as after a 403.
 
 Each dialled descriptor is closed exactly once. A dial that completes after the app went to the background is closed at once.
 

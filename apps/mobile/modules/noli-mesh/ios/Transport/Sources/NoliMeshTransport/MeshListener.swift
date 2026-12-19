@@ -146,11 +146,13 @@ final class MeshListener: @unchecked Sendable {
         return found
     }
 
-    /// Cancels the listener and waits (bounded) until its port is released.
+    /// Cancels the listener and waits (bounded) until its port is released. Its port reads 0
+    /// from now on; `lastBoundPort` keeps the one it had.
     func cancel() {
         let current: NWListener? = lock.withLock {
             let taken = listener
             listener = nil
+            boundPort = 0
             return taken
         }
         guard let current else { return }

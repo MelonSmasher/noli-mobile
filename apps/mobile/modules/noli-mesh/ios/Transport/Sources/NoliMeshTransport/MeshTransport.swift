@@ -114,6 +114,9 @@ public final class MeshTransport: @unchecked Sendable {
     private var machines: [String: Machine] = [:]
     private var epoch: UInt64 = 1
     private var foreground = true
+    /// The port each listener had before a rebind moved it, kept until a foreground reports it:
+    /// a foreground that did not commit (a background came first) leaves it to the next one.
+    private var unreportedMoves: [String: UInt16] = [:]
     /// Forgets in progress, by machine, and resets or disconnects in progress (every machine):
     /// while one is pending, no session answer grants anything.
     private var fenced: [String: Int] = [:]
@@ -126,6 +129,14 @@ public final class MeshTransport: @unchecked Sendable {
     var beforeClosingForTests: (() -> Void)? {
         get { lock.withLock { beforeClosing } }
         set { lock.withLock { beforeClosing = newValue } }
+    }
+
+    /// Tests only: runs after each listener a foreground rebound, outside every lock.
+    private var afterRebind: ((String) -> Void)?
+
+    var afterRebindForTests: ((String) -> Void)? {
+        get { lock.withLock { afterRebind } }
+        set { lock.withLock { afterRebind = newValue } }
     }
 
     public init(dialer: MeshDialer, options: Options = Options(), onEvent: @escaping (MeshMachineEvent) -> Void) {
@@ -183,7 +194,12 @@ public final class MeshTransport: @unchecked Sendable {
     /// The machine's listener, if it is still bound: one that failed before the machine was listed
     /// stays listed, refusing and unbound, and the next `bind` binds it again.
     private func bound(_ machine: Machine) throws -> MeshListenerInfo {
-        let current = lock.withLock { info(machine, previousPort: nil) }
+        let current: MeshListenerInfo = lock.withLock {
+            let current = info(machine, previousPort: nil)
+            // JavaScript reads the port it is on now: a move not yet reported is old news.
+            if current.port != 0 { unreportedMoves[machine.instanceId] = nil }
+            return current
+        }
         guard current.port != 0 else { throw MeshFailure.bindFailed }
         return current
     }
@@ -320,7 +336,13 @@ public final class MeshTransport: @unchecked Sendable {
                     // An unbound listener's previous port is the one it last had.
                     let previous = machine.listener.port != 0 ? machine.listener.port : machine.listener.lastBoundPort
                     let now = (try? machine.listener.rebind()) ?? 0
-                    if now != previous && previous != 0 { moved[machine.instanceId] = previous }
+                    if now != previous && previous != 0 {
+                        // The first port not yet reported is the one JavaScript knows.
+                        lock.withLock {
+                            if unreportedMoves[machine.instanceId] == nil { unreportedMoves[machine.instanceId] = previous }
+                        }
+                    }
+                    lock.withLock { afterRebind }?(machine.instanceId)
                 }
                 return true
             }
@@ -332,8 +354,13 @@ public final class MeshTransport: @unchecked Sendable {
             guard epoch == requestedAt, !foreground else { return nil }
             epoch += 1
             foreground = true
+            let moved = unreportedMoves
+            unreportedMoves = [:]
             let listeners = machines.values
-                .map { info($0, previousPort: moved[$0.instanceId]) }
+                .map { machine in
+                    let previous = moved[machine.instanceId].flatMap { $0 != machine.listener.port ? $0 : nil }
+                    return info(machine, previousPort: previous)
+                }
                 .sorted { $0.instanceId < $1.instanceId }
             return (epoch, listeners)
         }
@@ -358,6 +385,9 @@ public final class MeshTransport: @unchecked Sendable {
             else { return nil }
             machine.mode = .refusing
             _ = lapse(machine)
+            // In the background nobody acts on it: the next foreground binds every listener again
+            // and reports where each is.
+            guard foreground else { return nil }
             let previous: UInt16? = previousPort == 0 ? nil : previousPort
             return MeshMachineEvent(listener: info(machine, previousPort: previous), reason: "unbound")
         }
@@ -644,8 +674,12 @@ public final class MeshTransport: @unchecked Sendable {
 
     private func dialForwarded(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64, generation: UInt64) {
         guard let dialer else { return forwarder.close() }
-        // Nothing is dialled for a connection that closed, or after a background, while it waited for a lane.
-        guard !forwarder.isClosed, currentEpoch == started else { return forwarder.close() }
+        // Nothing is dialled for a connection that closed while it waited for a lane, or once its
+        // grant is gone (a background, a refusing or failed listener, a forget or a denial): the
+        // stream would only be closed again. One whose listener failed stays up, unbridged.
+        guard !forwarder.isClosed, lock.withLock({ isCurrent(instanceId, started, generation) }) else {
+            return closeUnlessUnbound(forwarder, for: instanceId, epoch: started)
+        }
         let dialled: Result<MeshDescriptor, MeshFailure> = Result {
             MeshDescriptor(try dialer.dial(instanceId: instanceId, forwarded: true))
         }.mapError(Self.failure)

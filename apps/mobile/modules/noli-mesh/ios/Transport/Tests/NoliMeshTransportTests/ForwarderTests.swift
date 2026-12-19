@@ -128,6 +128,30 @@ final class ForwarderTests: XCTestCase {
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
     }
 
+    func testAnAnswerBeforeTheWholeUploadStillReachesTheClient() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let answer = "HTTP/1.1 413 Content Too Large\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        dialer.serve = { dial in
+            // The machine reads the request's start and stops reading: the forwarder's next
+            // write fails (EPIPE). It answers only once a forwarder that closes on that failure
+            // would have closed.
+            _ = readBytes(dial.peer, count: 1024)
+            shutdown(dial.handed, SHUT_WR)
+            usleep(300_000)
+            writeAll(dial.peer, Array(answer.utf8))
+            close(dial.peer)
+        }
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        let upload = randomBytes(8 * 1024 * 1024)
+        Thread { _ = writeAll(client, upload) }.start()
+        let (reply, _) = readToEnd(client)
+        XCTAssertEqual(utf8(reply), answer, "the machine's answer reaches the client")
+        XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
+    }
+
     func testTheMeshStreamEndingClosesTheClient() throws {
         let dialer = FakeDialer()
         let transport = try forwardingTransport(dialer)

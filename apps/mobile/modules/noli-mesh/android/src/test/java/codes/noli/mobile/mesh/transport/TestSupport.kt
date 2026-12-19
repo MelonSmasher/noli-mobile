@@ -32,11 +32,17 @@ fun streamPair(): Pair<SocketChannel, SocketChannel> {
   }
 }
 
-/** The transport's end of a fake dial: counts how often it was released. */
+/**
+ * The transport's end of a fake dial: counts how often it was released. Once [brokenPipe] is
+ * counted down, a write fails as a write to a machine that stopped reading does (EPIPE), and
+ * [pipeBroke] counts down; reads go on.
+ */
 class ChannelStream(
-  private val channel: SocketChannel
+  private val channel: SocketChannel,
+  private val brokenPipe: CountDownLatch? = null
 ) : MeshStream {
   val closes = AtomicInteger(0)
+  val pipeBroke = CountDownLatch(1)
 
   override fun read(
     buffer: ByteArray,
@@ -49,6 +55,10 @@ class ChannelStream(
     offset: Int,
     length: Int
   ) {
+    if (brokenPipe != null && brokenPipe.count == 0L) {
+      pipeBroke.countDown()
+      throw IOException("Broken pipe")
+    }
     val wrapped = ByteBuffer.wrap(buffer, offset, length)
     while (wrapped.hasRemaining()) channel.write(wrapped)
   }
@@ -127,6 +137,9 @@ class FakeDialer : MeshDialer {
   @Volatile override var forwardedDialAvailable = true
 
   @Volatile var waitReadyFailure: MeshFailure? = null
+
+  /** Hands forwarded streams that fail every write once it is counted down (EPIPE). */
+  @Volatile var brokenPipe: CountDownLatch? = null
 
   val dials: List<Peer> get() = synchronized(lock) { recorded.toList() }
 
@@ -207,7 +220,7 @@ class FakeDialer : MeshDialer {
     }
     synchronized(lock) { failures[instanceId] }?.let { throw it }
     val (mine, theirs) = streamPair()
-    val stream = ChannelStream(mine)
+    val stream = ChannelStream(mine, if (forwarded) brokenPipe else null)
     val peer = Peer(instanceId, forwarded, theirs, stream)
     synchronized(lock) { recorded += peer }
     serve?.let { handler ->
@@ -321,6 +334,27 @@ fun respond(
   } catch (ignored: IOException) {
     // The exchange gave up first.
   }
+  peer.close()
+}
+
+/** Like [answer], but keeps the stream open until the exchange ends it. */
+fun answerAndHold(
+  peer: Peer,
+  response: String
+) {
+  val head = java.io.ByteArrayOutputStream()
+  val one = ByteBuffer.allocate(1)
+  while (!head.toByteArray().endsWithHeadEnd()) {
+    one.clear()
+    if (peer.channel.read(one) <= 0) break
+    head.write(one.array()[0].toInt())
+  }
+  try {
+    peer.write(response.toByteArray())
+  } catch (ignored: IOException) {
+    // The exchange gave up first.
+  }
+  peer.readToEnd(timeoutMs = 20_000)
   peer.close()
 }
 

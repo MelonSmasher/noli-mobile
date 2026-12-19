@@ -63,7 +63,7 @@ extension MeshRuntime {
     }
 
     func observeMachines(view: Int, _ listener: @escaping (MeshMachineEvent) -> Void) {
-        lock.withLock { machineListeners[view] = listener }
+        lock.withLock { if liveViews.contains(view) { machineListeners[view] = listener } }
     }
 
     func announceMachine(_ event: MeshMachineEvent) {

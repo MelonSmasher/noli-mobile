@@ -29,6 +29,9 @@ internal class MeshListener(
 
   val port: Int get() = synchronized(lock) { boundPort }
 
+  /** The last port it was bound on, also while unbound. */
+  val lastBoundPort: Int get() = synchronized(lock) { lastPort }
+
   /** Binds 127.0.0.1:[requested] (0 picks one) and starts accepting. */
   fun bind(requested: Int): Int {
     val created =
@@ -53,8 +56,13 @@ internal class MeshListener(
     return bound
   }
 
+  /** Closes the listener. Its port reads 0 from now on; [lastBoundPort] keeps the one it had. */
   fun cancel() {
-    val current = synchronized(lock) { server.also { server = null } } ?: return
+    val current =
+      synchronized(lock) {
+        boundPort = 0
+        server.also { server = null }
+      } ?: return
     try {
       current.close()
     } catch (ignored: IOException) {

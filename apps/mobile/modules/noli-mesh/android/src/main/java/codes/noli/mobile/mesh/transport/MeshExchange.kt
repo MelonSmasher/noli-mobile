@@ -4,6 +4,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -343,7 +344,8 @@ internal class HttpResponseParser(
       // space before the colon, any of which another reader could frame another way.
       if (!isFieldLine(line)) throw MeshFailure.protocol("The answer has a malformed header.")
       val colon = line.indexOf(':')
-      val name = line.substring(0, colon).lowercase()
+      // Locale.ROOT: in a Turkish locale `I` lowercases to a dotless `ı`.
+      val name = line.substring(0, colon).lowercase(Locale.ROOT)
       val value = line.substring(colon + 1).trim(::isSpaceOrTab)
       when (name) {
         "content-length" -> {
@@ -358,7 +360,7 @@ internal class HttpResponseParser(
 
         "transfer-encoding" -> {
           // Exactly one `chunked`: anything else frames the body ambiguously.
-          if (value.lowercase() != "chunked" || chunked) {
+          if (value.lowercase(Locale.ROOT) != "chunked" || chunked) {
             throw MeshFailure.protocol(
               "The answer uses a transfer coding this app does not read."
             )
@@ -386,7 +388,13 @@ internal class HttpResponseParser(
         val lineEnd = nextLineEnd()
         if (lineEnd < 0) return false
         val chunkSize = chunkSize(lineEnd)
-        if (chunkSize > limit) throw MeshFailure.tooLarge()
+        // The chunk and its CRLF must fit in what the limit leaves after its size line: one that
+        // cannot is refused now, not once the limit is reached or the exchange times out.
+        if (chunkSize != 0L &&
+          chunkSize > limit.toLong() - (lineEnd + 2) - 2
+        ) {
+          throw MeshFailure.tooLarge()
+        }
         chunkCursor = lineEnd + 2
         lineScan = chunkCursor
         if (chunkSize == 0L) {

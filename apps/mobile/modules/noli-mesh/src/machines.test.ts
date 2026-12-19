@@ -151,6 +151,19 @@ describe("createMachines", () => {
     ]);
   });
 
+  it("turns a malformed lifecycle epoch into a MeshError", async () => {
+    const fake = fakeNative();
+    fake.native.lifecycle.mockResolvedValueOnce({
+      phase: "foreground",
+      epoch: "01",
+      listeners: [],
+    });
+    const machines = createMachines(fake.native);
+    const failure = await machines.lifecycle().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(MeshError);
+    expect(failure).toMatchObject({ code: "internal" });
+  });
+
   it("keeps a foreground event whole when one listener could not be bound again", () => {
     const fake = fakeNative();
     const machines = createMachines(fake.native);
