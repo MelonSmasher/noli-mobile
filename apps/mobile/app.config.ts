@@ -198,7 +198,7 @@ const config: ExpoConfig = {
       UIViewControllerBasedStatusBarAppearance: true,
       NSPhotoLibraryAddUsageDescription:
         "Allow Noli to save images and videos to your photo library.",
-      // For Radio, which plays in the background (section 3.3 of .noli-port/PORT-PLAN.md).
+      // For read aloud and Radio, which play in the background (section 3.3 of PORT-PLAN.md).
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
       // Capture builds disable multitasking because iPadOS otherwise ignores orientation requests.
@@ -308,8 +308,8 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow Noli to use your microphone for voice input.",
         recordAudioAndroid: true,
-        // No picture in picture: Noli Mesh suspends in the background.
-        enableBackgroundPlayback: false,
+        // Read aloud and Radio keep playing in the background; picture in picture stays cut.
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
