@@ -48,6 +48,12 @@ describe("a scanned pairing code", () => {
       problem: "expired",
     });
     expect(refusalCopy("expired")).toContain("date and time on this phone and on the machine");
+    expect(refusalCopy("future")).toContain("date and time on this phone and on the machine");
+    expect(refusalCopy("outdated")).toContain("Noli 0.1");
+    expect(refusalCopy("unknown_version")).toContain("newer Noli");
+    for (const problem of ["not_noli", "malformed", "oversized"] as const) {
+      expect(refusalCopy(problem)).toContain("isn't a Noli pairing code");
+    }
   });
 
   it("matches only the online, unpaired peer with that exact instance id, never a name", () => {
@@ -55,6 +61,12 @@ describe("a scanned pairing code", () => {
     expect(matchPairingCode(A, named, true)).toEqual({ kind: "looking" });
     expect(matchPairingCode(A, named, false)).toEqual({ kind: "notFound" });
     const found = status({ peers: [peer({})] });
+    // Already listed while a discovery runs: found, and the flow waits for it to settle.
+    expect(matchPairingCode(A, found, true)).toEqual({
+      kind: "found",
+      peerId: "p-a",
+      name: "studio",
+    });
     expect(matchPairingCode(A, found, false)).toEqual({
       kind: "found",
       peerId: "p-a",

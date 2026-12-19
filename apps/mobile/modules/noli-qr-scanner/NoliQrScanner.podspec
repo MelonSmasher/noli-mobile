@@ -8,7 +8,7 @@ Pod::Spec.new do |s|
   s.homepage       = 'https://github.com/MelonSmasher/noli-mobile'
   s.license        = 'MIT'
   s.author         = 'Noli'
-  s.platforms      = { ios: '17.0' }
+  s.platforms      = { ios: '18.0' }
   s.swift_version  = '5.9'
   s.source         = { git: 'https://github.com/MelonSmasher/noli-mobile.git' }
   s.static_framework = true

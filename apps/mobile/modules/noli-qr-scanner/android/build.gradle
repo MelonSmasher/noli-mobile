@@ -26,8 +26,8 @@ android {
   }
 }
 
-// Exact versions; their licences are in
-// scripts/lib/third-party-licences.ts BUNDLED_ARTIFACTS.
+// Exact versions; their notices are in third-party-licenses.config.json. CameraX is shared with
+// expo-camera, which this version also sets.
 def camerax = '1.6.2'
 
 dependencies {

@@ -1,4 +1,5 @@
-import { useGT } from "gt-react-native";
+import type { MeshPairingHintProblem } from "@noli/contracts";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
 
@@ -11,14 +12,14 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Notice } from "../../components/ui/Notice";
-import type { CodeMatch } from "./pairing-code";
+import { type CodeMatch, refusalCopy } from "./pairing-code";
 
 /** Where a scan is: the camera, a code being looked for, or why it stopped. */
 export type ScanState =
   | { readonly kind: "off" }
   | { readonly kind: "camera" }
   | { readonly kind: "looking"; readonly instanceId: string; readonly expiresMs: number }
-  | { readonly kind: "refused"; readonly message: string };
+  | { readonly kind: "refused"; readonly problem: MeshPairingHintProblem };
 
 /**
  * Scanning a machine's pairing code, in place of the machine list. The code only picks the
@@ -35,6 +36,7 @@ export function ScanPanel(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { state, match } = props;
   const back = <Button tone="secondary" label={gt`Back to the list`} onPress={props.onClose} />;
   const scanAgain = (
@@ -60,7 +62,7 @@ export function ScanPanel(props: {
       ) : null}
       {state.kind === "refused" ? (
         <View className="gap-3">
-          <Notice tone="danger" message={state.message} />
+          <Notice tone="danger" message={refusalCopy(state.problem, resolve)} />
           <View className="flex-row flex-wrap gap-3">
             <Button tone="primary" label={gt`Scan again`} onPress={props.onScanAgain} />
             {back}
@@ -82,7 +84,10 @@ export function ScanPanel(props: {
       {state.kind === "looking" && match?.kind === "paired" ? (
         <View className="gap-3">
           <Notice message={gt`This phone is already paired with ${{ machine: match.name }}.`} />
-          <View className="flex-row flex-wrap gap-3">{back}</View>
+          <View className="flex-row flex-wrap gap-3">
+            {scanAgain}
+            {back}
+          </View>
         </View>
       ) : null}
       {state.kind === "looking" && match?.kind === "notFound" ? (
@@ -137,7 +142,7 @@ function CameraStage(props: {
   if (access !== "granted" || problem !== null) {
     const message =
       problem !== null
-        ? gt`The camera couldn't start: ${{ problem }}`
+        ? problem
         : access === "blocked"
           ? gt`Camera access is off for Noli. Allow it in Settings to scan a pairing code, or pick the machine from the list.`
           : access === "denied"
