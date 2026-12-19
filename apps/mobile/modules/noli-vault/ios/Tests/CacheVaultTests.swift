@@ -282,6 +282,27 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("never.sealing").path))
     }
 
+    func testSealsFilesEndingOnARecordBoundaryAndEmptyFiles() throws {
+        try seed()
+        let folder = attachments.deletingLastPathComponent()
+        for (name, size) in [("exact", SealedFile.fileRecord), ("empty", 0)] {
+            let source = folder.appendingPathComponent("\(name).bin")
+            let bytes = Data((0..<size).map { UInt8($0 % 13) })
+            try bytes.write(to: source)
+            try vault.sealedWriteFile(name: name, from: source)
+            let restored = folder.appendingPathComponent("\(name).out")
+            try vault.sealedRestore(name: name, to: restored)
+            XCTAssertEqual(try Data(contentsOf: restored), bytes, name)
+        }
+        // A new seal replaces an earlier one whole.
+        let source = folder.appendingPathComponent("again.bin")
+        try Data("second".utf8).write(to: source)
+        try vault.sealedWriteFile(name: "exact", from: source)
+        let restored = folder.appendingPathComponent("again.out")
+        try vault.sealedRestore(name: "exact", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), Data("second".utf8))
+    }
+
     func testSealedRecordsCannotBeReordered() throws {
         try seed()
         try vault.sealedWrite(name: "r", bytes: Data("aaaa".utf8), append: false)

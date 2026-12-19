@@ -114,7 +114,8 @@ enum SealedFile {
             var total: UInt64 = 0
             while true {
                 let more: Bool = try autoreleasepool {
-                    guard let chunk = try? input.read(upToCount: fileRecord) else { throw SealedFileError.ioFailure }
+                    // Nil is the end of the file; a failed read throws.
+                    let chunk = try input.read(upToCount: fileRecord) ?? Data()
                     if chunk.isEmpty { return false }
                     try output.write(contentsOf: try seal(chunk, index: index, kind: dataKind, key: key))
                     index += 1
@@ -125,8 +126,8 @@ enum SealedFile {
             }
             try output.write(contentsOf: try seal(lengthBytes(total), index: index, kind: endKind, key: key))
             try output.synchronize()
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            try FileManager.default.moveItem(at: part, to: url)
+            // rename(2) replaces an earlier seal in one step: it is never gone without its successor.
+            guard rename(part.path, url.path) == 0 else { throw SealedFileError.ioFailure }
         } catch let error as SealedFileError {
             try? FileManager.default.removeItem(at: part)
             throw error

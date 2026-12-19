@@ -147,7 +147,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "iOS file write",
-    /\.(?:createFile|copyItem|moveItem|replaceItem(?:At)?|linkItem|createDirectory|createSymbolicLink)\(|\.write\(\s*to(?:File)?:|\bFileHandle\(\s*forWriting|\bOutputStream\(\s*(?:url|toFileAtPath)|\bwriteTo(?:File|URL):|\bfopen\(/g,
+    /\.(?:createFile|copyItem|moveItem|replaceItem(?:At)?|linkItem|createDirectory|createSymbolicLink)\(|\.write\(\s*to(?:File)?:|\bFileHandle\(\s*forWriting|\bOutputStream\(\s*(?:url|toFileAtPath)|\bwriteTo(?:File|URL):|\b(?:fopen|rename)\(/g,
     [
       "FileManager.default.createFile(atPath: path, contents: data)",
       "try FileManager.default.copyItem(at: a, to: b)",
@@ -157,6 +157,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "FileHandle(forWritingTo: url)",
       "[data writeToFile:path atomically:YES]",
       'fopen(path, "w")',
+      "rename(part.path, url.path)",
     ],
   ],
   [

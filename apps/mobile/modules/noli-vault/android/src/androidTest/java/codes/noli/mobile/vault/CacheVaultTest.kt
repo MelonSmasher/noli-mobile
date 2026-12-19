@@ -260,6 +260,20 @@ class CacheVaultTest {
     }
 
     @Test
+    fun sealsFilesEndingOnARecordBoundaryAndEmptyFiles() {
+        seed()
+        for ((name, size) in listOf("exact" to SealedFile.FILE_RECORD, "empty" to 0)) {
+            val source = File(directory, "$name.bin")
+            val bytes = ByteArray(size) { (it % 13).toByte() }
+            source.writeBytes(bytes)
+            vault.sealedWriteFile(name, source)
+            val restored = File(directory, "$name.out")
+            vault.sealedRestore(name, restored)
+            assertArrayEquals(name, bytes, restored.readBytes())
+        }
+    }
+
+    @Test
     fun sealedRecordsCannotBeReordered() {
         seed()
         vault.sealedWrite("r", "aaaa".toByteArray(), append = false)
