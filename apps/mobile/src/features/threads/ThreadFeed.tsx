@@ -1158,6 +1158,26 @@ function UserMessageMedia(props: {
   );
 }
 
+/** A pending image's own pixels; a file-backed one is read through its (sealed) working copy. */
+function PendingAttachmentThumbnail(props: {
+  readonly attachment: QueuedThreadMessage["attachments"][number];
+}) {
+  const { attachment } = props;
+  const fileBacked = isFileBackedComposerAttachment(attachment);
+  const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
+  const uri = fileBacked
+    ? preview.uri
+    : attachment.type === "image"
+      ? (attachment.dataUrl ?? attachment.previewUri)
+      : null;
+  return (
+    <Image
+      source={uri == null ? undefined : { uri }}
+      style={{ width: 180, height: 140, borderRadius: NOLI_RADIUS.card }}
+    />
+  );
+}
+
 function PendingMessageImage(props: {
   readonly attachment: QueuedThreadMessage["attachments"][number];
   readonly className: string;
@@ -2635,10 +2655,7 @@ function renderFeedEntry(
                             });
                         }}
                       >
-                        <Image
-                          source={{ uri: attachment.previewUri }}
-                          style={{ width: 180, height: 140, borderRadius: NOLI_RADIUS.card }}
-                        />
+                        <PendingAttachmentThumbnail attachment={attachment} />
                       </Pressable>
                     ) : (
                       <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />

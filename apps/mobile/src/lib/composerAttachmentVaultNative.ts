@@ -9,7 +9,8 @@ import { waitForProtectedData } from "./protectedData";
 import { holdWhileInUse, protectPurgedFile, purgedCacheDirectoryUri } from "./purgedCacheFiles";
 import { storageGate } from "./storageGate";
 
-const CHUNK_BYTES = 256 * 1024;
+// Each chunk is one sealed record: few appends for a 50 MB file, and a restore holds one at most.
+const CHUNK_BYTES = 4 * 1024 * 1024;
 
 const fileSystem = () => require("expo-file-system") as typeof import("expo-file-system");
 

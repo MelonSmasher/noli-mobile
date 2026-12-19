@@ -430,11 +430,16 @@ export async function pickComposerFiles(input: {
               ? candidate
               : null;
           if (fitted !== null) {
-            fileUri = await persistComposerAttachmentFile(
-              fitted.uri,
-              name,
-              PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-            );
+            try {
+              fileUri = await persistComposerAttachmentFile(
+                fitted.uri,
+                name,
+                PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+              );
+            } finally {
+              // The resized copy is plaintext outside the purged cache directory.
+              if (fitted.uri !== attachment.fileUri) await removeTemporaryPhoto(fitted.uri);
+            }
             await removePersistedComposerAttachmentFile(attachment.fileUri);
           }
         } catch (cause) {

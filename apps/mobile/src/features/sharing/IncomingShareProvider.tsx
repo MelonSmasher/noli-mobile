@@ -26,7 +26,10 @@ import {
 } from "./incoming-share-model";
 import { createIncomingSharePayloadReader } from "./incoming-share-native";
 import { IncomingShareInbox } from "./incoming-share-inbox";
-import { persistComposerAttachmentFile } from "../../lib/composerImages";
+import {
+  persistComposerAttachmentFile,
+  removePersistedComposerAttachmentFile,
+} from "../../lib/composerImages";
 import { subscribeAppActive } from "../../lib/appState";
 import { coalescedRun } from "../../lib/coalescedRun";
 import { rootNavigationRef } from "../../lib/rootNavigation";
@@ -99,24 +102,22 @@ async function readFileSize(uri: string): Promise<number | null> {
   return new File(uri).size ?? null;
 }
 
-/** `persisted` marks a copy this app saved itself, which needs no ownership check. */
-async function removeOwnedFile(uri: string, persisted = false): Promise<void> {
+/** Deletes a shared file only if this app owns it, never a sender's original. */
+async function removeOwnedFile(uri: string): Promise<void> {
   if (!uri.startsWith("file:")) {
     return;
   }
   try {
     const { File, Paths } = await import("expo-file-system");
     // Delete only app-owned files; iOS open-in-place shares can reference the sender's original.
-    const owned =
-      persisted ||
-      isOwnedShareFileUri(uri, {
-        platform: Platform.OS,
-        cacheUri: Paths.cache.uri,
-        otherRootUris: [
-          Paths.document.uri,
-          ...Object.values(Paths.appleSharedContainers ?? {}).map((directory) => directory.uri),
-        ],
-      });
+    const owned = isOwnedShareFileUri(uri, {
+      platform: Platform.OS,
+      cacheUri: Paths.cache.uri,
+      otherRootUris: [
+        Paths.document.uri,
+        ...Object.values(Paths.appleSharedContainers ?? {}).map((directory) => directory.uri),
+      ],
+    });
     if (!owned) {
       return;
     }
@@ -193,13 +194,20 @@ const incomingShareInbox = new IncomingShareInbox({
     });
     return {
       draft,
+      // An attachment this app saved is deleted with its sealed copy, not only its working copy.
       cleanup: async () => {
         await Promise.all(
-          [...cleanupUris].map((uri) => removeOwnedFile(uri, persistedUris.has(uri))),
+          [...cleanupUris].map((uri) =>
+            persistedUris.has(uri)
+              ? removePersistedComposerAttachmentFile(uri)
+              : removeOwnedFile(uri),
+          ),
         );
       },
       rollback: async () => {
-        await Promise.all([...persistedUris].map((uri) => removeOwnedFile(uri, true)));
+        await Promise.all(
+          [...persistedUris].map((uri) => removePersistedComposerAttachmentFile(uri)),
+        );
       },
     };
   },
