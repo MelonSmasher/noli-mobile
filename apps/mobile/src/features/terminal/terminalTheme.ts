@@ -1,7 +1,10 @@
 import {
   getMobileThemeColors,
   getMobileThemeVariables,
+  isInstalledThemeId,
+  NO_INSTALLED_THEMES,
   themeColorToNativeColor,
+  type InstalledThemeLookup,
   type MobileThemeId,
 } from "../../lib/mobileTheme";
 
@@ -94,16 +97,32 @@ function getPierreTerminalTheme(scheme: TerminalAppearanceScheme): TerminalTheme
   return scheme === "light" ? PIERRE_LIGHT_THEME : PIERRE_DARK_THEME;
 }
 
+/** The 16 ANSI colours an installed theme sets, over the stock ones it leaves out. */
+function ansiPalette(
+  base: TerminalPalette,
+  themeId: MobileThemeId,
+  installed: InstalledThemeLookup,
+): TerminalPalette {
+  const palette = isInstalledThemeId(themeId) ? installed.paletteOf(themeId) : null;
+  const ansi: [...TerminalPalette] = [...base];
+  palette?.ansi.forEach((color, index) => {
+    if (color !== null && index < ansi.length) ansi[index] = color;
+  });
+  return ansi;
+}
+
 export function getMobileTerminalTheme(
   themeId: MobileThemeId,
   scheme: TerminalAppearanceScheme,
+  installed: InstalledThemeLookup = NO_INSTALLED_THEMES,
 ): TerminalTheme {
   const base = getPierreTerminalTheme(scheme);
-  const palette = getMobileThemeColors(themeId, scheme);
-  const colors = getMobileThemeVariables(themeId, scheme);
+  const palette = getMobileThemeColors(themeId, scheme, installed);
+  const colors = getMobileThemeVariables(themeId, scheme, installed);
   const background = themeColorToNativeColor(palette.terminalBackground);
   return {
     ...base,
+    palette: ansiPalette(base.palette, themeId, installed),
     background,
     foreground: themeColorToNativeColor(palette.terminalForeground),
     mutedForeground: colors["--color-foreground-muted"],

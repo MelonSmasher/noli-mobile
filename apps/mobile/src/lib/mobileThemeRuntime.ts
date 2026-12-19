@@ -7,6 +7,7 @@ import {
 import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@noli/shared/themePalettes";
 import {
   DEFAULT_MOBILE_THEME_ID,
+  isInstalledThemeId,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeMode,
@@ -47,11 +48,14 @@ const UNIWIND_THEME_NAMES: ReadonlyArray<"light" | "dark" | MobileUniwindThemeNa
   ]),
 ];
 
+/** An installed variant's colours are scoped variables over the base scheme of its appearance. */
 export function getMobileUniwindThemeName(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
 ): MobileUniwindThemeName {
-  return themeId === DEFAULT_MOBILE_THEME_ID ? appearance : `${themeId}-${appearance}`;
+  return themeId === DEFAULT_MOBILE_THEME_ID || isInstalledThemeId(themeId)
+    ? appearance
+    : `${themeId}-${appearance}`;
 }
 
 export function createMobileThemeRuntimeOperations(

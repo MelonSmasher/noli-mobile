@@ -1,0 +1,108 @@
+import { THEME_COLOR_ROLES } from "@noli/shared/themePalettes";
+import { describe, expect, it } from "vite-plus/test";
+
+import { createMobileThemeVariables, themeColorContrastRatio } from "../../../../lib/mobileTheme";
+import { installedPalette } from "./theme-colors";
+import { CATPPUCCIN, DRACULA, EDGE_CASES } from "./themes.test-support";
+
+const VARIANTS = [DRACULA, CATPPUCCIN, EDGE_CASES].flatMap((theme) =>
+  theme.variants.map((variant) => [`${theme.name} / ${variant.label}`, variant] as const),
+);
+
+const HEX = /^#[\da-f]{6}$/;
+
+describe("an installed variant's colour roles", () => {
+  it.each(VARIANTS)("%s sets all 61 roles to opaque colours", (_name, variant) => {
+    const { colors } = installedPalette(variant);
+    expect(THEME_COLOR_ROLES).toHaveLength(61);
+    expect(Object.keys(colors).sort()).toEqual([...THEME_COLOR_ROLES].sort());
+    for (const role of THEME_COLOR_ROLES) expect(colors[role], role).toMatch(HEX);
+  });
+
+  it.each(VARIANTS)("%s keeps text readable on the surfaces it sits on", (_name, variant) => {
+    const { colors } = installedPalette(variant);
+    const readable: ReadonlyArray<readonly [string, string]> = [
+      [colors.text, colors.canvas],
+      [colors.textMuted, colors.canvas],
+      [colors.sidebarForeground, colors.sidebar],
+      [colors.accentForeground, colors.accent],
+      [colors.messageActionForeground, colors.messageAction],
+      [colors.terminalForeground, colors.terminalBackground],
+      [colors.errorForeground, colors.errorSurface],
+      [colors.warningForeground, colors.warningSurface],
+      [colors.error, colors.canvas],
+      [colors.placeholder, colors.surfaceRaised],
+    ];
+    for (const [ink, surface] of readable) {
+      expect(themeColorContrastRatio(ink, surface), `${ink} on ${surface}`).toBeGreaterThanOrEqual(
+        4.4,
+      );
+    }
+    // The accent must show on the canvas.
+    expect(themeColorContrastRatio(colors.accent, colors.canvas)).toBeGreaterThanOrEqual(1.1);
+  });
+
+  it.each(VARIANTS)("%s builds the app's theme variables", (_name, variant) => {
+    const { colors, signal } = installedPalette(variant);
+    const variables = createMobileThemeVariables(
+      colors,
+      variant.appearance,
+      colors.muted,
+      [colors.messageAction, colors.messageActionForeground],
+      signal,
+    );
+    for (const [name, value] of Object.entries(variables)) {
+      expect(value, name).not.toMatch(/undefined|NaN/);
+    }
+  });
+
+  it("keeps Dracula's own colours where it sets them", () => {
+    const [dracula] = DRACULA.variants;
+    const { colors, signal, ansi } = installedPalette(dracula!);
+    expect(colors).toMatchObject({
+      canvas: "#282a36",
+      text: "#f8f8f2",
+      codeForeground: "#f8f8f2",
+      sidebar: "#21222c",
+      accent: "#6272a4",
+      focus: "#6272a4",
+      messageAction: "#44475a",
+      messageActionForeground: "#f8f8f2",
+      terminalBackground: "#282a36",
+      terminalForeground: "#f8f8f2",
+    });
+    expect(signal).toEqual({ ok: "#50fa7b", info: "#8be9fd" });
+    expect(ansi).toHaveLength(16);
+    expect(ansi[1]).toBe("#ff5555");
+    expect(ansi[15]).toBe("#ffffff");
+  });
+
+  it("keeps Catppuccin Latte light with its own canvas, text and accent", () => {
+    const latte = CATPPUCCIN.variants.find((v) => v.label === "Catppuccin Latte")!;
+    expect(latte.appearance).toBe("light");
+    expect(installedPalette(latte).colors).toMatchObject({
+      canvas: "#eff1f5",
+      text: "#4c4f69",
+      accent: "#8839ef",
+      sidebar: "#e6e9ef",
+    });
+  });
+
+  it("works around a transparent focus border, a faint error and unreadable text", () => {
+    const [pale, translucent, pane] = EDGE_CASES.variants;
+    const paleColors = installedPalette(pale!).colors;
+    // The transparent focusBorder is skipped; the half-opaque button is the accent.
+    expect(paleColors.accent).not.toBe(paleColors.canvas);
+    expect(paleColors.text).not.toBe("#c8c8c0");
+    const translucentColors = installedPalette(translucent!).colors;
+    // The editor's 53% blue-black over black, and errorForeground for the editor's faint red.
+    expect(translucentColors.canvas).toBe("#09121b");
+    expect(translucentColors.error).toBe("#ff5555");
+    expect(installedPalette(pane!).colors.canvas).toBe("#000000");
+  });
+
+  it("works a variant out once", () => {
+    const [dracula] = DRACULA.variants;
+    expect(installedPalette(dracula!)).toBe(installedPalette(dracula!));
+  });
+});

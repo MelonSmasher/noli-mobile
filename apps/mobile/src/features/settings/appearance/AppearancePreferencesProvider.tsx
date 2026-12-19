@@ -47,11 +47,14 @@ import {
   getMobileUniwindThemeName,
   type MobileThemeRuntimeState,
 } from "../../../lib/mobileThemeRuntime";
+import { readInstalledThemes, type InstalledThemes } from "./openvsx/store";
 
 interface AppearancePreferencesContextValue {
   readonly appearance: ResolvedAppearance;
   readonly themeId: MobileThemeId;
   readonly themeIds: MobileThemeIds;
+  /** The themes installed from Open VSX; pass them to the theme resolvers with `themeId`. */
+  readonly installedThemes: InstalledThemes;
   readonly themeMode: MobileThemeMode;
   readonly androidNavigationStyle: AndroidNavigationStyle;
   readonly setAndroidNavigationStyle: (value: AndroidNavigationStyle) => void;
@@ -89,9 +92,10 @@ function storedPreferencesOf<E>(result: AsyncResult.AsyncResult<Preferences, E>)
 
 function resolveThemeVariablesByAppearance(
   themeIds: MobileThemeIds,
+  installed: InstalledThemes,
 ): Readonly<Record<MobileThemeAppearance, MobileThemeVariables>> {
   const resolve = (appearance: MobileThemeAppearance) =>
-    getMobileThemeRuntimeVariables(themeIds[appearance], appearance, Platform.OS);
+    getMobileThemeRuntimeVariables(themeIds[appearance], appearance, Platform.OS, installed);
   return { light: resolve("light"), dark: resolve("dark") };
 }
 
@@ -187,13 +191,17 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
   const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
-  const resolvedThemeIds = resolveMobileThemeIds(storedPreferences ?? {});
+  const resolvedThemeIds = resolveMobileThemeIds(
+    storedPreferences ?? {},
+    readInstalledThemes(storedPreferences?.themes),
+  );
   const themeIds = useMemo<MobileThemeIds>(
     () => ({ light: resolvedThemeIds.light, dark: resolvedThemeIds.dark }),
     [resolvedThemeIds.dark, resolvedThemeIds.light],
   );
+  const installedThemes = readInstalledThemes(storedPreferences?.themes);
   const themeId = themeIds[themeAppearance];
-  const themeVariablesByAppearance = resolveThemeVariablesByAppearance(themeIds);
+  const themeVariablesByAppearance = resolveThemeVariablesByAppearance(themeIds, installedThemes);
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const activeThemeName = getMobileUniwindThemeName(themeId, themeAppearance);
   const { baseFontSize, codeFontSize, codeWordBreak, terminalFontSize } = preferences;
@@ -215,9 +223,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const setThemeIdForAppearance = (appearance: MobileThemeAppearance, value: MobileThemeId) => {
     // Read at call time: a second pick before the next render must build on
     // the first one's optimistic write.
-    const selected = resolveMobileThemeIds(
-      storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {},
-    );
+    const current = storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {};
+    const selected = resolveMobileThemeIds(current, readInstalledThemes(current.themes));
     updateThemePreferences(
       createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value),
     );
@@ -291,6 +298,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       appearance,
       themeId,
       themeIds,
+      installedThemes,
       themeMode,
       androidNavigationStyle,
       setAndroidNavigationStyle,
@@ -318,6 +326,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       appearance,
       themeId,
       themeIds,
+      installedThemes,
       themeMode,
       androidNavigationStyle,
       setAndroidNavigationStyle,

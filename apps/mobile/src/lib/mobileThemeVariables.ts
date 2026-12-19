@@ -3,6 +3,8 @@ import {
   getMobileThemeVariables,
   themeColorWithAlpha,
   themeColorWithContrast,
+  NO_INSTALLED_THEMES,
+  type InstalledThemeLookup,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeVariables,
@@ -40,16 +42,18 @@ export function getMobileThemeRuntimeVariables(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
   platform: string,
+  installed: InstalledThemeLookup = NO_INSTALLED_THEMES,
 ): MobileThemeVariables {
-  return withVisibleSelection(platformThemeVariables(themeId, appearance, platform));
+  return withVisibleSelection(platformThemeVariables(themeId, appearance, platform, installed));
 }
 
 function platformThemeVariables(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
   platform: string,
+  installed: InstalledThemeLookup,
 ): MobileThemeVariables {
-  const variables = getMobileThemeVariables(themeId, appearance);
+  const variables = getMobileThemeVariables(themeId, appearance, installed);
   const frame = themeColorWithAlpha(variables["--color-drawer"], 1);
   if (platform !== "android") return variables;
 

@@ -457,6 +457,7 @@ function ThreadTerminal(props: {
     appearance,
     themeAppearance: appearanceScheme,
     themeId,
+    installedThemes,
     setTerminalFontSize,
     themeVariables,
   } = useAppearancePreferences();
@@ -592,7 +593,7 @@ function ThreadTerminal(props: {
     [hostOs, selectedEnvironmentConnection?.environmentLabel],
   );
 
-  const terminalTheme = getMobileTerminalTheme(themeId, appearanceScheme);
+  const terminalTheme = getMobileTerminalTheme(themeId, appearanceScheme, installedThemes);
   const headerSubtitle = selectedThreadProject?.title ?? "";
   const terminalToolbarActions = useMemo<ReadonlyArray<TerminalToolbarAction>>(() => {
     const modifierActions: ReadonlyArray<TerminalToolbarAction> =

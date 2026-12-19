@@ -35,8 +35,13 @@ export function TextAppearancePreview(props: { readonly fontSize: number }) {
 }
 
 export function TerminalAppearancePreview(props: { readonly fontSize: number }) {
-  const { themeAppearance: scheme, themeId, monoFontFamily } = useAppearancePreferences();
-  const theme = getMobileTerminalTheme(themeId, scheme);
+  const {
+    themeAppearance: scheme,
+    themeId,
+    installedThemes,
+    monoFontFamily,
+  } = useAppearancePreferences();
+  const theme = getMobileTerminalTheme(themeId, scheme, installedThemes);
   const lineHeight = Math.round(props.fontSize * 1.6);
   const lineStyle = {
     fontFamily: monoFontFamily,
