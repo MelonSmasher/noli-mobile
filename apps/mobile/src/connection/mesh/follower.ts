@@ -190,6 +190,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const live = yield* Ref.make<ReadonlySet<string>>(new Set());
   /** Machines a Forget or a switch-off holds: no loop starts for them, and no event acts on them. */
   const held = yield* Ref.make<ReadonlySet<string>>(new Set());
+  /** Environments whose switch-off the registry could not take yet (not installed): each apply tries again. */
+  const pendingOff = new Set<EnvironmentId>();
   /** Environments Forget dropped whose registry entry has not gone yet: a later Forget tries again. */
   const removing = new Set<EnvironmentId>();
   const pairedNames = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
@@ -323,8 +325,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         ),
         ...current.retired.map(retiredRegistration),
       ]);
+      for (const environmentId of pendingOff) yield* switchOffInRegistry(environmentId);
     }),
   );
+
+  /** The registry's switch off; one it cannot take yet (not installed) is tried at the next apply. */
+  const switchOffInRegistry = (environmentId: EnvironmentId) =>
+    registry.setEnabled(environmentId, false).pipe(
+      Effect.matchEffect({
+        onFailure: () => Effect.sync(() => pendingOff.add(environmentId)),
+        onSuccess: () => Effect.sync(() => pendingOff.delete(environmentId)),
+      }),
+    );
 
   const machineFor = (instanceId: string) =>
     Ref.get(document).pipe(
@@ -456,7 +468,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     const learned = yield* machineFor(instanceId);
     if (learned !== undefined && !learned.enabled) {
-      yield* registry.setEnabled(learned.environmentId, false).pipe(Effect.ignore);
+      yield* switchOffInRegistry(learned.environmentId);
     }
     return true;
   });
@@ -576,10 +588,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     // Overtaken, or from an earlier epoch: asked again, unless the app has left the foreground.
     if (learned === "cancelled") return { _tag: "again", after: "backoff" } satisfies Step as Step;
-    // Another machine holds its environment: nothing more until status or the next foreground.
-    if (learned === "claimed") return yield* idle(instanceId);
+    // Another machine holds its environment: nothing more until Retry, the next foreground, or a
+    // status that drops it.
+    if (learned === "claimed") {
+      yield* toggle(settled, instanceId, true);
+      return yield* idle(instanceId);
+    }
     if (typeof learned === "string" && IDLE.has(learned)) return yield* idle(instanceId);
     if (stored !== undefined) return yield* offline(stored, true);
+    readyIn.delete(instanceId);
     return { _tag: "again", after: "backoff" } satisfies Step as Step;
   });
 
@@ -652,7 +669,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // new environment since the descriptor was read: it is read again before the token is used.
       yield* toggle(verified, instanceId, false);
       const unverified = yield* verify(instanceId, name);
-      if (unverified !== null) return unverified;
+      if (unverified !== null) {
+        // Unchecked, it forwards no more: the listener would lead to a server nobody has read.
+        yield* stopForwarding(machine);
+        return unverified;
+      }
       if ((yield* machineFor(instanceId))?.environmentId !== machine.environmentId) {
         // Moved: the retired binding stays suspended, and the next turn takes a fresh session.
         return { _tag: "again", after: "once" } satisfies Step as Step;
@@ -725,7 +746,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // the next refresh. Read under the machine's lock, so a stop is seen here or ends the loop.
       const stopped = yield* exclusive(instanceId)(
         Effect.gen(function* () {
-          yield* unmark;
           return step.after === "refresh" && !(yield* Ref.get(live)).has(instanceId);
         }),
       );
@@ -784,7 +804,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       loops,
       instanceId,
       follow(instanceId, name).pipe(
-        Effect.tapCause((cause) => Effect.logError("A Mesh machine's loop failed", cause)),
+        Effect.tapCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.logError("A Mesh machine's loop failed", cause),
+        ),
       ),
     );
   });
@@ -803,7 +827,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* apply;
     for (const machine of stored.machines) {
       if (!machine.enabled) {
-        yield* registry.setEnabled(machine.environmentId, false).pipe(Effect.ignore);
+        yield* switchOffInRegistry(machine.environmentId);
       }
     }
     seeded = true;
@@ -955,6 +979,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // below before the cleared verdict is applied.
       yield* FiberMap.remove(loops, instanceId);
       yield* toggle(settled, instanceId, false);
+      yield* toggle(verified, instanceId, false);
+      readyIn.delete(instanceId);
       cleared ||= (yield* routeOf(instanceId)).verdict !== null;
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
     }
@@ -1031,12 +1057,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         ),
       ),
     ).pipe(
-      Effect.tapCause((cause) => Effect.logError("The Mesh route follower stopped", cause)),
+      Effect.tapCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.void
+          : Effect.logError("The Mesh route follower stopped", cause),
+      ),
       Effect.forkScoped,
     );
   });
   yield* startup.pipe(
-    Effect.tapCause((cause) => Effect.logError("The Mesh route follower did not start", cause)),
+    Effect.tapCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.void
+        : Effect.logError("The Mesh route follower did not start", cause),
+    ),
     Effect.forkScoped,
   );
 
@@ -1206,17 +1240,23 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       }
       // On: the registry first, so a switch it refuses is never saved as on; a save that fails
       // puts the registry back.
-      yield* registry.setEnabled(environmentId, true);
-      if (!machine.enabled) {
-        yield* saveDocument((current) => ({
-          ...current,
-          machines: current.machines.map((other) =>
-            other.environmentId === environmentId ? { ...other, enabled: true } : other,
-          ),
-        })).pipe(
-          Effect.tapError(() => registry.setEnabled(environmentId, false).pipe(Effect.ignore)),
-        );
-      }
+      // Once the registry took it, the save follows in a step an interruption cannot split.
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* registry.setEnabled(environmentId, true);
+          pendingOff.delete(environmentId);
+          if (!machine.enabled) {
+            yield* saveDocument((current) => ({
+              ...current,
+              machines: current.machines.map((other) =>
+                other.environmentId === environmentId ? { ...other, enabled: true } : other,
+              ),
+            })).pipe(
+              Effect.tapError(() => registry.setEnabled(environmentId, false).pipe(Effect.ignore)),
+            );
+          }
+        }),
+      );
       yield* startLoop(machine.instanceId, machine.label, true);
     },
   );

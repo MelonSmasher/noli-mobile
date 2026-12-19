@@ -2275,4 +2275,53 @@ describe("the Mesh route follower", () => {
         }),
     ),
   );
+
+  it.effect("opens no node in a cold start in the background, only at the foreground", () => {
+    let starts = 0;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          return { forwardedDial: true };
+        },
+        lifecycle: async () => ({ phase: "background", epoch: "1", listeners: [] }),
+      }),
+      stored(),
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          // The background is handled: the stored machine is suspended, and nothing started.
+          yield* until(changes, `suspend ${envA}`);
+          expect(starts).toBe(0);
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "2",
+            listeners: [{ instanceId: A, port: 50_001 }],
+          });
+          yield* until(changes, `resume ${envA}`);
+          expect(starts).toBe(1);
+        }),
+    );
+  });
+
+  it.effect("stops forwarding when a new token's descriptor cannot be read", () => {
+    let descriptorsRead = 0;
+    return run(
+      fake({
+        session: rotating(),
+        // Read before and after the first grant; the rotated token's read fails.
+        descriptor: async () => {
+          descriptorsRead += 1;
+          return descriptorsRead <= 2 ? descriptor(envA, "Studio") : { status: 503, body: "" };
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* follower.retry(envA);
+          yield* until(changes, `suspend ${envA}`);
+          expect(driver.forwarding.has(A)).toBe(false);
+        }),
+    );
+  });
 });
