@@ -43,6 +43,8 @@ import {
   refreshEnvironmentLimits,
 } from "./usageLimitsRefresh";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { BrailleMeter } from "../../components/brand/BrailleMeter";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 const PACE_LABEL = {
   ahead: msg("ahead of pace"),
@@ -73,31 +75,14 @@ function WindowRow(props: {
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;
   const [barWidth, setBarWidth] = useState(0);
-  const tickX =
-    tick === null || barWidth < 6
-      ? null
-      : Math.min(Math.max((barWidth * tick) / 100, 3), barWidth - 3);
-  const bar = (
-    <View
-      className="h-1.5 flex-row overflow-hidden rounded-full bg-subtle"
-      style={barWidth > 0 ? { width: barWidth } : undefined}
-    >
-      <View
-        className={
-          remaining <= 10
-            ? "h-full rounded-full bg-red-500"
-            : remaining <= 30
-              ? "h-full rounded-full bg-amber-500"
-              : "h-full rounded-full bg-foreground"
-        }
-        style={[
-          { flex: displayed },
-          remaining > 30 && props.color ? { backgroundColor: props.color } : null,
-        ]}
-      />
-      <View style={{ flex: 100 - displayed }} />
-    </View>
-  );
+  const { themeVariables } = useAppearancePreferences();
+  // Meter zones: the theme's hot and warn inks past their thresholds, else the provider's colour.
+  const meterColor =
+    remaining <= 10
+      ? themeVariables["--color-instrument-hot"]
+      : remaining <= 30
+        ? themeVariables["--color-instrument-warn"]
+        : (props.color ?? themeVariables["--color-instrument-lit"]);
   return (
     <View className="gap-1">
       <View className="flex-row items-baseline justify-between gap-3">
@@ -118,31 +103,13 @@ function WindowRow(props: {
         className="h-3 justify-center"
         onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
       >
-        {tickX === null ? (
-          bar
-        ) : (
-          <View className="h-1.5">
-            {/* Clip the same full-width bar so neither fill proportions nor corner radii change. */}
-            {(
-              [
-                [0, tickX - 3],
-                [tickX + 3, barWidth],
-              ] as const
-            ).map(([start, end]) => (
-              <View
-                key={start}
-                className="absolute top-0 bottom-0 overflow-hidden"
-                style={{ left: start, width: end - start }}
-              >
-                <View style={{ marginLeft: -start }}>{bar}</View>
-              </View>
-            ))}
-          </View>
-        )}
-        {tickX !== null ? (
-          <View
-            className="absolute top-px bottom-px w-0.5 rounded-full bg-foreground"
-            style={{ left: tickX - 1 }}
+        {barWidth > 0 ? (
+          <BrailleMeter
+            width={barWidth}
+            height={12}
+            percent={displayed}
+            color={meterColor}
+            markPercent={tick}
           />
         ) : null}
       </View>

@@ -165,7 +165,9 @@ export function V5StackHeader(props: {
   const deviceType = useDeviceType();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
   const searchRef = useRef<SearchBarCommands>(null);
-  const itemProps = { tintColor: options.headerTintColor, canGoBack: props.canGoBack };
+  // Bar buttons take the theme's tint, never the system's blue (O4: native bars, Noli's colours).
+  const tintColor = options.headerTintColor ?? theme.colors.primary;
+  const itemProps = { tintColor, canGoBack: props.canGoBack };
   const leading = convertItems(options.unstable_headerLeftItems?.(itemProps) ?? [], "leading");
   const trailing = convertItems(
     [
@@ -273,7 +275,7 @@ export function V5StackHeader(props: {
   const title = typeof options.headerTitle === "string" ? options.headerTitle : options.title;
   const titleElement =
     typeof options.headerTitle === "function"
-      ? options.headerTitle({ children: title ?? "", tintColor: options.headerTintColor })
+      ? options.headerTitle({ children: title ?? "", tintColor })
       : undefined;
   const searchOptions = options.headerSearchBarOptions;
   const autofocusRef = searchOptions?.ref ?? searchRef;
@@ -337,7 +339,7 @@ export function V5StackHeader(props: {
                 nativeMetrics.height > nativeMetrics.width
               ? "never"
               : options.unstable_headerMinimizationBehavior,
-          tintColor: options.headerTintColor,
+          tintColor,
           searchBar:
             mailSearch || searchOptions ? (
               <SearchBar
