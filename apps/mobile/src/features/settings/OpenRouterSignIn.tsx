@@ -54,6 +54,7 @@ export function OpenRouterSignIn({
     setError("");
     setPhase({ kind: "starting" });
     const signIn = await runSpeech(startOpenRouterSignIn(prepared)).catch(() => null);
+    if (id !== attempt.current) return;
     const opened =
       signIn !== null && (await tryOpenExternalUrl(signIn.authorizationUrl, "provider-auth"));
     if (id !== attempt.current) return;

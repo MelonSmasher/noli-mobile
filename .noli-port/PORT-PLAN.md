@@ -756,9 +756,9 @@ So both wait behind one gate, which runs in order:
 
 - **Static (every PR):**
   - Denylist in manifests and the lockfile: `@clerk/*`, `expo-updates`, `expo-observe`, `expo-notifications`, `firebase`, `@sentry/*`, `posthog`, `@react-native-firebase/*`.
-  - Source patterns: `t3.codes`, `axiom.co`, `u.expo.dev`, the hosted relay's own identifiers, `clerk`, and the `noli.codes` domain, which the rename makes of every T3 host (only the composer's copied-thread-link prefix may name it). Bare `relay` and `axiom` would also match the MCP app's message relay and an MCP server named in an example, so the gate (`scripts/check-outbound.ts`, M1a) narrows them. It reads the app's source, native sources and resources, and `patches/`.
+  - Source patterns: `t3.codes`, `axiom.co`, `u.expo.dev`, any identifier with `relay` in it, `clerk`, and the `noli.codes` domain, which the rename makes of every T3 host. Bare `relay` and `axiom` would also match the MCP app's message relay, prose and an MCP server named in an example, so the gate (`scripts/check-outbound.ts`, M1a) allows the few relay words the app uses and matches Axiom's host. Only the composer's copied-thread-link recognition may name `app.noli.codes`, as exact strings in named files. It reads the app's source, native sources and resources, and `patches/`.
   - Native build files, config plugins and patches must not declare ML Kit (Gradle or CocoaPods names), Play services, Firebase, datatransport, GoogleUtilities, App Check or a Google services file.
-  - Each pattern set must catch planted forms and pass allowed ones, built into the gate, before its search counts.
+  - Each check (packages in a manifest and in a lockfile, source, native) must catch planted forms and pass allowed ones, built into the gate, before its search counts.
   - This is a mobile port of `noli:.noli-prototype/checks/gate.mjs`'s `removal` gate.
 - **Native dependencies (at promotion, and once in M1a).** They need native resolution, so they are not checked per PR:
   - the resolved Gradle dependency tree must not contain `com.google.mlkit`, `com.google.firebase`, `com.google.android.gms` or `com.google.android.datatransport`;

@@ -46,22 +46,22 @@ const DENIED_PACKAGES: ReadonlyArray<readonly [string, (name: string) => boolean
   ["@react-native-firebase/*", (name) => name.startsWith("@react-native-firebase/")],
 ];
 
-function manifestPackageNames(file: string): string[] {
-  const manifest = JSON.parse(read(file)) as Record<string, unknown>;
+function manifestPackageNames(text: string): string[] {
+  const manifest = JSON.parse(text) as Record<string, unknown>;
   return ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap(
     (field) => Object.keys((manifest[field] as Record<string, string> | undefined) ?? {}),
   );
 }
 
 // Every `name@version` the lockfile and the workspace files mention, catalogs and patches too.
-function lockedPackageNames(file: string): string[] {
+function lockedPackageNames(text: string): string[] {
   const names = new Set<string>();
-  for (const match of read(file).matchAll(
+  for (const match of text.matchAll(
     /(?:^|[\s'"/])((?:@[\w.-]+\/)?[\w.-]+)@(?:\d|npm:|catalog:)/gm,
   )) {
     names.add(match[1]!);
   }
-  for (const match of read(file).matchAll(/^\s+['"]?((?:@[\w.-]+\/)?[\w.-]+)['"]?:\s/gm)) {
+  for (const match of text.matchAll(/^\s+['"]?((?:@[\w.-]+\/)?[\w.-]+)['"]?:\s/gm)) {
     names.add(match[1]!);
   }
   return [...names];
@@ -70,9 +70,57 @@ function lockedPackageNames(file: string): string[] {
 // The root's, the app's and every native module's: a module can declare a dependency too.
 const manifests = tracked("package.json", `${APP}/package.json`, `${APP}/modules/*/package.json`);
 const lockfiles = tracked("pnpm-lock.yaml", "pnpm-workspace.yaml", "pnpm-workspace.mobile.yaml");
+// Every denied family must be found in a planted manifest and a planted lockfile, and the
+// near-matches must pass, before the real search counts.
+const PACKAGE_FIXTURES = {
+  manifest: JSON.stringify({
+    dependencies: {
+      "@clerk/clerk-expo": "2.0.0",
+      "expo-updates": "1.0.0",
+      "expo-observe": "1.0.0",
+      "expo-notifications": "1.0.0",
+      firebase: "11.0.0",
+      "posthog-react-native": "4.0.0",
+    },
+    devDependencies: { "@sentry/react-native": "6.0.0" },
+    optionalDependencies: { "@react-native-firebase/app": "21.0.0" },
+  }),
+  lockfile: [
+    "importers:",
+    "  apps/mobile:",
+    "    dependencies:",
+    "      '@clerk/clerk-expo':",
+    "        specifier: 2.0.0",
+    "packages:",
+    "  expo-updates@1.0.0:",
+    "  expo-observe@1.0.0:",
+    "  expo-notifications@1.0.0:",
+    "  '@firebase/messaging@0.12.0':",
+    "  '@sentry/react-native@6.0.0':",
+    "  posthog-react-native@4.0.0:",
+    "  '@react-native-firebase/app@21.0.0':",
+  ].join("\n"),
+  allowed: ["expo-updates-interface", "expo", "expo-notification-shade"],
+};
+const plantedNames = {
+  manifest: manifestPackageNames(PACKAGE_FIXTURES.manifest),
+  lockfile: lockedPackageNames(PACKAGE_FIXTURES.lockfile),
+};
+for (const [label, denied] of DENIED_PACKAGES) {
+  for (const [kind, names] of Object.entries(plantedNames)) {
+    check(names.some(denied), `control: the package check finds ${label} in a planted ${kind}`);
+  }
+}
+for (const name of PACKAGE_FIXTURES.allowed) {
+  check(
+    !DENIED_PACKAGES.some(([, denied]) => denied(name)),
+    `control: the package check passes ${name}`,
+  );
+}
+
 const packageNames = new Set([
-  ...manifests.flatMap(manifestPackageNames),
-  ...lockfiles.flatMap(lockedPackageNames),
+  ...manifests.map(read).flatMap(manifestPackageNames),
+  ...lockfiles.map(read).flatMap(lockedPackageNames),
 ]);
 check(
   manifests.length >= 2 && lockfiles.length === 3 && packageNames.has("expo"),
@@ -86,8 +134,8 @@ for (const [label, denied] of DENIED_PACKAGES) {
   );
 }
 
-// App source. "relay" alone also names the MCP app's message relay, so the pattern is the hosted
-// relay's own names; "axiom" alone also names an MCP server in an example, so it is the host.
+// App source. "relay" alone also names the MCP app's message relay, so the pattern is every other
+// identifier with "relay" in it; "axiom" alone also names an MCP server in an example, so it is the host.
 // The app's own files and the patches applied to its dependencies.
 const SOURCE = [...tracked(APP), ...tracked("patches")].filter((file) =>
   /\.(?:[cm]?[jt]sx?|json|kt|swift|mm?|java|c|cc|cpp|hpp|h|inc|xml|plist|entitlements|html|css|sh|rb|cmake|gradle|kts|podspec|patch)$|(?:\/CMakeLists\.txt|\/Podfile)$/.test(
@@ -100,12 +148,32 @@ const SOURCE_PATTERNS: ReadonlyArray<RegExp> = [
   /u\.expo\.dev/i,
   // The rename turns every T3 host into a noli.codes one, so the whole domain is denied.
   /noli\.codes/i,
-  /managedRelay|relay[_-]?(?:Managed|Url|Token|Session|Config|Environments?|Discovery|Issuer|Host)\b|Relay(?:Connection|Client|Device|Environment|HostRequest|Mobile|WriteScope|Tracing)|relay\.(?:t3|noli)/i,
+  // Any identifier naming a relay, except the MCP app's message relay and plain prose.
+  /\b(?!(?:relay|relays|relayed|relaying|Relay|Relays|Relaying|mcpAppRelayDocument|runRelay|relaySecret)\b)\w*(?:[Rr]elay|RELAY)\w*/,
   /clerk/i,
 ];
-// The composer recognises a copied thread link by this prefix; nothing loads it.
-const THREAD_LINK_PREFIX = "https://app.noli.codes/threads/";
-const withoutThreadLinks = (text: string) => text.replaceAll(THREAD_LINK_PREFIX, "");
+// Exact strings a file may hold although they name a denied host or library. The composer
+// recognises a copied thread link by its prefix and loads nothing; a plugin removing a manifest
+// entry has to name it.
+const RECOGNISE_THREAD_LINK = 'text.contains("https://app.noli.codes/threads/")';
+const ALLOWED_STRINGS = new Map<string, ReadonlyArray<string>>([
+  [
+    `${APP}/modules/noli-composer-editor/ios/NoliComposerEditorModule.swift`,
+    [RECOGNISE_THREAD_LINK],
+  ],
+  [
+    `${APP}/modules/noli-composer-editor/android/src/main/java/expo/modules/nolicomposereditor/NoliComposerEditorModule.kt`,
+    [RECOGNISE_THREAD_LINK],
+  ],
+  [
+    `${APP}/src/lib/composerContextClipboard.test.ts`,
+    ['"https://app.noli.codes/threads/destination/local-thread"'],
+  ],
+  [`${APP}/plugins/withoutCameraDocumentScanner.cjs`, ["com.google.mlkit.vision.DEPENDENCIES"]],
+]);
+const withoutAllowed = (file: string, text: string) =>
+  (ALLOWED_STRINGS.get(file) ?? []).reduce((rest, allowed) => rest.replaceAll(allowed, ""), text);
+const COMPOSER_SWIFT = `${APP}/modules/noli-composer-editor/ios/NoliComposerEditorModule.swift`;
 const deniedBy = (patterns: ReadonlyArray<RegExp>, text: string) =>
   patterns.some((pattern) => pattern.test(text));
 
@@ -123,23 +191,38 @@ const SOURCE_FIXTURES = {
     "relayUrl",
     "RelayTracing",
     "clerk.noli.codes",
+    // The thread-link prefix outside the composer's recognition, or loaded in the composer.
+    'fetch("https://app.noli.codes/threads/123")',
+    `${RECOGNISE_THREAD_LINK} && fetch("https://app.noli.codes/threads/1")`,
+    "relayTokenProvider",
+    "registerDeviceWithRelay",
+    "relayManagedEnvironmentIds",
+    "RelayManagedEndpointProviderKind",
+    "AuthRelayWriteScope",
   ],
-  allowed: [`${THREAD_LINK_PREFIX}destination/local-thread`, "mcpAppRelayDocument", "relaySecret"],
+  allowed: [
+    RECOGNISE_THREAD_LINK,
+    "mcpAppRelayDocument",
+    "relaySecret",
+    "runRelay",
+    "the message relay relays what it relayed",
+    "DisclosureLayout",
+  ],
 };
 for (const text of SOURCE_FIXTURES.denied) {
   check(
-    deniedBy(SOURCE_PATTERNS, withoutThreadLinks(text)),
+    deniedBy(SOURCE_PATTERNS, withoutAllowed(COMPOSER_SWIFT, text)),
     `control: the source patterns catch ${text}`,
   );
 }
 for (const text of SOURCE_FIXTURES.allowed) {
   check(
-    !deniedBy(SOURCE_PATTERNS, withoutThreadLinks(text)),
+    !deniedBy(SOURCE_PATTERNS, withoutAllowed(COMPOSER_SWIFT, text)),
     `control: the source patterns pass ${text}`,
   );
 }
 
-const sourceText = new Map(SOURCE.map((file) => [file, withoutThreadLinks(read(file))]));
+const sourceText = new Map(SOURCE.map((file) => [file, withoutAllowed(file, read(file))]));
 const sourceHits = (pattern: RegExp) =>
   [...sourceText].filter(([, text]) => pattern.test(text)).map(([file]) => file);
 check(
@@ -161,16 +244,7 @@ const NATIVE = [...tracked(APP), ...tracked("patches")].filter((file) =>
     file,
   ),
 );
-// A plugin that strips an entry from the merged manifest has to name it.
-const REMOVED_BY_NAME = new Map([
-  [`${APP}/plugins/withoutCameraDocumentScanner.cjs`, "com.google.mlkit.vision.DEPENDENCIES"],
-]);
-const nativeText = new Map(
-  NATIVE.map((file) => {
-    const removed = REMOVED_BY_NAME.get(file);
-    return [file, removed === undefined ? read(file) : read(file).replaceAll(removed, "")];
-  }),
-);
+const nativeText = new Map(NATIVE.map((file) => [file, withoutAllowed(file, read(file))]));
 check(
   [...nativeText.values()].some((text) => text.includes("expo-modules-core")),
   `control: ${NATIVE.length} native build files read, and they name a real dependency (expo-modules-core)`,
