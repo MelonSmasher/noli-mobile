@@ -17,9 +17,10 @@ function BrailleActivityIndicator({
   ...viewProps
 }: ActivityIndicatorProps) {
   const gt = useGT();
-  // The platform indicator's own square: Material's large is 48, UIKit's 37.
+  // The square the indicator it replaces took: React Native's (36 large) on iOS, and on Android
+  // the Material indicator upstream drew (48 large), so nothing around it moves.
   const side =
-    typeof size === "number" ? size : size === "large" ? (Platform.OS === "android" ? 48 : 37) : 20;
+    typeof size === "number" ? size : size === "large" ? (Platform.OS === "android" ? 48 : 36) : 20;
   return (
     <View
       accessible={animating}
