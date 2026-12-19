@@ -9,6 +9,7 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
 import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { SymbolView } from "./ui/AppSymbol";
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
@@ -20,10 +21,30 @@ export function ComposerModelControl(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly iconOnly?: boolean;
+  /** Auto chooses the model: the chip says so, with no model or effort of its own. */
+  readonly auto?: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
+  if (props.auto) {
+    const auto = gt({ context: "model picker choice where the server chooses the model" })`Auto`;
+    return (
+      <ComposerInlineControl
+        accessibilityLabel={`${gt`Model and reasoning settings`}, ${auto}`}
+        size={props.size}
+        disabled={props.disabled}
+        emphasized
+        renderIcon={(size) => (
+          <SymbolView name="wand.and.stars" size={size} tintColorClassName="accent-icon" />
+        )}
+        label={auto}
+        iconOnly={props.iconOnly}
+        maxWidth="100%"
+        onPress={props.onPress}
+      />
+    );
+  }
   const descriptors = resolveProviderOptionDescriptors({
     capabilities: props.modelOption?.capabilities,
     selections: props.selection?.options,

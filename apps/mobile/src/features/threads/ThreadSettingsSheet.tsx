@@ -6,6 +6,7 @@ import { useSheetStackOptions } from "../layout/nested-stacks";
 import {
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
+  isAutoModelSelection,
   ProviderInstanceId,
 } from "@noli/contracts";
 import {
@@ -124,6 +125,7 @@ import {
 } from "./thread-settings-options";
 import {
   canCommitPendingModel,
+  modelPressIsApplied,
   favoriteCatalogModels,
   modelFavoriteKey,
   pendingModelAfterPress,
@@ -311,7 +313,12 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** Offers Auto above the models (a new thread only, where its machine offers it). */
+  readonly autoModel?: AutoModelChoice;
 };
+
+/** Auto: it chooses a model and effort for a new thread's first message. */
+type AutoModelChoice = { readonly picked: boolean; readonly onPick: () => void };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
 export type ExistingThreadSettingsRouteParams = {
@@ -359,6 +366,7 @@ type ThreadSettingsSessionValue = {
   readonly toggleProvider: (providerKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
   readonly workspaceScan: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null;
+  readonly autoModel: AutoModelChoice | undefined;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -545,8 +553,9 @@ function ThreadSettingsSessionProvider(
   const isApplied = (option: ModelOption) =>
     option.selection.instanceId === props.selectedModel?.instanceId &&
     option.selection.model === props.selectedModel.model;
+  // On Auto, no model reads as chosen until one is pressed.
   const isDisplayed = (option: ModelOption) =>
-    pendingModel ? option.key === pendingModel.key : isApplied(option);
+    pendingModel ? option.key === pendingModel.key : !props.autoModel?.picked && isApplied(option);
 
   const displayedDescriptors = pendingModel
     ? resolveProviderOptionDescriptors({
@@ -669,14 +678,18 @@ function ThreadSettingsSessionProvider(
 
   const pressModel = (option: ModelOption) => {
     void Haptics.selectionAsync();
-    if (isApplied(option) || option.key !== pendingModel?.key) {
+    const pressedIsApplied = modelPressIsApplied({
+      applied: isApplied(option),
+      autoPicked: props.autoModel?.picked === true,
+    });
+    if (pressedIsApplied || option.key !== pendingModel?.key) {
       setStagedPrompt(null);
     }
     setPendingModel((current) =>
       pendingModelAfterPress({
         current,
         pressed: option,
-        pressedIsApplied: isApplied(option),
+        pressedIsApplied,
         restoreSelection: props.restoreSelection,
       }),
     );
@@ -727,6 +740,7 @@ function ThreadSettingsSessionProvider(
     toggleProvider,
     toggleFavorite,
     workspaceScan,
+    autoModel: props.autoModel,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -811,6 +825,10 @@ type ThreadSettingsCatalogItem =
   | {
       readonly kind: "empty";
       readonly key: "empty";
+    }
+  | {
+      readonly kind: "auto";
+      readonly key: "auto";
     }
   | {
       readonly kind: "options";
@@ -1011,6 +1029,9 @@ function buildThreadSettingsCatalogItems(
         ];
 
   return [
+    ...(session.autoModel !== undefined && isUnfiltered
+      ? [{ kind: "auto" as const, key: "auto" as const }]
+      : []),
     ...favoritesItems,
     ...session.providerGroups.flatMap((group) => {
       if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
@@ -1187,6 +1208,7 @@ function ThreadSettingsMainContent(props: {
   const m = useMessages();
   const locale = useLocale();
   const session = useThreadSettingsSession();
+  const presentation = useThreadSettingsPickerPresentation();
   const refreshProvidersCommand = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -1254,6 +1276,24 @@ function ThreadSettingsMainContent(props: {
     }
     if (item.kind === "notice") {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
+    }
+    if (item.kind === "auto") {
+      if (session.autoModel === undefined) return null;
+      const auto = session.autoModel;
+      return (
+        <View className="mx-4 mb-4 overflow-hidden rounded-2xl">
+          <ChoiceRow
+            label={gt({ context: "model picker choice where the server chooses the model" })`Auto`}
+            description={gt`Chooses a model and effort for this task`}
+            selected={auto.picked && session.pendingModel === null}
+            onPress={() => {
+              auto.onPick();
+              presentation.onClose();
+            }}
+            isLast
+          />
+        </View>
+      );
     }
     if (item.kind === "empty") {
       return (
@@ -1625,15 +1665,19 @@ export function ExistingThreadSettingsRouteScreen({
     selectedThreadCwd,
   );
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
-  const lockedProviderInstanceId = threadAllowsProviderSwitch({
-    thread: selectedThread,
-    projection: structure?.projection,
-  })
-    ? undefined
-    : modelSelection.instanceId;
+  // Auto still holds the thread's first message: it is no model, and any model may replace it.
+  const onAuto = isAutoModelSelection(modelSelection);
+  const lockedProviderInstanceId =
+    onAuto ||
+    threadAllowsProviderSwitch({
+      thread: selectedThread,
+      projection: structure?.projection,
+    })
+      ? undefined
+      : modelSelection.instanceId;
   const modelOptions = buildModelOptions(
     serverConfig,
-    modelSelection,
+    onAuto ? null : modelSelection,
     lockedProviderInstanceId,
     selectedThread.projectId,
   );
@@ -1653,7 +1697,7 @@ export function ExistingThreadSettingsRouteScreen({
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
-      providerInstanceId={modelSelection.instanceId}
+      {...(onAuto ? {} : { providerInstanceId: modelSelection.instanceId })}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
       providerGroups={groupByProvider(modelOptions)}
       selectedModel={modelSelection}
@@ -1709,6 +1753,9 @@ export function NewTaskThreadSettingsRouteScreen() {
       onUpdateOptionSelections={flow.setSelectedModelOptions}
       runtimeMode={flow.runtimeMode}
       onUpdateRuntimeMode={flow.setRuntimeMode}
+      {...(flow.autoModel.offered
+        ? { autoModel: { picked: flow.autoModel.picked, onPick: flow.autoModel.pick } }
+        : {})}
       onClose={() => navigation.goBack()}
     />
   );

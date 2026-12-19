@@ -12513,5 +12513,19 @@
     ", ",
     { "t": "Code", "i": 3, "c": "build -o" },
     ")."
-  ]
+  ],
+  "d2725a905203148c": "Auto",
+  "abf30d2b57772b3b": "Baixo",
+  "bba997742bff6876": "Médio",
+  "822b2e379e3b5146": "Alto",
+  "e2e8d16bb34d30c9": "Muito alto",
+  "a2095e1dd5ceb0a2": "Máximo",
+  "a8b02235c5138bf1": "Seleção automática",
+  "aea3a905af79c15c": ["Esforço automático do ", ["provider"]],
+  "de52dd73269b7fb4": "Escolhe um nível de raciocínio para cada nova tarefa que você escreve. Desativado, o Auto usa o nível padrão do modelo.",
+  "2008418de070c14b": "Esforço automático máximo",
+  "855fddcc8c191c74": "O esforço automático nunca escolhe um nível acima deste.",
+  "c51df27da01b1e3b": "Auto para novas threads",
+  "d9da08425a5b864d": "Novas threads começam no Auto, que escolhe um modelo e um esforço para a primeira tarefa.",
+  "35a1dee7fb2b21b7": "Escolhe um modelo e um esforço para esta tarefa"
 }
