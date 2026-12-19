@@ -164,9 +164,12 @@ noli-mobile/
   - **`packageExtensions`, `peerDependencyRules`** for the screens fork, **`allowBuilds`** for the markdown fork tarball, and **`strictPeerDependencies: true`** (`:13`, `:234`, `:333-346`).
   - **Noli's own overrides:** the Effect pins and the Claude Agent SDK binary cuts (`noli:pnpm-workspace.yaml:88-160`).
   - **Patch paths** rewritten to `noli/patches/` for Noli's patches.
-  - **Workspace members:** only `apps/mobile` and client-runtime's closure, listed directly as `noli/packages/<member>`, never through the `packages` symlink, so pnpm and Metro see one real path. `noli/.repos/` is excluded from Metro, `tsc` and Oxlint.
+  - **Workspace members:** `apps/mobile` and client-runtime's closure, listed directly as `noli/packages/<member>`, never through the `packages` symlink, so pnpm and Metro see one real path. That is 29 members, not 26: pnpm also needs the workspace targets of devDependencies, namely `effect-acp`, `provider-testing` and `source-control-testing` (S1). `noli/.repos/` is excluded from Metro, `tsc` and Oxlint.
   - **S1 checks** that `git status` inside `noli/` stays clean after install. Noli ignores the `node_modules` that pnpm writes there.
-- **Noli's `.pnpmfile.cjs`,** plus upstream's mobile patches (about 30) and the guard for the two pingdotgg fork tarballs in `apps/mobile/deps/`.
+- **Patches, the pnpmfile and the lockfile** (all found by S1):
+  - Upstream's 20 mobile patches are carried. Noli's patches are rewritten to `noli/patches/`, except five that nothing in the closure uses (`@ff-labs/fff-node`, `app-builder-lib`, `dbus-next`, `knip`, `node-pty`); pnpm fails on unused patches. The two repositories' shared patches are byte-identical. `@exodus/bytes` gets its patch back.
+  - `.pnpmfile.cjs` is a **copy**, not a symlink: it finds `apps/mobile` through `__dirname`. It keeps the guard for the two pingdotgg fork tarballs in `apps/mobile/deps/`.
+  - `pnpm-lock.yaml` is seeded from upstream's renamed lockfile. A fresh resolve drifts past upstream's pins, for example `@tabler/icons-react-native` 3.44 → 3.59, and adds type errors upstream never had.
 - **Lint:** `oxlint-plugin-noli` is not under `packages/`, so it is referenced by path. The mobile lint rules Noli removed from it (`noli:scripts/lib/rebrand-table.ts:259-264`, including `no-ambiguous-detail-navigation`) come back in this repository.
 - **Upstream's paths relative to the repo root.** Upstream assumes it sits inside T3's monorepo:
   - `app.config.ts` imports `scripts/lib/{brand-assets,public-config}.ts` and reads the root `.env*`;
@@ -175,7 +178,8 @@ noli-mobile/
   - `tsconfig.json` extends the root `tsconfig.effect.json`; `vite.config.ts` uses `packages/shared` test setup; `gt.config.json` scans `packages/*`;
   - `t3-voice-transcription` symlinks `native/apple-speech`, and `t3-terminal`'s CMake and build scripts climb to `native/libghostty-vt` (`android/src/main/cpp/CMakeLists.txt:16`).
   - **Directories and config files** are reached through root symlinks: `native → noli/native`, `assets → noli/assets`, `packages → noli/packages`, `tsconfig.*.json → noli/`. The `packages` symlink exists only for upstream's relative paths (tsconfig, `gt.config.json`, test setup), which then resolve unchanged `[INFERENCE: S1 checks that Metro, pnpm and tsc follow the symlinks]`.
-  - **Scripts** (brand assets, licences) get mobile copies in `scripts/lib/`. `public-config` shrinks to nothing, because no public service is configured.
+  - **Scripts:** `brand-assets.ts` and the licence generator are one-line re-exports from `noli/scripts/lib/`; Noli's copies are identical to upstream's renamed ones. The licence generator must be a re-export, because it resolves paths relative to its own file. The root also needs its own `third-party-licenses.config.json` and `third-party-licenses/`, because Noli's config has dropped the mobile notices (uitextview, the Expo text editor, wasm2c). `public-config` shrinks to nothing, because no public service is configured.
+  - **Formatting:** the root carries Noli's `fmt` block, or `vp fmt` runs with its defaults.
 - **Metro and GT scope.**
   - Upstream's Metro watches the whole workspace root and blocks only `.t3/` (`t3:apps/mobile/metro.config.js:22-31`). With the submodule it would watch all of Noli. Its `blockList` gains `noli/apps/`, `noli/evals/`, `noli/.repos/`, `noli/native/` and `noli/scripts/`.
   - `gt.config.json` drops its `../mobile-nitro/src` entries (`gt.config.json:6,10`).
@@ -204,7 +208,9 @@ So the fix starts in Noli.
   - `rebrand.ts` runs `gt` from `apps/web/node_modules` and the formatter from Noli's checkout. `gt` borrows `node_modules` from the tools root at the tree's own package paths, or it finds fewer messages (`noli:scripts/rebrand.ts:142-158,192-201`). So `rebrand.ts` also takes a tools root.
   - Here that root is this repository, installed, with `gt` and `vp` as root dev dependencies. Thanks to the `packages` symlink, the upstream tree's paths line up with it.
   - Given no tools root, `rebrand.ts` skips catalog re-keying and formatting.
-  - **Extraction.** The rename runs on a whole upstream tree. That keeps `packages/` there, so `gt` (which scans `../../packages/{client-runtime,shared}`) extracts their messages. Afterwards only `apps/mobile/` and its patches are copied into this repository. Nothing else from that tree lands here.
+  - **Extraction.** The rename runs on a whole upstream tree, and only `apps/mobile/` and its patches are copied into this repository. Nothing else from that tree lands here.
+  - **Re-keying.** The GT catalogs are re-keyed in this repository, not in the upstream tree. There, through the `packages` symlink, `gt` reads Noli's client-runtime and shared. In the upstream tree it read upstream's renamed copies instead: S1 counted 132 stale messages and 19 of Noli's missing.
+  - **Licence files.** `KEPT_PATHS` keeps `LICENSE` files from moving, so a module's licence would stay in its old `t3-*` folder while the renamed config points at `noli-*`. A kept licence follows its renamed folder.
   - **Bootstrap.** The rename moves files (`noli:scripts/rebrand.ts:254-274`), so the full pass never re-runs on its own output:
     1. Run that bare pass on a fresh upstream tree, so the tree installs.
     2. Install.
@@ -220,7 +226,7 @@ The mobile table:
 - **Identifiers the shared rules get wrong.**
   - `com.t3tools.t3code` → `codes.noli.mobile`. The shared rule maps it to `codes.noli`, which would create a new store listing.
   - The share extension: `${bundle}.sharing` → `${bundle}.expo-sharing-extension` (decision 6).
-- **Account fields:**
+- **Account fields.** The shared rules turn several of these into values that look right but are wrong, and the identity check cannot catch them because none contains "T3" (S1). Examples: an EAS owner `melonsmasher` on T3's `projectId`; T3's `appleTeamId`; `clerk.noli.codes` and `app.noli.codes` associated domains; Gradle groups `com.noli.*`. The mobile table sets or deletes each explicitly:
   - `slug` becomes a Noli value;
   - delete EAS `projectId` and `owner`;
   - `appleTeamId` (comes from the environment, as in `old:`);
@@ -229,7 +235,7 @@ The mobile table:
   - associated domains (`applinks:app.t3.codes`, `webcredentials:clerk.t3.codes`);
   - the Android `autoVerify` filter for `app.t3.codes`.
 - **The preview tunnel's `t3lo.test`.** The rule ships now so the identity check passes. The length test waits until the tunnel returns.
-  - It is a stand-in for `localhost` and must stay exactly 9 bytes, because the tunnel swaps it inside plain-HTTP byte streams (`t3:apps/mobile/modules/t3-preview-tunnel/ios/T3SocksListener.swift`).
+  - It is a stand-in for `localhost` and must stay exactly 9 bytes, because the tunnel swaps it inside plain-HTTP byte streams (defined in `t3:apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift:355`, used in `T3SocksListener.swift`).
   - The rule `t3(?=[a-z])` (`noli:scripts/lib/rebrand-table.ts:532`) would make it `nolilo.test`, 11 bytes.
   - Map it with an ordered rule, `t3lo\.test` → `noli.test` (9 bytes), placed ahead of that rule. `PROTECTED_TEXT` would leave it unrenamed (`rebrand.ts:43-54`), and the identity check would fail.
 - **Native names change in lockstep.** `t3-terminal`'s JNI symbols (`Java_expo_modules_t3terminal_GhosttyBridge_*`) must rename together with its Kotlin package, and its `"T3VT"` magic comment goes too (`t3:apps/mobile/modules/t3-terminal/android/src/main/cpp/t3_terminal_jni.cpp:13`). The first native Android build in M1a checks that it still links.
@@ -972,9 +978,15 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
 6. The device and server-browser WebViews work under the loopback-only cleartext policy (section 5.6, M1a).
 7. Whether iOS allows `http://127.0.0.1` with no ATS keys (section 5.6, S3).
 8. On iOS, new files inherit the file-protection class set on Documents and Application Support (section 9.3, M1a).
-9. `noli:packages/shared/src/daylight.ts` imports JSON with `with { type: "json" }`, and Metro and Babel accept that (M1a). If they don't, Noli switches it to a plain JSON import.
+9. `noli:packages/shared/src/daylight.ts` imports JSON with `with { type: "json" }`. Babel with `babel-preset-expo` accepts it (S1). Only a Metro bundle settles it (M1a). If Metro does not, Noli switches it to a plain JSON import.
 
-These were settled while this plan was reviewed:
+These were settled while this plan was reviewed, or by S1:
+
+- **S1 (`spike/s1-workspace`, `d13ab73`):**
+  - The workspace resolves, both installs pass, and `noli/` stays clean.
+  - `tsc` reports 282 errors in 92 files, where upstream's own app reports 0. 136 of them are in files section 3.3 deletes; the rest are mostly the connection layer.
+  - Estimate to a bootable app: about 2–3 weeks.
+  - `expo config` gives `codes.noli.mobile` and the `noli` scheme, and `metro.config.js` loads through the symlinks.
 
 - Noli's server still serves device and server-browser streams (`/api/device-hub`).
 - Noli's client-runtime no longer reads an analytics device id.
