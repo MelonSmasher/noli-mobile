@@ -57,13 +57,13 @@ export function RockerSwitch(props: ThemedSwitchProps) {
         <View
           className={cn(
             "justify-center border p-px",
-            on ? "border-primary bg-screen" : "border-input-border bg-subtle",
+            on ? "border-instrument-lit bg-screen" : "border-input-border bg-subtle",
             props.disabled && "opacity-60",
           )}
           style={{ width: TRACK_WIDTH, height: TRACK_HEIGHT, borderRadius: NOLI_RADIUS.control }}
         >
           <View
-            className={cn("overflow-hidden", on ? "bg-primary" : "bg-icon-muted")}
+            className={cn("overflow-hidden", on ? "bg-instrument-lit" : "bg-icon-muted")}
             style={{
               width: pressed ? THUMB + 3 : THUMB,
               height: THUMB,

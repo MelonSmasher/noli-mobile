@@ -10,12 +10,12 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
  */
 export function CrossCheckbox(props: { readonly checked: boolean; readonly size?: number }) {
   const size = props.size ?? 22;
-  const lit = useAppearancePreferences().themeVariables["--color-primary"];
+  const lit = useAppearancePreferences().themeVariables["--color-instrument-lit"];
   return (
     <View
       className={cn(
         "items-center justify-center bg-transparent",
-        props.checked ? "border-primary" : "border-secondary-border",
+        props.checked ? "border-instrument-lit" : "border-secondary-border",
       )}
       style={{ width: size, height: size, borderRadius: 1, borderWidth: 1.75 }}
     >
