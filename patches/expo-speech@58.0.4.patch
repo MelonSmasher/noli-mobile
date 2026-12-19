@@ -1,0 +1,93 @@
+diff --git a/android/src/main/java/expo/modules/speech/SpeechModule.kt b/android/src/main/java/expo/modules/speech/SpeechModule.kt
+index af958a5..2395ebc 100644
+--- a/android/src/main/java/expo/modules/speech/SpeechModule.kt
++++ b/android/src/main/java/expo/modules/speech/SpeechModule.kt
+@@ -100,7 +100,8 @@ class SpeechModule : Module() {
+         identifier = it.name,
+         name = it.name,
+         quality = quality,
+-        language = LanguageUtils.getISOCode(it.locale)
++        language = LanguageUtils.getISOCode(it.locale),
++        requiresNetwork = !it.speaksOnDevice()
+       )
+     }
+   }
+@@ -127,11 +128,19 @@ class SpeechModule : Module() {
+       }
+     } ?: Locale.getDefault()
+ 
+-    options.voice?.let { voiceName ->
+-      textToSpeech.voices
+-        .firstOrNull { it.name == voiceName }
+-        ?.let(textToSpeech::setVoice)
++    // Only a named voice that speaks on the device: the engine's default, or a network voice,
++    // could send the text to the engine's servers.
++    val voice = options.voice?.let { voiceName ->
++      textToSpeech.voices?.firstOrNull { it.name == voiceName }
+     }
++    if (voice == null || !voice.speaksOnDevice()) {
++      sendEvent(
++        speakingErrorEvent,
++        idToMap(id).apply { putString("error", "No voice on this device can speak this offline.") }
++      )
++      return
++    }
++    textToSpeech.voice = voice
+ 
+     val params = Bundle().apply {
+       options.volume?.let {
+@@ -203,6 +212,10 @@ class SpeechModule : Module() {
+   }
+ 
+   // Helpers
++  private fun Voice.speaksOnDevice() =
++    !isNetworkConnectionRequired &&
++      TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in (features ?: emptySet())
++
+   private fun idToMap(id: String) = Bundle().apply {
+     putString("id", id)
+   }
+diff --git a/android/src/main/java/expo/modules/speech/VoiceRecord.kt b/android/src/main/java/expo/modules/speech/VoiceRecord.kt
+index 480ce46..0d61529 100644
+--- a/android/src/main/java/expo/modules/speech/VoiceRecord.kt
++++ b/android/src/main/java/expo/modules/speech/VoiceRecord.kt
+@@ -15,5 +15,6 @@ data class VoiceRecord(
+   @Field val identifier: String,
+   @Field val name: String,
+   @Field val quality: VoiceQuality,
+-  @Field val language: String
++  @Field val language: String,
++  @Field val requiresNetwork: Boolean
+ ) : Record
+diff --git a/build/Speech.types.d.ts b/build/Speech.types.d.ts
+index 28ab00d..1d5a24d 100644
+--- a/build/Speech.types.d.ts
++++ b/build/Speech.types.d.ts
+@@ -100,6 +100,11 @@ export type Voice = {
+      * Voice language.
+      */
+     language: string;
++    /**
++     * Android: whether the voice needs the network to speak, so the text would leave the device.
++     * A voice whose data is not installed counts as needing it. `speak` refuses such a voice.
++     */
++    requiresNetwork?: boolean;
+ };
+ export type WebVoice = Voice & {
+     isDefault: boolean;
+diff --git a/src/Speech.types.ts b/src/Speech.types.ts
+index 2e1b03d..139c348 100644
+--- a/src/Speech.types.ts
++++ b/src/Speech.types.ts
+@@ -105,6 +105,11 @@ export type Voice = {
+    * Voice language.
+    */
+   language: string;
++  /**
++   * Android: whether the voice needs the network to speak, so the text would leave the device.
++   * A voice whose data is not installed counts as needing it. `speak` refuses such a voice.
++   */
++  requiresNetwork?: boolean;
+ };
+ 
+ // @docsMissing

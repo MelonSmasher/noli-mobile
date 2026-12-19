@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as Option from "effect/Option";
 import * as Speech from "expo-speech";
 import { plural, part, T, useGT } from "gt-react-native";
-import { ScrollView, TextInput, View } from "react-native";
+import { Platform, ScrollView, TextInput, View } from "react-native";
 import {
   AuthSettingsWriteScope,
   CLOUD_SPEECH_PROVIDER_NAMES,
@@ -40,7 +40,8 @@ import * as Dialog from "../../components/ui/Dialog";
 import { OpenRouterSignIn } from "./OpenRouterSignIn";
 import { CatalogPicker } from "./CatalogPicker";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { readAloudController } from "../read-aloud/playback";
+import { readAloudController, readAloudLanguage } from "../read-aloud/playback";
+import { systemVoiceFor, usableSystemVoices } from "../read-aloud/systemVoices";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 
 export function ReadAloudSection() {
@@ -85,7 +86,8 @@ export function ReadAloudSection() {
         : catalog.error || ""
       : "";
   const model = settings.model || catalog.defaultModel;
-  const [voices, setVoices] = useState<Speech.Voice[]>([]);
+  // Null until the engine answers, so a missing offline voice is not reported early.
+  const [voices, setVoices] = useState<ReadonlyArray<Speech.Voice> | null>(null);
   const [error, setError] = useState("");
   const [key, setKey] = useState("");
   const keyRequestVersion = useRef(0);
@@ -110,7 +112,9 @@ export function ReadAloudSection() {
       (value) => {
         if (mounted) setVoices(value);
       },
-      () => {},
+      () => {
+        if (mounted) setVoices([]);
+      },
     );
     return () => {
       mounted = false;
@@ -207,7 +211,10 @@ export function ReadAloudSection() {
     install?.downloaded === undefined ? 0 : Math.round((install.downloaded / install.size) * 100);
   const voiceChoices =
     settings.provider === "system"
-      ? voices.map((voice) => ({ id: voice.identifier, name: voice.name }))
+      ? usableSystemVoices(voices ?? [], Platform.OS).map((voice) => ({
+          id: voice.identifier,
+          name: voice.name,
+        }))
       : (selectedModel?.voices ?? []).map((voice) => ({
           id: voice,
           name: selectedModel?.voiceNames?.[voice] ?? voice,
@@ -223,6 +230,12 @@ export function ReadAloudSection() {
         ? gt`${{ environment: providerEnvironment?.label ?? gt`This environment` }} has no ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} API key. Add one under Speech API key.`
         : gt`${{ environment: providerEnvironment?.label ?? gt`This environment` }} has no ${{ company: CLOUD_SPEECH_PROVIDER_NAMES[keyProvider] }} API key. Ask an administrator there to add one.`
       : "";
+  // Android reads only with a voice that speaks on the phone; with none for the language, say so.
+  const noOfflineVoice =
+    Platform.OS === "android" &&
+    settings.provider === "system" &&
+    voices !== null &&
+    systemVoiceFor(voices, Platform.OS, settings.voice, readAloudLanguage(settings)) === null;
   // Only the preview's failure belongs here; a reply's shows where it was read.
   const previewError = state.id === "preview" ? state.error : undefined;
   const chooseCloud = (provider: CloudSpeechSynthesisProvider, environmentId: EnvironmentId) => {
@@ -291,7 +304,8 @@ export function ReadAloudSection() {
                 label={gt({ context: "the speaker voice used to read text aloud" })`Voice`}
                 detail={
                   voiceChoices.find((voice) => voice.id === settings.voice)?.name ||
-                  settings.voice ||
+                  // An Android voice that needs the network is never used, so it is not named.
+                  (Platform.OS === "android" ? "" : settings.voice) ||
                   gt({ context: "default voice" })`Default`
                 }
                 onPress={() => setSheet("voice")}
@@ -331,6 +345,18 @@ export function ReadAloudSection() {
           </>
         )}
       </ListSection>
+      {noOfflineVoice && (
+        <ListSection
+          title={gt`No offline voice`}
+          footer={gt`No voice on this phone reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.`}
+        >
+          <ListActionRow
+            label={gt`Read aloud with a paired machine`}
+            disabled={environments.length === 0}
+            onPress={() => setSheet("source")}
+          />
+        </ListSection>
+      )}
       {install && prepared && selectedModel && (
         <ListSection
           title={gt`Local model`}

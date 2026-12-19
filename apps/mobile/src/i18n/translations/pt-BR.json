@@ -8783,6 +8783,7 @@
   "60170ec8d73e9796": "Velocidade de reprodução",
   "88e63f144acff25e": "Parar leitura",
   "912fdb97fe4427d7": "Cancelar geração de voz",
+  "2af72a690d4eb76c": "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
   "a1578428b5f6df44": "Comentário no arquivo",
   "63db6c03731f2fdf": ["Linhas ", ["first"], "-", ["last"]],
   "ec5cd28c3ec0c4fa": [
@@ -9062,6 +9063,9 @@
   "95be9183d2878d55": "Parar prévia",
   "92d17671e6a4dff8": "Reproduzir prévia",
   "ae84444ee5caad14": "Este é o Noli. A resposta do seu agente está pronta para ser lida em voz alta.",
+  "6138d54b796e7f93": "No offline voice",
+  "99a76b712179ed0d": "No voice on this phone reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
+  "995eefc8408869a1": "Read aloud with a paired machine",
   "a135458db20815f8": "Modelo local",
   "8ed56457c94b3078": "É executado no ambiente selecionado, então as respostas são lidas sem sair dele.",
   "635dac88b4f0e978": ["Cancelar o download de ", ["name"]],

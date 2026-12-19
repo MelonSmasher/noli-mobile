@@ -8,7 +8,7 @@ import {
 import { speakSpeechMath } from "@noli/client-runtime/voice-input";
 import { markdownMathRanges } from "@noli/shared/markdownMath";
 import { spokenWordAt, type SpeakMath } from "@noli/shared/read-aloud";
-import { getLocale } from "gt-react-native";
+import { getLocale, msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import { createAudioPlayer } from "expo-audio";
 import * as Speech from "expo-speech";
@@ -20,6 +20,11 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
+import { systemVoiceFor } from "./systemVoices";
+
+/** The language read aloud picks a system voice for: the chosen one, or the app's. */
+export const readAloudLanguage = (settings: ReadAloudSettings) =>
+  settings.language !== "auto" ? settings.language : getLocale();
 
 function pauseInBackground(settings: ReadAloudSettings) {
   const shouldPause = !settings.backgroundPlayback && AppState.currentState !== "active";
@@ -151,10 +156,23 @@ export const readAloudController = createReadAloudController(
       const voices =
         settings.voice || Platform.OS === "android" ? await Speech.getAvailableVoicesAsync() : [];
       signal.throwIfAborted();
-      return systemPlayback(text, {
-        ...settings,
-        voice: voices.some((voice) => voice.identifier === settings.voice) ? settings.voice : "",
-      });
+      // Android reads only with a voice that speaks on the phone (systemVoices.ts).
+      const voice = systemVoiceFor(
+        voices,
+        Platform.OS,
+        settings.voice,
+        readAloudLanguage(settings),
+      );
+      if (voice === null) {
+        throw new Error(
+          m(
+            msg(
+              "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
+            ),
+          ),
+        );
+      }
+      return systemPlayback(text, { ...settings, voice });
     }
     const speech = await environmentReadAloud.start(text, settings, signal, from);
     const player = createAudioPlayer(speech.url, { updateInterval: 500 });
