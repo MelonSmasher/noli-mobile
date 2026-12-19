@@ -2,7 +2,6 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ChangeRequestTerminology } from "@noli/client-runtime/source-control-clients";
 import type { PullRequestActor } from "@noli/contracts";
 import IconAlertTriangle from "@tabler/icons-react-native/IconAlertTriangle";
-import { Image } from "expo-image";
 import { useGT, select } from "gt-react-native";
 import { View } from "react-native";
 import { useResolveClassNames } from "uniwind";
@@ -49,23 +48,17 @@ export function PullRequestConflictBadge(props: { readonly surfaceClassName: str
   );
 }
 
+/** Always the local initial: a forge's avatar URL would be a request to a third-party host (section 10.1). */
 export function PullRequestAvatar(props: {
   readonly actor: PullRequestActor | null;
   readonly size?: number;
 }) {
   const size = props.size ?? 24;
-  return props.actor?.avatarUrl ? (
-    <Image
-      source={{ uri: props.actor.avatarUrl }}
-      recyclingKey={props.actor.avatarUrl}
-      accessibilityLabel={props.actor.login}
-      style={{ width: size, height: size, borderRadius: size / 2 }}
-      cachePolicy="memory-disk"
-    />
-  ) : (
+  return (
     <View
       className="items-center justify-center rounded-full bg-grouped-card"
       style={{ width: size, height: size }}
+      accessibilityLabel={props.actor?.login}
     >
       <Text className="font-noli-medium text-foreground-muted" style={{ fontSize: size * 0.45 }}>
         {props.actor ? [...props.actor.login][0]?.toUpperCase() : "?"}

@@ -1,15 +1,9 @@
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
-import { T, useGT, useMessages, Var } from "gt-react-native";
+import { T, useGT, Var } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import {
-  AuthEnvironmentMaintainScope,
-  AuthOrchestrationReadScope,
-  type EnvironmentId,
-  sessionGrantsScope,
-} from "@noli/contracts";
+import { AuthOrchestrationReadScope, type EnvironmentId } from "@noli/contracts";
 import { settlePromise, squashAtomCommandFailure } from "@noli/client-runtime/state/runtime";
-import { sessionPermissionsUnavailableMessage } from "@noli/shared/authScopeOptions";
 import { AsyncResult } from "effect/reactivity";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -21,7 +15,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { serverEnvironment } from "../../state/server";
-import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
+import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
@@ -45,15 +39,12 @@ export function SettingsEnvironmentDetailRouteScreen({
 
 function EnvironmentDetail({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const messages = useMessages();
   const insets = useSafeAreaInsets();
   const connections = useRemoteConnections();
   const environment = connections.connectedEnvironments.find(
     (entry) => entry.environmentId === environmentId,
   );
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const session = useAtomValue(environmentSession.sessionStateValueAtom(environmentId));
-  const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
   const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -62,13 +53,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const [notice, setNotice] = useState<string | null>(null);
 
   const connected = environment?.isEnabled === true && environment.connectionState === "connected";
-  // Server and provider updates are not offered: their RPCs are gone from Noli, and a paired
-  // machine's own update covers both (section 8 of .noli-port/PORT-PLAN.md).
-  const allowed =
-    !AsyncResult.isFailure(sessionResult) &&
-    connected &&
-    session?.authenticated === true &&
-    sessionGrantsScope(session, AuthEnvironmentMaintainScope);
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const busy = !connected || pending !== null;
   const version = config?.environment.serverVersion;
@@ -135,20 +119,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
             {!connected ? (
               <Text className="px-2 text-sm text-foreground-muted">
                 <T>Connect this environment to manage it.</T>
-              </Text>
-            ) : !allowed ? (
-              <Text className="px-2 text-sm text-foreground-muted">
-                {AsyncResult.isFailure(sessionResult) || session === null || !session.authenticated
-                  ? sessionPermissionsUnavailableMessage(
-                      {
-                        connected,
-                        failed: AsyncResult.isFailure(sessionResult),
-                        rejected:
-                          !AsyncResult.isFailure(sessionResult) && session?.authenticated === false,
-                      },
-                      messages,
-                    )
-                  : gt`This connection does not have permission to manage the environment.`}
               </Text>
             ) : null}
             {error ? (

@@ -47,12 +47,6 @@ import {
 export interface PreviewStreamRef {
   readonly command: (input: PreviewStreamInput) => void;
   readonly paste: () => void;
-  readonly togglePictureInPicture: () => void;
-}
-
-export interface PreviewPictureInPictureState {
-  readonly supported: boolean;
-  readonly active: boolean;
 }
 
 type NativeStreamBridge = {
@@ -65,7 +59,6 @@ type NativeStreamBridge = {
   /** The direction a drag scrolls the page, every few dozen pixels of it. */
   readonly onScrollDirection?: (direction: "up" | "down") => void;
   readonly onControl?: (control: PreviewStreamControl | null) => void;
-  readonly onPictureInPicture?: (state: PreviewPictureInPictureState, detail?: string) => void;
   /** True while frames show, so commands reach the page. */
   readonly onStreamingChange?: (streaming: boolean) => void;
   readonly compact?: boolean;
@@ -245,7 +238,6 @@ function PreviewStreamDocumentView({
   onViewport,
   onScrollDirection,
   onControl,
-  onPictureInPicture,
   onStreamingChange,
   onRetry,
   onStreaming,
@@ -355,8 +347,6 @@ function PreviewStreamDocumentView({
   useImperativeHandle(ref, () => ({
     command,
     paste,
-    togglePictureInPicture: () =>
-      webView.current?.injectJavaScript("window.NoliPreviewStream?.pictureInPicture(); true;"),
   }));
   const processTerminated = () => {
     if (!active.current || failed.current) return;
@@ -451,7 +441,7 @@ function PreviewStreamDocumentView({
                 setSelectMenu(message.menu);
                 return;
               case "pictureInPicture":
-                onPictureInPicture?.(message, message.detail);
+                // Never entered: Noli Mesh suspends in the background (section 3.3 of PORT-PLAN.md).
                 return;
               case "status":
                 if (message.status !== "connecting") clearBootstrapTimer();

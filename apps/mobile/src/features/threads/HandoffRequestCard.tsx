@@ -6,13 +6,16 @@ import {
   type HandoffRequestItem,
   handoffRequestTarget,
 } from "@noli/client-runtime/handoff-request";
-import { linkRequestFailureMessage, type LinkableMachine } from "@noli/client-runtime/link-request";
+import {
+  linkRequestFailureMessage,
+  offersMeshLinks,
+  type LinkableMachine,
+} from "@noli/client-runtime/link-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
 import {
-  AuthAccessWriteScope,
   type AuthMcpClientAccess,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
@@ -30,7 +33,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentPresentation } from "../../state/presentation";
 import { threadHandoffEnvironment, useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { threadHasQueuedMessages, useQueuedThreadKeys } from "../../state/use-thread-outbox";
@@ -38,6 +41,7 @@ import { useHandoffProject } from "./useHandoffProject";
 import { LINK_ACCESS_CHOICES } from "./LinkRequestCard";
 
 const TITLE = msg("Move this thread");
+const NOT_PAIRED = Symbol("not paired over Noli Mesh");
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 
 /** An agent's ask to move its thread: the user picks the machine and moves it, or declines. */
@@ -82,7 +86,7 @@ function PendingHandoffRequest(props: {
   const start = useAtomCommand(threadHandoffEnvironment.start, { reportFailure: false });
   const cancel = useAtomCommand(threadHandoffEnvironment.cancel, { reportFailure: false });
   const link = useAtomCommand(peerLinkEnvironment.link, {
-    // The failure cause holds the request, and with it the code; keep it out of the logs.
+    // The failure cause holds the whole request; keep it out of the logs.
     reportFailure: false,
     reportDefect: false,
   });
@@ -97,21 +101,22 @@ function PendingHandoffRequest(props: {
     scopedThreadKey(props.environmentId, item.threadId),
   );
   const options = targets.data?.options ?? [];
-  // Machines this client is connected to that the thread's environment has no link to yet.
-  // Linking is changed on this thread's machine too, which this session may not be allowed to.
+  // Machines this client is connected to that the thread's environment has no link to yet. The
+  // thread's machine links them over Noli Mesh, which this session must be allowed to ask for.
   const mayLinkHere = useAtomValue(peerLinkEnvironment.link.permissionAtom(props.environmentId));
+  const meshLinks = offersMeshLinks(
+    useEnvironmentPresentation(props.environmentId).presentation?.serverConfig,
+  );
   const linkable = handoffLinkCandidates(useLinkableMachines(props.environmentId, true)).filter(
     (machine) =>
       targets.data !== null &&
       mayLinkHere &&
+      meshLinks &&
       !options.some((option) => option.environmentId === machine.environmentId),
   );
   const wanted = picked ?? item.environmentId;
-  const pickedLinkable = linkable.find((machine) => machine.environmentId === wanted);
-  // This device creates the link's code there, which its session must be allowed to.
-  const mayLink = useEnvironmentScope(pickedLinkable?.environmentId ?? null, AuthAccessWriteScope);
-  const toLink = mayLink ? pickedLinkable : undefined;
-  const chosen = pickedLinkable === undefined ? handoffRequestTarget(options, wanted) : undefined;
+  const toLink = linkable.find((machine) => machine.environmentId === wanted);
+  const chosen = toLink === undefined ? handoffRequestTarget(options, wanted) : undefined;
   const target = toLink ?? chosen;
   const suggestedProject =
     target?.environmentId === item.environmentId ? item.projectId : undefined;
@@ -157,8 +162,8 @@ function PendingHandoffRequest(props: {
   /** Links the thread's environment to `machine`; resolves to what went wrong, or null. */
   const linkTo = async (machine: LinkableMachine): Promise<unknown> => {
     const [url, ...alternateUrls] = machine.urls;
-    // Paired servers are linked over Noli Mesh at their mesh:// address, which needs no code.
-    if (url === undefined) return "interrupted";
+    // Paired servers are linked over Noli Mesh at their mesh:// address.
+    if (url === undefined) return NOT_PAIRED;
     const linked = await link({
       environmentId: props.environmentId,
       input: {
@@ -183,7 +188,8 @@ function PendingHandoffRequest(props: {
     inFlight.current = false;
     setBusy(null);
     if (failure !== null) {
-      if (failure !== "interrupted") setError(linkRequestFailureMessage(failure, m));
+      if (failure === NOT_PAIRED) setError(gt`That machine is not paired over Noli Mesh.`);
+      else if (failure !== "interrupted") setError(linkRequestFailureMessage(failure, m));
       return;
     }
     // Linking took a while; a message queued here meanwhile would be stranded by the move.
@@ -243,7 +249,7 @@ function PendingHandoffRequest(props: {
               key={machine.environmentId}
               label={machine.label}
               description={gt`Not linked yet`}
-              selected={pickedLinkable?.environmentId === machine.environmentId}
+              selected={toLink?.environmentId === machine.environmentId}
               separated={options.length + index > 0}
               disabled={busy !== null || !canMove}
               onPress={() => setPicked(machine.environmentId)}
@@ -251,15 +257,10 @@ function PendingHandoffRequest(props: {
           ))}
         </SettingsSection>
       ) : null}
-      {pickedLinkable !== undefined && !mayLink ? (
-        <Text className="font-sans text-xs text-foreground-muted">
-          {gt`This device may not create a link on ${{ machine: pickedLinkable.label }}. Link it from Settings on a device that can.`}
-        </Text>
-      ) : null}
       {toLink !== undefined ? (
         <>
           <Text className="font-sans text-xs text-foreground-muted">
-            {gt`This machine is not linked to ${{ machine: toLink.label }} yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there.`}
+            {gt`This machine is not linked to ${{ machine: toLink.label }} yet. Moving the thread links them first, over Noli Mesh. Choose what agents here may do there.`}
           </Text>
           <SettingsSection title={gt`What agents here may do there`}>
             {/* A thread cannot be moved over a read-only link. */}

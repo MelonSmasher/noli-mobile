@@ -15,6 +15,16 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
+internal class VoiceTranscriptionException(
+  val code: String,
+  message: String,
+  cause: Throwable? = null
+) : Exception(message, cause)
+
+internal inline fun requireCompleteAudio(condition: Boolean, message: () -> String) {
+  if (!condition) throw VoiceTranscriptionException("incomplete-audio", message())
+}
+
 internal suspend fun <T> withRecordedPcm(
   context: Context,
   uri: String,

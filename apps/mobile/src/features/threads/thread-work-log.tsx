@@ -1822,11 +1822,12 @@ function ToolActivityIconView(props: {
     );
   }
   if (props.icon._tag === "themed-logo") {
-    const source =
-      props.themeAppearance === "dark"
-        ? (props.icon.logoUrlDark ?? props.icon.logoUrl)
-        : props.icon.logoUrl;
-    return (
+    // Like favicons, only inline logos load: a remote one would be a third-party request.
+    const source = toolActivityFaviconUrl(
+      { faviconUrl: props.icon.logoUrl, faviconUrlDark: props.icon.logoUrlDark },
+      props.themeAppearance,
+    );
+    return source ? (
       <ToolActivityImage
         key={source}
         source={source}
@@ -1834,6 +1835,8 @@ function ToolActivityIconView(props: {
         color={props.fallbackColor}
         themeAppearance={props.themeAppearance}
       />
+    ) : (
+      <WorkLogIcon icon={props.fallback} color={props.fallbackColor} />
     );
   }
   return (

@@ -105,7 +105,7 @@ it("keeps the frame size when the same image reports a different decoded width",
       root.render(
         <MarkdownImageAvailableWidthContext value={345}>
           <ThreadMarkdownImageView
-            uri="https://example.test/hero.png"
+            uri="http://127.0.0.1:4321/hero.png"
             sourceKey="workspace:hero.png"
             unavailable={false}
             alt={null}
@@ -142,12 +142,12 @@ it("retries a failed image once its URI comes back through null", async () => {
     />
   );
   try {
-    await act(async () => root.render(view("https://example.test/a.png")));
+    await act(async () => root.render(view("http://127.0.0.1:4321/a.png")));
     await act(async () => harness.failImage());
     expect(container.textContent).toContain("Image unavailable");
 
     await act(async () => root.render(view(null)));
-    await act(async () => root.render(view("https://example.test/a.png")));
+    await act(async () => root.render(view("http://127.0.0.1:4321/a.png")));
     expect(container.textContent).not.toContain("Image unavailable");
     expect(container.querySelector("img")).not.toBeNull();
   } finally {
@@ -168,7 +168,7 @@ const layout = (width: number, height: number) =>
 const markdownImage = (sourceKey: string, onPressPreview: () => void = () => {}) => (
   <MarkdownImageAvailableWidthContext value={345}>
     <ThreadMarkdownImageView
-      uri={`https://example.test/${sourceKey}.png`}
+      uri={`http://127.0.0.1:4321/${sourceKey}.png`}
       sourceKey={sourceKey}
       unavailable={false}
       alt={null}

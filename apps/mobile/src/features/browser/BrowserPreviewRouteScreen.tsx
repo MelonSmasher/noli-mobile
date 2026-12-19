@@ -7,7 +7,7 @@ import { normalizePreviewUrl, previewPdfAssetUrl } from "@noli/shared/preview";
 import * as Option from "effect/Option";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ControlPill } from "../../components/ui/ControlPill";
@@ -22,13 +22,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { BrowserChrome } from "./BrowserBar";
 import { BrowserTabMenu } from "./BrowserTabMenu";
 import { browserTabTitle, browserTabUrl, latestBrowserTab } from "./browserTabs";
-import {
-  PreviewStreamWebView,
-  type PreviewPictureInPictureState,
-  type PreviewStreamRef,
-} from "./PreviewStreamWebView";
-
-const NO_PICTURE_IN_PICTURE: PreviewPictureInPictureState = { supported: false, active: false };
+import { PreviewStreamWebView, type PreviewStreamRef } from "./PreviewStreamWebView";
 
 type BrowserPreviewRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
@@ -90,7 +84,6 @@ function BrowserPreviewScreen({
   const focused = useIsFocused();
   const foreground = useAppForeground();
   const [selectedTabId, setSelectedTabId] = useState(initialTabId);
-  const [pictureInPicture, setPictureInPicture] = useState(NO_PICTURE_IN_PICTURE);
   const [streaming, setStreaming] = useState(false);
   const [canControl, setCanControl] = useState(false);
   const streamRef = useRef<PreviewStreamRef>(null);
@@ -99,27 +92,17 @@ function BrowserPreviewScreen({
   const pdfUri =
     tab?.navStatus._tag === "Success" ? previewPdfAssetUrl(tab.navStatus.url, httpBaseUrl) : null;
   const tabId = tab?.tabId ?? null;
-  if (tabId !== null && tabId !== selectedTabId) {
-    setPictureInPicture(NO_PICTURE_IN_PICTURE);
-    setSelectedTabId(tabId);
-  }
+  if (tabId !== null && tabId !== selectedTabId) setSelectedTabId(tabId);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- closes the focused route through the navigator once the thread has no browser tabs left
   useEffect(() => {
     if (focused && loaded && tabs.length === 0) onClose();
   }, [focused, loaded, tabs.length, onClose]);
-  const selectTab = (next: string) => {
-    setPictureInPicture(NO_PICTURE_IN_PICTURE);
-    setSelectedTabId(next);
-  };
-  const live = (focused && foreground) || pictureInPicture.active;
+  // No picture in picture: Noli Mesh suspends in the background, so the stream stops there
+  // (section 3.3 of .noli-port/PORT-PLAN.md).
+  const live = focused && foreground;
 
   const ready = streaming && canControl;
   const command: PreviewStreamRef["command"] = (input) => streamRef.current?.command(input);
-  const showPictureInPicture =
-    // Android WebView cannot play video in picture in picture.
-    Platform.OS === "ios" &&
-    pictureInPicture.supported &&
-    (pictureInPicture.active || pdfUri === null);
 
   return (
     // The route spans the Duo's rail, so the screen insets its own sides.
@@ -148,18 +131,6 @@ function BrowserPreviewScreen({
           },
           trailing: (
             <>
-              {showPictureInPicture ? (
-                <ControlPill
-                  icon={{
-                    ios: pictureInPicture.active ? "pip.exit" : "pip.enter",
-                    android: "visibility",
-                  }}
-                  accessibilityLabel={
-                    pictureInPicture.active ? gt`Exit picture in picture` : gt`Picture in picture`
-                  }
-                  onPress={() => streamRef.current?.togglePictureInPicture()}
-                />
-              ) : null}
               {tabs.length > 1 ? (
                 <Menu
                   accessible
@@ -171,7 +142,7 @@ function BrowserPreviewScreen({
                     subtitle: browserTabUrl(entry),
                     state: entry.tabId === tabId ? "on" : "off",
                   }))}
-                  onPressAction={({ nativeEvent }) => selectTab(nativeEvent.event)}
+                  onPressAction={({ nativeEvent }) => setSelectedTabId(nativeEvent.event)}
                 >
                   <ControlPill
                     icon="square.on.square"
@@ -204,8 +175,6 @@ function BrowserPreviewScreen({
                 ref={streamRef}
                 interactive
                 background={themeVariables["--color-sheet-solid"]}
-                // No picture in picture: Noli Mesh suspends in the background, so the stream
-                // would stop there (section 3.3 of .noli-port/PORT-PLAN.md).
                 onStreamingChange={setStreaming}
                 onScrollDirection={onScrollDirection}
                 onControl={(control) => setCanControl(control?.controller === "you")}

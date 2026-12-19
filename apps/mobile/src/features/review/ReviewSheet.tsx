@@ -50,7 +50,6 @@ import {
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useReviewCacheForThread } from "./reviewState";
 import {
-  isNativeReviewDiffDrawEvent,
   type NativeReviewDiffViewHandle,
   resolveNativeReviewDiffView,
 } from "../diffs/nativeReviewDiffSurface";
@@ -200,8 +199,6 @@ function ReviewHeader(
     />
   );
 }
-
-const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
 
 const ReviewNotice = function ReviewNotice(props: { readonly notice: string }) {
   return (
@@ -558,7 +555,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
   // Expo may return null before registration or in older binaries; use the fallback.
   const NativeReviewDiffView = resolveNativeReviewDiffView();
   const nativeReviewDiffViewRef = useRef<NativeReviewDiffViewHandle>(null);
-  const showcasedReviewDrawRef = useRef<string | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const handlePullToRefresh = async () => {
     setIsPullRefreshing(true);
@@ -627,22 +623,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
     selectedRowIds: commentSelection.selectedRowIds,
     canHighlight: parsedDiff.kind === "files",
   });
-  const showcaseReviewKey =
-    SHOWCASE_ENABLED && parsedDiff.kind === "files" && selectedSection
-      ? `${reviewCache.threadKey}:${selectedSection.id}:${nativeBridge.tokensResetKey}:${nativeBridge.themeId}`
-      : null;
-  const handleNativeDebug = (event: NativeSyntheticEvent<Record<string, unknown>>) => {
-    nativeBridge.onDebug(event);
-    if (
-      showcaseReviewKey === null ||
-      showcasedReviewDrawRef.current === showcaseReviewKey ||
-      !isNativeReviewDiffDrawEvent(event.nativeEvent)
-    ) {
-      return;
-    }
-    showcasedReviewDrawRef.current = showcaseReviewKey;
-  };
-
   const handleSelectRepository = (key: string | null) => {
     commentSelection.clearSelection();
     setRepositorySelection(
@@ -901,7 +881,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
                     tokensPatchJson={nativeBridge.tokensPatchJson}
                     tokensResetKey={nativeBridge.tokensResetKey}
                     viewedFileIdsJson={nativeBridge.viewedFileIdsJson}
-                    onDebug={handleNativeDebug}
+                    onDebug={nativeBridge.onDebug}
                     onPressLine={commentSelection.onPressLine}
                     onVisibleFileChange={handleVisibleFileChange}
                     onToggleComment={nativeBridge.onToggleComment}

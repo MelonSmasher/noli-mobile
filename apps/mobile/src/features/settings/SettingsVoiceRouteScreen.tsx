@@ -113,10 +113,12 @@ const KINDS: Record<
   },
 };
 
-// Android has no on-device engine here (its ML Kit recognizer is not carried), so it explains nothing.
+// Android has no on-device engine (its ML Kit recognizer is not carried), so it always needs a machine.
 const UNAVAILABLE_EXPLANATION =
   Platform.OS === "android"
-    ? undefined
+    ? msg(
+        "Choose a paired machine to transcribe your recordings. Your keyboard’s dictation is separate.",
+      )
     : msg(
         "Dictation on this device needs iOS 26 or later, a supported device, and a supported language. Your keyboard’s dictation is separate.",
       );
@@ -248,12 +250,22 @@ export function SettingsVoiceRouteScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         <SettingsSection title={gt`Transcribe on`}>
-          <ListChoiceRow
-            label={gt`This device`}
-            description={gt`Audio stays on this device and is transcribed here.`}
-            selected={!grant}
-            onPress={() => saveDestination(null)}
-          />
+          {transcriber === null ? (
+            // Nothing is preselected: with no engine here, dictation stays off until a machine is chosen.
+            <ListChoiceRow
+              label={gt`Off`}
+              description={gt`Voice input stays off until you choose a paired machine.`}
+              selected={!grant}
+              onPress={() => saveDestination(null)}
+            />
+          ) : (
+            <ListChoiceRow
+              label={gt`This device`}
+              description={gt`Audio stays on this device and is transcribed here.`}
+              selected={!grant}
+              onPress={() => saveDestination(null)}
+            />
+          )}
           {hasEnvironmentVoiceCapture &&
             environments.map((environment) => (
               <EnvironmentChoice
@@ -275,11 +287,7 @@ export function SettingsVoiceRouteScreen() {
         </SettingsSection>
         {status ? (
           <SettingsSection
-            footer={
-              !grant && transcriber === null && UNAVAILABLE_EXPLANATION
-                ? m(UNAVAILABLE_EXPLANATION)
-                : undefined
-            }
+            footer={!grant && transcriber === null ? m(UNAVAILABLE_EXPLANATION) : undefined}
           >
             {status}
           </SettingsSection>

@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { SettingsRow } from "./components/SettingsRow";
+import { PRIVACY_POLICY_URL, SUPPORT_URL } from "./lib/legal-document-url";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 
@@ -36,7 +38,7 @@ function AppSettingsSection() {
   // Match app.config.ts's production fallback to avoid mislabeling builds as development.
   const variant = (Constants.expoConfig?.extra?.appVariant as string | undefined) ?? "production";
   const variantLabel = variant === "production" ? "" : capitalize(variant);
-  // EAS assigns build numbers remotely; only the installed binary knows its own.
+  // Only the installed binary knows its own build number.
   const build = Application.nativeBuildVersion;
   const versionWithBuild = build ? `${version} (${build})` : version;
   const versionLabel = variantLabel ? `${versionWithBuild} · ${variantLabel}` : versionWithBuild;
@@ -66,7 +68,16 @@ function AppSettingsSection() {
         label={gt`Open source licenses`}
         target="SettingsOpenSourceLicenses"
       />
-      <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
+      <SettingsRow
+        icon="eye.slash"
+        label={gt`Privacy`}
+        onPress={() => void tryOpenWebLink(PRIVACY_POLICY_URL)}
+      />
+      <SettingsRow
+        icon="questionmark.bubble"
+        label={gt`Support`}
+        onPress={() => void tryOpenWebLink(SUPPORT_URL)}
+      />
       {versionRow}
     </SettingsSection>
   );

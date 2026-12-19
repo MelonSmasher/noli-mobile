@@ -6,10 +6,9 @@ import {
   providerAccentForegroundColor,
   providerInstanceInitials,
 } from "@noli/client-runtime/state/provider-instance-display";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 export { providerInstanceNameLabel } from "@noli/client-runtime/state/thread-provider-instance";
-import { resolveOfficialAcpRegistryIconUrl } from "@noli/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import { cn } from "../lib/cn";
@@ -37,44 +36,6 @@ function AcpRegistryFallbackIcon(props: { readonly color: string; readonly size:
   );
 }
 
-function AcpRegistryProviderIcon(props: {
-  readonly color: string;
-  readonly iconUrl: string | null | undefined;
-  readonly size: number;
-}) {
-  const iconUrl = resolveOfficialAcpRegistryIconUrl(props.iconUrl);
-  const [image, setImage] = useState<{
-    readonly iconUrl: string;
-    readonly status: "loaded" | "failed";
-  } | null>(null);
-  const currentImage = image?.iconUrl === iconUrl ? image : null;
-  const loaded = currentImage?.status === "loaded";
-
-  return (
-    <View style={{ width: props.size, height: props.size }}>
-      {!loaded ? <AcpRegistryFallbackIcon color={props.color} size={props.size} /> : null}
-      {iconUrl !== null && currentImage?.status !== "failed" ? (
-        <Image
-          accessibilityIgnoresInvertColors
-          cachePolicy="memory-disk"
-          contentFit="contain"
-          recyclingKey={iconUrl}
-          source={{ uri: iconUrl }}
-          style={{
-            position: "absolute",
-            width: props.size,
-            height: props.size,
-            opacity: loaded ? 1 : 0,
-            tintColor: props.color,
-          }}
-          onError={() => setImage({ iconUrl, status: "failed" })}
-          onLoad={() => setImage({ iconUrl, status: "loaded" })}
-        />
-      ) : null}
-    </View>
-  );
-}
-
 export function ProviderIcon(props: ProviderIconProps) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
@@ -92,7 +53,8 @@ export function ProviderIcon(props: ProviderIconProps) {
     );
   }
   if (props.provider === "acpRegistry") {
-    return <AcpRegistryProviderIcon color={mono} iconUrl={props.iconUrl} size={size} />;
+    // Its registry icon would come from the registry's CDN, a third-party host (section 10.1).
+    return <AcpRegistryFallbackIcon color={mono} size={size} />;
   }
 
   if (props.provider === "claudeAgent") {

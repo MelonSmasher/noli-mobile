@@ -17,6 +17,7 @@ import { resolveMobileMarkdownMediaSource } from "./markdownMediaSource";
 import type { FilePreviewSource } from "../components/ui/FilePreviewModal";
 import type { MediaVideoPreviewSource } from "./videoPreviewSource";
 import type { MediaActionsSource } from "./mediaActionsSource";
+import { isThirdPartyMediaUrl } from "./thirdPartyMedia";
 
 const DOCUMENT_MIME_TYPES: Readonly<Record<string, string>> = {
   ".pdf": "application/pdf",
@@ -30,20 +31,31 @@ const DOCUMENT_MIME_TYPES: Readonly<Record<string, string>> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
-export function resolveMarkdownMediaPreview(
-  href: string,
-  input: {
-    readonly environmentId: EnvironmentId;
-    readonly threadId: ThreadId | undefined;
-    readonly workspaceRoot: string | null | undefined;
-    readonly captured?: boolean;
-    readonly imageEmbed?: boolean;
-  },
-):
+type MarkdownMediaInput = {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId | undefined;
+  readonly workspaceRoot: string | null | undefined;
+  readonly captured?: boolean;
+  readonly imageEmbed?: boolean;
+};
+
+type MarkdownMediaPreview =
   | { readonly kind: "image"; readonly source: FilePreviewSource }
   | { readonly kind: "pdf" | "audio" | "document" | "file"; readonly source: FilePreviewSource }
-  | { readonly kind: "video"; readonly source: MediaVideoPreviewSource }
-  | null {
+  | { readonly kind: "video"; readonly source: MediaVideoPreviewSource };
+
+/** Media from a third-party host never loads in the app; it opens in the browser on tap. */
+export function resolveMarkdownMediaPreview(
+  href: string,
+  input: MarkdownMediaInput,
+): MarkdownMediaPreview | null {
+  return isThirdPartyMediaUrl(href) ? null : describeMarkdownMedia(href, input);
+}
+
+function describeMarkdownMedia(
+  href: string,
+  input: MarkdownMediaInput,
+): MarkdownMediaPreview | null {
   if (parseMarkdownFileLink(href)?.line !== undefined) return null;
   const classified = classifyMarkdownImageSource(href, input.workspaceRoot);
   if (classified._tag === "Direct" && /^data:(?!image\/|video\/)/i.test(classified.uri))
@@ -156,10 +168,11 @@ export function resolveMarkdownMediaPreview(
 
 export function markdownFileEmbedLabel(
   href: string,
-  input: Parameters<typeof resolveMarkdownMediaPreview>[1],
+  input: MarkdownMediaInput,
   standalone: boolean,
 ): string | null {
-  const media = resolveMarkdownMediaPreview(href, { ...input, imageEmbed: true });
+  // Only labels: a third-party file still shows as its name, a link the browser opens.
+  const media = describeMarkdownMedia(href, { ...input, imageEmbed: true });
   if (media) {
     if (
       media.kind === "image" ||

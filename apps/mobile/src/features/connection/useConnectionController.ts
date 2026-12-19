@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@noli/contracts";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { forgetMachine, setMachineEnabled } from "../../connection/mesh/machines";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { useAtomCommand } from "../../state/use-atom-command";
 
@@ -10,11 +11,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
  */
 export function useConnectionController() {
   const connectedEnvironments = useWorkspaceEnvironments();
-  const removeEnvironmentMutation = useAtomCommand(environmentCatalog.remove, "environment remove");
-  const setEnvironmentEnabledMutation = useAtomCommand(
-    environmentCatalog.setEnabled,
-    "environment toggle",
-  );
+  const removeEnvironmentMutation = useAtomCommand(forgetMachine, "environment remove");
+  const setEnvironmentEnabledMutation = useAtomCommand(setMachineEnabled, "environment toggle");
   const setEnvironmentPinnedMutation = useAtomCommand(
     environmentCatalog.setPinned,
     "environment pin",
