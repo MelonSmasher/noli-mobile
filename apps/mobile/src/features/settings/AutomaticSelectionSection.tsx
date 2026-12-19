@@ -103,7 +103,11 @@ export function AutomaticSelectionSection(props: {
           accessory={
             readOnly || !autoEffortOn ? (
               // A disabled pill opens no menu.
-              <ControlPill label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])} disabled />
+              <ControlPill
+                variant="pill"
+                label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])}
+                disabled
+              />
             ) : (
               <Menu
                 accessible
@@ -122,7 +126,10 @@ export function AutomaticSelectionSection(props: {
                   });
                 }}
               >
-                <ControlPill label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])} />
+                <ControlPill
+                  variant="pill"
+                  label={m(AUTO_EFFORT_CAPS[policy.autoEffort.maxEffort])}
+                />
               </Menu>
             )
           }
