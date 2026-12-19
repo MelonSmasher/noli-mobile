@@ -152,6 +152,29 @@ final class ForwarderTests: XCTestCase {
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
     }
 
+    func testAnAnswerThatEndsTheStreamMidUploadReachesTheClient() throws {
+        // The machine answers and closes at once, while the client is still sending: the
+        // stream's end may come before any write fails. The client still reads the answer.
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        let answer = "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+        dialer.serve = { dial in
+            _ = readBytes(dial.peer, count: 1024)
+            writeAll(dial.peer, Array(answer.utf8))
+            close(dial.peer)
+        }
+        for _ in 0..<5 {
+            let client = try connectLoopback(transport.listeners()[0].port)
+            let upload = randomBytes(4 * 1024 * 1024)
+            Thread { _ = writeAll(client, upload) }.start()
+            let (reply, _) = readToEnd(client)
+            XCTAssertEqual(utf8(reply), answer, "the machine's answer reaches the client")
+            close(client)
+        }
+        XCTAssertTrue(eventually { transport.openConnections(machineA) == 0 })
+    }
+
     func testTheMeshStreamEndingClosesTheClient() throws {
         let dialer = FakeDialer()
         let transport = try forwardingTransport(dialer)

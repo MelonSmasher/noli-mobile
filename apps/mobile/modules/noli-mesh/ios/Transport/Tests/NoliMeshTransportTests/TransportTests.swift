@@ -1005,6 +1005,24 @@ final class TransportTests: XCTestCase {
         XCTAssertNil(after[0].previousPort, "a move is reported once")
     }
 
+    func testABindAfterAnUnreportedMoveClearsIt() throws {
+        let transport = MeshTransport(dialer: FakeDialer()) { _ in }
+        defer { transport.shutdown() }
+        let port = try transport.bind(machineA).port
+        transport.enterBackground()
+        transport.machineListenerForTests(machineA)?.cancel()
+        let squatter = MeshListener(instanceId: machineB) { $0.cancel() }
+        XCTAssertEqual(try squatter.bind(port: port), port)
+        transport.afterRebindForTests = { _ in transport.enterBackground() }
+        XCTAssertNil(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        transport.afterRebindForTests = nil
+        squatter.cancel()
+        // The follower binds meanwhile, and so reads where the listener is now.
+        XCTAssertNotEqual(try transport.bind(machineA).port, port)
+        let (_, listeners) = try XCTUnwrap(transport.enterForeground(rebind: true, requestedAt: transport.currentEpoch))
+        XCTAssertNil(listeners[0].previousPort, "a move already read is not reported again")
+    }
+
     func testACancelledListenerReadsUnbound() throws {
         let listener = MeshListener(instanceId: machineA) { $0.cancel() }
         let port = try listener.bind(port: 0)

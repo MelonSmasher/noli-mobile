@@ -326,7 +326,6 @@ public final class MeshTransport: @unchecked Sendable {
     /// or nil when the transition was stale.
     public func enterForeground(rebind: Bool, requestedAt: UInt64) -> (epoch: UInt64, listeners: [MeshListenerInfo])? {
         guard foregroundWouldCommit(requestedAt: requestedAt) else { return nil }
-        var moved: [String: UInt16] = [:]
         if rebind {
             let current: Bool = bindLock.withLock {
                 let all = lock.withLock { Array(machines.values) }
