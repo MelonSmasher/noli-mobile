@@ -92,7 +92,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "Android file write",
-    /\bFileOutputStream\b|\bRandomAccessFile\b|\.(?:write|append)(?:Bytes|Text)\(|\.(?:outputStream|bufferedWriter|printWriter|renameTo|copyTo|copyRecursively|createNewFile)\(|\bFiles\.(?:write|writeString|copy|move|newOutputStream|newBufferedWriter|createFile)\b/g,
+    /\bFileOutputStream\b|\bRandomAccessFile\b|\bopen(?:OutputStream|FileDescriptor|AssetFileDescriptor)\(|\bgetExternalStorage(?:Directory|PublicDirectory)\b|\.(?:write|append)(?:Bytes|Text)\(|\.(?:outputStream|bufferedWriter|printWriter|renameTo|copyTo|copyRecursively|createNewFile)\(|\bFiles\.(?:write|writeString|copy|move|newOutputStream|newBufferedWriter|createFile)\b/g,
     [
       "FileOutputStream(file).use { }",
       "file.writeBytes(bytes)",
@@ -103,6 +103,9 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "source.copyTo(target)",
       "Files.write(path, bytes)",
       'RandomAccessFile(file, "rw")',
+      "resolver.openOutputStream(target)",
+      'resolver.openFileDescriptor(uri, "w")',
+      "Environment.getExternalStorageDirectory()",
     ],
   ],
   [
@@ -141,6 +144,19 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "FileHandle(forWritingTo: url)",
       "[data writeToFile:path atomically:YES]",
       'fopen(path, "w")',
+    ],
+  ],
+  [
+    "native database or key-value store",
+    /\bUserDefaults\b|\bNSUserDefaults\b|\bgetSharedPreferences\b|\bPreferenceManager\b|\bDataStore\b|\bsqlite3_open(?:_v2)?\b|\bopenOrCreateDatabase\b|\bSQLiteOpenHelper\b|\bRoom\.databaseBuilder\b|\bNSPersistentContainer\b/g,
+    [
+      'UserDefaults.standard.set(true, forKey: "x")',
+      '[[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"x"]',
+      'context.getSharedPreferences("x", 0)',
+      "PreferenceManager.getDefaultSharedPreferences(context)",
+      "sqlite3_open(path, &db)",
+      'context.openOrCreateDatabase("x", 0, null)',
+      'Room.databaseBuilder(context, Db::class.java, "x")',
     ],
   ],
 ];
@@ -228,6 +244,18 @@ const ALLOWED: ReadonlyArray<
     "the backup backstop and the backup-excluded storage directory",
   ],
   [
+    `${APP}/modules/noli-storage/ios/LegacyWipe.swift`,
+    "native database or key-value store",
+    1,
+    "the 0.1.x wipe removes the App Group's preferences",
+  ],
+  [
+    `${APP}/modules/noli-storage/ios/NoliStorageModule.swift`,
+    "native database or key-value store",
+    1,
+    "reads the debug-only launch argument that stops the wipe partway",
+  ],
+  [
     `${APP}/modules/noli-storage/ios/NoliStorageModule.swift`,
     "iOS file write",
     1,
@@ -242,8 +270,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-storage/ios/NoliPurgedCache.swift`,
     "iOS file write",
-    3,
-    "the purged cache directory and its empty hold markers",
+    4,
+    "the purged cache directory and held folders, built with their empty marker and renamed into place",
   ],
   [
     `${APP}/modules/noli-storage/android/src/main/java/codes/noli/mobile/storage/LegacyWipe.kt`,
@@ -348,8 +376,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-native-controls/ios/NoliPurgedCache.swift`,
     "iOS file write",
-    3,
-    "the purged cache directory and its empty hold markers",
+    4,
+    "the purged cache directory and held folders, built with their empty marker and renamed into place",
   ],
   [
     `${APP}/modules/noli-native-controls/ios/NoliNativeFilePresentation.swift`,
@@ -366,7 +394,7 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-native-controls/android/src/main/java/expo/modules/nolinativecontrols/NoliNativeControlsModule.kt`,
     "Android file write",
-    1,
+    2,
     "saves the image or video the user chose into the gallery, through MediaStore",
   ],
   [
@@ -378,7 +406,7 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-voice-transcription/android/src/main/java/expo/modules/nolivoicetranscription/RecordedPcm.kt`,
     "Android file write",
-    2,
+    3,
     "dictation's PCM, in a held folder in cache/noli-cache, the purged cache directory",
   ],
   // JavaScript.
@@ -387,12 +415,6 @@ const ALLOWED: ReadonlyArray<
     "Paths.cache",
     1,
     "only recognises document picker copies, to delete them",
-  ],
-  [
-    `${APP}/src/lib/projectFaviconDatabaseCache.ts`,
-    "expo-image disk cache",
-    1,
-    "expo-image encodes only through its disk cache; the thumbnail is deleted at once, and each purge clears that cache",
   ],
   [
     `${APP}/src/features/diffs/nativeReviewDiffTrace.ts`,

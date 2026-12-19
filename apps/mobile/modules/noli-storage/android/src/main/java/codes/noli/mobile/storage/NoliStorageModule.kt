@@ -92,6 +92,11 @@ class NoliStorageModule : Module() {
             // iOS gives a moved file the folder's protection class here; Android has no such class.
             Function("protectPurgedFile") { _: String -> }
 
+            // A PNG of an encoded image, scaled to fit maxPixelSize, made in memory.
+            AsyncFunction("pngThumbnailAsync") { base64: String, maxPixelSize: Int ->
+                pngThumbnail(base64, maxPixelSize)
+            }
+
             AsyncFunction("copyContentBounded") { from: String, to: String, maxBytes: Double ->
                 require(maxBytes.isFinite() && maxBytes >= 0 && maxBytes <= Long.MAX_VALUE.toDouble()) {
                     "maxBytes must be a non-negative byte count: $maxBytes"

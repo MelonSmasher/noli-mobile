@@ -91,6 +91,11 @@ public final class NoliStorageModule: Module {
       try NoliPurgedCache.protect(url)
     }
 
+    /// A PNG of an encoded image, scaled to fit `maxPixelSize`, made in memory.
+    AsyncFunction("pngThumbnailAsync") { (base64: String, maxPixelSize: Int) throws -> String in
+      try ImageThumbnail.png(base64: base64, maxPixelSize: maxPixelSize)
+    }
+
     /// The backstop for files a writer puts where iCloud and computer backups would copy them
     /// (section 9.3 of .noli-port/PORT-PLAN.md): Documents and Application Support are excluded
     /// from backup and take `completeUntilFirstUserAuthentication`, the class the vault and the

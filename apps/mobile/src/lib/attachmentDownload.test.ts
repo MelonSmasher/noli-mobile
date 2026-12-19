@@ -113,7 +113,11 @@ afterEach(() => {
   expect(isForegroundHandoffActive()).toBe(false);
 });
 
-setPurgedCacheDirectoryForTests("file:///cache");
+const protectedFiles: string[] = [];
+setPurgedCacheDirectoryForTests("file:///cache", (uri) => protectedFiles.push(uri));
+beforeEach(() => {
+  protectedFiles.length = 0;
+});
 
 describe("downloadAndShareAttachment", () => {
   it("downloads the chosen environment's signed URL and shares the local file", async () => {
@@ -132,6 +136,8 @@ describe("downloadAndShareAttachment", () => {
         dialogTitle: "report.pdf",
       },
     );
+    // Moved in from the download's temporary file, so it takes protection `complete` before sharing.
+    expect(protectedFiles).toEqual([mocks.share.mock.calls[0]![0]]);
     expect(mocks.deleted).not.toHaveBeenCalled();
   });
 
@@ -176,6 +182,7 @@ describe("attachment preview files", () => {
       expect.stringMatching(/^file:\/\/\/cache\/.+\/report\.pdf$/),
     );
     expect(mocks.share).toHaveBeenCalledWith(mocks.copy.mock.calls[0]![1], expect.any(Object));
+    expect(protectedFiles).toEqual([mocks.copy.mock.calls[0]![1]]);
     expect(mocks.download).not.toHaveBeenCalled();
     expect(mocks.deleted).not.toHaveBeenCalled();
   });

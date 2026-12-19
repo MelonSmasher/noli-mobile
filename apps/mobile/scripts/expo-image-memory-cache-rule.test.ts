@@ -40,9 +40,13 @@ export const c = () => Image.prefetch("x");
 export const d = () => Image.prefetch("x", { cachePolicy: "memory", ...options });
 export const e = () => Image.prefetch("x", { ...options, cachePolicy: "memory" });
 export const f = () => Image.prefetch("x", { cachePolicy: "memory", cachePolicy: "disk" });
+const policy = "cachePolicy";
+export const i = () => Image.prefetch("x", { cachePolicy: "memory", [policy]: "disk" });
+export const j = () => Image.prefetch("x", { cachePolicy: "memory", ["cachePolicy"]: "disk" });
+export const k = () => Image.prefetch("x", { [policy]: "disk", cachePolicy: "memory" });
 export const g = () => Image.loadAsync("x");
 export const h = (ref: never) => Image.writeToCacheAsync(ref, "key");`,
-    reports: 5,
+    reports: 7,
   },
   "loading.ts": {
     source: `import * as Everything from "expo-image";
@@ -50,8 +54,13 @@ import type { ImageSource } from "expo-image";
 export const a = () => import("expo-image");
 export const b = () => require("expo-image");
 export type Source = ImageSource;
-export const c = Everything;`,
-    reports: 3,
+export const c = Everything;
+import { useImage } from "expo-image";
+export { Image as Picture } from "expo-image";
+export * from "expo-image";
+export type { ImageProps } from "expo-image";
+export const d = useImage;`,
+    reports: 6,
   },
 };
 

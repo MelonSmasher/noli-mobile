@@ -231,9 +231,9 @@ final class NoliNativeFilePresentation: NSObject, QLPreviewControllerDataSource,
     try Task.checkCancellation()
     // The purged cache, not tmp: protected while the device is locked and cleared on background.
     let directory = try NoliPurgedCache.directory().appendingPathComponent("noli-preview-\(UUID().uuidString)")
-    // Held while the viewer shows it; the viewer deletes the folder when it is done.
-    try NoliPurgedCache.hold(directory)
     do {
+      // Held while the viewer shows it; the viewer deletes the folder when it is done.
+      try NoliPurgedCache.hold(directory)
       let download = directory.appendingPathComponent("original")
       let mimeType = try await copyOriginal(url, to: download)
       try Task.checkCancellation()

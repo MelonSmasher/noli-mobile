@@ -9,6 +9,8 @@ const LOAD_MESSAGE =
   "Import expo-image statically, so this rule can see how it caches; a file that must load it lazily disables the rule with its reason (section 9.3 of .noli-port/PORT-PLAN.md).";
 
 const DISK_CALLS = new Set(["loadAsync", "writeToCacheAsync"]);
+// useImage loads through the disk cache, and a re-export hides the bindings this rule tracks.
+const DISK_IMPORTS = new Set(["useImage"]);
 
 function namesExpoImage(node: ESTree.Node | null | undefined): boolean {
   return node?.type === "Literal" && node.value === "expo-image";
@@ -20,13 +22,17 @@ function endsOnMemory(options: ESTree.Node | undefined): boolean {
   if (options?.type !== "ObjectExpression") return false;
   let memory = false;
   for (const property of options.properties) {
-    if (property.type === "SpreadElement") memory = false;
-    else if (
-      !property.computed &&
-      ((property.key.type === "Identifier" && property.key.name === "cachePolicy") ||
-        (property.key.type === "Literal" && property.key.value === "cachePolicy"))
-    )
-      memory = isMemoryLiteral(property.value as ESTree.Node);
+    if (property.type === "SpreadElement") {
+      memory = false;
+      continue;
+    }
+    const key = property.key;
+    const named =
+      (!property.computed && key.type === "Identifier" && key.name === "cachePolicy") ||
+      (key.type === "Literal" && key.value === "cachePolicy");
+    // A computed key may name cachePolicy, so it overrides until a later "memory".
+    if (named) memory = isMemoryLiteral(property.value as ESTree.Node);
+    else if (property.computed && key.type !== "Literal") memory = false;
   }
   return memory;
 }
@@ -66,7 +72,17 @@ export default defineRule({
               : specifier.imported.value;
           if (imported === "Image" || imported === "ImageBackground")
             images.add(specifier.local.name);
+          else if (DISK_IMPORTS.has(imported))
+            context.report({ node: specifier, message: CALL_MESSAGE });
         }
+      },
+      ExportNamedDeclaration(node) {
+        if (namesExpoImage(node.source as ESTree.Node | null) && node.exportKind !== "type")
+          context.report({ node, message: LOAD_MESSAGE });
+      },
+      ExportAllDeclaration(node) {
+        if (namesExpoImage(node.source as ESTree.Node) && node.exportKind !== "type")
+          context.report({ node, message: LOAD_MESSAGE });
       },
       ImportExpression(node) {
         if (namesExpoImage(node.source as ESTree.Node))

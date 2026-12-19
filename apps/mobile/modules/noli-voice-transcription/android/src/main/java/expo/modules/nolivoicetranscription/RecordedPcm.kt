@@ -31,10 +31,15 @@ internal suspend fun <T> withRecordedPcm(
   transcribe: suspend (File) -> T
 ): T {
   // The purged cache directory (section 9.3 of .noli-port/PORT-PLAN.md), cleared on launch and on
-  // going to the background. The folder holds itself (`.noli-hold`) until dictation is done with it.
-  val folder = File(File(context.cacheDir, "noli-cache"), "dictation-${java.util.UUID.randomUUID()}")
-  folder.mkdirs()
-  File(folder, ".noli-hold").createNewFile()
+  // going to the background. The folder holds itself (`.noli-hold`) until dictation is done; it is
+  // built under a `.noli-hold-` name the purge also leaves, so no purge sees it unmarked.
+  val cache = File(context.cacheDir, "noli-cache")
+  val staging = File(cache, ".noli-hold-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+  val folder = File(cache, "dictation-${java.util.UUID.randomUUID()}")
+  if (!File(staging, ".noli-hold").createNewFile() || !staging.renameTo(folder)) {
+    staging.deleteRecursively()
+    throw VoiceTranscriptionException("incomplete-audio", "Could not prepare dictation. Retry dictation.")
+  }
   val pcm = File(folder, "dictation.pcm")
   try {
     try {

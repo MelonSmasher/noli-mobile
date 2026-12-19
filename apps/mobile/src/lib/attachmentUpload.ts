@@ -25,7 +25,11 @@ import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
-import { holdWhileInUse, purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import {
+  holdWhileInUse,
+  purgedCacheDirectoryUri,
+  untilPurgedCacheWritable,
+} from "./purgedCacheFiles";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 import {
   isComposerImageAttachment,
@@ -235,6 +239,9 @@ async function uploadFileBytes(
   const release = fileUri === undefined ? holdWhileInUse(file.uri) : undefined;
   try {
     if (fileUri === undefined && inlineDataUrl !== undefined) {
+      await untilPurgedCacheWritable(signal).catch(() => {
+        throw new Error("Upload cancelled.");
+      });
       file.create();
       await file.write(inlineDataUrl.slice(inlineDataUrl.indexOf(",") + 1), {
         encoding: "base64",

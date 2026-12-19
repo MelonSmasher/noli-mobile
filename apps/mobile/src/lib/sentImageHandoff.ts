@@ -1,3 +1,5 @@
+import { normalizePurgeUri } from "./purgeDirectory";
+
 export interface SentImageHandoff {
   readonly uri: string;
   readonly aspectRatio: number;
@@ -22,6 +24,17 @@ export function rememberDraftImage(attachmentId: string, image: SentImageHandoff
 
 export function rememberSentImage(messageId: string, index: number, image: SentImageHandoff): void {
   remember(`message:${messageId}:${index}`, image);
+}
+
+/**
+ * A purge deleted the files under `directoryUri`, such as composer previews: entries pointing at
+ * them are dropped, so a bubble shows the attachment's own data instead of a missing file.
+ */
+export function forgetSentImagesUnder(directoryUri: string): void {
+  const prefix = `${normalizePurgeUri(directoryUri)}/`;
+  for (const [key, image] of images) {
+    if (normalizePurgeUri(image.uri).startsWith(prefix)) images.delete(key);
+  }
 }
 
 export function sentImageHandoff(

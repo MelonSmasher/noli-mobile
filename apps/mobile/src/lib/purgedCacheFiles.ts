@@ -21,14 +21,38 @@ const noliStorage = () =>
  * does not take from the folder. Android has no per-file class.
  */
 export function protectPurgedFile(uri: string): void {
-  if (directoryUri !== undefined) return;
-  noliStorage().protectPurgedFile(uri);
+  if (directoryUri === undefined) noliStorage().protectPurgedFile(uri);
+  else protectedForTests?.(uri);
 }
 
-/** Tests only: where the purged cache directory is. */
-export function setPurgedCacheDirectoryForTests(uri: string | undefined): void {
-  directoryUri = uri;
+/**
+ * Settles once a file can be created in the directory. Its protection `complete` blocks that on
+ * iOS from about 10 s after the device locks, so work running in the background waits for the
+ * unlock instead of failing.
+ */
+export function untilPurgedCacheWritable(signal: AbortSignal): Promise<void> {
+  if (directoryUri !== undefined) return Promise.resolve();
+  const { waitForProtectedData } = require("./protectedData") as typeof import("./protectedData");
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    void waitForProtectedData().then(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    });
+  });
 }
+
+/** Tests only: where the purged cache directory is, and what sees each file protected. */
+export function setPurgedCacheDirectoryForTests(
+  uri: string | undefined,
+  onProtect?: (uri: string) => void,
+): void {
+  directoryUri = uri;
+  protectedForTests = onProtect;
+}
+let protectedForTests: ((uri: string) => void) | undefined;
 
 /** Handed to another app: kept until the next launch, since that app may still be reading it. */
 const handedOff = new Set<string>();

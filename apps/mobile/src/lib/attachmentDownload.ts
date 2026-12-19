@@ -323,6 +323,7 @@ export async function shareLocalAttachment(input: {
     if (input.signal.aborted) return;
     try {
       await new File(input.uri).copy(cached.file);
+      protectPurgedFile(cached.file.uri);
     } catch (cause) {
       if (input.signal.aborted) return;
       throw new Error(m(msg("Could not prepare the attachment for sharing.")), { cause });

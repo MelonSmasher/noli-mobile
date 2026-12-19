@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { appAtomRegistry } from "../state/atom-registry";
 import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import { forgetSentImagesUnder } from "./sentImageHandoff";
 import { purgeGenerationAtom } from "./purgeGeneration";
 
 /**
@@ -11,18 +12,21 @@ import { purgeGenerationAtom } from "./purgeGeneration";
  */
 export async function purgePurgedCache(when: "launch" | "background"): Promise<void> {
   try {
-    const { Directory } = await import("expo-file-system");
-    const root = new Directory(purgedCacheDirectoryUri());
-    if (!root.exists) return;
-    const wrap = (
-      entry: InstanceType<typeof Directory> | { uri: string; delete(): void },
-    ): PurgeEntry => ({
-      uri: entry.uri,
-      isDirectory: entry instanceof Directory,
-      list: () => (entry instanceof Directory ? entry.list().map(wrap) : []),
-      delete: () => entry.delete(),
-    });
-    purgeDirectory(wrap(root), isKeptThroughPurge, { honourHoldMarkers: when === "background" });
+    const { Directory, File, Paths } = await import("expo-file-system");
+    // Asked of the file system: a listing can return a folder as a File, by its URL's form.
+    const wrap = (uri: string): PurgeEntry => {
+      const isDirectory = Paths.info(uri).isDirectory === true;
+      return {
+        uri,
+        isDirectory,
+        list: () => (isDirectory ? new Directory(uri).list().map((entry) => wrap(entry.uri)) : []),
+        delete: () => (isDirectory ? new Directory(uri) : new File(uri)).delete(),
+      };
+    };
+    const root = wrap(purgedCacheDirectoryUri());
+    if (!root.isDirectory) return;
+    purgeDirectory(root, isKeptThroughPurge, { honourHoldMarkers: when === "background" });
+    forgetSentImagesUnder(root.uri);
   } finally {
     // oxlint-disable-next-line noli-mobile/expo-image-memory-cache -- Only clears its disk cache, and keeps this module free of the component library until a purge.
     const { Image } = await import("expo-image");
@@ -39,18 +43,23 @@ export function installPurgedCache(): () => void {
     purgePurgedCache(when).catch((cause: unknown) =>
       console.warn("[storage] could not purge the cache directory", cause),
     );
-  const rewrite = () => appAtomRegistry.update(purgeGenerationAtom, (generation) => generation + 1);
-  // A preview written while the launch purge ran is written again.
-  void purge("launch").then(rewrite);
-  let purgedInBackground = false;
+  // What a purge removed is written again once it has finished and the app is in the foreground,
+  // never in the background. Purges run one after another.
+  let rewritePending = true;
+  const rewriteWhenActive = () => {
+    if (!rewritePending || AppState.currentState !== "active") return;
+    rewritePending = false;
+    appAtomRegistry.update(purgeGenerationAtom, (generation) => generation + 1);
+  };
+  let purging = purge("launch");
+  void purging.then(rewriteWhenActive);
   const subscription = AppState.addEventListener("change", (state) => {
     if (state === "background") {
       // Files a share sheet or an open preview uses are held, so the purge leaves them.
-      void purge("background");
-      purgedInBackground = true;
-    } else if (state === "active" && purgedInBackground) {
-      purgedInBackground = false;
-      rewrite();
+      rewritePending = true;
+      purging = purging.then(() => purge("background"));
+    } else if (state === "active") {
+      void purging.then(rewriteWhenActive);
     }
   });
   return () => subscription.remove();

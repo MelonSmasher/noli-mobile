@@ -18,6 +18,8 @@ interface NoliStorageModule {
   preparePurgedCacheDirectory(): string;
   /** iOS: gives a file moved or copied into that directory file protection `complete`. */
   protectPurgedFile(uri: string): void;
+  /** A PNG (base64) of an encoded image (base64), scaled to fit `maxPixelSize`, made in memory. */
+  pngThumbnailAsync(base64: string, maxPixelSize: number): Promise<string>;
   /**
    * Whether protected data can be read now. iOS: false before the first unlock and while the
    * device is locked. Android: whether credential-encrypted storage is unlocked.

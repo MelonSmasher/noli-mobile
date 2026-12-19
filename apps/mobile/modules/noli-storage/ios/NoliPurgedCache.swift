@@ -26,11 +26,21 @@ enum NoliPurgedCache {
         return directory
     }
 
-    /// Marks `directory` as in use: JavaScript's purge on going to the background leaves a folder
-    /// holding this file, and the next launch's purge removes it. Delete the folder when done.
+    /// Creates `directory` marked as in use: JavaScript's purge on going to the background leaves a
+    /// folder holding `.noli-hold`, and the next launch's purge removes it. Delete it when done.
+    /// Built under a `.noli-hold-` name the purge also leaves, then renamed, so no purge sees it
+    /// unmarked.
     static func hold(_ directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data().write(to: directory.appendingPathComponent(".noli-hold"))
+        let staging = directory.deletingLastPathComponent()
+            .appendingPathComponent(".noli-hold-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            try Data().write(to: staging.appendingPathComponent(".noli-hold"))
+            try FileManager.default.moveItem(at: staging, to: directory)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
     }
 
     /// Gives a file moved or copied in file protection `complete`, which a move does not take from

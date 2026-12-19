@@ -1,57 +1,38 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { PROJECT_FAVICON_MAX_DATA_URL_LENGTH } from "@noli/client-runtime/project-favicon-cache";
 
-const native = vi.hoisted(() => ({
-  load: vi.fn(async (_url: string, options: { maxWidth: number; maxHeight: number }) => ({
-    width: options.maxWidth,
-    height: options.maxHeight,
-    release: vi.fn(),
-  })),
-  write: vi.fn(async () => {}),
-  path: vi.fn(async () => "/cache/thumbnail"),
-  read: vi.fn(),
-  remove: vi.fn(),
-}));
-vi.mock("expo-image", () => ({
-  Image: {
-    loadAsync: native.load,
-    writeToCacheAsync: native.write,
-    getCachePathAsync: native.path,
-  },
-}));
-vi.mock("expo-file-system", () => ({
-  File: class {
-    size = 24_000;
-    base64 = native.read;
-    delete = native.remove;
-  },
-}));
+import { makeDownscaleProjectFavicon } from "./projectFaviconDatabaseCache";
 
-import { downscaleProjectFavicon } from "./projectFaviconDatabaseCache";
-
-const png = "iVBORw0KGgoAAAAA";
-const image = { url: "https://remote/icon.png" };
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  native.read.mockReset().mockResolvedValue(png);
-  native.load.mockReset().mockImplementation(async (_url, { maxWidth }) => ({
-    width: maxWidth,
-    height: maxWidth,
-    release: vi.fn(),
-  }));
-});
+const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 describe("mobile project icon thumbnails", () => {
-  it("reduces an oversized encoding and deletes temporary thumbnail files", async () => {
-    native.read.mockResolvedValueOnce(
-      `iVBORw0KGgo${"a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH)}`,
+  it("scales the fetched bytes in memory and returns a PNG data URL", async () => {
+    const thumbnail = vi.fn(async () => "iVBORw0KGgoAAAAA");
+    const downscale = makeDownscaleProjectFavicon(thumbnail);
+    await expect(downscale({ bytes }, new AbortController().signal)).resolves.toBe(
+      "data:image/png;base64,iVBORw0KGgoAAAAA",
     );
-    const thumbnail = await downscaleProjectFavicon(image, new AbortController().signal);
-    expect(thumbnail).toBe(`data:image/png;base64,${png}`);
-    expect(native.load.mock.calls.map(([, options]) => options.maxWidth)).toEqual([96, 48]);
-    expect(native.remove).toHaveBeenCalledTimes(2);
-    for (const call of native.load.mock.results)
-      expect((await call.value).release).toHaveBeenCalledOnce();
+    expect(thumbnail).toHaveBeenCalledExactlyOnceWith("iVBORw==", 96);
+  });
+
+  it("halves the size once when the first thumbnail is too large", async () => {
+    const thumbnail = vi
+      .fn<(base64: string, size: number) => Promise<string>>()
+      .mockResolvedValueOnce("a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH))
+      .mockResolvedValueOnce("small");
+    const downscale = makeDownscaleProjectFavicon(thumbnail);
+    await expect(downscale({ bytes }, new AbortController().signal)).resolves.toBe(
+      "data:image/png;base64,small",
+    );
+    expect(thumbnail.mock.calls.map(([, size]) => size)).toEqual([96, 48]);
+  });
+
+  it("gives up when even the smaller thumbnail is too large", async () => {
+    const downscale = makeDownscaleProjectFavicon(async () =>
+      "a".repeat(PROJECT_FAVICON_MAX_DATA_URL_LENGTH),
+    );
+    await expect(downscale({ bytes }, new AbortController().signal)).rejects.toThrow(
+      "exceeds the cache limit",
+    );
   });
 });

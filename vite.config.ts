@@ -51,7 +51,7 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
     rules: { "noli-mobile/secure-store-device-only": "error" },
   },
   {
-    files: ["apps/mobile/src/**"],
+    files: ["apps/mobile/**"],
     excludeFiles: ["**/*.test.{ts,tsx}"],
     rules: { "noli-mobile/expo-image-memory-cache": "error" },
   },
