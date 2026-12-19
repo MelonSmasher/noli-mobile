@@ -65,6 +65,8 @@ interface Fake {
   beforeResume?: () => Promise<void>;
   /** How many snapshots keep an entry they leave out, as a removal the registry could not finish does. */
   keptRemovals?: number;
+  /** Asked at each snapshot that leaves an entry out, after `keptRemovals`: true keeps it. */
+  keepsRemoval?: () => boolean;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -228,7 +230,8 @@ const makeRegistry = (
     beforeResume,
     keptRemovals = 0,
     keptReplacements = 0,
-  }: Pick<Fake, "beforeResume" | "keptRemovals" | "keptReplacements">,
+    keepsRemoval = () => false,
+  }: Pick<Fake, "beforeResume" | "keptRemovals" | "keptReplacements" | "keepsRemoval">,
 ) =>
   Effect.gen(function* () {
     let keeping = keptRemovals;
@@ -254,11 +257,19 @@ const makeRegistry = (
     const violations: string[] = [];
     const entries = new Map<
       EnvironmentId,
-      { connectionId: string; suspended: boolean; enabled: boolean; blocked: boolean }
+      {
+        connectionId: string;
+        suspended: boolean;
+        enabled: boolean;
+        blocked: boolean;
+        /** A verdict the connection reached itself: it outlives registrations for one address. */
+        refused?: boolean;
+      }
     >();
     const check = (environmentId: EnvironmentId) => {
       const entry = entries.get(environmentId);
       if (entry === undefined || !entry.enabled || entry.suspended || entry.blocked) return;
+      if (entry.refused === true) return;
       const instanceId = entry.connectionId.startsWith("mesh:")
         ? entry.connectionId.slice(5)
         : null;
@@ -293,7 +304,7 @@ const makeRegistry = (
             {
               target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
               enabled: entry.enabled,
-              ...(entry.blocked ? { unsupportedReason: "blocked" } : {}),
+              ...(entry.blocked || entry.refused === true ? { unsupportedReason: "blocked" } : {}),
             },
           ]),
         ),
@@ -325,11 +336,14 @@ const makeRegistry = (
               suspended: previous?.suspended ?? registration.suspended === true,
               enabled: previous?.enabled ?? true,
               blocked: registration.unsupported !== undefined,
+              refused:
+                previous?.connectionId === registration.target.connectionId &&
+                previous.refused === true,
             });
           }
           const left = [...entries.keys()].filter((id) => !seen.has(id));
           if (left.length > 0 && keeping > 0) keeping -= 1;
-          else for (const id of left) entries.delete(id);
+          else if (left.length === 0 || !keepsRemoval()) for (const id of left) entries.delete(id);
           for (const id of entries.keys()) check(id);
           yield* publish;
           yield* Queue.offer(
@@ -360,14 +374,34 @@ const makeRegistry = (
           if (entry === undefined)
             return yield* new EnvironmentNotRegisteredError({ environmentId });
           if (entry !== undefined) entry.enabled = enabled;
+          // As the real one does: switching on retries a verdict the connection reached itself.
+          if (enabled) entry.refused = false;
           check(environmentId);
           yield* publish;
           yield* Queue.offer(changes, `${enabled ? "enable" : "disable"} ${environmentId}`);
         }),
       retryNow: (environmentId: EnvironmentId) =>
         Queue.offer(changes, `retry ${environmentId}`).pipe(Effect.asVoid),
+      setCompatibility: (environmentId: EnvironmentId, error: unknown) =>
+        Effect.gen(function* () {
+          const entry = entries.get(environmentId);
+          if (entry === undefined) return;
+          entry.refused = error !== null;
+          if (error === null) entry.blocked = false;
+          check(environmentId);
+          yield* publish;
+          yield* Queue.offer(changes, `${error === null ? "clear" : "refuse"} ${environmentId}`);
+        }),
+      remove: (environmentId: EnvironmentId) =>
+        Effect.gen(function* () {
+          yield* Queue.offer(changes, `remove ${environmentId}`);
+          return yield* new EnvironmentNotRegisteredError({ environmentId });
+        }),
     };
-    return { registry, snapshots, installs, changes, violations };
+    /** The connection reaching a verdict itself, as an incompatible configuration does. */
+    const refuse = (environmentId: EnvironmentId) =>
+      registry.setCompatibility(environmentId, "incompatible");
+    return { registry, snapshots, installs, changes, violations, refuse };
   });
 
 const memoryStore = (
@@ -417,6 +451,7 @@ const run = <E>(
     reads: Queue.Queue<boolean>;
     installs: Queue.Queue<ReadonlyMap<EnvironmentId, { connectionId: string; blocked: boolean }>>;
     saves: Queue.Queue<MeshMachinesDocument>;
+    refuse: (environmentId: EnvironmentId) => Effect.Effect<void>;
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
@@ -426,7 +461,7 @@ const run = <E>(
     const saves = yield* Queue.unbounded<MeshMachinesDocument>();
     const driver = makeNative(fake, sessions);
     const memory = memoryStore(initial, fake, reads, saves);
-    const { registry, snapshots, installs, changes, violations } = yield* makeRegistry(
+    const { registry, snapshots, installs, changes, violations, refuse } = yield* makeRegistry(
       memory.current,
       driver.forwarding,
       driver.refusing,
@@ -452,6 +487,7 @@ const run = <E>(
         reads,
         saves,
         installs,
+        refuse,
       });
       expect(violations).toEqual([]);
     }).pipe(Effect.scoped);
@@ -1151,14 +1187,25 @@ describe("the Mesh route follower", () => {
       ),
   );
 
-  it.live("follows nothing until the stored machines are read, so a switch stays off", () =>
-    run(
+  it.live("follows nothing until the stored machines are read, so a switch stays off", () => {
+    let report: () => void = () => undefined;
+    const reported = new Promise<void>((resolve) => (report = resolve));
+    return run(
       // Unreadable through the launch's three tries, the foreground and the next status.
-      fake({ unreadable: 5 }),
+      fake({
+        unreadable: 5,
+        // Reported once the launch has given up: an event does not wait behind its read.
+        lifecycle: async () => {
+          await reported;
+          return { phase: "foreground", epoch: "2", listeners: [{ instanceId: A, port: 50_001 }] };
+        },
+      }),
       stored(false),
       ({ follower, driver, changes, reads }) =>
         Effect.gen(function* () {
-          for (let read = 0; read < 4; read += 1) expect(yield* Queue.take(reads)).toBe(false);
+          for (let read = 0; read < 3; read += 1) expect(yield* Queue.take(reads)).toBe(false);
+          report();
+          expect(yield* Queue.take(reads)).toBe(false);
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: A, name: "studio" }]);
           expect(yield* Queue.take(reads)).toBe(false);
@@ -1176,8 +1223,8 @@ describe("the Mesh route follower", () => {
           ]);
         }),
       quickBackoff,
-    ),
-  );
+    );
+  });
 
   it.live("starts the node again after a passing failure, and follows its machines", () => {
     let starts = 0;
@@ -2801,4 +2848,174 @@ describe("the Mesh route follower", () => {
       );
     },
   );
+
+  it.effect("lets Retry lift a verdict the connection reached itself", () =>
+    run(fake(), stored(), ({ follower, changes, refuse }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        // An incompatible configuration, say: the registry keeps it through every registration.
+        yield* refuse(envA);
+        yield* until(changes, `refuse ${envA}`);
+        yield* follower.retry(envA);
+        yield* until(changes, `clear ${envA}`);
+      }),
+    ),
+  );
+
+  it.effect(
+    "asks again about a verdict the connection reached itself once the server restarts",
+    () =>
+      run(fake({ session: rotating() }), stored(), ({ changes, refuse }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* refuse(envA);
+          yield* until(changes, `refuse ${envA}`);
+          // The refresh brings a new token: the server was restarted, perhaps updated.
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `clear ${envA}`);
+        }),
+      ),
+  );
+
+  it.effect("connects a machine whose new name could not be saved", () =>
+    run(
+      fake({
+        descriptor: async () => descriptor(envA, "Studio 2"),
+        beforeSave: () => Promise.reject(new Error("locked")),
+      }),
+      stored(),
+      ({ changes }) => until(changes, `resume ${envA}`).pipe(Effect.asVoid),
+    ),
+  );
+
+  it.effect("hands Forget of an environment it does not hold to the registry", () =>
+    run(fake({ session: () => new Promise(() => undefined) }), stored(), ({ follower, changes }) =>
+      Effect.gen(function* () {
+        const failed = yield* follower.forget(envB).pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "EnvironmentNotRegisteredError" });
+        yield* until(changes, `remove ${envB}`);
+      }),
+    ),
+  );
+
+  it.effect(
+    "tells an inherited listener to refuse while a status waits on the store's read",
+    () => {
+      let report: () => void = () => undefined;
+      const reported = new Promise<void>((resolve) => (report = resolve));
+      let refused: () => void = () => undefined;
+      const told = new Promise<void>((resolve) => (refused = resolve));
+      return run(
+        fake({
+          inherited: [A],
+          // The first read fails, and startup's next waits a second.
+          unreadable: 1,
+          // The lifecycle report comes after a status.
+          lifecycle: async () => {
+            await reported;
+            return {
+              phase: "foreground",
+              epoch: "2",
+              listeners: [{ instanceId: A, port: 50_001 }],
+            };
+          },
+          setForwarding: async (_instanceId, on) => {
+            if (!on) refused();
+          },
+        }),
+        stored(),
+        ({ driver, reads }) =>
+          Effect.gen(function* () {
+            expect(yield* Queue.take(reads)).toBe(false);
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([{ instanceId: A, name: "studio" }]);
+            report();
+            // Told with the clock still: the status did not wait out startup's pause.
+            yield* Effect.promise(() => told);
+          }),
+      );
+    },
+  );
+
+  it.live("keeps a Forget the registry could not finish, and finishes it at the next launch", () =>
+    Effect.gen(function* () {
+      let left: MeshMachinesDocument = { machines: [], retired: [] };
+      yield* run(
+        fake({ session: () => new Promise(() => undefined), keptRemovals: 100 }),
+        stored(),
+        ({ follower, stored: current }) =>
+          Effect.gen(function* () {
+            const failed = yield* follower.forget(envA).pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "PlatformEnvironmentRemovalError" });
+            left = current();
+          }),
+        quickBackoff,
+      );
+      expect(left).toEqual({
+        machines: [],
+        retired: [],
+        forgetting: [{ instanceId: A, environmentId: envA, label: "Studio" }],
+      });
+      // The next launch registers it again, then lets it go, data and all.
+      yield* run(
+        fake({ session: () => new Promise(() => undefined) }),
+        left,
+        ({ snapshots, saves }) =>
+          Effect.gen(function* () {
+            expect(machineIn(yield* Queue.take(snapshots), envA)?.suspended).toBe(true);
+            expect(machineIn(yield* Queue.take(snapshots), envA)).toBeUndefined();
+            expect(yield* Queue.take(saves)).toEqual({ machines: [], retired: [] });
+          }),
+        quickBackoff,
+      );
+    }),
+  );
+
+  it.effect("lets a waiting machine in once a removal Forget gave up on goes through", () => {
+    let keep = true;
+    let asked: () => void = () => undefined;
+    const claimRead = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+          [C, 50_003],
+        ]),
+        // B, paired while A is being forgotten, reports A's environment.
+        descriptor: async (instanceId) => {
+          if (instanceId === B) asked();
+          return instanceId === C ? descriptor(envC, "Laptop") : descriptor(envA, "Studio");
+        },
+        keepsRemoval: () => keep,
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true },
+          { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
+        ],
+        retired: [],
+      },
+      ({ follower, driver, changes, saves }) =>
+        Effect.gen(function* () {
+          yield* untilAll(changes, [`resume ${envA}`, `resume ${envC}`]);
+          const forgetting = yield* follower.forget(envA).pipe(Effect.flip, Effect.forkChild);
+          let latest = yield* Queue.take(saves);
+          while (latest.machines.length > 1) latest = yield* Queue.take(saves);
+          driver.emitPaired([
+            { instanceId: B, name: "studio" },
+            { instanceId: C, name: "laptop" },
+          ]);
+          yield* Effect.promise(() => claimRead);
+          yield* TestClock.adjust("1 minute");
+          expect(yield* Fiber.join(forgetting)).toMatchObject({
+            _tag: "PlatformEnvironmentRemovalError",
+          });
+          // C's next refresh applies a snapshot, and this time the registry lets A's entry go.
+          keep = false;
+          yield* TestClock.adjust("20 seconds");
+          yield* until(changes, `resume ${envA}`);
+        }),
+    );
+  });
 });

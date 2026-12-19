@@ -31,8 +31,25 @@ export type RetiredBinding = typeof RetiredBinding.Type;
 export const MeshMachinesDocument = Schema.Struct({
   machines: Schema.Array(StoredMachine),
   retired: Schema.Array(RetiredBinding),
+  /**
+   * Bindings a Forget dropped whose registry removal has not gone through yet. Kept here so a kill
+   * does not leave their cached data, drafts and outbox for a machine paired again to inherit.
+   */
+  forgetting: Schema.optionalKey(Schema.Array(RetiredBinding)),
 });
 export type MeshMachinesDocument = typeof MeshMachinesDocument.Type;
+
+export const forgettingOf = (document: MeshMachinesDocument): ReadonlyArray<RetiredBinding> =>
+  document.forgetting ?? [];
+
+/** The document with `forgetting` set; an empty list leaves the key out. */
+export const withForgetting = (
+  document: MeshMachinesDocument,
+  forgetting: ReadonlyArray<RetiredBinding>,
+): MeshMachinesDocument => {
+  const { forgetting: _dropped, ...rest } = document;
+  return forgetting.length === 0 ? rest : { ...rest, forgetting };
+};
 
 export const EMPTY_MESH_MACHINES: MeshMachinesDocument = { machines: [], retired: [] };
 
@@ -47,8 +64,8 @@ const entries = <A>(value: unknown, key: string, decode: (entry: unknown) => Opt
 };
 
 /**
- * Reads a stored record. One this build cannot read whole keeps every machine and retired binding
- * that still reads, each with its switch: a bad entry loses only itself. `whole` is false then, so
+ * Reads a stored record. One this build cannot read whole keeps every machine, retired binding and
+ * removal still to finish that reads, each with its switch: a bad entry loses only itself. `whole` is false then, so
  * the record is set aside before anything is saved over it.
  */
 export function readMachinesDocument(raw: string): {
@@ -58,11 +75,15 @@ export function readMachinesDocument(raw: string): {
   const document = decodeDocument(raw);
   if (Option.isSome(document)) return { document: document.value, whole: true };
   const value = Option.getOrUndefined(decodeJson(raw));
+  const forgetting = entries(value, "forgetting", decodeRetired);
   return {
-    document: {
-      machines: entries(value, "machines", decodeMachine),
-      retired: entries(value, "retired", decodeRetired),
-    },
+    document: withForgetting(
+      {
+        machines: entries(value, "machines", decodeMachine),
+        retired: entries(value, "retired", decodeRetired),
+      },
+      forgetting,
+    ),
     whole: false,
   };
 }

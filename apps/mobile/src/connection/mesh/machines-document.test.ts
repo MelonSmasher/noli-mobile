@@ -18,12 +18,14 @@ describe("the stored Mesh machines", () => {
   it("keeps every entry that still reads, with its switch, when one does not", () => {
     const off = machine("a", "environment-a", false);
     const retired = { instanceId: "b", environmentId: "environment-b", label: "Laptop" };
+    const forgotten = { instanceId: "d", environmentId: "environment-d", label: "Old" };
     const raw = JSON.stringify({
       machines: [off, { instanceId: "c", enabled: "yes" }],
       retired: [retired, 7],
+      forgetting: [forgotten, { environmentId: 4 }],
     });
     expect(readMachinesDocument(raw)).toEqual({
-      document: { machines: [off], retired: [retired] },
+      document: { machines: [off], retired: [retired], forgetting: [forgotten] },
       whole: false,
     });
   });
