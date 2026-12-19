@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { Platform, StyleSheet, View, type ActivityIndicatorProps } from "react-native";
 import { withUniwind } from "uniwind";
 
@@ -15,6 +16,7 @@ function BrailleActivityIndicator({
   style,
   ...viewProps
 }: ActivityIndicatorProps) {
+  const gt = useGT();
   // The platform indicator's own square: Material's large is 48, UIKit's 37.
   const side =
     typeof size === "number" ? size : size === "large" ? (Platform.OS === "android" ? 48 : 37) : 20;
@@ -23,6 +25,8 @@ function BrailleActivityIndicator({
       accessible={animating}
       accessibilityRole="progressbar"
       accessibilityState={{ busy: animating }}
+      // UIKit's indicator named itself; this one says what the desktop's spinner does.
+      accessibilityLabel={gt`Loading`}
       {...viewProps}
       style={[styles.container, style]}
     >

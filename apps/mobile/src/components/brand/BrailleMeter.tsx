@@ -46,12 +46,14 @@ export function BrailleMeter(props: {
       <G fill={litColor}>{indices.filter((index) => index < lit).flatMap(column)}</G>
       <G fill={unlitColor}>{indices.filter((index) => index >= lit).flatMap(column)}</G>
       {mark === null ? null : (
+        // The desktop meter's tick (apps/web/src/components/motion/BrailleMeter.tsx).
         <Rect
-          x={meterColumnX(mark) - 0.6}
-          y={1}
-          width={1.2}
-          height={BRAILLE_CELL.height - 2}
+          x={meterColumnX(mark) - 0.75}
+          y={0.5}
+          width={1.5}
+          height={BRAILLE_CELL.height - 1}
           fill={props.markColor ?? themeVariables["--color-foreground"]}
+          fillOpacity={0.75}
         />
       )}
     </Svg>
