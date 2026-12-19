@@ -120,6 +120,30 @@ describe("owned-data tombstones", () => {
     ]);
   });
 
+  it("keeps the tombstone of a registered environment while a cleanup of it is still running", async () => {
+    const documents = memoryDocuments();
+    const release = Promise.withResolvers<void>();
+    const cleanup = makeOwnedDataCleanup({
+      documents: () => documents,
+      clears: {
+        outbox: async () => {
+          await release.promise;
+          throw new Error("could not delete the outbox");
+        },
+      },
+      warn: () => {},
+    });
+    const running = cleanup.clear(forgotten);
+    await Promise.resolve();
+    await cleanup.retryLeftovers(() => "registered");
+    expect([...documents.entries.keys()]).toEqual(["owned-data-tombstones/environment-forgotten"]);
+
+    release.resolve();
+    await expect(running).resolves.toBe(false);
+    // The failed cleanup still has its tombstone for the next launch.
+    expect([...documents.entries.keys()]).toEqual(["owned-data-tombstones/environment-forgotten"]);
+  });
+
   it("reads where each environment stands from the catalog and the stored Mesh record", () => {
     const standing = environmentStandings(["environment-saved"], {
       document: {
