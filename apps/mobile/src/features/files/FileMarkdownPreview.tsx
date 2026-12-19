@@ -235,8 +235,9 @@ export function FileMarkdownPreview(props: {
     else setExpandedFile(media.source);
     return true;
   };
+  // A third-party image never loads, so a tap opens its link instead.
   const onImagePress = (href: string) => {
-    openMedia(href, true);
+    if (!openMedia(href, true)) void tryOpenWebLink(href, "markdown-link");
   };
   const onLinkPress = (href: string) => {
     if (!openMedia(href)) void tryOpenWebLink(href, "markdown-link");

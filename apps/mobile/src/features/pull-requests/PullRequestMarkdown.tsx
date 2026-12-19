@@ -29,6 +29,7 @@ import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { markdownImageSources } from "../../lib/markdownImageSources";
 import { isThirdPartyMediaUrl } from "../../lib/thirdPartyMedia";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { markdownReferenceDefinitions } from "../../lib/markdownDocument";
 import { FilePreviewGallery, useFilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { pullRequestImageSource } from "./pullRequestMediaSource";
@@ -259,9 +260,13 @@ function PullRequestMarkdownContent(props: {
         textStyle={styles.nativeTextStyle}
         onLinkPress={openLink}
         renderImage={renderImage}
-        onImagePress={(href) =>
-          setPreview(pullRequestImageSource(resolveMediaUrl(href), mediaContext))
-        }
+        onImagePress={(href) => {
+          const source = pullRequestImageSource(resolveMediaUrl(href), mediaContext);
+          // An image no machine fetches would come from its host: the tap opens its link instead.
+          if ("uri" in source && isThirdPartyMediaUrl(source.uri)) {
+            void tryOpenWebLink(source.uri, "pull-request");
+          } else setPreview(source);
+        }}
         onTaskListItemPress={props.onTaskListItemPress}
       />
       <FilePreviewModal source={preview} onRequestClose={() => setPreview(null)} />
