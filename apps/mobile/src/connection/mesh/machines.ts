@@ -12,7 +12,7 @@ import { msg } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
-import { MeshFollowerService, type PendingMachine } from "./follower";
+import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
 import { readUnsentCounts, unsentSummary } from "./unsent";
 
 /**
@@ -114,7 +114,7 @@ export const turnOnMesh = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
-/** The environments a reset of this phone's identity deletes, to count before asking. */
+/** The bindings a reset of this phone's identity deletes, to count before asking. */
 export const meshResetTargets = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.resetTargets",
   scheduler,
@@ -132,12 +132,12 @@ export const resetMeshIdentity = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.resetIdentity",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.resetIdentity")(function* (expected: ReadonlyArray<EnvironmentId>) {
+  execute: Effect.fn("mesh.resetIdentity")(function* (expected: ReadonlyArray<MeshBinding>) {
     return yield* (yield* MeshFollowerService).resetIdentity(expected);
   }),
 });
 
-/** The environments acknowledging a state reset deletes: machines Mesh Core no longer pairs. */
+/** The bindings acknowledging a state reset deletes: machines Mesh Core no longer pairs. */
 export const meshStateResetTargets = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.stateResetTargets",
   scheduler,
@@ -153,7 +153,7 @@ export const acknowledgeMeshStateReset = createRuntimeCommand(connectionAtomRunt
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
   execute: Effect.fn("mesh.acknowledgeStateReset")(function* (
-    expected: ReadonlyArray<EnvironmentId>,
+    expected: ReadonlyArray<MeshBinding>,
   ) {
     return yield* (yield* MeshFollowerService).acknowledgeStateReset(expected);
   }),

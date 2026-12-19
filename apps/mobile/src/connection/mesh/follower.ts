@@ -89,6 +89,12 @@ export interface PendingMachine {
   };
 }
 
+/** A stored binding as a destructive command names it: the machine and the environment it holds. */
+export interface MeshBinding {
+  readonly instanceId: string;
+  readonly environmentId: EnvironmentId;
+}
+
 /** A command would delete more than the user was told: they are asked again. */
 export class MeshTargetsChangedError extends Schema.TaggedError<MeshTargetsChangedError>()(
   "MeshTargetsChangedError",
@@ -241,13 +247,14 @@ export interface MeshFollower {
   readonly turnOff: Effect.Effect<void, MeshNativeCallError>;
   readonly turnOn: Effect.Effect<void, MeshNativeCallError>;
   /** The environments a reset of this phone's identity deletes: every stored binding's. */
-  readonly resetTargets: Effect.Effect<ReadonlyArray<EnvironmentId>>;
+  readonly resetTargets: Effect.Effect<ReadonlyArray<MeshBinding>>;
   /**
-   * Every machine stopped, the phone's identity reset, then every binding forgotten. `expected` is
-   * what the user was told it deletes: a binding beyond it fails the command, with nothing done.
+   * Every machine stopped, the phone's identity reset, then the bindings the user was told of
+   * forgotten, and only those, each as it was (a machine's environment, or a retired one). A
+   * binding beyond them at the start fails the command, with nothing done.
    */
   readonly resetIdentity: (
-    expected: ReadonlyArray<EnvironmentId>,
+    expected: ReadonlyArray<MeshBinding>,
   ) => Effect.Effect<
     void,
     | MeshTargetsChangedError
@@ -259,10 +266,10 @@ export interface MeshFollower {
    * The environments acknowledging a state reset deletes: the bindings of machines Mesh Core no
    * longer pairs (the reset dropped their pairings), not those paired since.
    */
-  readonly stateResetTargets: Effect.Effect<ReadonlyArray<EnvironmentId>, MeshNativeCallError>;
+  readonly stateResetTargets: Effect.Effect<ReadonlyArray<MeshBinding>, MeshNativeCallError>;
   /** Those bindings forgotten, then the reset acknowledged; `expected` as for `resetIdentity`. */
   readonly acknowledgeStateReset: (
-    expected: ReadonlyArray<EnvironmentId>,
+    expected: ReadonlyArray<MeshBinding>,
   ) => Effect.Effect<
     void,
     | MeshTargetsChangedError
@@ -1963,18 +1970,29 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     Effect.map((current) => [...current.machines, ...current.retired]),
   );
 
-  /** Fails, with nothing done, when the command would delete an environment the user was not told of. */
-  const within = (
-    targets: ReadonlyArray<RetiredBinding | StoredMachine>,
-    expected: ReadonlyArray<EnvironmentId>,
-  ) =>
-    targets.every((binding) => expected.includes(binding.environmentId))
+  const sameBinding = (a: MeshBinding) => (b: MeshBinding) =>
+    a.instanceId === b.instanceId && a.environmentId === b.environmentId;
+  const toTarget = ({ instanceId, environmentId }: MeshBinding): MeshBinding => ({
+    instanceId,
+    environmentId,
+  });
+
+  /** Fails, with nothing done, when the command would delete a binding the user was not told of. */
+  const within = (targets: ReadonlyArray<MeshBinding>, expected: ReadonlyArray<MeshBinding>) =>
+    targets.every((binding) => expected.some(sameBinding(binding)))
       ? Effect.void
       : Effect.fail(new MeshTargetsChangedError());
 
+  /**
+   * Only the bindings the user was told of, each still held as it was: one a machine took over
+   * meanwhile, or learned since, is another binding and stays.
+   */
+  const confirmedIn = (expected: ReadonlyArray<MeshBinding>) => (binding: MeshBinding) =>
+    expected.some(sameBinding(binding));
+
   const resetTargets: MeshFollower["resetTargets"] = Effect.gen(function* () {
     yield* ensureSeeded(1);
-    return (yield* storedBindings).map((binding) => binding.environmentId);
+    return (yield* storedBindings).map(toTarget);
   });
 
   const resetIdentity: MeshFollower["resetIdentity"] = Effect.fn("mobile.mesh.resetIdentity")(
@@ -1998,7 +2016,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               (error) => Effect.logWarning("The Mesh identity reset did not finish", error),
             ),
           );
-          yield* forgetBindings(() => true);
+          yield* forgetBindings(confirmedIn(expected));
         }),
       );
     },
@@ -2012,7 +2030,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   const stateResetTargets: MeshFollower["stateResetTargets"] = Effect.gen(function* () {
     yield* ensureSeeded(1);
-    return (yield* unpairedBindings).map((binding) => binding.environmentId);
+    return (yield* unpairedBindings).map(toTarget);
   });
 
   const acknowledgeStateReset: MeshFollower["acknowledgeStateReset"] = Effect.fn(
@@ -2027,11 +2045,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.gen(function* () {
         const gone = yield* unpairedBindings;
         yield* within(gone, expected);
-        const goneIds = new Set(gone.map((binding) => binding.environmentId));
+        const chosen = (binding: MeshBinding) =>
+          gone.some(sameBinding(binding)) && confirmedIn(expected)(binding);
         for (const machine of (yield* Ref.get(document)).machines) {
-          if (goneIds.has(machine.environmentId)) yield* stopForwarding(machine);
+          if (chosen(machine)) yield* stopForwarding(machine);
         }
-        yield* forgetBindings((binding) => goneIds.has(binding.environmentId));
+        yield* forgetBindings(chosen);
       }),
     );
     yield* call(() => native.acknowledgeStateReset());

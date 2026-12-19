@@ -81,6 +81,8 @@ interface Fake {
   pairedNow?: ReadonlyArray<string>;
   /** What the node itself reports as online. */
   onlineNow?: ReadonlyArray<string>;
+  /** Awaited inside the identity reset, before it commits. */
+  duringReset?: () => Promise<void>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
   keptReplacements?: number;
   /** Listeners still forwarding from before (a JavaScript reload keeps native listeners as they are). */
@@ -213,6 +215,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     },
     reset: async () => {
       calls.push("reset");
+      await fake.duringReset?.();
       if (fake.resetFails === "key_locked") throw nativeFailure("key_locked");
       grants.clear();
       forwarding.clear();
@@ -3344,7 +3347,9 @@ describe("the Mesh route follower", () => {
           ]);
           // Mesh Core no longer pairs A: nothing of it is forgotten there.
           expect(driver.calls).not.toContain("forget a");
-          yield* until(changes, `resume ${envA}`);
+          // Resumed on B's own registration, once B forwards.
+          do yield* until(changes, `resume ${envA}`);
+          while (!driver.forwarding.has(B));
           expect((yield* SubscriptionRef.get(follower.pending)).has(B)).toBe(false);
         }),
     ),
@@ -3375,7 +3380,8 @@ describe("the Mesh route follower", () => {
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
           ]);
-          yield* until(changes, `resume ${envA}`);
+          do yield* until(changes, `resume ${envA}`);
+          while (!driver.forwarding.has(B));
         }),
     ),
   );
@@ -3408,7 +3414,10 @@ describe("the Mesh route follower", () => {
       ({ follower, driver, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
-          yield* follower.resetIdentity([envA, envB]);
+          yield* follower.resetIdentity([
+            { instanceId: A, environmentId: envA },
+            { instanceId: A, environmentId: envB },
+          ]);
           expect(driver.calls).toContain("reset");
           expect(current()).toEqual({ machines: [], retired: [] });
           expect([...cleaned].sort()).toEqual([envA, envB].sort());
@@ -3421,7 +3430,9 @@ describe("the Mesh route follower", () => {
     run(fake({ resetFails: "key_locked" }), stored(), ({ follower, changes, stored: current }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        const failed = yield* follower.resetIdentity([envA]).pipe(Effect.flip);
+        const failed = yield* follower
+          .resetIdentity([{ instanceId: A, environmentId: envA }])
+          .pipe(Effect.flip);
         expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "key_locked" });
         expect(current().machines).toEqual(stored().machines);
         yield* until(changes, `resume ${envA}`);
@@ -3434,7 +3445,7 @@ describe("the Mesh route follower", () => {
     return run(fake({ cleaned }), stored(), ({ follower, driver, changes, stored: current }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        yield* follower.acknowledgeStateReset([envA]);
+        yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
         expect(current()).toEqual({ machines: [], retired: [] });
         expect(cleaned.has(envA)).toBe(true);
         expect(driver.calls.at(-1)).toBe("acknowledge");
@@ -3661,8 +3672,10 @@ describe("the Mesh route follower", () => {
       ({ follower, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* untilAll(changes, [`resume ${envA}`, `resume ${envC}`]);
-          expect(yield* follower.stateResetTargets).toEqual([envA]);
-          yield* follower.acknowledgeStateReset([envA]);
+          expect(yield* follower.stateResetTargets).toEqual([
+            { instanceId: A, environmentId: envA },
+          ]);
+          yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
           expect(current().machines).toEqual([
             { instanceId: C, environmentId: envC, label: "Laptop", enabled: true },
           ]);
@@ -3691,7 +3704,7 @@ describe("the Mesh route follower", () => {
       ({ follower, changes, stored: current }) =>
         Effect.gen(function* () {
           yield* until(changes, `resume ${envA}`);
-          yield* follower.resetIdentity([envA]);
+          yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }]);
           expect(current()).toEqual({ machines: [], retired: [] });
           expect(cleaned.has(envA)).toBe(true);
         }),
@@ -3721,4 +3734,57 @@ describe("the Mesh route follower", () => {
         }),
     ),
   );
+
+  it.effect("keeps a machine learned while the identity reset runs", () => {
+    let started: () => void = () => undefined;
+    let finish: () => void = () => undefined;
+    const resetStarted = new Promise<void>((resolve) => (started = resolve));
+    const resetHeld = new Promise<void>((resolve) => (finish = resolve));
+    let learnB: () => void = () => undefined;
+    const descriptorB = new Promise<void>((resolve) => (learnB = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: async (instanceId) => {
+          if (instanceId !== B) return descriptor(envA, "Studio");
+          await descriptorB;
+          return descriptor(envB, "Laptop");
+        },
+        session: (instanceId) =>
+          instanceId === A ? Promise.resolve(guardedGrant) : new Promise(() => undefined),
+        duringReset: () => {
+          started();
+          return resetHeld;
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes, saves, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "laptop" },
+          ]);
+          // The user was told of A's environment only.
+          const resetting = yield* follower
+            .resetIdentity([{ instanceId: A, environmentId: envA }])
+            .pipe(Effect.forkChild);
+          yield* Effect.promise(() => resetStarted);
+          // B is learned while the reset runs.
+          learnB();
+          let latest = yield* Queue.take(saves);
+          while (!latest.machines.some((machine) => machine.instanceId === B))
+            latest = yield* Queue.take(saves);
+          finish();
+          yield* Fiber.join(resetting);
+          expect(current().machines).toEqual([
+            { instanceId: B, environmentId: envB, label: "Laptop", enabled: true },
+          ]);
+        }),
+    );
+  });
 });

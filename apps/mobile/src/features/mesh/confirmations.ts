@@ -91,14 +91,17 @@ export function confirmForgetUnregistered(machine: string, onConfirm: () => void
   );
 }
 
-/** The waiting machine inherits the older record's cached threads, drafts and outbox. */
+/**
+ * The waiting machine inherits the older record's cached threads, drafts and outbox, and this phone
+ * stops trusting the older record's pairing: both are said before.
+ */
 export function confirmHandOver(machine: string, holder: string, onConfirm: () => void): void {
   ask(
     m(msg("Use the older record's data?")),
     m(
-      msg`${{ machine }} takes over the cached threads, drafts and outbox this phone keeps for ${{ holder }}. Do this only if it is the same machine, reset or reinstalled.`,
+      msg`${{ machine }} takes over the cached threads, drafts and outbox this phone keeps for ${{ holder }}, and this phone forgets any pairing it still has with ${{ holder }}. ${{ holder }} keeps this phone's grant until you revoke it there. Do this only if it is the same machine, reset or reinstalled.`,
     ),
-    m(msg("Use its data")),
+    m(msg("Use its data and forget the old pairing")),
     onConfirm,
     false,
   );

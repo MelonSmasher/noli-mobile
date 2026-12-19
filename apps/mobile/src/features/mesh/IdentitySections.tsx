@@ -48,10 +48,10 @@ export function StateResetSection(props: {
           // Counted from what the follower would delete, and only that is deleted: anything
           // more by the time it runs fails it, and the user is asked again.
           void commands.run("acknowledge", async () => {
-            const environmentIds = await settled(targets(undefined));
+            const bindings = await settled(targets(undefined));
             await confirmStateResetAcknowledged(
-              environmentIds,
-              () => void commands.run("acknowledge", () => settled(acknowledge(environmentIds))),
+              bindings.map((binding) => binding.environmentId),
+              () => void commands.run("acknowledge", () => settled(acknowledge(bindings))),
             );
           })
         }
@@ -85,10 +85,10 @@ export function IdentitySection(props: {
         disabled={commands.busy !== null || status === null}
         onPress={() =>
           void commands.run("reset", async () => {
-            const environmentIds = await settled(targets(undefined));
+            const bindings = await settled(targets(undefined));
             await confirmResetIdentity(
-              environmentIds,
-              () => void commands.run("reset", () => settled(reset(environmentIds))),
+              bindings.map((binding) => binding.environmentId),
+              () => void commands.run("reset", () => settled(reset(bindings))),
             );
           })
         }
