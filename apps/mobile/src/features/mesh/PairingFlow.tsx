@@ -29,10 +29,10 @@ export interface PairingFlowProps {
    */
   readonly onDone: (pairing: Pairing) => void;
   /**
-   * Called with each step the flow moves to, the first on mount, so a frame can follow along;
-   * see `PairingFlowStep`.
+   * Called with each step the flow moves to, the first on mount, so a frame can follow along (see
+   * `PairingFlowStep`). With `ended`, `outcome` says how, and a new ending is reported again.
    */
-  readonly onStep?: (step: PairingFlowStep) => void;
+  readonly onStep?: (step: PairingFlowStep, outcome?: PairingOutcome) => void;
   /**
    * Scanning a machine's pairing code. The machine list offers "Scan a pairing code" only when
    * this is set.
@@ -64,13 +64,20 @@ export function PairingFlow({ onDone, onStep, onScanCode, onEndedDone }: Pairing
   const step = pairingStep({ stage: view.stage, outcomes, started, confirmed });
   const doneRequest = step.step === "done" ? step.pairing.request_id : null;
   const reported = flowStepOf(step);
+  const ending =
+    step.step === "ended" ? `${step.outcome.kind}:${step.outcome.pairing.request_id}` : null;
 
   // Before onDone: a frame hears "done" first, then the pairing.
-  const report = useEffectEvent((at: PairingFlowStep) => onStep?.(at));
+  // `ending` names the ending, so a new one is reported though the step is still `ended`.
+  const report = useEffectEvent((at: PairingFlowStep, _ending: string | null) => {
+    if (onStep === undefined) return;
+    if (step.step === "ended") onStep(at, step.outcome);
+    else onStep(at);
+  });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tells the frame each step the flow moves to, so it can follow along
   useEffect(() => {
-    report(reported);
-  }, [reported]);
+    report(reported, ending);
+  }, [reported, ending]);
 
   // Once per pairing, even if status drops it and brings it back while the frame stays.
   const finished = useRef<string | null>(null);
