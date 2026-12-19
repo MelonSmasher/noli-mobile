@@ -64,8 +64,14 @@ export interface MeshNative {
   readonly disconnect: () => Promise<void>;
   readonly reset: () => Promise<void>;
   readonly acknowledgeStateReset: () => Promise<void>;
-  /** The instances Mesh Core pairs, read from the node, not the status stream. */
-  readonly paired: () => Promise<ReadonlyArray<string>>;
+  /**
+   * Read from the node, not the status stream: the instances Mesh Core pairs, and those its last
+   * discovery found online (stale or empty until one ran, so it can only ever refuse).
+   */
+  readonly presence: () => Promise<{
+    readonly paired: ReadonlyArray<string>;
+    readonly online: ReadonlyArray<string>;
+  }>;
 }
 
 /**
@@ -253,7 +259,7 @@ export interface MeshFollower {
   readonly resetIdentity: (
     expected: ReadonlyArray<MeshBinding>,
   ) => Effect.Effect<
-    void,
+    "done" | "leftover",
     | MeshTargetsChangedError
     | MeshNativeCallError
     | MeshMachineStoreError
@@ -2010,7 +2016,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         });
         yield* stillForeground;
         if (forwardedDial === undefined) yield* ensureStarted;
-        const paired = yield* call(() => native.paired());
+        const { paired, online } = yield* call(() => native.presence());
         if (!paired.includes(instanceId)) {
           return yield* new MeshHandOverError({ reason: "not_waiting" });
         }
@@ -2028,9 +2034,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         }
         // Then the holder. One that answered after the claim was made is another machine
         // answering beside it; one that answered only before may be this one before its reset.
+        // A claim with no date (none should be) counts as made before any answer.
         const answeredSince = () =>
-          (answeredAt.get(holderInstanceId) ?? 0) > (claimedAt.get(instanceId)?.at ?? Infinity);
+          (answeredAt.get(holderInstanceId) ?? 0) > (claimedAt.get(instanceId)?.at ?? -1);
         if (answeredSince()) return yield* new MeshHandOverError({ reason: "holder_online" });
+        // A holder Mesh Core no longer pairs cannot be asked, so what discovery last found is
+        // the one sign of it: found online, it is another machine.
+        if (!paired.includes(holderInstanceId) && online.includes(holderInstanceId)) {
+          return yield* new MeshHandOverError({ reason: "holder_online" });
+        }
         if ((yield* probeHolder(holderInstanceId)) === "answers") {
           yield* answered(holderInstanceId);
           return yield* new MeshHandOverError({ reason: "holder_online" });
@@ -2176,7 +2188,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     function* (expected) {
       yield* requireSeeded;
       const instances = (yield* Ref.get(document)).machines.map((machine) => machine.instanceId);
-      yield* holdingAll(
+      return yield* holdingAll(
         instances,
         Effect.gen(function* () {
           yield* within(yield* storedBindings, expected);
@@ -2193,16 +2205,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               (error) => Effect.logWarning("The Mesh identity reset did not finish", error),
             ),
           );
-          // The reset has happened: a removal that does not finish stays listed and is tried again
-          // later, so it is not the user's to repeat.
-          // A save that fails leaves the old bindings stored, shown as no longer paired, for
-          // Forget: the reset itself is done, and repeating it would reset the new identity.
-          yield* forgetBindings(confirmedIn(expected)).pipe(
+          // A new identity starts with Mesh on, as the node does.
+          yield* Ref.set(off, false);
+          // The reset has happened, so it is not the user's to repeat: a removal that does not
+          // finish stays listed and is tried again; a save that fails leaves the old bindings,
+          // shown as no longer paired, and says so (`leftover`) for the user to forget them.
+          return yield* forgetBindings(confirmedIn(expected)).pipe(
+            Effect.as("done" as const),
             Effect.catchTags({
               PlatformEnvironmentRemovalError: (error) =>
-                warnRarely("A Mesh removal after the reset did not finish yet", error),
+                warnRarely("A Mesh removal after the reset did not finish yet", error).pipe(
+                  Effect.as("done" as const),
+                ),
               MeshMachineStoreError: (error) =>
-                warnRarely("The Mesh bindings after the reset could not be saved", error),
+                warnRarely("The Mesh bindings after the reset could not be saved", error).pipe(
+                  Effect.as("leftover" as const),
+                ),
             }),
           );
         }),
@@ -2212,7 +2230,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
-    const paired = new Set(yield* call(() => native.paired()));
+    const paired = new Set((yield* call(() => native.presence())).paired);
     return (yield* storedBindings).filter((binding) => !paired.has(binding.instanceId));
   });
 
@@ -2259,6 +2277,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* ensureStarted) === undefined) {
       return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });
     }
+    yield* Ref.set(off, false);
     yield* followAll;
   }).pipe(Effect.withSpan("mobile.mesh.start"));
 

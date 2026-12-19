@@ -79,6 +79,10 @@ interface Fake {
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
   pairedNow?: ReadonlyArray<string>;
+  /** Disconnecting the node fails. */
+  disconnectFails?: boolean;
+  /** What the node's last discovery found online. */
+  onlineNow?: ReadonlyArray<string>;
   /** What the node reports as paired at each of its next reads, in turn. */
   pairedSequence?: Array<ReadonlyArray<string>>;
   /** Awaited inside the identity reset, before it commits. */
@@ -209,6 +213,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     },
     disconnect: async () => {
       calls.push("disconnect");
+      if (fake.disconnectFails === true) throw nativeFailure("busy");
       // Every listener refuses, as the native fence does.
       grants.clear();
       forwarding.clear();
@@ -225,8 +230,11 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push("acknowledge");
     },
     // The node's own view: what was last emitted, unless the test says otherwise.
-    paired: async () =>
-      fake.pairedSequence?.shift() ?? fake.pairedNow ?? (paired === null ? [] : [...paired]),
+    presence: async () => ({
+      paired:
+        fake.pairedSequence?.shift() ?? fake.pairedNow ?? (paired === null ? [] : [...paired]),
+      online: fake.onlineNow ?? [],
+    }),
   };
   return {
     native,
@@ -4572,7 +4580,9 @@ describe("the Mesh route follower", () => {
         stored(),
         ({ follower, driver, stored: current }) =>
           Effect.gen(function* () {
-            yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }]);
+            expect(yield* follower.resetIdentity([{ instanceId: A, environmentId: envA }])).toBe(
+              "leftover",
+            );
             expect(driver.calls).toContain("reset");
             // Left for Forget, shown as no longer paired.
             expect(current().machines).toEqual(stored().machines);
@@ -4636,4 +4646,82 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("blames the waiting machine when it is the one that cannot be reached", () => {
+    let readsOfB = 0;
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) => {
+          if (instanceId === A) return Promise.reject(nativeFailure("unavailable"));
+          readsOfB += 1;
+          return readsOfB === 1
+            ? Promise.resolve(descriptor(envA, "Studio"))
+            : Promise.reject(nativeFailure("unavailable"));
+        },
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({
+            _tag: "MeshHandOverError",
+            reason: "claimant_unreachable",
+          });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    );
+  });
+
+  it.effect("hands nothing over from an unpaired older machine that discovery found online", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+        // Mesh Core pairs only B; A, unpaired, was found online by the last discovery.
+        onlineNow: [A, B],
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    ),
+  );
+
+  it.effect("follows every machine again when Mesh could not be turned off", () =>
+    run(fake({ disconnectFails: true }), stored(), ({ follower, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        const failed = yield* follower.turnOff.pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "busy" });
+        yield* until(changes, `resume ${envA}`);
+      }),
+    ),
+  );
 });

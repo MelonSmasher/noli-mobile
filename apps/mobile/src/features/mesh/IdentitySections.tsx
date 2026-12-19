@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import {
@@ -88,7 +89,17 @@ export function IdentitySection(props: {
             const bindings = await settled(targets(undefined));
             await confirmResetIdentity(
               bindings.map((binding) => binding.environmentId),
-              () => void commands.run("reset", () => settled(reset(bindings))),
+              () =>
+                void commands.run("reset", async () => {
+                  // Done, but what this phone keeps for the old machines could not be deleted:
+                  // said now, since they stay listed as no longer paired.
+                  if ((await settled(reset(bindings))) === "leftover") {
+                    Dialog.alert(
+                      gt`This phone's identity was reset`,
+                      gt`What it keeps for your earlier machines could not be deleted yet. Forget each of them below before you pair it again.`,
+                    );
+                  }
+                }),
             );
           })
         }
