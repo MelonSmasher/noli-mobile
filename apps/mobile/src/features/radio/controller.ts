@@ -194,8 +194,9 @@ export class RadioController {
   }
 
   setVolume(value: number): void {
-    const volume = Math.round(Math.max(0, Math.min(100, value)));
-    this.updateSettings({ volume });
+    const { volume } = this.updateSettings({
+      volume: Math.round(Math.max(0, Math.min(100, value))),
+    });
     this.fader.set(outputGain(volume, this.snapshot.ducked));
   }
 
@@ -210,8 +211,10 @@ export class RadioController {
   favorite(station: Station): void {
     const clean = cleanStation(station);
     if (!clean) return;
-    const favorites = toggleFavorite(this.snapshot.settings.favorites, clean);
-    this.updateSettings({ favorites });
+    const { favorites } = this.updateSettings({
+      favorites: toggleFavorite(this.snapshot.settings.favorites, clean),
+    });
+    // What was kept, which a full settings budget may have refused.
     this.engineInstance?.setQueue(
       stationQueue(favorites, this.snapshot.station).map(nativeStation),
     );

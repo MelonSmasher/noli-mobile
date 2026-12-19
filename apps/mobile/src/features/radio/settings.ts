@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: RadioSettings = {
 const FORMAT = 1;
 /** Far above 200 favourites; a larger file is not read into memory. */
 export const MAX_SETTINGS_BYTES = 256 * 1024;
+const FAVORITES_BUDGET = MAX_SETTINGS_BYTES - 8 * 1024;
 
 /**
  * Settings from their saved text. Every stored station is re-validated
@@ -95,8 +96,9 @@ export class SettingsStore {
   update(change: Partial<RadioSettings>): RadioSettings {
     const next = { ...this.current, ...change };
     const text = serializeSettings(next);
-    // A change past the budget would be dropped whole when read back, favourites and all.
-    if (text.length > MAX_SETTINGS_BYTES) {
+    // Favourites are the only list that grows; they stop short of the budget, so turning Radio
+    // off, the volume and the station (each bounded) always fit and are never dropped on reading.
+    if (change.favorites !== undefined && text.length > FAVORITES_BUDGET) {
       this.report("Radio settings are full; the change was not saved", text.length);
       return this.current;
     }

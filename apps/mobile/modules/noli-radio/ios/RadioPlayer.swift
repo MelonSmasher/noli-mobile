@@ -156,19 +156,14 @@ final class RadioPlayer {
         deactivateSession()
     }
 
-    /// Radio turned off: stop, forget the station and queue, and turn the remote commands off, so
-    /// neither the lock screen nor a headset can start a stream until JavaScript plays again.
+    /// Radio turned off: stop, and forget the station and queue, so neither the lock screen nor a
+    /// headset can start a stream until JavaScript plays again.
     func disable() {
-        stop()
+        // A stopped radio holds no session or Now Playing; leave read aloud's alone. The command
+        // centre is shared with read aloud too: with no station, `handle` answers nothing.
+        if state.status != .stopped { stop() }
         queue = []
         update(.stop) { $0.station = nil }
-        let center = MPRemoteCommandCenter.shared()
-        for command in [
-            center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
-            center.nextTrackCommand, center.stopCommand
-        ] {
-            command.isEnabled = false
-        }
     }
 
     /// The station after the current one in the queue, as remote Next plays it.

@@ -280,7 +280,7 @@ object RadioEngine {
      * Next has nothing to start until JavaScript plays again.
      */
     fun disable() {
-        stop()
+        if (state.status != RadioStatus.STOPPED) stop()
         queue = emptyList()
         update(StateReason.STOP) { it.copy(station = null) }
     }

@@ -83,6 +83,10 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.timeoutIntervalForRequest = 30
         configuration.networkServiceType = .avStreaming
+        // No cookies either way, across redirects too: the radio's requests carry no credentials.
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
         delegateQueue.maxConcurrentOperationCount = 1

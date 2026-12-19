@@ -173,6 +173,10 @@ describe("settings file", () => {
     store.update({ favorites: Array.from({ length: 200 }, (_, index) => favorite(index)) });
     expect(reports).toEqual(["Radio settings are full; the change was not saved"]);
     expect(new SettingsStore(file).get().favorites).toHaveLength(50);
+    // Turning Radio on and off always fits, however full the favourites are.
+    store.update({ enabled: true });
+    expect(store.update({ enabled: false }).enabled).toBe(false);
+    expect(new SettingsStore(file).get().enabled).toBe(false);
   });
 
   it("bounds a station's fields and drops one whose id or stream URL is oversized", () => {

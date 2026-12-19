@@ -11,7 +11,9 @@ final class RadioFallbackPlayer: RadioOutput {
     private var itemObservers: [NSObjectProtocol] = []
 
     init(url: URL, volume: Float, events: @escaping (OutputEvent) -> Void) {
-        let item = AVPlayerItem(asset: AVURLAsset(url: url))
+        // An empty cookie list: AVFoundation would otherwise send the shared store's cookies.
+        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: [HTTPCookie]()])
+        let item = AVPlayerItem(asset: asset)
         player = AVPlayer(playerItem: item)
         player.volume = volume
         self.events = events
