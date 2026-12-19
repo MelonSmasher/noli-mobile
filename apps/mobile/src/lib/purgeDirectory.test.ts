@@ -68,6 +68,8 @@ describe("purging the cache directory", () => {
       "file:///cache/noli-cache/.noli-hold-3/.noli-hold",
       "file:///cache/noli-cache/noli-preview-2/",
       "file:///cache/noli-cache/noli-preview-2/old.pdf",
+      "file:///cache/noli-cache/noli-preview-2/.noli-hold-x/",
+      "file:///cache/noli-cache/noli-preview-2/.noli-hold-x/.noli-hold",
     ];
     const background = tree(paths);
     expect(purgeDirectory(background.root, () => false, { honourHoldMarkers: true })).toBe(false);

@@ -231,6 +231,12 @@ async function uploadFileBytes(
   if (fileUri === undefined && inlineDataUrl === undefined) {
     throw new Error(`'${attachment.name}' is no longer available. Attach the image again.`);
   }
+  // Staging waits for the unlock first: the purged cache directory is protected `complete`.
+  if (fileUri === undefined) {
+    await untilPurgedCacheWritable(signal).catch(() => {
+      throw new Error("Upload cancelled.");
+    });
+  }
   const file =
     fileUri === undefined
       ? new File(purgedCacheDirectoryUri(), `noli-upload-${uuidv4()}`)
@@ -239,9 +245,6 @@ async function uploadFileBytes(
   const release = fileUri === undefined ? holdWhileInUse(file.uri) : undefined;
   try {
     if (fileUri === undefined && inlineDataUrl !== undefined) {
-      await untilPurgedCacheWritable(signal).catch(() => {
-        throw new Error("Upload cancelled.");
-      });
       file.create();
       await file.write(inlineDataUrl.slice(inlineDataUrl.indexOf(",") + 1), {
         encoding: "base64",

@@ -42,6 +42,7 @@ export function purgeDirectory(
   directory: PurgeEntry,
   keep: (uri: string) => boolean,
   options: { readonly honourHoldMarkers: boolean } = { honourHoldMarkers: true },
+  depth = 0,
 ): boolean {
   let emptied = true;
   let entries: ReadonlyArray<PurgeEntry>;
@@ -52,15 +53,17 @@ export function purgeDirectory(
   }
   for (const entry of entries) {
     const uri = normalizePurgeUri(entry.uri);
+    // Native code holds only folders directly in the directory; deeper names come from elsewhere.
     const held =
       options.honourHoldMarkers &&
+      depth === 0 &&
       (uri.slice(uri.lastIndexOf("/") + 1).startsWith(HOLD_MARKER) ||
         (entry.isDirectory && holdsItself(entry)));
     if (keep(uri) || held) {
       emptied = false;
       continue;
     }
-    if (entry.isDirectory && !purgeDirectory(entry, keep, options)) {
+    if (entry.isDirectory && !purgeDirectory(entry, keep, options, depth + 1)) {
       emptied = false;
       continue;
     }

@@ -33,15 +33,7 @@ export function protectPurgedFile(uri: string): void {
 export function untilPurgedCacheWritable(signal: AbortSignal): Promise<void> {
   if (directoryUri !== undefined) return Promise.resolve();
   const { waitForProtectedData } = require("./protectedData") as typeof import("./protectedData");
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    if (signal.aborted) return abort();
-    signal.addEventListener("abort", abort, { once: true });
-    void waitForProtectedData().then(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    });
-  });
+  return waitForProtectedData(signal);
 }
 
 /** Tests only: where the purged cache directory is, and what sees each file protected. */

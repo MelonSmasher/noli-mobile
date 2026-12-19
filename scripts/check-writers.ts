@@ -101,7 +101,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "Android file write",
-    /\bFileOutputStream\b|\bRandomAccessFile\b|\bopen(?:OutputStream|FileDescriptor|AssetFileDescriptor)\(|\bgetExternalStorage(?:Directory|PublicDirectory)\b|\.(?:write|append)(?:Bytes|Text)\(|\.(?:outputStream|bufferedWriter|printWriter|renameTo|copyTo|copyRecursively|createNewFile)\(|\bFiles\.(?:write|writeString|copy|move|newOutputStream|newBufferedWriter|createFile)\b/g,
+    /\bFileOutputStream\b|\bRandomAccessFile\b|\b(?:File|Print)Writer\(|\.(?:writer|sink|appendingSink)\(|\bopen(?:OutputStream|FileDescriptor|AssetFileDescriptor)\(|\bgetExternalStorage(?:Directory|PublicDirectory)\b|\.(?:write|append)(?:Bytes|Text)\(|\.(?:outputStream|bufferedWriter|printWriter|renameTo|copyTo|copyRecursively|createNewFile)\(|\bFiles\.(?:write|writeString|copy|move|newOutputStream|newBufferedWriter|createFile)\b/g,
     [
       "FileOutputStream(file).use { }",
       "file.writeBytes(bytes)",
@@ -113,6 +113,10 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "Files.write(path, bytes)",
       'RandomAccessFile(file, "rw")',
       "resolver.openOutputStream(target)",
+      "FileWriter(file).use { }",
+      "PrintWriter(file)",
+      "file.writer()",
+      "file.sink().buffer()",
       'resolver.openFileDescriptor(uri, "w")',
       "Environment.getExternalStorageDirectory()",
     ],
@@ -157,7 +161,7 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
   ],
   [
     "native database or key-value store",
-    /\bUserDefaults\b|\bNSUserDefaults\b|\bgetSharedPreferences\b|\bPreferenceManager\b|\bDataStore\b|\bsqlite3_open(?:_v2)?\b|\bopenOrCreateDatabase\b|\bSQLiteOpenHelper\b|\bRoom\.databaseBuilder\b|\bNSPersistentContainer\b/g,
+    /\b(?:NS)?UserDefaults\b|@AppStorage\b|\bNSUbiquitousKeyValueStore\b|\bgetSharedPreferences\b|\bPreferenceManager\b|\b(?:preferences)?DataStore(?:Factory)?\b|\bsqlite3_open(?:_v2)?\b|\bopenOrCreateDatabase\b|\bSQLiteOpenHelper\b|\bRoom\.databaseBuilder\b|\bNSPersistent(?:CloudKit)?Container\b/g,
     [
       'UserDefaults.standard.set(true, forKey: "x")',
       '[[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"x"]',
@@ -166,6 +170,13 @@ const NATIVE_WRITERS: ReadonlyArray<Writer> = [
       "sqlite3_open(path, &db)",
       'context.openOrCreateDatabase("x", 0, null)',
       'Room.databaseBuilder(context, Db::class.java, "x")',
+      '@AppStorage("x") var x = false',
+      'NSUbiquitousKeyValueStore.default.set(1, forKey: "x")',
+      'val Context.settings by preferencesDataStore("x")',
+      "DataStoreFactory.create(serializer) { file }",
+      "class Helper : SQLiteOpenHelper(context, name, null, 1)",
+      'NSPersistentContainer(name: "x")',
+      'NSPersistentCloudKitContainer(name: "x")',
     ],
   ],
 ];
