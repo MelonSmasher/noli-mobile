@@ -100,12 +100,15 @@ export function createRuntimeClient(
   const errorListeners = new Set<ErrorListener>();
   let latest: StatusSnapshot | null = null;
   let polling = false;
+  /** Counts the starts that succeeded: a `not_started` asked before the latest one is stale. */
+  let starts = 0;
 
   async function poll(): Promise<void> {
     polling = true;
     try {
       while (listeners.size > 0) {
         let snapshot: StatusSnapshot;
+        const startsBefore = starts;
         try {
           const raw = await native.nextStatus(latest?.seq ?? "0");
           const seq = parseU64(raw.seq, "status seq");
@@ -113,9 +116,12 @@ export function createRuntimeClient(
         } catch (error) {
           const meshError = toMeshError(error);
           for (const listener of errorListeners) listener(meshError);
-          // Not started yet, or the node closed: stop until a new subscriber
-          // (or start) asks again. Anything else retries after a pause.
-          if (meshError.code === "not_started" || meshError.code === "handle") return;
+          // Not started yet, or the node closed: stop until a new subscriber (or start) asks again,
+          // unless a start succeeded while this call was out. Anything else retries after a pause.
+          if (meshError.code === "not_started" || meshError.code === "handle") {
+            if (starts !== startsBefore) continue;
+            return;
+          }
           await new Promise((resolve) => setTimeout(resolve, retryMs));
           continue;
         }
@@ -131,6 +137,7 @@ export function createRuntimeClient(
   return {
     start: async () => {
       const info = await meshCall(() => native.start());
+      starts += 1;
       if (listeners.size > 0 && !polling) void poll();
       return info;
     },

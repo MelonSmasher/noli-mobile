@@ -646,6 +646,23 @@ class TransportTest {
     assertEquals(MeshListenerMode.FORWARDING, transport.setForwarding(MACHINE_B, true).mode)
   }
 
+  @Test fun aForwardedDenialIsAnnouncedAfterForwardingStopped() {
+    // A forwarded dial has no caller: its denial reaches the follower even if the listener
+    // stopped forwarding while it was out.
+    val dialer = FakeDialer()
+    val events = Collections.synchronizedList(ArrayList<MeshMachineEvent>())
+    val transport = track(forwardingTransport(dialer) { events += it })
+    dialer.holdForwarded(MACHINE_A)
+    connectLoopback(transport.listeners().first().port).use { client ->
+      client.getOutputStream().write(1)
+      assertTrue(eventually { dialer.forwardedWaiting.get() == 1 })
+      transport.setForwarding(MACHINE_A, false)
+      dialer.failForwarded(MACHINE_A, MeshFailure.denied())
+      dialer.releaseForwarded(MACHINE_A)
+      assertTrue(eventually { events.map { it.reason } == listOf("denied") })
+    }
+  }
+
   @Test fun aLateDialFromBeforeAForgetIsNeverAttached() {
     val dialer = FakeDialer()
     val transport = track(forwardingTransport(dialer))

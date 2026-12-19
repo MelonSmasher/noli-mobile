@@ -462,13 +462,14 @@ public final class MeshTransport: @unchecked Sendable {
     }
 
     /// Lock held. The machine refused this phone: everything it granted
-    /// lapses (`lapse`). Returns the connections to close and, if it was
-    /// forwarding, the event to send.
-    private func deny(_ machine: Machine) -> ([MeshForwarder], MeshMachineEvent?) {
+    /// lapses (`lapse`). Returns the connections to close and the event to
+    /// send: always for a forwarded dial, which has no caller to tell, and
+    /// for an exchange only if the listener was forwarding.
+    private func deny(_ machine: Machine, announce always: Bool = false) -> ([MeshForwarder], MeshMachineEvent?) {
         let wasForwarding = machine.mode == .forwarding
         machine.mode = .refusing
         let closing = lapse(machine)
-        guard wasForwarding else { return (closing, nil) }
+        guard wasForwarding || always else { return (closing, nil) }
         return (closing, MeshMachineEvent(listener: info(machine, previousPort: nil), reason: "denied"))
     }
 
@@ -640,38 +641,63 @@ public final class MeshTransport: @unchecked Sendable {
         }.mapError(Self.failure)
         switch dialled {
         case .success(let descriptor):
-            if lock.withLock({ isCurrent(instanceId, started, generation) }) {
+            switch lock.withLock({ landing(forwarder, for: instanceId, epoch: started, generation: generation) }) {
+            case .attach:
                 forwarder.attach(descriptor)
-            } else {
+            case .keepUnbridged:
+                descriptor.close()
+            case .close:
                 // Late: a background, a refusing listener, a forget or a denial came meanwhile.
                 descriptor.close()
                 forwarder.close()
             }
         case .failure(let failure) where failure.code == "denied":
-            // A denial counts only under the grant its dial started with: a stale one
-            // must not revoke a grant the machine made since.
-            var current = false
-            var event: MeshMachineEvent?
-            var closing: [MeshForwarder] = []
-            lock.withLock {
-                guard epoch == started, let machine = machines[instanceId], machine.generation == generation else { return }
-                current = true
-                let denied = deny(machine)
-                closing = denied.0.filter { $0 !== forwarder }
-                event = denied.1
-            }
-            // The others close first, and the follower hears it, before answering this one waits a
-            // moment for its client.
-            for other in closing { other.close() }
-            if let event { onEvent(event) }
-            if current {
-                forwarder.reject(denied: true)
-            } else {
-                forwarder.close()
-            }
+            forwardedDenied(forwarder, for: instanceId, epoch: started, generation: generation)
         case .failure:
             forwarder.close()
         }
+    }
+
+    /// A forwarded dial came back denied. It counts only under the grant its dial started with: a
+    /// stale one must not revoke a grant the machine made since.
+    private func forwardedDenied(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64, generation: UInt64) {
+        var current = false
+        var event: MeshMachineEvent?
+        var closing: [MeshForwarder] = []
+        lock.withLock {
+            guard epoch == started, let machine = machines[instanceId], machine.generation == generation else { return }
+            current = true
+            let denied = deny(machine, announce: true)
+            closing = denied.0.filter { $0 !== forwarder }
+            event = denied.1
+        }
+        // The others close first, and the follower hears it, before answering this one waits a
+        // moment for its client.
+        for other in closing { other.close() }
+        if let event { onEvent(event) }
+        if current {
+            forwarder.reject(denied: true)
+        } else {
+            forwarder.close()
+        }
+    }
+
+    /// What becomes of a forwarded dial that completed.
+    private enum Landing {
+        case attach
+        /// Its listener failed meanwhile: the connection stays up, unbridged, until the follower
+        /// binds again or stops forwarding, so it never drops before the registration is suspended.
+        case keepUnbridged
+        case close
+    }
+
+    /// Lock held.
+    private func landing(_ forwarder: MeshForwarder, for instanceId: String, epoch started: UInt64, generation: UInt64) -> Landing {
+        if isCurrent(instanceId, started, generation) { return .attach }
+        guard epoch == started, let machine = machines[instanceId], machine.listener.port == 0,
+              machine.forwarders[ObjectIdentifier(forwarder)] != nil
+        else { return .close }
+        return .keepUnbridged
     }
 
     private func forget(_ forwarder: MeshForwarder, of instanceId: String) {

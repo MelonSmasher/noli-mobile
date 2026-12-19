@@ -175,6 +175,11 @@ class ExchangeTest {
       "HTTP/1.1 200 OK\rX\r\nContent-Length: 2\r\n\r\n{}",
       // Only space and tab are trimmed around a value, as on iOS.
       "HTTP/1.1 200 OK\r\nContent-Length: 2\u000C\r\n\r\n{}",
+      // Chunk extensions and trailers follow the same rules.
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;x\ny\r\n{}\r\n0\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;x\u0001\r\n{}\r\n0\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nnot a trailer\r\n\r\n",
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX : y\r\n\r\n",
     )) {
       val dialer = FakeDialer().apply { serve = { answer(it, raw) } }
       assertEquals(

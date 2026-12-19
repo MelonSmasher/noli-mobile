@@ -334,10 +334,8 @@ internal class HttpResponseParser(
     for (line in lines.drop(1)) {
       // A field name is a token right up to its colon: no folded lines, no bare CR or LF and no
       // space before the colon, any of which another reader could frame another way.
+      if (!isFieldLine(line)) throw MeshFailure.protocol("The answer has a malformed header.")
       val colon = line.indexOf(':')
-      if (hasBareLineBreak(line) || colon <= 0 || !line.substring(0, colon).all(::isTokenChar)) {
-        throw MeshFailure.protocol("The answer has a malformed header.")
-      }
       val name = line.substring(0, colon).lowercase()
       val value = line.substring(colon + 1).trim(::isSpaceOrTab)
       when (name) {
@@ -402,11 +400,14 @@ internal class HttpResponseParser(
       chunkCursor = start + length + 2
       lineScan = chunkCursor
     }
-    // Trailers, then an empty line.
+    // Trailers, read by the same rules as headers, then an empty line.
     while (true) {
       val lineEnd = nextLineEnd()
       if (lineEnd < 0) return false
       if (lineEnd == chunkCursor) return true
+      if (!isFieldLine(String(data, chunkCursor, lineEnd - chunkCursor, Charsets.ISO_8859_1))) {
+        throw MeshFailure.protocol("The answer has a malformed trailer.")
+      }
       chunkCursor = lineEnd + 2
       lineScan = chunkCursor
     }
@@ -421,6 +422,15 @@ internal class HttpResponseParser(
 
   /** A chunk-size line: hex digits, then optional extensions after a `;`. */
   private fun chunkSize(lineEnd: Int): Long {
+    // Extensions are visible ASCII, spaces and tabs only: no bare CR or LF, no control bytes.
+    for (index in chunkCursor until lineEnd) {
+      val byte = data[index].toInt() and BYTE_MASK
+      if (byte !in VISIBLE_ASCII &&
+        byte != TAB
+      ) {
+        throw MeshFailure.protocol("The answer has a malformed chunk.")
+      }
+    }
     val sizeText = String(
       data,
       chunkCursor,
@@ -436,6 +446,12 @@ internal class HttpResponseParser(
   /** HTTP's optional whitespace only (space and tab), as iOS trims it: nothing else counts. */
   private fun isSpaceOrTab(char: Char): Boolean = char == ' ' || char == '\t'
 
+  /** A field (header or trailer) line: a token name right up to its colon, and no bare CR or LF. */
+  private fun isFieldLine(line: String): Boolean {
+    val colon = line.indexOf(':')
+    return !hasBareLineBreak(line) && colon > 0 && line.substring(0, colon).all(::isTokenChar)
+  }
+
   private fun hasBareLineBreak(line: String): Boolean = line.any { it == '\r' || it == '\n' }
 
   /** RFC 9110 `tchar`. */
@@ -444,6 +460,9 @@ internal class HttpResponseParser(
 
   private companion object {
     const val TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~"
+    const val BYTE_MASK = 0xFF
+    const val TAB = 0x09
+    val VISIBLE_ASCII = 0x20..0x7E
     const val CR: Byte = 13
     const val LF: Byte = 10
     const val INITIAL_CAPACITY = 64 * 1024

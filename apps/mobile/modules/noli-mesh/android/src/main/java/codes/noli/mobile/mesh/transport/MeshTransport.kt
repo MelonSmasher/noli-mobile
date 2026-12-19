@@ -437,15 +437,19 @@ class MeshTransport(
 
   /**
    * Lock held. The machine refused this phone: everything it granted lapses
-   * ([lapse]). Returns the connections to close and, if it was forwarding,
-   * the event to send.
+   * ([lapse]). Returns the connections to close and the event to send:
+   * always for a forwarded dial, which has no caller to tell, and for an
+   * exchange only if the listener was forwarding.
    */
-  private fun deny(machine: Machine): Pair<List<MeshForwarder>, MeshMachineEvent?> {
+  private fun deny(
+    machine: Machine,
+    always: Boolean = false
+  ): Pair<List<MeshForwarder>, MeshMachineEvent?> {
     val wasForwarding = machine.mode == MeshListenerMode.FORWARDING
     machine.mode = MeshListenerMode.REFUSING
     val closing = lapse(machine)
     return closing to
-      if (wasForwarding) MeshMachineEvent(info(machine), MeshFailure.DENIED) else null
+      if (wasForwarding || always) MeshMachineEvent(info(machine), MeshFailure.DENIED) else null
   }
 
   /**
@@ -652,7 +656,7 @@ class MeshTransport(
             return@synchronized emptyList<MeshForwarder>() to null
           }
           current = true
-          deny(machine)
+          deny(machine, always = true)
         }
       // The others close first, and the follower hears it, before answering this one waits a
       // moment for its client.

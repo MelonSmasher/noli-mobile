@@ -65,7 +65,7 @@ function fakeNative() {
       throw Object.assign(new Error("open"), { code: "busy" });
     }),
     diagnostics: vi.fn(),
-    nextStatus: (after: string) => {
+    nextStatus: vi.fn((after: string) => {
       calls.push(after);
       if (!started) {
         arrived();
@@ -75,7 +75,7 @@ function fakeNative() {
       pending.push({ after, resolve, reject });
       arrived();
       return promise;
-    },
+    }),
   };
   /** A status call is waiting (a retry after a failure comes after the client's pause). */
   const waiting = () => when(() => pending.length > 0);
@@ -146,6 +146,20 @@ describe("createRuntimeClient", () => {
     expect(fake.pending).toHaveLength(0);
 
     await client.start();
+    await fake.answer("1", "disabled");
+    expect(states).toEqual(["disabled"]);
+  });
+
+  it("keeps following when a start lands while a not-started answer is on its way", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    // The first status call is out and will fail `not_started`, but only after the start succeeded.
+    const late = Promise.withResolvers<NativeStatusSnapshot>();
+    vi.mocked(fake.native.nextStatus).mockImplementationOnce(() => late.promise);
+    const states: string[] = [];
+    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    await client.start();
+    late.reject(Object.assign(new Error("not started"), { code: "not_started" }));
     await fake.answer("1", "disabled");
     expect(states).toEqual(["disabled"]);
   });

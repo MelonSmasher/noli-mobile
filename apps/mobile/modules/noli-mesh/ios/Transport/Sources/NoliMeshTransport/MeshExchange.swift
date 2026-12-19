@@ -344,9 +344,7 @@ struct HTTPResponseParser {
             for line in headers {
                 // A field name is a token right up to its colon: no folded lines, no bare CR or LF
                 // and no space before the colon, any of which another reader could frame another way.
-                guard !HTTPResponseParser.hasBareLineBreak(line), let colon = line.firstIndex(of: ":"),
-                      line[..<colon].unicodeScalars.allSatisfy(HTTPResponseParser.isTokenScalar), colon != line.startIndex
-                else {
+                guard HTTPResponseParser.isFieldLine(line), let colon = line.firstIndex(of: ":") else {
                     throw MeshFailure.protocolError("The answer has a malformed header.")
                 }
                 let name = line[..<colon].lowercased()
@@ -401,9 +399,16 @@ struct HTTPResponseParser {
             chunkCursor = start + size + 2
             lineScan = chunkCursor
         }
-        // Trailers, then an empty line.
+        return try trailersEnded()
+    }
+
+    /// Trailers, read by the same rules as headers, then an empty line: true once that line arrived.
+    private mutating func trailersEnded() throws -> Bool {
         while let lineEnd = nextLineEnd() {
             if lineEnd == chunkCursor { return true }
+            guard Self.isFieldLine(Self.latin1(data[chunkCursor..<lineEnd])) else {
+                throw MeshFailure.protocolError("The answer has a malformed trailer.")
+            }
             chunkCursor = lineEnd + 2
             lineScan = chunkCursor
         }
@@ -421,6 +426,10 @@ struct HTTPResponseParser {
 
     /// A chunk-size line: hex digits, then optional extensions after a `;`.
     private static func chunkSize(_ line: ArraySlice<UInt8>) throws -> Int {
+        // Extensions are visible ASCII, spaces and tabs only: no bare CR or LF, no control bytes.
+        guard line.allSatisfy({ (0x20...0x7E).contains($0) || $0 == 0x09 }) else {
+            throw MeshFailure.protocolError("The answer has a malformed chunk.")
+        }
         let sizePart = latin1(line).split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
         let sizeText = trimmingSpaceAndTab(sizePart)
         guard !sizeText.isEmpty, sizeText.utf8.count <= 8, sizeText.utf8.allSatisfy(isHex),
@@ -438,6 +447,12 @@ struct HTTPResponseParser {
               let last = text.lastIndex(where: { !isSpace($0) })
         else { return "" }
         return String(text[first...last])
+    }
+
+    /// A field (header or trailer) line: a token name right up to its colon, and no bare CR or LF.
+    static func isFieldLine(_ line: String) -> Bool {
+        guard !hasBareLineBreak(line), let colon = line.firstIndex(of: ":"), colon != line.startIndex else { return false }
+        return line[..<colon].unicodeScalars.allSatisfy(isTokenScalar)
     }
 
     static func hasBareLineBreak(_ line: String) -> Bool {

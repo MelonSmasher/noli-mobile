@@ -472,6 +472,49 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(lock.withLock { events.count }, 1, "one failure, one event")
     }
 
+    func testADialInFlightAcrossAFailedListenerKeepsItsConnectionUp() throws {
+        // The dial completes after the listener failed: its descriptor is dropped, but the client's
+        // connection stays up (unbridged) until the follower binds again, like the bridged ones.
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 }, "the dial has begun")
+        transport.failListenerForTests(machineA)
+        dialer.releaseForwarded(machineA)
+        XCTAssertTrue(eventually { transport.inFlight(machineA) == 0 })
+        let late = try XCTUnwrap(dialer.dials.last { $0.forwarded })
+        XCTAssertTrue(eventually { !isOpen(late.handed) }, "the late descriptor is closed, not bridged")
+        close(late.peer)
+        setReceiveTimeout(client, milliseconds: 300)
+        XCTAssertEqual(readBytes(client, count: 1).1, .timedOut, "the client's connection is still up")
+        _ = try transport.bind(machineA)
+        setReceiveTimeout(client, milliseconds: 5000)
+        XCTAssertEqual(readToEnd(client).1, .closed, "binding again closes it")
+    }
+
+    func testAForwardedDenialIsAnnouncedAfterForwardingStopped() throws {
+        // A forwarded dial has no caller: its denial reaches the follower even if the listener
+        // stopped forwarding while it was out.
+        let dialer = FakeDialer()
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
+        defer { transport.shutdown() }
+        dialer.holdForwarded(machineA)
+        let client = try connectLoopback(transport.listeners()[0].port)
+        defer { close(client) }
+        writeAll(client, [1])
+        XCTAssertTrue(eventually { dialer.forwardedWaiting == 1 })
+        _ = try transport.setForwarding(machineA, false)
+        dialer.failForwarded(machineA, with: MeshFailure.denied)
+        dialer.releaseForwarded(machineA)
+        XCTAssertTrue(eventually { lock.withLock { events.map(\.reason) } == ["denied"] })
+    }
+
     func testBindingAgainBeforeTheFailureIsHeardStillDropsTheGrant() throws {
         // The listener dies, but the transport hears of it only after the follower bound again.
         let dialer = FakeDialer()
