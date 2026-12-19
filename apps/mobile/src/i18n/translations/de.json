@@ -10011,6 +10011,11 @@
   "ccebb91c05069165": "Geteilte Inhalte konnten nicht importiert werden.",
   "25db7d1981068f6c": ["Noli konnte ", ["names"], " nicht übernehmen: zu groß oder nicht lesbar."],
   "df7e0cc2f2736610": "Die geteilten Dateien konnten nicht gespeichert werden. Die Freigabe bleibt erhalten; versuche es erneut.",
+  "f6b69f692f26757e": [
+    "Noli konnte ",
+    ["names"],
+    " nicht importieren. Die Freigabe bleibt erhalten; versuche es erneut."
+  ],
   "e35396ecf826c594": "Geteilte Inhalte konnten nicht importiert werden",
   "ec23b9388c0fc60f": "Freigabe verwerfen",
   "e1b165f1d98ec781": "Einige geteilte Inhalte wurden übersprungen",

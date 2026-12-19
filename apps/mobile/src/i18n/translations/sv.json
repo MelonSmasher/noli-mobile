@@ -9943,6 +9943,11 @@
     ": för stor eller gick inte att läsa."
   ],
   "df7e0cc2f2736610": "De delade filerna kunde inte sparas. Delningen finns kvar; försök igen.",
+  "f6b69f692f26757e": [
+    "Noli kunde inte importera ",
+    ["names"],
+    ". Delningen finns kvar; försök igen."
+  ],
   "e35396ecf826c594": "Kunde inte importera delat innehåll",
   "ec23b9388c0fc60f": "Släng delningen",
   "e1b165f1d98ec781": "Visst delat innehåll hoppades över",

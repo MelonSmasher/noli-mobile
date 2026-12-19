@@ -11030,6 +11030,11 @@
     ": plik jest za duży lub nie można go odczytać."
   ],
   "df7e0cc2f2736610": "Nie udało się zapisać udostępnionych plików. Udostępnienie zostało zachowane; spróbuj ponownie.",
+  "f6b69f692f26757e": [
+    "Noli nie mogło zaimportować ",
+    ["names"],
+    ". Udostępnienie zostało zachowane; spróbuj ponownie."
+  ],
   "e35396ecf826c594": "Nie udało się zaimportować udostępnionej treści",
   "ec23b9388c0fc60f": "Odrzuć udostępnienie",
   "e1b165f1d98ec781": "Część udostępnionej treści została pominięta",

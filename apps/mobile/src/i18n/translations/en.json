@@ -9888,6 +9888,7 @@
     ": it is too large or could not be read."
   ],
   "df7e0cc2f2736610": "The shared files could not be saved. The share is kept; try again.",
+  "f6b69f692f26757e": ["Noli could not import ", ["names"], ". The share is kept; try again."],
   "e35396ecf826c594": "Could not import shared content",
   "ec23b9388c0fc60f": "Discard share",
   "e1b165f1d98ec781": "Some shared content was skipped",

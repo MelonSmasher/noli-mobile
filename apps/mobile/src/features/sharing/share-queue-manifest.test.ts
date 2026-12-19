@@ -140,7 +140,25 @@ describe("planning the queue", () => {
     const automatic = plan(folders);
     expect(automatic.next?.folder).toBe("later");
     expect(automatic.waiting).toBe(1);
-    const retry = planShareQueue(folders, NOW, (folder) => folder, { includeParked: true });
-    expect(retry.next?.folder).toBe("stuck");
+    const launch = (shares: typeof folders) =>
+      planShareQueue(shares, NOW, (folder) => folder, { includeParked: true });
+    // At launch a share just sent comes first; the parked one is tried once nothing else waits.
+    expect(launch(folders).next?.folder).toBe("later");
+    expect(launch(folders.slice(0, 1)).next?.folder).toBe("stuck");
+  });
+
+  it("retries only the share that failed", () => {
+    const folders = [
+      { name: "old-stuck", modifiedMs: NOW, manifest: manifest("old-stuck", 1), parked: true },
+      { name: "failed", modifiedMs: NOW, manifest: manifest("failed", 2), parked: true },
+      { name: "later", modifiedMs: NOW, manifest: manifest("later", 3), parked: false },
+    ];
+    const retry = (only: string) =>
+      planShareQueue(folders, NOW, (folder) => folder, { includeParked: false, only });
+    expect(retry("failed").next?.folder).toBe("failed");
+    expect(retry("later").next?.folder).toBe("later");
+    // Gone since (discarded, or imported by another read): nothing to retry.
+    expect(retry("gone").next).toBeNull();
+    expect(retry("gone").waiting).toBe(1);
   });
 });

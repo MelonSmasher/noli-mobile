@@ -126,6 +126,14 @@ export const ABANDONED_PARTIAL_MS = 60 * 60 * 1000;
 /** A share whose manifest this version cannot read is kept this long, for an update that can. */
 export const UNREADABLE_SHARE_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Which shares a read of the queue may import. */
+export interface QueueRead {
+  /** Parked shares too, when no other share is waiting (at launch). */
+  readonly includeParked: boolean;
+  /** Only this folder's share, parked or not (the user's Retry of a share that failed). */
+  readonly only?: string;
+}
+
 export interface QueuePlan {
   /** The oldest share to import now, with its folder's name. */
   readonly next: { readonly folder: string; readonly share: QueuedShare } | null;
@@ -145,9 +153,11 @@ export function planShareQueue(
   folders: ReadonlyArray<QueueFolder>,
   nowMs: number,
   directoryUri: (folder: string) => string,
-  options: { readonly includeParked: boolean } = { includeParked: false },
+  read: QueueRead = { includeParked: false },
 ): QueuePlan {
   let next: QueuePlan["next"] = null;
+  // The oldest parked share, taken only when no other share waits: a share just sent comes first.
+  let nextParked: QueuePlan["next"] = null;
   const remove: string[] = [];
   let waiting = 0;
   for (const folder of folders) {
@@ -167,10 +177,19 @@ export function planShareQueue(
       continue;
     }
     if (!folder.parked) waiting += 1;
-    if (folder.parked && !options.includeParked) continue;
+    if (read.only !== undefined && folder.name !== read.only) continue;
+    if (folder.parked && read.only === undefined) {
+      if (
+        read.includeParked &&
+        (nextParked === null || share.createdMs < nextParked.share.createdMs)
+      ) {
+        nextParked = { folder: folder.name, share };
+      }
+      continue;
+    }
     if (next === null || share.createdMs < next.share.createdMs) {
       next = { folder: folder.name, share };
     }
   }
-  return { next, remove, waiting };
+  return { next: next ?? nextParked, remove, waiting };
 }
