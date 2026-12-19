@@ -127,10 +127,17 @@ export const followServerUpdate = <R>(
     refusedVersion !== undefined &&
     refusedVersion !== "" &&
     view.status.version !== refusedVersion;
+  // An ask the app's return to the foreground cancelled is asked once more, after it settled.
+  const firstAsk = ask.pipe(
+    Effect.filterOrElse(
+      (view) => view._tag !== "unanswered" || view.code !== "cancelled",
+      () => Effect.sleep(SERVER_UPDATE_POLL_INTERVAL).pipe(Effect.andThen(ask)),
+    ),
+  );
   const first =
     started !== undefined && serverUpdateRunning(started)
       ? Effect.succeed(following(started))
-      : ask.pipe(
+      : firstAsk.pipe(
           Effect.tap((view) => (updatedMeanwhile(view) ? ended : Effect.void)),
           Effect.map(following),
         );

@@ -69,6 +69,8 @@ function MachineRow(props: {
   readonly summary: ConnectedEnvironmentSummary | undefined;
   /** Its version skew, while the registration carries one. */
   readonly skew: ConnectionVersionSkew | undefined;
+  /** This phone's node is online: nothing reaches a machine otherwise. */
+  readonly online: boolean;
   readonly commands: MeshCommands;
   readonly showDetails: boolean;
   readonly onForgotten: (message: string) => void;
@@ -185,7 +187,8 @@ function MachineRow(props: {
       description={machineDescription(row, connectionText(props.summary, resolve), resolve)}
       meta={
         <>
-          {state.kind === "registered" &&
+          {props.online &&
+          state.kind === "registered" &&
           state.enabled &&
           row.paired !== false &&
           props.skew?.behind === "server" ? (
@@ -340,6 +343,7 @@ export function MachinesSection(props: {
                 ? catalog.entries.get(row.state.environmentId)?.versionSkew
                 : undefined
             }
+            online={online}
             commands={props.commands}
             showDetails={props.showDetails ?? true}
             onForgotten={setNotice}

@@ -192,4 +192,15 @@ describe("followServerUpdate", () => {
       expect(yield* Ref.get(unnamed.ended)).toBe(0);
     }),
   );
+
+  it.effect("asks once more when the return to the foreground cancelled the first ask", () =>
+    Effect.gen(function* () {
+      const cancelled = yield* askServerUpdate(rejected("cancelled"));
+      const { asked, follow } = yield* scripted([cancelled, view(offer)]);
+      const fiber = yield* Effect.forkChild(Stream.runCollect(follow));
+      yield* TestClock.adjust(SERVER_UPDATE_POLL_INTERVAL);
+      expect(yield* Fiber.join(fiber)).toEqual([view(offer)]);
+      expect(yield* Ref.get(asked)).toBe(2);
+    }),
+  );
 });
