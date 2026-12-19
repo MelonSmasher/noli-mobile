@@ -71,6 +71,8 @@ function DocumentWebPreview(props: { readonly uri: string }) {
         <WebView
           // No picture in picture: Noli Mesh suspends in the background (section 3.3).
           allowsPictureInPictureMediaPlayback={false}
+          // No link previews: a long press would load the page before any tap.
+          allowsLinkPreview={false}
           source={{ uri: props.uri }}
           // react-native-webview defaults to "never", which starts the page under the header.
           contentInsetAdjustmentBehavior="automatic"

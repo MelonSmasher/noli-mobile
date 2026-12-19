@@ -386,6 +386,8 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
     <WebView
       // No picture in picture: Noli Mesh suspends in the background (section 3.3).
       allowsPictureInPictureMediaPlayback={false}
+      // No link previews: a long press would load the page before any tap.
+      allowsLinkPreview={false}
       source={{
         html: selectableSourceHtml(normalizedContents, {
           foreground,

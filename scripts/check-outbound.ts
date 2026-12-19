@@ -125,7 +125,16 @@ const NATIVE = [...tracked(APP), ...tracked("patches")].filter((file) =>
     file,
   ),
 );
-const nativeText = new Map(NATIVE.map((file) => [file, read(file)]));
+// A plugin that strips an entry from the merged manifest has to name it.
+const REMOVED_BY_NAME = new Map([
+  [`${APP}/plugins/withoutCameraDocumentScanner.cjs`, "com.google.mlkit.vision.DEPENDENCIES"],
+]);
+const nativeText = new Map(
+  NATIVE.map((file) => {
+    const removed = REMOVED_BY_NAME.get(file);
+    return [file, removed === undefined ? read(file) : read(file).replaceAll(removed, "")];
+  }),
+);
 check(
   [...nativeText.values()].some((text) => text.includes("expo-modules-core")),
   `control: ${NATIVE.length} native build files read, and they name a real dependency (expo-modules-core)`,

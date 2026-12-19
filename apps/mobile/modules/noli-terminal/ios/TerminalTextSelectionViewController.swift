@@ -1,6 +1,6 @@
 import UIKit
 
-final class TerminalTextSelectionViewController: UIViewController {
+final class TerminalTextSelectionViewController: UIViewController, UITextViewDelegate {
   private let text: String
   private let font: UIFont
 
@@ -33,6 +33,7 @@ final class TerminalTextSelectionViewController: UIViewController {
     textView.isSelectable = true
     // Login flows print auth URLs; tapping one opens it.
     textView.dataDetectorTypes = .link
+    textView.delegate = self
     textView.accessibilityLabel = "Terminal output"
     textView.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 16, right: 12)
     textView.translatesAutoresizingMaskIntoConstraints = false
@@ -44,6 +45,16 @@ final class TerminalTextSelectionViewController: UIViewController {
       textView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       textView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
     ])
+  }
+
+  // The link menu without its preview, which would load the page on a long press.
+  @available(iOS 17.0, *)
+  func textView(
+    _ textView: UITextView,
+    menuConfigurationFor textItem: UITextItem,
+    defaultMenu: UIMenu
+  ) -> UITextItem.MenuConfiguration? {
+    UITextItem.MenuConfiguration(menu: defaultMenu)
   }
 
   @objc
