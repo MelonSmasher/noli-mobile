@@ -253,7 +253,7 @@ export function WorkspaceToolbar(props: {
             : null}
           {nativeToolbarCompose ? composeButton : null}
           {headerComposeButton}
-          {selectedTab === "threads" && radio ? (
+          {radio ? (
             <Toolbar.Button
               identifier="workspace-radio"
               accessibilityLabel={radio.live ? gt`Radio, playing` : gt`Radio`}

@@ -93,9 +93,16 @@ export class SettingsStore {
   }
 
   update(change: Partial<RadioSettings>): RadioSettings {
-    this.current = { ...this.current, ...change };
+    const next = { ...this.current, ...change };
+    const text = serializeSettings(next);
+    // A change past the budget would be dropped whole when read back, favourites and all.
+    if (text.length > MAX_SETTINGS_BYTES) {
+      this.report("Radio settings are full; the change was not saved", text.length);
+      return this.current;
+    }
+    this.current = next;
     try {
-      this.file.write(serializeSettings(this.current));
+      this.file.write(text);
     } catch (error) {
       this.report("Radio settings could not be saved", error);
     }

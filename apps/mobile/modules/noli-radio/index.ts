@@ -68,6 +68,8 @@ declare class NoliRadioNativeModule extends NativeModule<NoliRadioEvents> {
   pause(): void;
   resume(): void;
   stop(): void;
+  /** Radio turned off: stop and forget the station and queue; remote controls start nothing. */
+  disable(): void;
   /** The station after the current one in the queue, as remote Next plays it. */
   next(): void;
   setQueue(queue: readonly NativeStation[]): void;

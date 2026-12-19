@@ -55,7 +55,7 @@ function NowPlaying(props: { readonly snapshot: RadioSnapshot; readonly visible:
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            {late ? "LATE" : "LIVE"}
+            {late ? gt`LATE` : gt`LIVE`}
           </Text>
         ) : (
           <BrailleTrace
@@ -256,7 +256,11 @@ function RadioPlayer() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader title={gt`Radio`} onClose={() => navigation.goBack()} />
-      <SheetScrollView contentContainerClassName="gap-4 px-4 pt-2">
+      {/* The station search can hold focus; a tap on a control still lands on the control. */}
+      <SheetScrollView
+        contentContainerClassName="gap-4 px-4 pt-2"
+        keyboardShouldPersistTaps="handled"
+      >
         {settings.enabled ? (
           <>
             <NowPlaying snapshot={snapshot} visible={visible} />
@@ -265,9 +269,7 @@ function RadioPlayer() {
                 <ListRow
                   icon="arrow.clockwise"
                   label={statusLabel(m, "error")}
-                  description={
-                    snapshot.error ? gt`${snapshot.error} Tap to retry.` : gt`Tap to retry.`
-                  }
+                  description={gt`Tap to retry.`}
                   onPress={() => radio.play()}
                 />
               </ListSection>

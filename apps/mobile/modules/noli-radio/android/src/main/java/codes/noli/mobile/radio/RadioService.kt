@@ -33,7 +33,16 @@ class RadioService : MediaSessionService() {
         session = builder.build().also { addSession(it) }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    // With no station (never played, or Radio turned off) no controller may connect and start one,
+    // and only the system's controllers (lock screen, notification, Bluetooth) and this app ever may.
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        if (RadioEngine.state.station == null ||
+            !(controllerInfo.isTrusted || controllerInfo.packageName == packageName)
+        ) {
+            null
+        } else {
+            session
+        }
 
     override fun onDestroy() {
         // The player belongs to RadioEngine and outlives the service.

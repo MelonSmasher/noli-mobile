@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MediaPlayer
 import os
 
 /// A station as the engine plays and shows it.
@@ -153,6 +154,21 @@ final class RadioPlayer {
             $0.error = nil
         }
         deactivateSession()
+    }
+
+    /// Radio turned off: stop, forget the station and queue, and turn the remote commands off, so
+    /// neither the lock screen nor a headset can start a stream until JavaScript plays again.
+    func disable() {
+        stop()
+        queue = []
+        update(.stop) { $0.station = nil }
+        let center = MPRemoteCommandCenter.shared()
+        for command in [
+            center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
+            center.nextTrackCommand, center.stopCommand
+        ] {
+            command.isEnabled = false
+        }
     }
 
     /// The station after the current one in the queue, as remote Next plays it.

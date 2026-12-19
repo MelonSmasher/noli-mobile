@@ -85,6 +85,7 @@ public final class NoliRadioModule: Module {
         Function("pause") { self.onMain { $0.pause() } }
         Function("resume") { self.onMain { $0.resume() } }
         Function("stop") { self.onMain { $0.stop() } }
+        Function("disable") { self.onMain { $0.disable() } }
         Function("next") { self.onMain { $0.next() } }
 
         Function("setQueue") { (queue: [StationRecord]) in

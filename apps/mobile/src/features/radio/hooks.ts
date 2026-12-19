@@ -55,6 +55,12 @@ export interface TraceFrame {
 
 const WAITING: TraceState = { freshness: "waiting", reason: null };
 
+// Reduced motion: a still trace that claims nothing is loading.
+const STILL_FRAMES: Readonly<Record<"full" | "mini", TraceFrame>> = {
+  full: { layers: [[], [], flatTrace(FULL_TRACE)], state: { freshness: "fresh", reason: null } },
+  mini: { layers: [flatTrace(MINI_TRACE)], state: { freshness: "fresh", reason: null } },
+};
+
 const FLAT_FRAMES: Readonly<Record<"full" | "mini", TraceFrame>> = {
   full: { layers: [[], [], flatTrace(FULL_TRACE)], state: WAITING },
   mini: { layers: [flatTrace(MINI_TRACE)], state: WAITING },
@@ -105,7 +111,7 @@ export function useTrace(kind: "full" | "mini", visible: boolean): TraceFrame {
     };
   }, [active, kind, radio]);
 
-  return (active && frame) || FLAT_FRAMES[kind];
+  return (active && frame) || (reducedMotion ? STILL_FRAMES[kind] : FLAT_FRAMES[kind]);
 }
 
 const STATUS_LABELS = {

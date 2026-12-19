@@ -352,7 +352,7 @@ async function artistRequest(
       const response = await host.fetch(`https://musicbrainz.org/ws/2/${path}`, {
         signal: combined,
         credentials: "omit",
-        headers: { "User-Agent": "NoliRadio/0.1.0 (https://github.com/NousResearch/hermes-agent)" },
+        headers: { "User-Agent": "NoliMobile/0.2.0 (https://github.com/MelonSmasher/noli-mobile)" },
       });
       if (!response.ok) throw new Error(`Artist lookup: HTTP ${response.status}`);
       return response.json();

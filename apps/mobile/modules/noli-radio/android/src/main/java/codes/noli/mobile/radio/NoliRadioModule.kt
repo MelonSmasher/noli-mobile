@@ -94,6 +94,8 @@ class NoliRadioModule : Module() {
 
             Function("stop") { onMain { RadioEngine.stop() } }
 
+            Function("disable") { onMain { RadioEngine.disable() } }
+
             Function("next") { onMain { RadioEngine.next() } }
 
             Function("setQueue") { queue: List<StationRecord> ->

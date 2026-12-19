@@ -54,10 +54,21 @@ extension RadioPlayer {
         }
     }
 
+    func enableRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        for command in [
+            center.playCommand, center.pauseCommand, center.togglePlayPauseCommand,
+            center.nextTrackCommand, center.stopCommand
+        ] {
+            command.isEnabled = true
+        }
+    }
+
     /// What a remote command does; the targets registered above call this.
     @discardableResult
     func handle(_ command: RemoteCommand) -> MPRemoteCommandHandlerStatus {
-        guard state.station != nil else { return .noActionableNowPlayingItem }
+        // A stopped radio answers nothing: read aloud shares the command centre.
+        guard state.station != nil, state.status != .stopped else { return .noActionableNowPlayingItem }
         switch command {
         case .play:
             resume(reason: .remote)

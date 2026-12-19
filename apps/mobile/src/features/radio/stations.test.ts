@@ -156,6 +156,43 @@ describe("settings file", () => {
     new SettingsStore(file).update({ enabled: true });
     expect(new SettingsStore(file).get().enabled).toBe(true);
   });
+
+  it("refuses a change past the size budget and keeps the saved favourites", () => {
+    const file = memoryFile();
+    const reports: string[] = [];
+    const store = new SettingsStore(file, (message) => reports.push(message));
+    const favorite = (index: number) => ({
+      id: `station-${index}`,
+      name: "N".repeat(120),
+      url: `https://radio.example/${"s".repeat(900)}/${index}`,
+      description: "D".repeat(200),
+      homepage: `https://radio.example/${"h".repeat(900)}/${index}`,
+    });
+    const kept = Array.from({ length: 50 }, (_, index) => favorite(index));
+    store.update({ favorites: kept });
+    store.update({ favorites: Array.from({ length: 200 }, (_, index) => favorite(index)) });
+    expect(reports).toEqual(["Radio settings are full; the change was not saved"]);
+    expect(new SettingsStore(file).get().favorites).toHaveLength(50);
+  });
+
+  it("bounds a station's fields and drops one whose id or stream URL is oversized", () => {
+    const long = cleanStation({
+      id: "x",
+      name: "N".repeat(500),
+      url: "https://radio.example/stream",
+      description: "D".repeat(500),
+      provider: "P".repeat(500),
+    });
+    expect([long?.name.length, long?.description?.length, long?.provider?.length]).toEqual([
+      120, 200, 80,
+    ]);
+    expect(
+      cleanStation({ id: "x", name: "n", url: `https://radio.example/${"s".repeat(1100)}` }),
+    ).toBeNull();
+    expect(
+      cleanStation({ id: "i".repeat(200), name: "n", url: "https://radio.example/s" }),
+    ).toBeNull();
+  });
 });
 
 describe("next station", () => {

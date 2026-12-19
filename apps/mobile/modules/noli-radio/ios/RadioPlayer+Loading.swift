@@ -25,6 +25,8 @@ extension RadioPlayer {
             registerRemoteCommands()
             commandsRegistered = true
         }
+        // Read aloud's lock-screen controls, or turning Radio off, may have switched them off.
+        enableRemoteCommands()
         activateSession()
         tapBlocked = failTap
         let stream = RadioStream(
@@ -149,10 +151,9 @@ extension RadioPlayer {
     func activateSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            // Dictation (noli-voice) records in playAndRecord, which
-            // also plays; replacing it would cut the microphone. Dictation sets
-            // playback when it ends while the radio plays.
-            if !sessionReady && session.category != .playAndRecord {
+            // Dictation records in playAndRecord, which also plays; replacing it would cut the
+            // microphone. Any other category (read aloud's, or a reset one) goes back to playback.
+            if session.category != .playAndRecord && session.category != .playback {
                 try session.setCategory(.playback, mode: .default, options: [])
                 sessionReady = true
             }

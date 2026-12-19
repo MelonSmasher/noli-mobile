@@ -41,6 +41,12 @@ export class FakeEngine implements RadioEngine {
     this.calls.push("stop");
     this.emit({ ...this.current, status: "stopped" }, "stop");
   }
+
+  disable(): void {
+    this.calls.push("disable");
+    this.queue = [];
+    this.emit({ ...this.current, status: "stopped", station: null }, "stop");
+  }
   setQueue(queue: readonly NativeStation[]): void {
     this.queue = queue;
   }

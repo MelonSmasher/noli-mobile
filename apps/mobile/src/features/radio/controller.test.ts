@@ -79,10 +79,24 @@ describe("off until opened", () => {
     await vi.advanceTimersByTimeAsync(0);
     const before = network.requests.length;
     radio.disable();
-    expect(engine.calls).toContain("stop");
+    expect(engine.calls).toContain("disable");
+    expect(engine.queue).toEqual([]);
     await vi.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS * 3);
     expect(network.requests).toHaveLength(before);
     expect(radio.getSnapshot().settings.enabled).toBe(false);
+  });
+
+  it("stops a stream a remote control starts while disabled, and polls nothing", async () => {
+    const { radio, engine, network } = setup({ settings: { enabled: true } });
+    radio.play(NIGHTRIDE);
+    radio.disable();
+    engine.calls.length = 0;
+    // The lock screen or a media controller starts the engine behind the off radio.
+    engine.live();
+    await vi.advanceTimersByTimeAsync(NOW_PLAYING_POLL_MS * 2);
+    expect(engine.calls).toEqual(["disable"]);
+    expect(network.requests).toHaveLength(0);
+    expect(radio.getSnapshot().status).toBe("stopped");
   });
 });
 

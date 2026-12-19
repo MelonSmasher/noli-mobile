@@ -29,14 +29,18 @@ function httpsHref(value: unknown): string | null {
  */
 export function cleanStation(value: unknown): Station | null {
   if (!validStation(value)) return null;
+  // Directory rows are bounded too, so 200 favourites stay well inside the saved settings' budget.
+  if (value.id.length > 128 || value.url.length > 1024) return null;
   const homepage = httpsHref(value.homepage);
   return {
     id: value.id,
-    name: value.name,
+    name: value.name.slice(0, 120),
     url: value.url,
-    ...(typeof value.description === "string" ? { description: value.description } : {}),
-    ...(typeof value.provider === "string" ? { provider: value.provider } : {}),
-    homepage,
+    ...(typeof value.description === "string"
+      ? { description: value.description.slice(0, 200) }
+      : {}),
+    ...(typeof value.provider === "string" ? { provider: value.provider.slice(0, 80) } : {}),
+    homepage: homepage && homepage.length <= 1024 ? homepage : null,
   };
 }
 

@@ -275,6 +275,16 @@ object RadioEngine {
         stopService()
     }
 
+    /**
+     * Radio turned off: stop and forget the station and queue, so a media controller's Play or
+     * Next has nothing to start until JavaScript plays again.
+     */
+    fun disable() {
+        stop()
+        queue = emptyList()
+        update(StateReason.STOP) { it.copy(station = null) }
+    }
+
     /** The station after the current one in the queue, as remote Next plays it. */
     fun next(reason: StateReason = StateReason.PLAY) {
         if (queue.isEmpty()) return

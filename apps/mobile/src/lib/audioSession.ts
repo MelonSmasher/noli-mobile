@@ -98,16 +98,30 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
   token.released = true;
   return enqueue(async () => {
     if (owner !== token) return;
+    // The radio's own engine plays on this session, unknown to expo-audio: while it holds it, a
+    // release puts the full playback mode back and leaves the session active and owned.
+    const held = sessionHolder();
     try {
-      if (token.kind === "recording") await setAudioModeAsync({ allowsRecording: false });
+      if (token.kind === "recording") {
+        await setAudioModeAsync(
+          held
+            ? {
+                allowsRecording: false,
+                interruptionMode: "doNotMix",
+                playsInSilentMode: true,
+                shouldPlayInBackground: true,
+              }
+            : { allowsRecording: false },
+        );
+      }
     } finally {
       if (owner === token) {
-        if (token.kind === "recording" && !sessionHolder()) await setIsAudioActiveAsync(false);
+        if (token.kind === "recording" && !held) await setIsAudioActiveAsync(false);
         // Expo pause releases the native session without disabling its global playback gate.
         // Repeat it after any pending activation, even if playback never started.
         token.onRelease?.();
         if (owner === token) {
-          AudioModule.setAudioSessionOwner?.(false);
+          if (!held) AudioModule.setAudioSessionOwner?.(false);
           owner = null;
         }
       }

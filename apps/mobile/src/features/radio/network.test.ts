@@ -263,7 +263,9 @@ describe("artist links", () => {
       vi.useRealTimers();
     }
     const search = network.requests.find((request) => request.url.includes("/artist/?"))!;
-    expect(search.init.headers?.["User-Agent"]).toMatch(/^NoliRadio\//);
+    expect(search.init.headers?.["User-Agent"]).toMatch(
+      /^NoliMobile\/.*github\.com\/MelonSmasher\/noli-mobile/,
+    );
     expect(search.init.credentials).toBe("omit");
   });
 

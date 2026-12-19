@@ -29,6 +29,8 @@ export interface RadioEngine {
   pause(): void;
   resume(): void;
   stop(): void;
+  /** Stops and forgets the station and queue, so no remote control can start a stream. */
+  disable(): void;
   setQueue(queue: readonly NativeStation[]): void;
   setGain(gain: number): void;
   setTrack(title: string | null, artist: string | null): void;
@@ -155,7 +157,7 @@ export class RadioController {
 
   /** Turns the radio off: playback stops and no radio host is contacted again. */
   disable(): void {
-    if (this.engineInstance) this.engineInstance.stop();
+    if (this.engineInstance) this.engineInstance.disable();
     this.stopMetadata();
     this.updateSettings({ enabled: false });
     this.set({ status: "stopped", error: null, credit: NO_CREDIT, artistUrl: null });
@@ -256,7 +258,14 @@ export class RadioController {
 
   private attach(): void {
     if (this.engineInstance) return;
-    const engine = this.deps.engine();
+    let engine: RadioEngine;
+    try {
+      engine = this.deps.engine();
+    } catch (error) {
+      // A dev client without the module, or a lost native context: Radio stays silent.
+      console.warn("The radio engine could not load", error);
+      return;
+    }
     this.engineInstance = engine;
     if (this.deps.development) engine.setDiagnostics(true, false);
     // Reconciled both ways: a player that outlived a reload mid-dictation may still be held.
@@ -268,6 +277,11 @@ export class RadioController {
 
   private onEngine(state: NativeState): void {
     const settings = this.snapshot.settings;
+    if (!settings.enabled && (state.status === "live" || state.status === "connecting")) {
+      // A late event or a remote control while Radio is off: nothing plays or polls.
+      this.engineInstance?.disable();
+      return;
+    }
     let station = this.snapshot.station;
     if (state.station && !sameStation(state.station as Station, station)) {
       // Remote Next (or a reload) moved to another station of the queue.
@@ -302,6 +316,7 @@ export class RadioController {
   }
 
   private startMetadata(restart: boolean): void {
+    if (!this.snapshot.settings.enabled) return;
     const station = this.snapshot.station;
     if (!restart && this.metadata && this.metadataStation === station) return;
     this.stopMetadata();

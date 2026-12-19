@@ -43,9 +43,8 @@ function parseCache(text: string | null): CacheFileContents {
 }
 
 /**
- * Artist links and the MusicBrainz pacing timestamp, in one cache file. It is
- * also the `RadioStorage` the shared lookup paces with: the last request time
- * persists, so a relaunch cannot send a second request within 1.1 s.
+ * Artist links and the MusicBrainz pacing time, kept in memory only (`radio.ts`). It is also the
+ * `RadioStorage` the lookup paces with, so requests within a run stay 1.1 s apart.
  */
 export class ArtistCache implements RadioStorage {
   private contents: CacheFileContents;
@@ -91,7 +90,7 @@ export class ArtistCache implements RadioStorage {
     this.save();
   }
 
-  /** Forgets every artist link (Settings → Radio → Clear cache). Pacing is kept. */
+  /** Forgets every artist link. Pacing is kept. */
   clear(): void {
     this.contents.artists = {};
     this.save();
