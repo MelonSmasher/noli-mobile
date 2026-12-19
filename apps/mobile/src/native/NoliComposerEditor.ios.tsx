@@ -25,6 +25,7 @@ import {
   contextChipAccent,
   contextChipLabel,
   contextChipPresentation,
+  contextReferenceLabel,
   contextRecordFileName,
 } from "../lib/composerChipPresentation";
 import { useFormattingLocale } from "../i18n/formattingLocale";
@@ -224,7 +225,11 @@ export function ComposerEditor({
               : model
                 ? model.label
                 : token.type === "context"
-                  ? contextChipLabel(token.label, record !== undefined, messages)
+                  ? contextChipLabel(
+                      contextReferenceLabel(token.label, record),
+                      record !== undefined,
+                      messages,
+                    )
                   : token.type === "citation"
                     ? token.value
                     : fileDisplayName(token.value),

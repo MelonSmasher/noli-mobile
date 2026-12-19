@@ -24,6 +24,18 @@ export function contextSheetShowsKind(kind: string): boolean {
   return CONTEXT_SHEET_KINDS.has(kind);
 }
 
+/** The issue's link when it is a web address with a host; anything else gets no button. */
+export function issueWebLink(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname
+      ? url
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 // Standalone trackers by kind, named as the desktop names them.
 const STANDALONE_TRACKER_NAMES: Readonly<Partial<Record<string, string>>> = {
   linear: "Linear",

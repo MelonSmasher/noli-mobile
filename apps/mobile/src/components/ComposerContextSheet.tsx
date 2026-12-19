@@ -30,7 +30,7 @@ import {
 } from "../lib/composerImages";
 import { contextImageGallery } from "../lib/contextImageGallery";
 import { contextChipPresentation } from "../lib/composerChipPresentation";
-import { contextSheetShowsKind, issueTrackerName } from "../lib/composerContextSheet";
+import { contextSheetShowsKind, issueTrackerName, issueWebLink } from "../lib/composerContextSheet";
 import { CONTEXT_CHIP_ICON_SOURCES } from "../lib/contextChipIcons.generated";
 import { tryOpenWebLink } from "../lib/openExternalUrl";
 import { FilePreviewModal, type FilePreviewSource } from "./ui/FilePreviewModal";
@@ -82,7 +82,7 @@ function IssueContextDetails({ record }: { readonly record: IssueContextRecord }
   const gt = useGT();
   const presentation = contextChipPresentation("issue", record);
   const tracker = issueTrackerName(record.tracker);
-  const link = /^https?:\/\//i.test(record.url) ? record.url : null;
+  const link = issueWebLink(record.url);
   return (
     <View className="gap-3">
       <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">

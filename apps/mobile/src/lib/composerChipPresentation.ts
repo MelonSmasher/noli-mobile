@@ -110,6 +110,14 @@ export function contextChipLabel(
       );
 }
 
+/** An issue's chip shows its key, as the desktop's does; its title is in the sheet. */
+export function contextReferenceLabel(
+  label: string,
+  record?: { readonly kind?: string; readonly displayKey?: string },
+): string {
+  return record?.kind === "issue" && record.displayKey ? record.displayKey : label;
+}
+
 export function composerChipSizeSuffix(
   record?: { readonly kind?: string; readonly sizeBytes?: number },
   resolve: MessageResolver = m,

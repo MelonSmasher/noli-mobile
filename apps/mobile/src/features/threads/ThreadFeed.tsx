@@ -16,6 +16,7 @@ import { formatDuration } from "@noli/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
+import { contextReferenceLabel } from "../../lib/composerChipPresentation";
 import { collectMobileAssistantTextSelectors } from "../../lib/assistantCitationSelection";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -2944,7 +2945,7 @@ function UserMessageContent(props: UserMessageContentProps) {
     const record = props.context?.records.find((item) => item.contextId === contextId);
     return record?.kind === "review-comment" && "rangeLabel" in record
       ? reviewCommentChipLabel(label, record.rangeLabel, messages)
-      : label;
+      : contextReferenceLabel(label, record);
   };
   const body = splitUserMessageFileQuotes(liveText, props.context?.records);
   const text = replaceComposerContextReferences(body.text, (ref) => {

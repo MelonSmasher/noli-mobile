@@ -1,7 +1,7 @@
 import { COMPOSER_CONTEXT_KINDS } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { contextSheetShowsKind, issueTrackerName } from "./composerContextSheet";
+import { contextSheetShowsKind, issueTrackerName, issueWebLink } from "./composerContextSheet";
 
 describe("contextSheetShowsKind", () => {
   it("shows a body for every kind of context this version knows", () => {
@@ -24,5 +24,21 @@ describe("issueTrackerName", () => {
     expect(issueTrackerName("linear")).toBe("Linear");
     expect(issueTrackerName("jira")).toBe("Jira");
     expect(issueTrackerName("youtrack")).toBe("youtrack");
+  });
+});
+
+describe("issueWebLink", () => {
+  it("keeps a web address with a host", () => {
+    expect(issueWebLink("https://github.com/example/noli/issues/42")).toBe(
+      "https://github.com/example/noli/issues/42",
+    );
+    expect(issueWebLink("http://tracker.example/7")).toBe("http://tracker.example/7");
+  });
+
+  it("gives no link for anything else", () => {
+    expect(issueWebLink("https://")).toBeNull();
+    expect(issueWebLink("javascript:alert(1)")).toBeNull();
+    expect(issueWebLink("mailto:someone@example.com")).toBeNull();
+    expect(issueWebLink("not a url")).toBeNull();
   });
 });

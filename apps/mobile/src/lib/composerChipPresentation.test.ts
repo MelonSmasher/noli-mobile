@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   contextChipPresentation,
+  contextReferenceLabel,
   issueStateTone,
   UNAVAILABLE_CONTEXT_CHIP_PRESENTATION,
 } from "./composerChipPresentation";
@@ -36,6 +37,19 @@ describe("issue chips", () => {
   it("call stopped work stopped, never done", () => {
     expect(issueStateTone({ category: "closed", closeReason: "duplicate" })).toBe("stopped");
     expect(issueStateTone({ category: "open", closeReason: "completed" })).toBe("open");
+  });
+});
+
+describe("contextReferenceLabel", () => {
+  it("labels an issue chip with its key, as the desktop does", () => {
+    expect(
+      contextReferenceLabel("#42 Read aloud should stop", { kind: "issue", displayKey: "#42" }),
+    ).toBe("#42");
+  });
+
+  it("keeps every other reference's own label", () => {
+    expect(contextReferenceLabel("notes.md", { kind: "file" })).toBe("notes.md");
+    expect(contextReferenceLabel("Unknown", undefined)).toBe("Unknown");
   });
 });
 
