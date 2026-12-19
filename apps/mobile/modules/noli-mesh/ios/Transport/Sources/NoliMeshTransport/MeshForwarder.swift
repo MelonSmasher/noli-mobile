@@ -84,8 +84,9 @@ public final class MeshForwarder: @unchecked Sendable {
             case .failed:
                 close()
             case .cancelled:
+                // Network.framework releases its handlers once cancelled, which
+                // ends this handler's hold on the forwarder.
                 close()
-                connection.stateUpdateHandler = nil
             default:
                 break
             }

@@ -214,15 +214,19 @@ final class ForwarderTests: XCTestCase {
         writeAll(client, [1])
         XCTAssertEqual(peerReady.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(transport.openConnections(machineA), 1)
-        let open = transport.forwardersForTests(machineA)
+        var open = transport.forwardersForTests(machineA)
         XCTAssertEqual(open.count, 1)
+        weak var released = open.first
         transport.enterBackground()
         // Synchronous: by the time the background handling returns, no pump can move a byte.
         XCTAssertTrue(open.allSatisfy(\.isClosed))
+        open.removeAll()
         wait(for: [peerEnded], timeout: 5)
         XCTAssertEqual(readToEnd(client).1, .closed)
         XCTAssertEqual(transport.openConnections(machineA), 0)
         XCTAssertEqual(transport.listeners()[0].mode, .refusing)
+        // Once cancelled, nothing holds the forwarder any more: no cycle outlives it.
+        XCTAssertTrue(eventually { released == nil }, "the closed forwarder was never released")
     }
 
     func testADialThatCompletesLateIsClosed() throws {
