@@ -16,7 +16,13 @@ import {
 } from "./adaptive-workspace-context";
 import { threadSelectionDeferral } from "./deferred-navigation";
 import { uuidv4 } from "../../lib/uuid";
-import { EnvironmentId, ThreadId, type SidebarProjectGroupingMode } from "@noli/contracts";
+import {
+  AuthFilesystemReadScope,
+  EnvironmentId,
+  ThreadId,
+  type SidebarProjectGroupingMode,
+} from "@noli/contracts";
+import { readEnvironmentScopeDenied } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
 import {
   CommonActions,
@@ -541,6 +547,10 @@ function AdaptiveWorkspaceLayoutContent(
     const activeThread = parseActiveThreadPath(pathname);
     if (!layout.usesSplitView || !fileInspector.supported || activeThread === null) {
       return false;
+    }
+    // Handled, and nothing opens: a chat-only session can't read files.
+    if (readEnvironmentScopeDenied(activeThread.environmentId, AuthFilesystemReadScope)) {
+      return true;
     }
     showInspector();
     if (props.workspaceRouteName === "ThreadFiles" || props.workspaceRouteName === "ThreadFile") {

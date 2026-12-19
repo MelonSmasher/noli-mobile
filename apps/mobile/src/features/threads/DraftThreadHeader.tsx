@@ -8,7 +8,7 @@ import * as Cause from "effect/Cause";
 import { AuthFilesystemReadScope, AuthSourceControlWriteScope } from "@noli/contracts";
 import type { EnvironmentProject, EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
@@ -24,6 +24,7 @@ export function DraftThreadHeader(props: {
   const navigation = useNavigation();
   const environmentId = props.thread.environmentId;
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const filesDenied = useEnvironmentScopeDenied(environmentId, AuthFilesystemReadScope);
   const canWriteGit = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const status = useEnvironmentQuery(
     props.cwd ? vcsEnvironment.status({ environmentId, input: { cwd: props.cwd } }) : null,
@@ -64,6 +65,7 @@ export function DraftThreadHeader(props: {
         canOpenTerminal: false,
         canOperateTerminal: false,
         canOpenFiles: canReadFiles && props.cwd !== null,
+        filesDenied,
         projectScripts: [],
         terminalSessions: [],
         onOpenFilesInspector: openFiles,

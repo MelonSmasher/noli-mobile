@@ -4,7 +4,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
-import type { EnvironmentId } from "@noli/contracts";
+import { AuthFilesystemWriteScope, type EnvironmentId } from "@noli/contracts";
+import { AsyncResult } from "effect/reactivity";
 import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@noli/shared/proposedPlanText";
 import { useGT } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -15,8 +16,10 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { projectEnvironment } from "../../state/projects";
+import { environmentSession, readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { CopyTextButton } from "./CopyTextButton";
+import { canSavePlan } from "./planSave";
 
 export function ProposedPlanCard(props: {
   readonly environmentId: EnvironmentId;
@@ -25,7 +28,15 @@ export function ProposedPlanCard(props: {
   readonly renderMarkdown: (text: string) => ReactNode;
 }) {
   const gt = useGT();
-  const canWrite = useAtomValue(projectEnvironment.writeFile.permissionAtom(props.environmentId));
+  // The session's own grant, as the web checks it: the write command's permission always says yes.
+  const canWrite = useAtomValue(
+    environmentSession.sessionStateAtom(props.environmentId),
+    (result) =>
+      canSavePlan(
+        result._tag === "Failure" ? null : AsyncResult.getOrElse(result, () => null),
+        props.workspaceRoot,
+      ),
+  );
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -34,7 +45,13 @@ export function ProposedPlanCard(props: {
 
   const save = async (path: string) => {
     const relativePath = path.trim();
-    if (!canWrite || !props.workspaceRoot || inFlight.current) return;
+    if (
+      !canWrite ||
+      !props.workspaceRoot ||
+      inFlight.current ||
+      !readEnvironmentScope(props.environmentId, AuthFilesystemWriteScope)
+    )
+      return;
     if (!relativePath) {
       Dialog.alert(gt`Enter a workspace path`);
       return;

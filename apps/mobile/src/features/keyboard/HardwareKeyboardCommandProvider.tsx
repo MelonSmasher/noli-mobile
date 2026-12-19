@@ -24,6 +24,13 @@ import {
 import { NoliKeyboardCommands } from "../../native/NoliKeyboardCommands";
 import { useThreadShell } from "../../state/entities";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
+import { useSurfaceDenials } from "../../state/surface-access";
+import {
+  AuthFilesystemReadScope,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+} from "@noli/contracts";
+import { readEnvironmentScopeDenied } from "../../state/session";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
 import {
@@ -60,6 +67,7 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   const activeThread = useThreadShell(activeThreadRef);
+  const surfaceDenials = useSurfaceDenials(activeThreadRef?.environmentId ?? null);
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -127,9 +135,19 @@ export function HardwareKeyboardCommandProvider({
       commands.add("review");
       if (pathname.split("/")[4] !== "terminal") commands.add("copyThreadReference");
     }
+    // A chat-only session refuses files and the terminal: their keys do nothing, as on the web.
+    if (surfaceDenials.files) commands.delete("files");
+    if (surfaceDenials.terminal) commands.delete("terminal");
     return [...commands];
+  }, [
+    activeThreadRef,
+    pathname,
     // oxlint-disable-next-line react/memo-dependencies -- registrationVersion invalidates the snapshot of the external keyboard-command registry.
-  }, [activeThreadRef, pathname, registrationVersion, navigation]);
+    registrationVersion,
+    navigation,
+    surfaceDenials.files,
+    surfaceDenials.terminal,
+  ]);
 
   const onCommand = useCallback(
     (command: HardwareKeyboardCommand) => {
@@ -179,13 +197,24 @@ export function HardwareKeyboardCommandProvider({
 
       const thread = parseActiveThreadPath(pathname);
       if (!thread) return;
-      if (command === "files" && !/\/files(?:\/|$)/.test(pathname)) {
+      if (
+        command === "files" &&
+        !/\/files(?:\/|$)/.test(pathname) &&
+        !readEnvironmentScopeDenied(thread.environmentId, AuthFilesystemReadScope)
+      ) {
         navigation.navigate("ThreadFiles", thread);
       }
       if (command === "agents") {
         navigation.navigate("ThreadAgents", thread);
       }
-      if (command === "terminal" && !/\/terminal(?:\/|$)/.test(pathname)) {
+      if (
+        command === "terminal" &&
+        !/\/terminal(?:\/|$)/.test(pathname) &&
+        !(
+          readEnvironmentScopeDenied(thread.environmentId, AuthTerminalReadScope) &&
+          readEnvironmentScopeDenied(thread.environmentId, AuthTerminalOperateScope)
+        )
+      ) {
         navigation.navigate("ThreadTerminal", thread);
       }
       if (command === "review" && !/\/review(?:\/|$)/.test(pathname)) {
