@@ -21,6 +21,8 @@ vi.mock("../../state/assets", () => ({
   useFreshAssetUrl: () => AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
 }));
 
+// The braille spinner draws with react-native-svg on the clock, which these tests do not load.
+vi.mock("../../components/ui/AppActivityIndicator", () => ({ AppActivityIndicator: () => null }));
 vi.mock("react-native", () => {
   const Slot = (props: { readonly children?: ReactNode }) => <div>{props.children}</div>;
   return {

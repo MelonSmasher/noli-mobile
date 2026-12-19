@@ -131,6 +131,8 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { startShimmerSteps } from "./work-shimmer-steps";
 import { useMcpServerIcon } from "./McpServerIconsContext";
+import { TOOL_GLYPHS } from "@noli/shared/brand/glyphs";
+import { BrailleGlyph } from "../../components/brand/BrailleGlyph";
 
 const SHIMMER_WIDTH = 72;
 const SHIMMER_ICON_AND_GAP_WIDTH = 30;
@@ -144,7 +146,11 @@ type WorkContentIcon =
   | "computer"
   | "device"
   | "noli-code"
-  | "pull-request";
+  | "pull-request"
+  | ToolLetter;
+
+/** The commonest tool kinds are braille letters, as on the desktop (11_design-language.md). */
+type ToolLetter = { readonly toolLetter: keyof typeof TOOL_GLYPHS };
 
 function WorkLogIcon(props: {
   readonly icon: WorkContentIcon;
@@ -153,6 +159,17 @@ function WorkLogIcon(props: {
   readonly highlighted?: boolean;
 }) {
   const colorClassName = props.highlighted ? "accent-foreground" : props.colorClassName;
+  if (typeof props.icon === "object" && "toolLetter" in props.icon) {
+    return (
+      <BrailleGlyph
+        pattern={TOOL_GLYPHS[props.icon.toolLetter]}
+        size={14}
+        {...(colorClassName
+          ? { tintColorClassName: colorClassName }
+          : { color: typeof props.color === "string" ? props.color : undefined })}
+      />
+    );
+  }
   if (props.icon === "noli-code") {
     return (
       <NoliMark height={10} {...(colorClassName ? { colorClassName } : { color: props.color })} />
@@ -415,19 +432,19 @@ function workRowSymbolName(icon: ThreadFeedActivity["icon"]): WorkContentIcon {
     case "check":
       return { ios: "checkmark", android: "check" };
     case "command":
-      return { ios: "terminal", android: "terminal" };
+      return { toolLetter: "command" };
     case "computer":
       return "computer";
     case "code":
       return "chevron.left.forwardslash.chevron.right";
     case "edit":
-      return { ios: "square.and.pencil", android: "edit" };
+      return { toolLetter: "edit" };
     case "eye":
-      return { ios: "eye", android: "visibility" };
+      return { toolLetter: "read" };
     case "globe":
       return { ios: "globe", android: "public" };
     case "search":
-      return "magnifyingglass";
+      return { toolLetter: "search" };
     case "stop":
       return "stop.fill";
     case "hammer":
