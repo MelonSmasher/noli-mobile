@@ -12,9 +12,31 @@ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
 const isIosPersonalTeamBuild = repoEnv.NOLI_IOS_PERSONAL_TEAM === "1";
-const runtimeVersionPolicy =
-  process.env.MOBILE_VERSION_POLICY ??
-  (APP_VARIANT === "development" ? "appVersion" : "fingerprint");
+
+/** The app's version (CFBundleShortVersionString, Android versionName), matching the desktop's. */
+export const APP_VERSION = "0.2.0";
+
+/**
+ * The store build number for a version: major * 10000 + minor * 100 + patch, so 0.2.0 is 200.
+ * Android's versionCode and iOS's CFBundleVersion both use it. Each store refuses a number it has
+ * already seen and Play refuses a lower one, so minor and patch stay below 100 and pre-release
+ * versions have no number. (Old Noli Mobile's formula, kept for the existing store listings.)
+ */
+export function storeBuildNumber(version: string): number {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.exec(version);
+  if (!match) {
+    throw new Error(
+      `The app version must be major.minor.patch with minor and patch at most 99; got ${JSON.stringify(version)}.`,
+    );
+  }
+  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const number = major * 10000 + minor * 100 + patch;
+  // Google Play's largest versionCode.
+  if (number > 2_100_000_000) {
+    throw new Error(`${version} gives build number ${number}, above Google Play's 2100000000.`);
+  }
+  return number;
+}
 
 const personalTeamBundleIdentifier = repoEnv.NOLI_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
@@ -149,11 +171,7 @@ const config: ExpoConfig = {
   slug: "noli-mobile",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.NOLI_MOBILE_VERSION ?? "2.5.0",
-  runtimeVersion: {
-    // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
-    policy: runtimeVersionPolicy,
-  },
+  version: APP_VERSION,
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
@@ -162,6 +180,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     requireFullScreen: process.env.NOLI_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
+    buildNumber: String(storeBuildNumber(APP_VERSION)),
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
     ...(repoEnv.NOLI_IOS_TEAM_ID ? { appleTeamId: repoEnv.NOLI_IOS_TEAM_ID } : {}),
     entitlements: {
@@ -198,6 +217,9 @@ const config: ExpoConfig = {
   android: {
     icon: variant.assets.appIcon,
     package: variant.androidPackage,
+    versionCode: storeBuildNumber(APP_VERSION),
+    // Cloud and adb backup; device-to-device transfer is excluded by withNoBackupStorage's rules.
+    allowBackup: false,
     adaptiveIcon: {
       backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
       ...(variant.assets.androidAdaptiveBackgroundImage
@@ -259,7 +281,9 @@ const config: ExpoConfig = {
         },
       },
     ],
-    "expo-secure-store",
+    // Excludes every Android backup domain. expo-secure-store's own plugin would set the same
+    // manifest attributes, so it is not listed (section 4.1 of .noli-port/PORT-PLAN.md).
+    "./plugins/withNoBackupStorage.cjs",
     "expo-sqlite",
     ...(isIosPersonalTeamBuild
       ? [sharingPlugin]
@@ -321,12 +345,10 @@ const config: ExpoConfig = {
       "expo-build-properties",
       {
         android: {
-          minSdkVersion: 24,
-          // SDK 58 lacks Kotlin 2.3's runtime-inert annotation. R8 needs explicit InputMerger constructors for widgets.
-          extraProguardRules: [
-            "-dontwarn kotlin.MustUseReturnValues",
-            "-keep class * extends androidx.work.InputMerger { <init>(); }",
-          ].join("\n"),
+          // Mesh Core's floor (decision 8 of .noli-port/PORT-PLAN.md).
+          minSdkVersion: 26,
+          // SDK 58 lacks Kotlin 2.3's runtime-inert annotation.
+          extraProguardRules: "-dontwarn kotlin.MustUseReturnValues",
         },
         ios: {
           deploymentTarget: "18.0",
@@ -337,6 +359,7 @@ const config: ExpoConfig = {
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
+    "./plugins/withoutCameraDocumentScanner.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",
