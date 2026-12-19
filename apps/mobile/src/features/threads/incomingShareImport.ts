@@ -20,6 +20,27 @@ export type ShareImportPhase =
   | "cancelling"
   | "cancelled";
 
+/**
+ * Whether a draft's incoming share keeps its route from being removed: while its import is in
+ * flight, or can start into the chosen project. A failed import waits in a modal alert and a cancel
+ * finishes its undo after the route leaves, so neither holds it. With nothing to import into (no
+ * project chosen, or no machine to choose one on), the user can leave: the share stays in the inbox.
+ */
+export function incomingShareHoldsRoute(state: {
+  /** The share is still to be imported here (not cancelled, not waiting for server config). */
+  readonly transferPending: boolean;
+  readonly phase: ShareImportPhase;
+  /** A project to import into is chosen and ready. */
+  readonly hasTarget: boolean;
+  /** An import into this draft is running. */
+  readonly importing: boolean;
+}): boolean {
+  if (state.phase === "failed" || state.phase === "cancelling") return false;
+  // A running import holds the route on its own: losing server config mid-import ends the
+  // transfer's pending state while the import keeps writing the draft.
+  return state.importing || (state.transferPending && state.hasTarget);
+}
+
 export type ShareImportEvent =
   | "start"
   | "reserved"

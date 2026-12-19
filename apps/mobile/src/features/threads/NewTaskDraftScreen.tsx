@@ -100,7 +100,11 @@ import {
   noHandedShareIdAtom,
   useIncomingShare,
 } from "../sharing/IncomingShareProvider";
-import { idleShareFlagAtom, idleShareImportPhaseAtom } from "./incomingShareImport";
+import {
+  idleShareFlagAtom,
+  idleShareImportPhaseAtom,
+  incomingShareHoldsRoute,
+} from "./incomingShareImport";
 import { newTaskFlowKey } from "./new-task-flow-state";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
@@ -387,13 +391,12 @@ export function NewTaskDraftScreen(props: {
   const isIncomingShareTransferPending = Boolean(
     incomingShare && shareImportPhase !== "cancelled" && !isIncomingShareAwaitingServerConfig,
   );
-  // A failed import waits in a modal alert, and a cancel finishes its undo even
-  // after the route leaves, so neither holds the route: the cancel can leave as
-  // soon as it is done.
-  const isIncomingShareHoldingRoute =
-    isIncomingShareTransferPending &&
-    shareImportPhase !== "failed" &&
-    shareImportPhase !== "cancelling";
+  const isIncomingShareHoldingRoute = incomingShareHoldsRoute({
+    transferPending: isIncomingShareTransferPending,
+    phase: shareImportPhase,
+    hasTarget: shareImportTarget !== null,
+    importing: isImportingShare,
+  });
   const contextImports = useAtomValue(composerContextImportsAtom);
   const isImportingContext = flow.draftKey ? contextImports[flow.draftKey] === true : false;
   const isComposerInteractionLocked =
@@ -534,7 +537,10 @@ export function NewTaskDraftScreen(props: {
       return;
     }
     initialPickerRef.current = "open";
-    navigation.dispatch(CommonActions.navigate("NewTaskProject"));
+    // With the share, so the picker says what is being shared.
+    navigation.dispatch(
+      CommonActions.navigate("NewTaskProject", { incomingShareId: props.incomingShareId }),
+    );
   }, [
     goBack,
     isFocused,
