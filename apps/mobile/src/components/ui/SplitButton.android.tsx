@@ -29,6 +29,7 @@ import { NativeThemeHost } from "./NativeThemeHost.android";
 import type { SplitButtonProps } from "./SplitButton.types";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { useControlTheme } from "./useControlTheme";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export function SplitButton(props: SplitButtonProps) {
   const { colors } = useControlTheme();
@@ -122,6 +123,7 @@ export function SplitButton(props: SplitButtonProps) {
               expanded={expanded && menuEnabled}
               onDismissRequest={() => setExpanded(false)}
               color={colors["--color-card-alt"]}
+              cornerRadius={NOLI_RADIUS.floating}
             >
               <DropdownMenu.Trigger>
                 <Icon

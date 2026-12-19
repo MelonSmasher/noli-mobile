@@ -166,7 +166,7 @@ function DialogPresentation(props: DialogPresentationProps) {
     ...useChromeTextRole("label"),
     fontFamily: CHROME_FONT_FAMILIES.medium,
   };
-  const inputTypography = useScaledTextRole("body");
+  const inputTypography = { ...useScaledTextRole("body"), fontFamily: fontFamilies.regular };
   const inputState = useNativeState(props.inputInitialValue ?? "");
   const inputSelection = useNativeState({ start: 0, end: props.inputInitialValue?.length ?? 0 });
   const confirm = () => {

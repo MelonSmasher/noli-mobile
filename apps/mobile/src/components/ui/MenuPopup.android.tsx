@@ -16,6 +16,7 @@ import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import type { MenuPopupProps } from "./MenuPopup";
 import { isAppSymbolName, SymbolView, type AppSymbolName } from "./AppSymbol.android";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 // The Compose glyph host consumes touches; run the action here and keep accessibility on the row.
 function MenuIcon(props: {
@@ -60,8 +61,14 @@ export function MenuPopupItems(
 ) {
   const { appearance, themeVariables: colors, fontFamilies } = useAppearancePreferences();
   const { scale, menuItemHeight } = useAndroidControlSizing();
-  const body = resolveScaledTextRole("body", appearance.baseFontSize);
-  const caption = resolveScaledTextRole("caption", appearance.baseFontSize);
+  const body = {
+    ...resolveScaledTextRole("body", appearance.baseFontSize),
+    fontFamily: fontFamilies.regular,
+  };
+  const caption = {
+    ...resolveScaledTextRole("caption", appearance.baseFontSize),
+    fontFamily: fontFamilies.regular,
+  };
   const foreground = colors["--color-foreground"];
   const muted = colors["--color-foreground-muted"];
   // A fixed native item height clips wrapped labels; a minimum lets each row grow.
@@ -109,7 +116,7 @@ export function MenuPopupItems(
           <DropdownMenuItem.Text>
             <Column>
               <Text
-                style={{ typography: "bodyLarge", ...body, fontFamily: fontFamilies.regular }}
+                style={{ typography: "bodyLarge", ...body }}
                 maxLines={action.title.includes("…") ? 1 : undefined}
                 overflow={action.title.includes("…") ? "ellipsis" : undefined}
                 color={
@@ -177,7 +184,12 @@ export function MenuPopup(props: MenuPopupProps) {
         height: props.anchor.height,
       }}
     >
-      <DropdownMenu expanded onDismissRequest={props.onClose} color={colors["--color-card-alt"]}>
+      <DropdownMenu
+        expanded
+        onDismissRequest={props.onClose}
+        color={colors["--color-card-alt"]}
+        cornerRadius={NOLI_RADIUS.floating}
+      >
         <DropdownMenu.Trigger>
           <Box modifiers={[size(props.anchor.width, props.anchor.height)]} />
         </DropdownMenu.Trigger>
