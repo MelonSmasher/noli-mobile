@@ -1,7 +1,8 @@
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import type { ConnectionVersionSkew } from "@noli/client-runtime/connection";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { type NodeStatus, NoliMesh } from "../../../modules/noli-mesh";
@@ -20,6 +21,7 @@ import {
   pendingMachinesAtom,
   retryMachine,
   retryPairedMachine,
+  serverUpdateAtom,
   setMachineEnabled,
 } from "../../connection/mesh/machines";
 import type { MessageResolver } from "../../i18n/messages";
@@ -42,6 +44,7 @@ import {
   meshMachines,
   type RetiredRow,
 } from "./machine-list";
+import { ServerUpdate } from "./ServerUpdate";
 
 function connectionText(
   summary: ConnectedEnvironmentSummary | undefined,
@@ -64,6 +67,10 @@ function connectionText(
 function MachineRow(props: {
   readonly row: MeshMachineRow;
   readonly summary: ConnectedEnvironmentSummary | undefined;
+  /** Its version skew, while the registration carries one. */
+  readonly skew: ConnectionVersionSkew | undefined;
+  /** This phone's node is online: nothing reaches a machine otherwise. */
+  readonly online: boolean;
   readonly commands: MeshCommands;
   readonly showDetails: boolean;
   readonly onForgotten: (message: string) => void;
@@ -81,6 +88,7 @@ function MachineRow(props: {
   const retryPaired = useAtomCommand(retryPairedMachine, "mesh retry paired machine");
   const setEnabled = useAtomCommand(setMachineEnabled, "mesh machine switch");
   const handOver = useAtomCommand(handOverMachine, "mesh hand over");
+  const registry = useContext(RegistryContext);
   const busy = commands.busy !== null;
 
   const forgetRow = () => {
@@ -121,7 +129,16 @@ function MachineRow(props: {
     buttons.push({
       key: "retry",
       label: gt`Retry`,
-      onPress: () => void commands.run("retry", () => settled(retry(state.environmentId))),
+      onPress: () =>
+        void commands.run("retry", async () => {
+          await settled(retry(state.environmentId));
+          // Back online, or with a newer release found meanwhile, it may offer an update now.
+          if (props.skew !== undefined) {
+            registry.refresh(
+              serverUpdateAtom(state.environmentId, row.instanceId, props.skew.serverVersion),
+            );
+          }
+        }),
     });
   }
   if (state.kind === "registered" && props.showDetails) {
@@ -169,19 +186,34 @@ function MachineRow(props: {
       label={row.name}
       description={machineDescription(row, connectionText(props.summary, resolve), resolve)}
       meta={
-        <View className="flex-row flex-wrap gap-2 pt-1">
-          {buttons.map((button) => (
-            <Button
-              key={button.key}
-              size="compact"
-              tone={button.tone ?? "secondary"}
-              label={button.label}
-              accessibilityLabel={`${button.label}, ${row.name}`}
-              disabled={busy}
-              onPress={button.onPress}
+        <>
+          {props.online &&
+          state.kind === "registered" &&
+          state.enabled &&
+          row.paired !== false &&
+          props.skew?.behind === "server" ? (
+            <ServerUpdate
+              environmentId={state.environmentId}
+              instanceId={row.instanceId}
+              refusedVersion={props.skew.serverVersion}
+              machine={row.name}
+              commands={commands}
             />
-          ))}
-        </View>
+          ) : null}
+          <View className="flex-row flex-wrap gap-2 pt-1">
+            {buttons.map((button) => (
+              <Button
+                key={button.key}
+                size="compact"
+                tone={button.tone ?? "secondary"}
+                label={button.label}
+                accessibilityLabel={`${button.label}, ${row.name}`}
+                disabled={busy}
+                onPress={button.onPress}
+              />
+            ))}
+          </View>
+        </>
       }
       accessory={
         state.kind === "registered" ? (
@@ -306,6 +338,12 @@ export function MachinesSection(props: {
             summary={
               row.state.kind === "registered" ? summaries.get(row.state.environmentId) : undefined
             }
+            skew={
+              row.state.kind === "registered"
+                ? catalog.entries.get(row.state.environmentId)?.versionSkew
+                : undefined
+            }
+            online={online}
             commands={props.commands}
             showDetails={props.showDetails ?? true}
             onForgotten={setNotice}

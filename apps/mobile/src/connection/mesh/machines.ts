@@ -13,6 +13,13 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
+import { liveServerUpdate } from "./native-live";
+import {
+  askServerUpdate,
+  followServerUpdate,
+  requestServerUpdate,
+  type ServerUpdateView,
+} from "./server-update";
 import { readUnsentCounts, unsentSummary } from "./unsent";
 
 /**
@@ -168,6 +175,58 @@ export const startMesh = createRuntimeCommand(connectionAtomRuntime, {
     return yield* (yield* MeshFollowerService).start;
   }),
 });
+
+/** The running status a started update answered with, by instance, for its follower to start from. */
+const startedUpdates = new Map<string, ServerUpdateView>();
+
+/**
+ * Asks a paired server that runs an older Noli to update itself. Its status is read again after,
+ * through `serverUpdateAtom`, which follows the update while it runs.
+ */
+export const requestMachineUpdate = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.requestMachineUpdate",
+  concurrency: { mode: "singleFlight", key: (instanceId: string) => instanceId },
+  execute: Effect.fn("mesh.requestMachineUpdate")(function* (instanceId: string) {
+    const started = yield* requestServerUpdate(() => liveServerUpdate.request(instanceId));
+    startedUpdates.set(instanceId, started);
+  }),
+});
+
+// Atom.family needs a primitive key; environment and instance ids and versions hold no NUL.
+const KEY_DELIMITER = "\u0000";
+
+const serverUpdateFamily = Atom.family((key: string) => {
+  const [environmentId = "", instanceId = "", refusedVersion = ""] = key.split(KEY_DELIMITER);
+  const follow = Effect.sync(() => {
+    const started = startedUpdates.get(instanceId);
+    startedUpdates.delete(instanceId);
+    return followServerUpdate(
+      askServerUpdate(() => liveServerUpdate.status(instanceId)),
+      // A fresh session lifts the version skew it settled. Apart from this atom, which the row
+      // going away interrupts: a retry cut short would leave the machine with no loop.
+      MeshFollowerService.pipe(
+        Effect.flatMap((follower) =>
+          Effect.forkDetach(follower.retry(environmentId as EnvironmentId)),
+        ),
+        Effect.asVoid,
+      ),
+      { ...(started === undefined ? {} : { started }), refusedVersion },
+    );
+  });
+  return connectionAtomRuntime
+    .atom(Stream.unwrap(follow))
+    .pipe(Atom.withLabel(`mesh-server-update:${instanceId}`));
+});
+
+/**
+ * A paired server's update, asked while something shows it and followed while it runs.
+ * `refusedVersion`: the version its session refused, so an update made meanwhile is noticed.
+ */
+export const serverUpdateAtom = (
+  environmentId: EnvironmentId,
+  instanceId: string,
+  refusedVersion: string,
+) => serverUpdateFamily([environmentId, instanceId, refusedVersion].join(KEY_DELIMITER));
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 
