@@ -26,6 +26,7 @@ struct Fixtures {
 
   func items(for shareCase: ShareCase) throws -> Items {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    removeEarlierFixtures()
     switch shareCase {
     case .link:
       return .activityItems([URL(string: "https://example.com/\(tag)")!])
@@ -46,6 +47,14 @@ struct Fixtures {
         try png("\(tag)-first.png", top: .systemIndigo, bottom: .systemYellow),
         try png("\(tag)-second.png", top: .systemPink, bottom: .systemGreen),
       ])
+    }
+  }
+
+  /// Earlier tests' files: the extension copied them while those shares ran.
+  private func removeEarlierFixtures() {
+    let entries = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    for entry in entries where !entry.contains(tag) {
+      try? FileManager.default.removeItem(at: directory.appendingPathComponent(entry))
     }
   }
 

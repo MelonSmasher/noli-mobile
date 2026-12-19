@@ -30,6 +30,7 @@ export function ComposerInlineControl(props: {
   readonly size?: "regular" | "large";
   readonly accessibilityHint?: string;
   readonly accessibilityLabel?: string;
+  readonly testID?: string;
   readonly disabled?: boolean;
   readonly emphasized?: boolean;
   /** The control asks for a decision; it stays usable. */
@@ -63,6 +64,7 @@ export function ComposerInlineControl(props: {
     >
       <Pressable
         accessibilityLabel={props.accessibilityLabel ?? props.label}
+        testID={props.testID}
         accessibilityHint={props.accessibilityHint}
         accessibilityRole={props.static ? undefined : "button"}
         accessibilityState={

@@ -1,28 +1,30 @@
 import XCTest
 
 /// Shares each kind of content from the host app through the system share sheet, picks Noli in it,
-/// and checks what arrives. It runs on a phone whose Noli holds someone's threads and drafts, so it
-/// acts only on content it can prove is this run's (README.md, "On a phone with someone's data"):
+/// and checks what arrives. Run it only against a test installation of Noli whose data is
+/// disposable (`NOLI_SHARE_TEST_INSTALL=1`): launching Noli imports any pending share, and a share
+/// lands in the remembered project's draft, as the app is meant to. Even so, it acts only on content
+/// it can prove is this test's (README.md):
 ///
-/// - **Before sharing**, Noli is relaunched and must hold at Home: a pending share, a draft or an
-///   alert stops the test before it shares anything.
-/// - **Every name and text** this run shares carries its token (`noli-uitest-<token>`).
-/// - **The share** goes into a new-task draft in Noli's remembered project, which must be
-///   `NOLI_SHARE_PROJECT`; the test never picks a project itself. It checks the draft's project and
-///   that the draft holds exactly this test's text and attachments before touching anything, then
-///   clears exactly those and checks the draft is empty. Anything else fails the test, untouched.
-/// - **Alerts** are answered only when they name this run's token; any other fails the test.
+/// - **Before sharing**, Noli is relaunched (in English) and must hold at Home with nothing pending,
+///   and a New task must open in `NOLI_SHARE_PROJECT`, Noli's remembered project. Otherwise the test
+///   fails before it shares anything.
+/// - **Every name and text** a test shares carries its tag (`noli-uitest-<run>-<test>`).
+/// - **The share's draft** must be in `NOLI_SHARE_PROJECT` and hold exactly this test's text and
+///   attachments before anything is cleared; afterwards it must be empty. Anything else fails the
+///   test and is left untouched. Failure messages give counts, never text or names.
+/// - **Alerts** are answered only by title, with this test's tag and the expected buttons.
 /// - **Teardown** acts only on this test's own share, and fails if it cannot clear it.
 ///
 /// Settings come from the runner's environment (`TEST_RUNNER_<name>`, set by the run scripts):
-/// `NOLI_APP_BUNDLE_ID`, `NOLI_SHARE_TARGET`, `NOLI_SHARE_PROJECT`, `NOLI_SHARE_RELAUNCH`,
-/// `NOLI_SHARE_KEEP` and `NOLI_SHARE_SCREENSHOTS`, as described in README.md.
+/// `NOLI_SHARE_TEST_INSTALL`, `NOLI_APP_BUNDLE_ID`, `NOLI_SHARE_TARGET`, `NOLI_SHARE_PROJECT`,
+/// `NOLI_SHARE_RELAUNCH`, `NOLI_SHARE_KEEP` and `NOLI_SHARE_SCREENSHOTS`, as described in README.md.
 final class ShareSheetTests: XCTestCase {
-  /// This run's token; the host app writes `noli-uitest-<token>` into every name and text.
-  private static let token = "u" + UUID().uuidString.prefix(8).lowercased()
-  private static var tag: String { "noli-uitest-\(token)" }
+  /// This run's token; each test adds its own name to it.
+  private static let runToken = "u" + UUID().uuidString.prefix(8).lowercased()
   /// An inline attachment's place in the composer's text.
   private static let attachmentCharacter: Character = "\u{FFFC}"
+  private static let projectControlID = "new-task-project"
 
   private var settings: [String: String] { ProcessInfo.processInfo.environment }
   private lazy var noli = XCUIApplication(
@@ -34,13 +36,17 @@ final class ShareSheetTests: XCTestCase {
   private var keep: Bool { settings["NOLI_SHARE_KEEP"] == "1" }
   private var screenshots: Bool { settings["NOLI_SHARE_SCREENSHOTS"] == "1" }
 
+  /// This test's token and tag, for example `u1a2b3c4d-t05` and `noli-uitest-u1a2b3c4d-t05`.
+  private var testToken = ""
+  private var tag: String { "noli-uitest-\(testToken)" }
+
   /// What this test shared, until it is cleared.
   private struct Shared {
     /// The composer text it should produce, if any.
     let text: String?
-    /// Images, shown in the attachment strip with a "Remove <name>" button.
+    /// Images, shown in the focused composer's strip with a "Remove <name>" button.
     let images: [String]
-    /// Other files, shown inline in the composer as a chip named after the file.
+    /// Other files, shown inline in the composer's text as a chip named after the file.
     let files: [String]
   }
 
@@ -48,7 +54,13 @@ final class ShareSheetTests: XCTestCase {
 
   override func setUpWithError() throws {
     continueAfterFailure = false
+    executionTimeAllowance = 600
     shared = nil
+    guard settings["NOLI_SHARE_TEST_INSTALL"] == "1" else {
+      XCTFail("Set NOLI_SHARE_TEST_INSTALL=1: run this only against a disposable test install of Noli")
+      return
+    }
+    testToken = Self.runToken + "-" + shortName()
     try startFromHome()
   }
 
@@ -56,12 +68,12 @@ final class ShareSheetTests: XCTestCase {
     guard shared != nil, project != nil, !keep else { return }
     // This test's share may still be in Noli: clear it if it is provably this test's, else fail.
     noli.activate()
-    answerOwnAlerts()
+    answerOwnAlerts(expectingFolderRejection: false)
     if shared != nil, arrivedInDraft() == true {
       clearOwnDraft()
     }
     if shared != nil {
-      XCTFail("Could not clear this test's share (\(Self.tag)) from Noli; it may still hold it")
+      XCTFail("Could not clear this test's share from Noli; it may still hold it")
     }
     goHome()
   }
@@ -69,34 +81,34 @@ final class ShareSheetTests: XCTestCase {
   // MARK: - Cases
 
   func test01Link() {
-    share("link", Shared(text: "https://example.com/\(Self.tag)", images: [], files: []))
+    share("link", Shared(text: "https://example.com/\(tag)", images: [], files: []))
     checkAndClear()
   }
 
   func test02PlainText() {
-    share("text", Shared(text: "Plain text from \(Self.tag)", images: [], files: []))
+    share("text", Shared(text: "Plain text from \(tag)", images: [], files: []))
     checkAndClear()
   }
 
   /// Notes offers rich text beside plain text; it arrives as text, not as an .rtf file.
   func test03RichText() {
-    share("richText", Shared(text: "Rich text from \(Self.tag)", images: [], files: []))
+    share("richText", Shared(text: "Rich text from \(tag)", images: [], files: []))
     checkAndClear()
   }
 
   func test04Screenshot() {
-    share("screenshot", Shared(text: nil, images: ["\(Self.tag)-screenshot.png"], files: []))
+    share("screenshot", Shared(text: nil, images: ["\(tag)-screenshot.png"], files: []))
     checkAndClear()
   }
 
   /// The camera's format arrives converted: a JPEG with the same name.
   func test05HeicPhoto() {
-    share("heic", Shared(text: nil, images: ["\(Self.tag)-photo.jpg"], files: []))
+    share("heic", Shared(text: nil, images: ["\(tag)-photo.jpg"], files: []))
     checkAndClear()
   }
 
   func test06Pdf() {
-    share("pdf", Shared(text: nil, images: [], files: ["\(Self.tag)-document.pdf"]))
+    share("pdf", Shared(text: nil, images: [], files: ["\(tag)-document.pdf"]))
     checkAndClear()
   }
 
@@ -105,72 +117,89 @@ final class ShareSheetTests: XCTestCase {
     share("folder", Shared(text: nil, images: [], files: []))
     let alert = noli.alerts["Could not import shared content"]
     XCTAssertTrue(alert.waitForExistence(timeout: 45), "No alert for a share holding only a folder")
-    XCTAssertTrue(names(alert, "\(Self.tag)-folder"), "The alert does not name this run's folder")
-    capture("folder reported")
-    alert.buttons["Dismiss"].tap()
-    // Nothing was imported: the share went with the alert.
-    shared = nil
+    answerOwnAlerts(expectingFolderRejection: true)
+    XCTAssertNil(shared, "The folder's alert was not this test's rejection")
     goHome()
   }
 
   func test08TwoImages() {
-    share(
-      "twoImages",
-      Shared(text: nil, images: ["\(Self.tag)-first.png", "\(Self.tag)-second.png"], files: [])
-    )
+    share("twoImages", Shared(text: nil, images: ["\(tag)-first.png", "\(tag)-second.png"], files: []))
     checkAndClear()
   }
 
-  /// The same link shared twice arrives twice: two shares, not one.
+  /// The same link shared twice arrives twice: two shares, two drafts.
   func test09SameLinkTwice() throws {
     for round in 0..<2 {
       if round > 0 { try startFromHome() }
-      share("link", Shared(text: "https://example.com/\(Self.tag)", images: [], files: []))
+      share("link", Shared(text: "https://example.com/\(tag)", images: [], files: []))
       checkAndClear()
     }
   }
 
   // MARK: - Steps
 
-  /// Brings Noli to Home with nothing pending, then sends it to the background. Fails before anything
-  /// is shared when that cannot be shown.
+  /// Brings Noli to Home with nothing pending, and checks a New task opens in `NOLI_SHARE_PROJECT`;
+  /// then sends Noli to the background. Fails before anything is shared when that cannot be shown.
   private func startFromHome() throws {
     if relaunch {
-      // A pending share, or a parked one that fails again, shows as soon as Noli starts.
+      // Anything pending (a share, a queued one, a parked one that fails again) shows on launch.
       noli.terminate()
+      noli.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
       noli.launch()
     } else {
       noli.activate()
     }
+    try holdAtHome()
+    if let project {
+      // A share lands in the remembered project: it must be the test's before anything is shared.
+      let newTask = noli.buttons["New chat"].firstMatch
+      XCTAssertTrue(newTask.waitForExistence(timeout: 10), "No New chat on Home; nothing was shared")
+      newTask.tap()
+      let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
+      XCTAssertTrue(
+        control.waitForExistence(timeout: 20),
+        "New task did not open in a project: make \"\(project)\" Noli's remembered project; nothing was shared"
+      )
+      XCTAssertTrue(
+        names(control, project),
+        "New task opens in another project, not \"\(project)\"; nothing was shared"
+      )
+      let back = noli.buttons["BackButton"].firstMatch
+      XCTAssertTrue(back.waitForExistence(timeout: 5), "Could not leave the New task; nothing was shared")
+      back.tap()
+      try holdAtHome()
+    }
+    XCUIDevice.shared.press(.home)
+  }
+
+  private func holdAtHome() throws {
     XCTAssertTrue(
       noli.buttons["workspace-tab-threads"].waitForExistence(timeout: 60),
       "Noli did not reach Home; nothing was shared"
     )
     let settled = Date().addingTimeInterval(8)
     while Date() < settled {
-      guard atHome() else {
-        XCTFail("Noli showed something other than Home (a pending share, a draft or an alert); nothing was shared")
-        return
-      }
+      XCTAssertTrue(atHome(), "Noli showed something other than Home (a share, a draft or an alert); nothing was shared")
       RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
-    XCUIDevice.shared.press(.home)
   }
 
-  /// Home, with no screen or alert over it.
+  /// Home, with no screen, draft or alert over it or beside it.
   private func atHome() -> Bool {
     noli.buttons["workspace-tab-threads"].exists
       && !noli.buttons["BackButton"].exists
       && noli.alerts.count == 0
       && !noli.staticTexts["Start a task"].exists
       && !noli.staticTexts["Choose project"].exists
-      && !projectControl().exists
+      && !noli.descendants(matching: .any)[Self.projectControlID].exists
+      && !noli.descendants(matching: .any)["new-task-hero"].exists
+      && noli.textViews.count == 0
   }
 
   /// Opens the share sheet in the host app for `shareCase`, picks Noli, and waits for it.
   private func share(_ shareCase: String, _ expected: Shared) {
     let host = XCUIApplication()
-    host.launchArguments = ["-shareCase", shareCase, "-shareToken", Self.token]
+    host.launchArguments = ["-shareCase", shareCase, "-shareToken", testToken]
     host.launch()
     pickNoli(in: host)
     shared = expected
@@ -180,79 +209,77 @@ final class ShareSheetTests: XCTestCase {
     )
   }
 
-  /// Taps Noli among the share sheet's apps: in its row, scrolling the row, or through "More".
+  /// Taps Noli in the share sheet's row of apps, scrolling only that row, or through its More.
   private func pickNoli(in host: XCUIApplication) {
-    let named = { (label: String) in
-      host.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-    }
-    let target = named(targetName)
-    let more = named("More")
+    let isTarget = NSPredicate(format: "label == %@", targetName)
+    let isMore = NSPredicate(format: "label == 'More'")
+    let target = host.cells.matching(isTarget).firstMatch
+    let more = host.cells.matching(isMore).firstMatch
     XCTAssertTrue(
       waitUntil(timeout: 20) { target.exists || more.exists },
-      "The share sheet did not open, or shows neither \(targetName) nor More"
+      "The share sheet did not open, or has no row of apps"
     )
-    let rows = host.collectionViews.allElementsBoundByIndex + host.scrollViews.allElementsBoundByIndex
-    for row in rows where !target.isHittable {
-      for _ in 0..<6 where !target.isHittable {
-        row.swipeLeft()
-      }
+    let appRow = (target.exists ? host.collectionViews.containing(isTarget) : host.collectionViews.containing(isMore))
+      .firstMatch
+    for _ in 0..<8 where !target.isHittable {
+      appRow.swipeLeft()
     }
     if target.isHittable {
       target.tap()
       return
     }
-    for row in rows where !more.isHittable {
-      for _ in 0..<6 where !more.isHittable {
-        row.swipeLeft()
-      }
+    let rowMore = appRow.cells.matching(isMore).firstMatch
+    for _ in 0..<8 where !rowMore.isHittable {
+      appRow.swipeLeft()
     }
-    XCTAssertTrue(more.isHittable, "\(targetName) is not in the share sheet, and More cannot be reached")
-    more.tap()
-    let listed = named(targetName)
+    XCTAssertTrue(rowMore.isHittable, "\(targetName) is not in the share sheet's apps, and More cannot be reached")
+    rowMore.tap()
+    let listed = host.cells.matching(isTarget).firstMatch
     XCTAssertTrue(listed.waitForExistence(timeout: 10), "\(targetName) is not among the share sheet's apps")
     listed.tap()
   }
 
   /// Where the share opened: true for a new-task draft, false for the project picker, nil for neither.
   private func arrivedInDraft() -> Bool? {
+    let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
     let picker = noli.staticTexts.matching(
       NSPredicate(format: "label == 'Start a task' OR label == 'Choose project'")
     ).firstMatch
-    guard waitUntil(timeout: 45, { self.projectControl().exists || picker.exists }) else { return nil }
-    return projectControl().exists
+    guard waitUntil(timeout: 45, { control.exists || picker.exists }) else { return nil }
+    return control.exists
   }
 
   /// Checks that the share opened a draft in `NOLI_SHARE_PROJECT` holding exactly what this test
   /// shared, then clears it.
   private func checkAndClear() {
     let inDraft = arrivedInDraft()
-    capture("share opened")
-    guard let project else {
+    guard project != nil else {
       // A simulator with no machine: the share opened the picker, and stays pending there.
       XCTAssertEqual(inDraft, false, "The share did not open Noli's project picker")
       shared = nil
       goHome()
       return
     }
-    XCTAssertEqual(
-      inDraft, true,
-      "The share did not open a draft: make \"\(project)\" Noli's remembered project (open a New task in it once)"
-    )
+    XCTAssertEqual(inDraft, true, "The share did not open a draft in the remembered project")
     clearOwnDraft()
     goHome()
   }
 
-  /// Clears this test's share from the draft, only when the draft is in `NOLI_SHARE_PROJECT` and holds
-  /// exactly this test's text and attachments; then checks the draft is empty.
+  /// Clears this test's share from the draft, only when the draft is in `NOLI_SHARE_PROJECT` and
+  /// holds exactly this test's text and attachments; then checks the draft is empty.
   private func clearOwnDraft() {
     guard let expected = shared, let project else { return }
-    let label = projectControl().label
-    guard label == "Project: \(project)" else {
-      XCTFail("The share went to \"\(label)\", not \"Project: \(project)\"; left untouched")
+    let control = noli.descendants(matching: .any)[Self.projectControlID].firstMatch
+    guard control.exists, names(control, project) else {
+      XCTFail("The share went to a project other than NOLI_SHARE_PROJECT; left untouched")
       return
     }
+    // The strip with its remove buttons shows only while the composer is focused.
+    let field = composerField()
+    XCTAssertTrue(field.waitForExistence(timeout: 20), "No composer in the share's draft")
+    field.tap()
     let ready = waitUntil(timeout: 45) { self.holdsExactly(expected) }
-    XCTAssertTrue(ready, "The draft does not hold exactly this test's share: \(describeDraft())")
+    XCTAssertTrue(ready, "The draft does not hold exactly this test's share (\(describeDraft()))")
     capture("imported")
     if keep {
       shared = nil
@@ -260,24 +287,25 @@ final class ShareSheetTests: XCTestCase {
     }
     for name in expected.images {
       removeButton(name).tap()
-      XCTAssertTrue(waitUntil(timeout: 10) { !self.removeButton(name).exists }, "Could not remove \(name)")
+      XCTAssertTrue(waitUntil(timeout: 10) { !self.removeButton(name).exists }, "Could not remove an image")
     }
-    for name in expected.files {
-      removeInlineFile(name)
-    }
-    if expected.text != nil {
+    if expected.text != nil || !expected.files.isEmpty {
+      // The composer holds only this test's text and file chips: select it all and delete it.
       selectAllAndDelete()
     }
-    XCTAssertTrue(waitUntil(timeout: 10) { self.draftIsEmpty() }, "The draft is not empty after clearing: \(describeDraft())")
+    XCTAssertTrue(
+      waitUntil(timeout: 10) { self.draftIsEmpty(expected) },
+      "The draft is not empty after clearing (\(describeDraft()))"
+    )
     capture("cleared")
     shared = nil
   }
 
   /// The draft holds this test's text and attachments, and nothing else.
   private func holdsExactly(_ expected: Shared) -> Bool {
-    let value = composerValue()
-    let text = value.filter { $0 != Self.attachmentCharacter }
-      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let field = composerField()
+    guard field.exists, let value = field.value as? String else { return false }
+    let text = String(value.filter { $0 != Self.attachmentCharacter })
     let inlineCount = value.filter { $0 == Self.attachmentCharacter }.count
     return text == (expected.text ?? "")
       && inlineCount == expected.files.count
@@ -286,63 +314,61 @@ final class ShareSheetTests: XCTestCase {
       && stripRemoveButtons().count == expected.images.count
   }
 
-  private func draftIsEmpty() -> Bool {
-    let value = composerValue()
+  private func draftIsEmpty(_ expected: Shared) -> Bool {
     let field = composerField()
-    let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-    return (text.isEmpty || text == field.placeholderValue) && stripRemoveButtons().isEmpty
+    guard field.exists, let value = field.value as? String else { return false }
+    return (value.isEmpty || value == field.placeholderValue)
+      && stripRemoveButtons().isEmpty
+      && expected.files.allSatisfy { !inlineFile($0).exists }
   }
 
-  /// A file chip opens the attachment's screen; its File actions menu removes it from the draft.
-  private func removeInlineFile(_ name: String) {
-    inlineFile(name).tap()
-    let menu = noli.buttons["File actions"].firstMatch
-    XCTAssertTrue(menu.waitForExistence(timeout: 15), "No File actions for \(name)")
-    menu.tap()
-    let remove = noli.descendants(matching: .any)
-      .matching(NSPredicate(format: "label == 'Remove from draft'")).firstMatch
-    XCTAssertTrue(remove.waitForExistence(timeout: 10), "No \"Remove from draft\" for \(name)")
-    remove.tap()
-    XCTAssertTrue(
-      waitUntil(timeout: 15) { self.projectControl().exists && !self.inlineFile(name).exists },
-      "Could not remove \(name) from the draft"
-    )
-  }
-
-  /// Selects the whole composer, which holds only this test's text, and deletes the selection.
+  /// Selects the whole composer, which holds only this test's content, and deletes the selection.
   private func selectAllAndDelete() {
     let field = composerField()
     field.press(forDuration: 1.2)
     let selectAll = noli.descendants(matching: .any)
       .matching(NSPredicate(format: "label == 'Select All'")).firstMatch
     guard selectAll.waitForExistence(timeout: 5) else {
-      XCTFail("No Select All in the composer; its text is left")
+      XCTFail("No Select All in the composer; its content is left")
       return
     }
     selectAll.tap()
     field.typeText(XCUIKeyboardKey.delete.rawValue)
   }
 
-  /// Answers alerts that name this run's token, and only those; any other alert fails the test.
-  private func answerOwnAlerts() {
-    while let alert = noli.alerts.allElementsBoundByIndex.first {
-      guard names(alert, Self.tag) else {
+  /// Answers this test's alerts by title, tag and buttons, at most three; any other fails the test.
+  private func answerOwnAlerts(expectingFolderRejection: Bool) {
+    for _ in 0..<3 {
+      guard let alert = noli.alerts.allElementsBoundByIndex.first else { return }
+      let buttons = Set(alert.buttons.allElementsBoundByIndex.map(\.label))
+      guard names(alert, tag) else {
         XCTFail("An alert that is not this test's is open; left untouched")
         return
       }
-      let reported = alert.label == "Could not import shared content"
-      if alert.buttons["Discard share"].exists {
-        alert.buttons["Discard share"].tap()
-      } else if alert.buttons["Dismiss"].exists {
-        alert.buttons["Dismiss"].tap()
-      } else if alert.buttons["OK"].exists {
+      switch alert.label {
+      case "Could not import shared content" where buttons.isSubset(of: ["Dismiss", "Retry", "Discard share"]):
+        if expectingFolderRejection {
+          // A share of nothing usable is deleted by Noli; only a kept share offers Discard.
+          guard !buttons.contains("Discard share"), names(alert, "\(tag)-folder") else {
+            XCTFail("The alert is not this test's folder rejection; left open")
+            return
+          }
+          capture("folder reported")
+          alert.buttons["Dismiss"].tap()
+        } else if buttons.contains("Discard share") {
+          alert.buttons["Discard share"].tap()
+        } else {
+          alert.buttons["Dismiss"].tap()
+        }
+        shared = nil
+      case "Some shared content was skipped" where buttons == ["OK"]:
         alert.buttons["OK"].tap()
-      } else {
-        XCTFail("This test's alert has no button the test knows; left open")
+      default:
+        XCTFail("This test's alert is not one the test knows; left open")
         return
       }
-      if reported { shared = nil }
     }
+    XCTAssertEqual(noli.alerts.count, 0, "This test's alerts kept coming back")
   }
 
   /// Backs out of new-task screens to Home and sends Noli to the background.
@@ -359,18 +385,8 @@ final class ShareSheetTests: XCTestCase {
 
   // MARK: - Elements
 
-  /// The draft's project control, labelled "Project: <name>".
-  private func projectControl() -> XCUIElement {
-    noli.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Project: '")).firstMatch
-  }
-
   private func composerField() -> XCUIElement {
     noli.textViews.firstMatch
-  }
-
-  private func composerValue() -> String {
-    let field = composerField()
-    return field.exists ? (field.value as? String) ?? "" : ""
   }
 
   private func removeButton(_ name: String) -> XCUIElement {
@@ -383,16 +399,27 @@ final class ShareSheetTests: XCTestCase {
   }
 
   private func inlineFile(_ name: String) -> XCUIElement {
-    noli.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+    composerField().descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
   }
 
-  private func names(_ alert: XCUIElement, _ text: String) -> Bool {
-    alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
+  /// The element's label, or a static text inside it, holds `text`.
+  private func names(_ element: XCUIElement, _ text: String) -> Bool {
+    element.label.contains(text)
+      || element.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists
   }
 
+  /// Counts only: the draft may hold someone else's text or names.
   private func describeDraft() -> String {
-    let removes = stripRemoveButtons().map(\.label)
-    return "text \(String(reflecting: composerValue())), strip \(removes)"
+    let value = (composerField().value as? String) ?? ""
+    let inline = value.filter { $0 == Self.attachmentCharacter }.count
+    return "\(value.count - inline) characters, \(inline) inline files, \(stripRemoveButtons().count) images"
+  }
+
+  /// "test05HeicPhoto" gives "t05".
+  private func shortName() -> String {
+    let method = name.split(separator: " ").last.map(String.init) ?? name
+    let digits = method.drop { !$0.isNumber }.prefix { $0.isNumber }
+    return "t" + digits
   }
 
   private func waitUntil(timeout: TimeInterval = 20, _ condition: () -> Bool) -> Bool {
@@ -404,11 +431,11 @@ final class ShareSheetTests: XCTestCase {
     return condition()
   }
 
-  /// Off unless `NOLI_SHARE_SCREENSHOTS=1`; only ever of Noli, never the share sheet.
-  private func capture(_ name: String) {
+  /// Off unless `NOLI_SHARE_SCREENSHOTS=1`; only of Noli, and only once the draft is this test's.
+  private func capture(_ label: String) {
     guard screenshots else { return }
     let attachment = XCTAttachment(screenshot: noli.screenshot())
-    attachment.name = "\(name) (\(Self.tag))"
+    attachment.name = "\(label) (\(tag))"
     attachment.lifetime = .keepAlways
     add(attachment)
   }
