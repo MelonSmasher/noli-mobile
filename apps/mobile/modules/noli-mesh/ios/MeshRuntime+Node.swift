@@ -9,9 +9,11 @@ extension MeshRuntime {
     /// From before the forget is queued until after it ran (or failed), nothing that machine grants
     /// counts: its listener refuses until a session asked after it.
     func forget(instanceId: String) async throws {
-        let valid = MeshInstance.isValid(instanceId)
-        if valid { transport.fence(instanceId) }
-        defer { if valid { transport.unfence(instanceId) } }
+        // Checked before anything: C reads the id only up to a NUL, so an id that is not one of
+        // ours could still name a machine there without that machine being fenced here.
+        try MeshInstance.require(instanceId)
+        transport.fence(instanceId)
+        defer { transport.unfence(instanceId) }
         try await command { try MeshCore.forget($0, instanceId: instanceId) }
     }
 

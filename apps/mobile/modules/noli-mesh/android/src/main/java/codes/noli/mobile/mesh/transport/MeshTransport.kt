@@ -558,8 +558,10 @@ class MeshTransport(
           return@synchronized result
         }
         if (answer == SessionAnswer.NONE) return@synchronized result
-        // Asked while a forget, reset or disconnect was pending: it grants nothing.
-        if (answer == SessionAnswer.GRANTED && (fencedAll > 0 || fenced.containsKey(instanceId))) {
+        // Asked while a forget, reset or disconnect was pending, or while unbound: it grants nothing.
+        val fencedNow =
+          fencedAll > 0 || fenced.containsKey(instanceId) || machine.listener.port == 0
+        if (answer == SessionAnswer.GRANTED && fencedNow) {
           return@synchronized Result.failure(MeshFailure.cancelled())
         }
         // Older than an answer already applied, asked before a denial or a forget,
@@ -652,10 +654,11 @@ class MeshTransport(
           current = true
           deny(machine)
         }
-      // The others close first: answering this one waits a moment for its client.
+      // The others close first, and the follower hears it, before answering this one waits a
+      // moment for its client.
       denied.first.filter { it !== forwarder }.forEach { it.close() }
-      if (current) forwarder.reject(denied = true) else forwarder.close()
       denied.second?.let(onEvent)
+      if (current) forwarder.reject(denied = true) else forwarder.close()
     }
   }
 

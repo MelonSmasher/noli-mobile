@@ -43,10 +43,10 @@ public struct MeshMachineEvent: Equatable, Sendable {
     public let listener: MeshListenerInfo
     /// `denied`: the machine refused this phone (revoked there).
     /// `guard_lost`: a session answer came back without the forwarded guard.
-    /// `unbound`: the listener failed while bound. It refuses, its grant and
-    /// connections are gone, and its port reads 0 until `bind` binds it
-    /// again, on the same port if it can (`listener.previousPort` is the one
-    /// it had).
+    /// `unbound`: the listener failed while bound. It refuses, its grant is
+    /// gone, and its port reads 0 until `bind` binds it again, on the same
+    /// port if it can (`listener.previousPort` is the one it had). Its open
+    /// connections close when `bind` (or `setForwarding(false)`) is called.
     public let reason: String
 }
 
@@ -155,11 +155,21 @@ public final class MeshTransport: @unchecked Sendable {
         try MeshInstance.require(instanceId)
         return try bindLock.withLock {
             if let existing = lock.withLock({ machines[instanceId] }) {
-                if existing.listener.port == 0 { _ = try existing.listener.restore() }
+                if existing.listener.port == 0 {
+                    // Bound again after a failure, whether or not the transport has heard of it yet:
+                    // what was granted under the old listener lapses, and its connections close (the
+                    // follower suspended the registration before binding again).
+                    let closing: [MeshForwarder] = lock.withLock {
+                        existing.mode = .refusing
+                        return lapse(existing)
+                    }
+                    for forwarder in closing { forwarder.close() }
+                    _ = try existing.listener.restore()
+                }
                 return try bound(existing)
             }
-            let listener = MeshListener(instanceId: instanceId, failed: { [weak self] port in
-                self?.unbound(instanceId, previousPort: port)
+            let listener = MeshListener(instanceId: instanceId, failed: { [weak self] port, incarnation in
+                self?.unbound(instanceId, previousPort: port, incarnation: incarnation)
             }, accept: { [weak self] connection in
                 self?.accepted(connection, by: instanceId)
             })
@@ -336,23 +346,26 @@ public final class MeshTransport: @unchecked Sendable {
         lock.withLock { epoch == requestedAt && !foreground }
     }
 
-    /// `instanceId`'s listener failed while bound (on the listener's queue;
-    /// its port already reads 0). Nothing is bound again here, so a port
-    /// that may still be live is never given up and taken again behind the
-    /// follower's back: the machine refuses, its grant and connections go,
-    /// and the follower hears `unbound` and calls `bind` when it is ready.
-    private func unbound(_ instanceId: String, previousPort: UInt16) {
-        let (closing, event): ([MeshForwarder], MeshMachineEvent?) = lock.withLock {
-            guard let machine = machines[instanceId] else { return ([], nil) }
+    /// `instanceId`'s listener failed while bound (on the listener's queue; its port already reads 0).
+    /// Nothing is bound again here, so a port that may still be live is never given up and taken
+    /// again behind the follower's back. The machine refuses and its grant lapses; its open
+    /// connections stay up until the follower binds again or stops forwarding, so they never drop
+    /// before it has suspended the registration. A report for a listener already replaced is stale.
+    private func unbound(_ instanceId: String, previousPort: UInt16, incarnation: UInt64) {
+        let event: MeshMachineEvent? = lock.withLock {
+            guard let machine = machines[instanceId], machine.listener.incarnation == incarnation,
+                  machine.listener.port == 0
+            else { return nil }
             machine.mode = .refusing
-            let closing = lapse(machine)
+            _ = lapse(machine)
             let previous: UInt16? = previousPort == 0 ? nil : previousPort
-            return (closing, MeshMachineEvent(listener: info(machine, previousPort: previous), reason: "unbound"))
+            return MeshMachineEvent(listener: info(machine, previousPort: previous), reason: "unbound")
         }
-        // Heard before its connections drop: the follower suspends the registration first, so
-        // nothing reconnects to the port this listener no longer holds.
         if let event { onEvent(event) }
-        for forwarder in closing { forwarder.close() }
+    }
+
+    func unboundForTests(_ instanceId: String, previousPort: UInt16, incarnation: UInt64) {
+        unbound(instanceId, previousPort: previousPort, incarnation: incarnation)
     }
 
     func failListenerForTests(_ instanceId: String) {
@@ -568,7 +581,8 @@ public final class MeshTransport: @unchecked Sendable {
         to machine: Machine,
         sequence: UInt64
     ) -> ([MeshForwarder], MeshMachineEvent?)? {
-        let fencedNow = fencedAll > 0 || fenced[machine.instanceId] != nil
+        // No grant while a forget, reset or disconnect is pending, or while the listener is unbound.
+        let fencedNow = fencedAll > 0 || fenced[machine.instanceId] != nil || machine.listener.port == 0
         if case .granted = answer, fencedNow { return nil }
         guard sequence > machine.sessionApplied else { return nil }
         machine.sessionApplied = sequence
@@ -646,14 +660,15 @@ public final class MeshTransport: @unchecked Sendable {
                 closing = denied.0.filter { $0 !== forwarder }
                 event = denied.1
             }
-            // The others close first: answering this one waits a moment for its client.
+            // The others close first, and the follower hears it, before answering this one waits a
+            // moment for its client.
             for other in closing { other.close() }
+            if let event { onEvent(event) }
             if current {
                 forwarder.reject(denied: true)
             } else {
                 forwarder.close()
             }
-            if let event { onEvent(event) }
         case .failure:
             forwarder.close()
         }

@@ -18,17 +18,19 @@ final class MeshListener: @unchecked Sendable {
     let instanceId: String
     private let queue: DispatchQueue
     private let accept: (NWConnection) -> Void
-    /// The bound listener failed after it was ready, with the port it had (on its queue).
-    private let failed: (UInt16) -> Void
+    /// The bound listener failed after it was ready: the port it had and its incarnation (on its queue).
+    private let failed: (UInt16, UInt64) -> Void
     private let lock = NSLock()
     private var listener: NWListener?
     private var boundPort: UInt16 = 0
     /// The last port it was bound on, which `restore()` asks for first.
     private var lastPort: UInt16 = 0
+    /// Counts the listeners installed: a failure is reported with the one it belongs to.
+    private var installed: UInt64 = 0
     /// Signalled once a listener that failed while bound has released its port.
     private var released: DispatchSemaphore?
 
-    init(instanceId: String, failed: @escaping (UInt16) -> Void = { _ in }, accept: @escaping (NWConnection) -> Void) {
+    init(instanceId: String, failed: @escaping (UInt16, UInt64) -> Void = { _, _ in }, accept: @escaping (NWConnection) -> Void) {
         self.instanceId = instanceId
         self.queue = DispatchQueue(label: "codes.noli.mobile.mesh.listener")
         self.accept = accept
@@ -36,6 +38,9 @@ final class MeshListener: @unchecked Sendable {
     }
 
     var port: UInt16 { lock.withLock { boundPort } }
+
+    /// The listener installed now (or last, while unbound): a failure report for an earlier one is stale.
+    var incarnation: UInt64 { lock.withLock { installed } }
 
     /// The last port it was bound on, also while unbound.
     var lastBoundPort: UInt16 { lock.withLock { lastPort } }
@@ -107,6 +112,7 @@ final class MeshListener: @unchecked Sendable {
 
     private func install(_ created: NWListener, port: UInt16) {
         lock.withLock {
+            installed += 1
             listener = created
             boundPort = port
             lastPort = port
@@ -115,10 +121,16 @@ final class MeshListener: @unchecked Sendable {
 
     /// The current listener died while bound: it is forgotten and the port reads 0 (unbound) until
     /// `restore()`, which waits for it to release the port. A late report, for a listener already
-    /// cancelled or replaced, changes nothing. The transport hears it off this queue.
+    /// cancelled or replaced, changes nothing. The transport hears it at once, with its incarnation.
     private func died(_ dead: NWListener) {
+        guard let (port, incarnation) = release(dead) else { return }
+        failed(port, incarnation)
+    }
+
+    /// Forgets `dead` if it is the current listener, and cancels it: its port and incarnation, or nil.
+    private func release(_ dead: NWListener) -> (UInt16, UInt64)? {
         let gone = DispatchSemaphore(value: 0)
-        let port: UInt16? = lock.withLock {
+        let found: (UInt16, UInt64)? = lock.withLock {
             guard listener === dead else { return nil }
             // In the same step: a `restore()` from now on waits for this one's `cancelled`.
             dead.stateUpdateHandler = { state in
@@ -128,11 +140,10 @@ final class MeshListener: @unchecked Sendable {
             listener = nil
             released = gone
             defer { boundPort = 0 }
-            return boundPort
+            return (boundPort, installed)
         }
-        guard let port else { return }
-        dead.cancel()
-        DispatchQueue.global(qos: .userInitiated).async { self.failed(port) }
+        if found != nil { dead.cancel() }
+        return found
     }
 
     /// Cancels the listener and waits (bounded) until its port is released.
@@ -190,6 +201,11 @@ final class MeshListener: @unchecked Sendable {
     /// Tests: a failure reported for `stale`, which may no longer be the current listener.
     func failForTests(_ stale: NWListener) {
         died(stale)
+    }
+
+    /// Tests: the listener fails, but the report is held back; returns what it would have reported.
+    func failQuietlyForTests() -> (UInt16, UInt64)? {
+        currentForTests.flatMap(release)
     }
 
     /// A one-shot result for a bind, claimed by its state handler or by the binder's timeout.

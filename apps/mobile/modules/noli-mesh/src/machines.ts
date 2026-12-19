@@ -49,8 +49,8 @@ export interface MeshListener {
 /**
  * `denied`: the machine refused this phone. `guard_lost`: a session answer without `forwardedGuard:
  * true` (not a 200, no guard, unreadable, or a stream dropped before it: retry). `unbound` (iOS): the
- * listener failed and refuses on port 0. Suspend the registration in the handler, before its
- * connections close; then `bind` again (on `previousPort` if still free) and take a fresh session.
+ * listener failed and refuses on port 0, its connections kept up until you suspend the registration
+ * and `bind` again (on `previousPort` if still free), which closes them; then take a fresh session.
  */
 export interface MachineEvent extends MeshListener {
   readonly reason: "denied" | "guard_lost" | "unbound";

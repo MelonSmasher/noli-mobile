@@ -29,7 +29,7 @@ The forwarded dial (`noli_mesh_dial_forwarded`) exists from `mobile_c_abi` 2. Ag
 
   - `onMachineChanged` reports what the transport did on its own: the machine denied this phone (`denied`), it answered a session without the guard or with an answer it could not read (`guard_lost`), or, on iOS, a listener failed while bound (`unbound`: it refuses on port 0, with `previousPort`, until the follower calls `bind` again). Nothing is rebound behind the follower's back.
     - A session stream that drops before an answer also rejects with `protocol` and sends `guard_lost`. That fails closed: the follower retries the session, and it doesn't read the drop as version skew.
-    - `unbound` arrives before the listener's connections close. The follower suspends the registration in its handler, synchronously, so client-runtime never reconnects to the port the listener gave up.
+    - After `unbound`, the machine's open connections stay up: the module closes them only when the follower binds again (or calls `setForwarding(false)`), so they never drop before it has suspended the registration and client-runtime never reconnects to the port the listener gave up. A request the app starts before the follower handles the event can still reach that port: events reach JavaScript asynchronously.
   - `onLifecycle` reports two phases:
     - `background`: every listener refuses, its connections close, and work in flight is abandoned;
     - `foreground`: the node resumed and every listener was bound again on its port (iOS). Each machine then needs `waitReady`, a fresh session, and `setForwarding(true)`.

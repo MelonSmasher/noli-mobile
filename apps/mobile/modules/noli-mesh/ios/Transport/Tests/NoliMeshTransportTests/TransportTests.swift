@@ -441,34 +441,78 @@ final class TransportTests: XCTestCase {
         XCTAssertTrue(eventually { transport.openConnections(machineA) == 1 })
         let wrapper = try XCTUnwrap(transport.machineListenerForTests(machineA))
         let dead = try XCTUnwrap(wrapper.currentForTests)
-        // It fails: nothing binds behind the follower's back. It refuses, its grant and
-        // connections are gone, and the follower hears where it was.
+        // It fails: nothing binds behind the follower's back. It refuses at once, its grant is
+        // gone, and the follower hears where it was.
         transport.failListenerForTests(machineA)
-        XCTAssertEqual(transport.listeners()[0].port, 0, "unbound at once")
-        XCTAssertTrue(eventually { lock.withLock { events.count } == 1 }, "the follower hears it")
-        XCTAssertEqual(transport.listeners()[0].mode, .refusing)
-        XCTAssertEqual(readToEnd(client).1, .closed)
+        let failed = transport.listeners()[0]
+        XCTAssertEqual(failed.port, 0)
+        XCTAssertEqual(failed.mode, .refusing)
         XCTAssertEqual(lock.withLock { events.map(\.reason) }, ["unbound"])
         XCTAssertEqual(lock.withLock { events.first?.listener.previousPort }, port)
         XCTAssertEqual(lock.withLock { events.first?.listener.port }, 0)
+        // Its open connection stays up until the follower, having suspended the registration, binds again.
+        XCTAssertEqual(transport.openConnections(machineA), 1)
         XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
             XCTAssertEqual((error as? MeshFailure)?.code, "bind_failed", "an unbound listener cannot forward")
         }
-        // The follower binds it again: on its port, refusing until a fresh grant.
         let again = try transport.bind(machineA)
-        XCTAssertEqual(again.port, port)
+        XCTAssertEqual(again.port, port, "on its port")
+        XCTAssertEqual(again.mode, .refusing)
+        XCTAssertEqual(readToEnd(client).1, .closed, "binding again closes what the old listener bridged")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
         // A late report for the listener that failed changes nothing about the one bound since.
         XCTAssertFalse(dead === wrapper.currentForTests)
         wrapper.failForTests(dead)
         XCTAssertEqual(transport.listeners()[0].port, port)
-        XCTAssertEqual(again.mode, .refusing)
-        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
-            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
-        }
         let refused = try connectLoopback(port)
         XCTAssertEqual(readToEnd(refused).1, .closed)
         close(refused)
         XCTAssertEqual(lock.withLock { events.count }, 1, "one failure, one event")
+    }
+
+    func testBindingAgainBeforeTheFailureIsHeardStillDropsTheGrant() throws {
+        // The listener dies, but the transport hears of it only after the follower bound again.
+        let dialer = FakeDialer()
+        var events: [MeshMachineEvent] = []
+        let lock = NSLock()
+        let transport = try forwardingTransport(dialer, events: { event in lock.withLock { events.append(event) } })
+        defer { transport.shutdown() }
+        let wrapper = try XCTUnwrap(transport.machineListenerForTests(machineA))
+        let (port, incarnation) = try XCTUnwrap(wrapper.failQuietlyForTests())
+        let again = try transport.bind(machineA)
+        XCTAssertEqual(again.mode, .refusing, "what was granted under the dead listener does not carry over")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
+        // The held-back report arrives: it is for the listener already replaced.
+        transport.unboundForTests(machineA, previousPort: port, incarnation: incarnation)
+        XCTAssertTrue(lock.withLock { events.isEmpty })
+        XCTAssertEqual(transport.listeners()[0].port, again.port)
+    }
+
+    func testNothingGrantsWhileUnbound() throws {
+        let dialer = FakeDialer()
+        let transport = try forwardingTransport(dialer)
+        defer { transport.shutdown() }
+        transport.failListenerForTests(machineA)
+        dialer.serve = { answer($0, with: grantResponse(guarded: true)) }
+        XCTAssertEqual(exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").failureCode, "cancelled")
+        // A session in flight across the bind grants nothing either.
+        dialer.holdNext(machineA)
+        let lateDone = DispatchSemaphore(value: 0)
+        let late = try session(transport, machineA, 1, done: lateDone)
+        XCTAssertTrue(eventually { dialer.waiting == 1 })
+        _ = try transport.bind(machineA)
+        dialer.releaseHeld(machineA)
+        XCTAssertEqual(lateDone.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(late()?.failureCode, "cancelled")
+        XCTAssertThrowsError(try transport.setForwarding(machineA, true)) { error in
+            XCTAssertEqual((error as? MeshFailure)?.code, "no_guard")
+        }
+        XCTAssertEqual(try exchange(transport, machineA, "POST", MeshExchangeRequest.sessionPath, "{}").get().status, 200)
+        XCTAssertEqual(try transport.setForwarding(machineA, true).mode, .forwarding)
     }
 
     func testAnUnboundListenerWhosePortWasTakenMovesWhenBoundAgain() throws {

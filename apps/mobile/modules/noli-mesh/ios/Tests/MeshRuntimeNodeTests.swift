@@ -25,6 +25,10 @@ extension MeshRuntimeTests {
         await expectFailure("not_paired", "forgetting a server never paired") {
             try await self.runtime.forget(instanceId: String(repeating: "b", count: 64))
         }
+        // C would read this only up to the NUL, a valid id: it never gets that far.
+        await expectFailure("invalid_argument", "an id with a NUL in it") {
+            try await self.runtime.forget(instanceId: String(repeating: "b", count: 64) + "\0x")
+        }
     }
 
     func testDiscardIsRefusedWhileANodeHasTheState() async throws {
