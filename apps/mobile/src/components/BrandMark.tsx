@@ -35,7 +35,7 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
         <View className="flex-row items-center gap-2">
           <Text className="text-lg font-noli-bold tracking-[-0.4px] text-foreground">Noli</Text>
           {stageLabel ? (
-            <View className="rounded-full bg-subtle px-2 py-1">
+            <View className="rounded-sm bg-subtle px-2 py-1">
               <Text className="font-chrome-bold text-chrome-xs tracking-[1.1px] uppercase text-foreground-muted">
                 {stageLabel}
               </Text>

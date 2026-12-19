@@ -312,7 +312,7 @@ export function SettingsThreadRowsRouteScreen() {
                   accessibilityState={{ selected: active }}
                   onPress={() => setSeveral(value)}
                   className={cn(
-                    "flex-1 items-center rounded-full border px-3 py-1.5 active:opacity-70",
+                    "flex-1 items-center rounded-sm border px-3 py-1.5 active:opacity-70",
                     active
                       ? "border-primary bg-grouped-card"
                       : "border-transparent bg-grouped-card/60",
@@ -456,7 +456,7 @@ export function SettingsThreadRowsRouteScreen() {
             />
           </View>
         </View>
-        <View className="rounded-full bg-grouped-card">
+        <View className="rounded-sm bg-grouped-card">
           <Button
             label={gt`Reset to default`}
             tone="text"
@@ -566,7 +566,7 @@ function ItemFormSheet(props: {
           ))}
         </View>
         {props.onHide ? (
-          <View className="rounded-full bg-grouped-card">
+          <View className="rounded-sm bg-grouped-card">
             <Button
               label={gt`Hide ${{ item: name }}`}
               tone="text"

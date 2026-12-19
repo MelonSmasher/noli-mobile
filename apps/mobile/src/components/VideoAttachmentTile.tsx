@@ -58,7 +58,7 @@ export function VideoAttachmentTile(props: {
           <VideoThumbnailImage cacheKey={props.sourceIdentifier} source={props.thumbnailSource} />
           <View
             className={cn(
-              "items-center justify-center rounded-full bg-black/45",
+              "items-center justify-center rounded-sm bg-black/45",
               props.compact ? "size-6" : "size-12",
             )}
           >

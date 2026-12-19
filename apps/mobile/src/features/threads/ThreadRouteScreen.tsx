@@ -287,7 +287,7 @@ function ThreadRouteButton(props: {
       disabled={busy}
       onPress={props.onPress}
       className={cn(
-        "min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-full px-3 active:opacity-70 android:min-h-[48px]",
+        "min-h-[44px] flex-1 flex-row items-center justify-center gap-2 rounded-sm px-3 active:opacity-70 android:min-h-[48px]",
         props.tone === "primary" ? "bg-primary" : "border border-foreground/15",
         busy && "opacity-55",
       )}

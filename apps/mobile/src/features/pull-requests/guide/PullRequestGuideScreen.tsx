@@ -299,7 +299,7 @@ export function PullRequestGuideStopScreen({ route }: StaticScreenProps<GuideSto
                           : gt`Finish tour`}
                     </Text>
                   </View>
-                  <View className="h-11 w-11 items-center justify-center rounded-full bg-foreground">
+                  <View className="h-11 w-11 items-center justify-center rounded-sm bg-foreground">
                     <SymbolView
                       name={
                         guide && position < guide.stops.length - 1 ? "arrow.right" : "checkmark"

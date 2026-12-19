@@ -25,8 +25,8 @@ export function BrowserPreviewButton(props: {
       onPress={props.onPress}
       className={
         compact
-          ? "size-11 shrink-0 items-center justify-center rounded-full active:bg-subtle"
-          : "h-11 shrink-0 flex-row items-center justify-center gap-2 rounded-full px-4 active:bg-subtle"
+          ? "size-11 shrink-0 items-center justify-center rounded-sm active:bg-subtle"
+          : "h-11 shrink-0 flex-row items-center justify-center gap-2 rounded-sm px-4 active:bg-subtle"
       }
     >
       <SymbolView name="globe" size={20} tintColorClassName="accent-icon" type="monochrome" />
@@ -39,7 +39,7 @@ export function BrowserPreviewButton(props: {
           </T>
         </AppText>
       ) : props.count > 1 ? (
-        <View className="absolute right-1.5 top-1.5 min-w-4 items-center rounded-full bg-primary px-1">
+        <View className="absolute right-1.5 top-1.5 min-w-4 items-center rounded-sm bg-primary px-1">
           <AppText className="text-2xs font-noli-bold text-primary-foreground">
             {props.count}
           </AppText>

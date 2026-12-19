@@ -80,7 +80,7 @@ export function WorkspaceEmptyDetail(props: {
               ) : (
                 <Pressable
                   accessibilityRole="button"
-                  className="mt-2 flex-row items-center gap-2 rounded-full bg-primary px-5 py-3 active:opacity-70"
+                  className="mt-2 flex-row items-center gap-2 rounded-sm bg-primary px-5 py-3 active:opacity-70"
                   onPress={props.onStartNewTask}
                 >
                   <Text className="text-base font-noli-bold text-primary-foreground">

@@ -236,7 +236,7 @@ export function ReviewSelectionActionBar(props: {
           gap: 10,
         }}
       >
-        <View className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-5">
+        <View className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-sm bg-primary px-5">
           <SymbolView
             name="line.3.horizontal.decrease.circle"
             size={16}
@@ -248,7 +248,7 @@ export function ReviewSelectionActionBar(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Clear line selection`}
-          className="h-12 w-12 items-center justify-center rounded-full bg-primary"
+          className="h-12 w-12 items-center justify-center rounded-sm bg-primary"
           onPress={props.onClear}
         >
           <SymbolView
@@ -288,7 +288,7 @@ export function ReviewSelectionActionBar(props: {
             accessibilityRole="button"
             accessibilityLabel={gt`Clear line selection`}
             hitSlop={8}
-            className="h-7 w-7 items-center justify-center rounded-full bg-subtle-strong"
+            className="h-7 w-7 items-center justify-center rounded-sm bg-subtle-strong"
             onPress={props.onClear}
           >
             <SymbolView
@@ -305,7 +305,7 @@ export function ReviewSelectionActionBar(props: {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Quote selection in composer`}
-              className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary px-4"
+              className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-sm bg-primary px-4"
               onPress={action.onQuote}
             >
               <SymbolView
@@ -323,7 +323,7 @@ export function ReviewSelectionActionBar(props: {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Comment on selection`}
-              className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full border border-border bg-sheet px-4"
+              className="h-11 flex-1 flex-row items-center justify-center gap-2 rounded-sm border border-border bg-sheet px-4"
               onPress={action.onOpenComment}
             >
               <SymbolView

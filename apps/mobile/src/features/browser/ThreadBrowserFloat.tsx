@@ -137,7 +137,7 @@ function FloatingBrowserPlayer(props: {
         accessibilityLabel={gt`Close floating preview`}
         hitSlop={8}
         onPress={props.onClose}
-        className="absolute right-1.5 top-1.5 size-6 items-center justify-center rounded-full bg-black/55"
+        className="absolute right-1.5 top-1.5 size-6 items-center justify-center rounded-sm bg-black/55"
       >
         <SymbolView name="xmark" size={11} tintColor="#ffffff" type="monochrome" />
       </Pressable>

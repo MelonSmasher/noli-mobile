@@ -92,7 +92,7 @@ export function ComposerAttachmentThumbnail(props: ComposerAttachmentThumbnailPr
             props.environmentId &&
             retryComposerAttachmentUpload(props.environmentId, props.attachment.id)
           }
-          className="absolute bottom-0.5 left-0.5 flex-row items-center gap-0.5 rounded-full bg-black/70 px-1 py-0.5"
+          className="absolute bottom-0.5 left-0.5 flex-row items-center gap-0.5 rounded-sm bg-black/70 px-1 py-0.5"
         >
           <SymbolView
             name={upload.status === "failed" ? "arrow.clockwise" : "arrow.up"}
@@ -338,7 +338,7 @@ export function ComposerAttachmentStrip(props: ComposerAttachmentStripProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={gt`Remove ${{ name: attachment.name }}`}
-                className="absolute h-[22px] w-[22px] items-center justify-center rounded-full bg-black/55"
+                className="absolute h-[22px] w-[22px] items-center justify-center rounded-sm bg-black/55"
                 style={{
                   top: removeButtonPlacement === "gutter" ? 0 : 4,
                   right: removeButtonPlacement === "gutter" ? 0 : 4,

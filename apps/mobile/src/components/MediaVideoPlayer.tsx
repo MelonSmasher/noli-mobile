@@ -197,7 +197,7 @@ function VideoActionBar(props: {
           onPress={saveToLibrary.run}
           className="mr-1 min-h-[44px] justify-center active:opacity-70 android:min-h-[48px]"
         >
-          <View className="flex-row items-center gap-1.5 rounded-full border border-border-subtle bg-secondary px-3 py-1.5">
+          <View className="flex-row items-center gap-1.5 rounded-sm border border-border-subtle bg-secondary px-3 py-1.5">
             {media.saving ? (
               <AppActivityIndicator size="small" colorClassName="accent-secondary-foreground" />
             ) : (
@@ -237,7 +237,7 @@ function VideoActionBar(props: {
           onPress={shareAction.run}
           className="mr-1 min-h-[44px] justify-center active:opacity-70 android:min-h-[48px]"
         >
-          <View className="flex-row items-center gap-1.5 rounded-full border border-border-subtle bg-secondary px-3 py-1.5">
+          <View className="flex-row items-center gap-1.5 rounded-sm border border-border-subtle bg-secondary px-3 py-1.5">
             {media.sharing ? (
               <AppActivityIndicator size="small" colorClassName="accent-secondary-foreground" />
             ) : (
@@ -390,7 +390,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
             ) : props.uri === null ? (
               <AppActivityIndicator color="#ffffff" accessibilityLabel={gt`Loading video`} />
             ) : (
-              <View className="size-12 items-center justify-center rounded-full bg-black/60">
+              <View className="size-12 items-center justify-center rounded-sm bg-black/60">
                 <SymbolView name="play" size={28} tintColor="#ffffff" type="monochrome" />
               </View>
             )}
