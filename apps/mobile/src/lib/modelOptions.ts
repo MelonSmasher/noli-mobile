@@ -14,6 +14,7 @@ import type {
   ServerConfig as NoliServerConfig,
 } from "@noli/contracts";
 import {
+  isAutoModelSelection,
   isManagedDriverAllowed,
   isProviderDriverKind,
   resolveProjectProviderInstanceEnabled,
@@ -537,8 +538,10 @@ function computeModelOptions(
     }
   }
 
+  // Auto is no model: a draft saved on it gets no "auto" row of its own.
   if (
     fallbackModelSelection &&
+    !isAutoModelSelection(fallbackModelSelection) &&
     (providerInstanceId === undefined || fallbackModelSelection.instanceId === providerInstanceId)
   ) {
     const provider = config?.providers.find(

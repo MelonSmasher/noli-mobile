@@ -7,7 +7,7 @@ import {
   type ServerProvider,
 } from "@noli/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -52,14 +52,20 @@ export function AutomaticSelectionSection(props: {
   // One write at a time: each replaces the whole policy, so a second one built before the first
   // lands would undo it.
   const [saving, setSaving] = useState(false);
+  // A ref as well: two taps handled before the next render must not both write.
+  const writing = useRef(false);
   const policy: RoutingPolicy = config.settings.accountRouting;
   const updatePolicy = (next: Partial<RoutingPolicy>) => {
-    if (saving) return;
+    if (writing.current) return;
+    writing.current = true;
     setSaving(true);
     void updateSettings({
       environmentId: environment.environmentId,
       input: { patch: { accountRouting: { ...policy, ...next } } },
-    }).finally(() => setSaving(false));
+    }).finally(() => {
+      writing.current = false;
+      setSaving(false);
+    });
   };
   const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
     props.providers.some((provider) => provider.driver === driver),
