@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.text.TextPaint
 import com.facebook.react.common.assets.ReactFontManager
 import kotlin.math.ceil
@@ -629,8 +630,13 @@ private class ReviewDiffTypefaces(
 ) {
   private val fonts = ReactFontManager.getInstance()
   val regular: Typeface = fonts.getTypeface(codeFamily, Typeface.NORMAL, assets)
+  // Android has no "monospace-medium" family; asking for it by name returned the sans face.
   private val medium: Typeface =
-    if (codeFamily == "monospace") Typeface.create("monospace-medium", Typeface.NORMAL) else regular
+    if (codeFamily == "monospace" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      Typeface.create(regular, 500, false)
+    } else {
+      regular
+    }
   val bold: Typeface = fonts.getTypeface(codeFamily, Typeface.BOLD, assets)
   val italic: Typeface = fonts.getTypeface(codeFamily, Typeface.ITALIC, assets)
   val boldItalic: Typeface = fonts.getTypeface(codeFamily, Typeface.BOLD_ITALIC, assets)
