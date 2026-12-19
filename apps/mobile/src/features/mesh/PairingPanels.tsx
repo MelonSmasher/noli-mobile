@@ -52,6 +52,8 @@ export function ComparePanel(props: {
   readonly pairing: Pairing;
   readonly phoneName: string;
   readonly commands: MeshCommands;
+  /** Called as the confirm is sent, before Mesh Core answers. */
+  readonly onConfirming: (requestId: string) => void;
   readonly onConfirmed: (requestId: string) => void;
 }) {
   const gt = useGT();
@@ -136,7 +138,10 @@ export function ComparePanel(props: {
             loading={commands.busy === "confirm"}
             onPress={() =>
               void commands
-                .run("confirm", () => NoliMesh.pairConfirm(pairing.request_id))
+                .run("confirm", () => {
+                  props.onConfirming(pairing.request_id);
+                  return NoliMesh.pairConfirm(pairing.request_id);
+                })
                 .then((ok) => {
                   if (!ok) return;
                   setConfirmedHere(true);

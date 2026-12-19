@@ -37,6 +37,8 @@ export interface MeshMachineRow {
   /** Whether Mesh Core pairs it now; null before the node reported. */
   readonly paired: boolean | null;
   readonly state: MachineState;
+  /** A machine waiting for this one's environment, which could take its data over. */
+  readonly claimant?: string;
 }
 
 /** A machine's earlier environment, kept with its data until the user lets it go. */
@@ -99,12 +101,16 @@ export function meshMachines(input: {
     if (!connectionId.startsWith(MESH)) continue;
     const instanceId = connectionId.slice(MESH.length);
     environmentIds.push(environmentId);
+    const claimant = [...input.pending.values()].find(
+      (machine) => machine.holder?.instanceId === instanceId,
+    );
     rows.set(instanceId, {
       instanceId,
       name: servers.get(instanceId)?.name ?? entry.target.label,
       presence: presenceOf(instanceId),
       paired: pairedOf(instanceId),
       state: { kind: "registered", environmentId, enabled: entry.enabled },
+      ...(claimant === undefined ? {} : { claimant: claimant.name }),
     });
   }
   const unregistered = new Map<string, string>([
@@ -170,9 +176,16 @@ export function machineDescription(
   switch (state.kind) {
     case "registered":
       if (row.paired === false) {
-        return resolve(
-          msg("No longer paired with this phone. Forget it to delete what this phone keeps of it."),
-        );
+        // A machine waiting for its environment could keep what Forget would delete.
+        return row.claimant === undefined
+          ? resolve(
+              msg(
+                "No longer paired with this phone. Forget it to delete what this phone keeps of it.",
+              ),
+            )
+          : resolve(
+              msg`No longer paired with this phone. ${{ machine: row.claimant }} can use what this phone keeps of it, if it is the same machine.`,
+            );
       }
       return join(
         presence,

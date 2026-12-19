@@ -79,8 +79,6 @@ interface Fake {
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
   pairedNow?: ReadonlyArray<string>;
-  /** What the node itself reports as online. */
-  onlineNow?: ReadonlyArray<string>;
   /** Awaited inside the identity reset, before it commits. */
   duringReset?: () => Promise<void>;
   /** How many installs of a new connection id keep the previous entry, as a failed install does. */
@@ -225,10 +223,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push("acknowledge");
     },
     // The node's own view: what was last emitted, unless the test says otherwise.
-    presence: async () => ({
-      paired: fake.pairedNow ?? (paired === null ? [] : [...paired]),
-      online: fake.onlineNow ?? [],
-    }),
+    paired: async () => fake.pairedNow ?? (paired === null ? [] : [...paired]),
   };
   return {
     native,
@@ -3324,8 +3319,14 @@ describe("the Mesh route follower", () => {
           [A, 50_001],
           [B, 50_002],
         ]),
-        // B is A's machine paired again: it reports A's environment.
-        descriptor: async () => descriptor(envA, "Studio"),
+        // B is A's machine paired again: it reports A's environment, and A's old key no longer
+        // answers.
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
       }),
       stored(),
       ({ follower, driver, changes, stored: current }) =>
@@ -3362,9 +3363,13 @@ describe("the Mesh route follower", () => {
           [A, 50_001],
           [B, 50_002],
         ]),
-        descriptor: async () => descriptor(envA, "Studio"),
-        // A reinstalled machine's old pin stays paired, and never comes online again.
-        onlineNow: [B],
+        // A reinstalled machine's old pin stays paired, and never answers again.
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
       }),
       stored(),
       ({ follower, driver, changes, stored: current }) =>
@@ -3621,16 +3626,17 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("hands nothing over while the older record's machine is online, as the node says", () =>
+  it.effect("hands nothing over while the older record's machine answers a descriptor read", () =>
     run(
       fake({
         ports: new Map([
           [A, 50_001],
           [B, 50_002],
         ]),
+        // A has not answered this foreground, but answers when asked.
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
         descriptor: async () => descriptor(envA, "Studio"),
-        // A answers on the tailnet; the status stream has not caught up.
-        onlineNow: [A, B],
       }),
       stored(),
       ({ follower, driver, stored: current }) =>
@@ -3787,4 +3793,36 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("hands nothing over from an older record whose machine is connected", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // B reports A's environment; A forwards, then stops answering descriptor reads.
+        descriptor: (instanceId) =>
+          instanceId === B
+            ? Promise.resolve(descriptor(envA, "Studio"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
+          const failed = yield* follower
+            .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+            .pipe(Effect.flip);
+          expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "holder_online" });
+          expect(current().machines).toEqual(stored().machines);
+        }),
+    ),
+  );
 });

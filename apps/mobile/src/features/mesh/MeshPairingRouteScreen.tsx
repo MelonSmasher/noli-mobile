@@ -69,9 +69,10 @@ export function MeshPairingRouteScreen() {
       owned.current.requests.add(requestId);
       setStarted((current) => new Set([...current, requestId]));
     });
-  const confirm = (requestId: string) => {
+  const confirm = (requestId: string) => setConfirmed(requestId);
+  // Marked before the confirm is sent: leaving while it is out must not cancel it.
+  const confirming = (requestId: string) => {
     owned.current.confirmed = requestId;
-    setConfirmed(requestId);
   };
   const close = () => navigation.goBack();
 
@@ -101,6 +102,7 @@ export function MeshPairingRouteScreen() {
             pairing={step.pairing}
             phoneName={status?.name || gt`this phone`}
             commands={commands}
+            onConfirming={confirming}
             onConfirmed={confirm}
           />
         ) : null}

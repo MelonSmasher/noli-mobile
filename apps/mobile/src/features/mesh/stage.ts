@@ -244,7 +244,7 @@ export function stateResetCopy(reason: StateReset, resolve: MessageResolver = m)
   }[reason];
   return `${why} ${resolve(
     msg(
-      "Your machines no longer know this phone: pair them again. Each keeps this phone's old grant until you revoke it there.",
+      "Your machines no longer know this phone: pair them again before you start over, so each keeps what this phone holds for it. Each keeps this phone's old grant until you revoke it there.",
     ),
   )}`;
 }

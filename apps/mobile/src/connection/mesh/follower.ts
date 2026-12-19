@@ -64,11 +64,8 @@ export interface MeshNative {
   readonly disconnect: () => Promise<void>;
   readonly reset: () => Promise<void>;
   readonly acknowledgeStateReset: () => Promise<void>;
-  /** The instances Mesh Core pairs, and those online, read from the node, not the status stream. */
-  readonly presence: () => Promise<{
-    readonly paired: ReadonlyArray<string>;
-    readonly online: ReadonlyArray<string>;
-  }>;
+  /** The instances Mesh Core pairs, read from the node, not the status stream. */
+  readonly paired: () => Promise<ReadonlyArray<string>>;
 }
 
 /**
@@ -103,7 +100,7 @@ export class MeshTargetsChangedError extends Schema.TaggedError<MeshTargetsChang
 
 /**
  * A hand-over the follower cannot make: the machine no longer waits for that claim, or the
- * holder's machine is online, so it is another machine.
+ * holder's machine answers, so it is another machine.
  */
 export class MeshHandOverError extends Schema.TaggedError<MeshHandOverError>()(
   "MeshHandOverError",
@@ -235,7 +232,7 @@ export interface MeshFollower {
   readonly retryMachine: (instanceId: string) => Effect.Effect<void>;
   /**
    * The waiting machine takes the place of the stored record that holds its environment: the
-   * environment, its data and the switch. Not while the holder's machine is online; a pin Mesh
+   * environment, its data and the switch. Not while the holder's machine answers; a pin Mesh
    * Core keeps for it (a reinstalled machine's old key) is forgotten there.
    */
   readonly handOver: (claim: {
@@ -1855,19 +1852,28 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* holdingAll(
       [holderInstanceId, instanceId],
       Effect.gen(function* () {
-        // Checked once both are held, and the holder's presence asked of the node itself, not
-        // the status stream: a holder online is another machine, and keeps its record.
+        // Checked once both are held. A holder that answers is another machine, and keeps its
+        // record: one that answered this foreground (it forwarded, or its readiness or
+        // descriptor came back), or one that answers a descriptor read now.
         if (!(yield* stands)) return yield* new MeshHandOverError({ reason: "not_waiting" });
+        const answered =
+          (yield* Ref.get(live)).has(holderInstanceId) ||
+          (yield* Ref.get(verified)).has(holderInstanceId) ||
+          readyIn.get(holderInstanceId) === (yield* Ref.get(epoch));
         if (forwardedDial === undefined) yield* ensureStarted;
-        const presence = yield* call(() => native.presence());
-        if (presence.online.includes(holderInstanceId)) {
-          return yield* new MeshHandOverError({ reason: "holder_online" });
-        }
+        const answers =
+          answered ||
+          (yield* call(() => native.descriptor(holderInstanceId)).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          ));
+        if (answers) return yield* new MeshHandOverError({ reason: "holder_online" });
+        const paired = yield* call(() => native.paired());
         const old = yield* machineFor(holderInstanceId);
         if (old === undefined) return yield* new MeshHandOverError({ reason: "not_waiting" });
         yield* stopForwarding(old);
         // The old pin goes from Mesh Core: it would come back with the next status as a claim.
-        if (presence.paired.includes(holderInstanceId)) {
+        if (paired.includes(holderInstanceId)) {
           yield* call(() => native.forget(holderInstanceId)).pipe(
             Effect.catchIf(
               (error) => error.code === "not_paired",
@@ -2024,7 +2030,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
-    const paired = new Set((yield* call(() => native.presence())).paired);
+    const paired = new Set(yield* call(() => native.paired()));
     return (yield* storedBindings).filter((binding) => !paired.has(binding.instanceId));
   });
 

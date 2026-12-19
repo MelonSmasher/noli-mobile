@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 
-import type { NodeStatus } from "../../../modules/noli-mesh";
+import { type NodeStatus, NoliMesh } from "../../../modules/noli-mesh";
 import { Button } from "../../components/ui/Button";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -249,6 +249,11 @@ export function MachinesSection(props: {
   const pending = useAtomValue(pendingMachinesAtom);
   const environments = useWorkspaceEnvironments();
   const [notice, setNotice] = useState<string | null>(null);
+  const online = props.status?.state === "online";
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- presence comes only from discovery: the tailnet is probed once each time the list opens with the node online
+  useEffect(() => {
+    if (online) void NoliMesh.discover().catch(() => {});
+  }, [online]);
   const list = meshMachines({ status: props.status, entries: catalog.entries, pending });
   const summaries = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
