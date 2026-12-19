@@ -23,6 +23,8 @@ export function ComposerModelControl(props: {
   readonly iconOnly?: boolean;
   /** Auto chooses the model: the chip says so, with no model or effort of its own. */
   readonly auto?: boolean;
+  /** The next message plans first; the chip names it after the effort, as on the desktop. */
+  readonly planFirst?: boolean;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -50,7 +52,7 @@ export function ComposerModelControl(props: {
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
+  const traitsSummary = props.provider
     ? buildTraitsTriggerDisplay(
         {
           descriptors,
@@ -62,6 +64,9 @@ export function ComposerModelControl(props: {
         m,
       ).label
     : "";
+  const summary = [traitsSummary, props.planFirst ? gt`Plan first` : null]
+    .filter(Boolean)
+    .join(", ");
   const badge = props.modelOption?.providerBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const providerNameLabel = badge

@@ -7,14 +7,12 @@ import {
   type ServerProvider,
 } from "@noli/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
 
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Menu } from "../../components/ui/Menu";
-import { serverEnvironment } from "../../state/server";
+import { useRoutingPolicyWriter } from "../../state/routing-policy-writes";
 import { useEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import type { SettingsTarget } from "./settings-environment-filter";
@@ -45,28 +43,9 @@ export function AutomaticSelectionSection(props: {
   const { environment } = props;
   const config = environment.serverConfig;
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "automatic selection update",
-    reportFailure: true,
-  });
-  // One write at a time: each replaces the whole policy, so a second one built before the first
-  // lands would undo it.
-  const [saving, setSaving] = useState(false);
-  // A ref as well: two taps handled before the next render must not both write.
-  const writing = useRef(false);
+  const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
   const policy: RoutingPolicy = config.settings.accountRouting;
-  const updatePolicy = (next: Partial<RoutingPolicy>) => {
-    if (writing.current) return;
-    writing.current = true;
-    setSaving(true);
-    void updateSettings({
-      environmentId: environment.environmentId,
-      input: { patch: { accountRouting: { ...policy, ...next } } },
-    }).finally(() => {
-      writing.current = false;
-      setSaving(false);
-    });
-  };
+  const updatePolicy = (next: Partial<RoutingPolicy>) => write({ ...policy, ...next });
   const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
     props.providers.some((provider) => provider.driver === driver),
   );

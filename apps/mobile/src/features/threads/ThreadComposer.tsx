@@ -82,6 +82,7 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@noli/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
+import { canSendPlanFirst, usePlanFirstArmed } from "../../state/plan-first-arms";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -352,6 +353,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftModelSelection,
   );
   const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
+  // The chip names Plan first only while the next message would carry it; a queued message
+  // being edited is not the next message.
+  const planFirstArmed =
+    usePlanFirstArmed(
+      props.isDraft
+        ? (props.draftKey ?? null)
+        : composerDraftKey === composerOwnerKey
+          ? composerOwnerKey
+          : null,
+    ) &&
+    !showsAuto &&
+    props.serverConfig !== null &&
+    canSendPlanFirst(
+      currentModelSelection.instanceId,
+      props.serverConfig.settings.accountRouting.prewalk.from,
+      props.serverConfig.providers,
+    );
   // On Auto the draft's model is only a fallback the server may not use: it never blocks a send.
   const modelUnavailable =
     !showsAuto &&
@@ -781,6 +799,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         surfaceColor={composerPanel}
         iconOnly={!compactEditor.isExpanded}
         auto={showsAuto}
+        planFirst={planFirstArmed}
         onPress={openSettings}
       />
     </View>

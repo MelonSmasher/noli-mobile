@@ -202,6 +202,7 @@ import { PendingApprovalCard } from "./PendingApprovalCard";
 import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
+import { PrewalkSuggestionCard } from "./PrewalkSuggestionCard";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
@@ -1938,6 +1939,14 @@ function ThreadDetailBody(
                     )}
                     {freshSessionAvailable ? (
                       <FreshSessionNotice threadKey={selectedThreadKey} />
+                    ) : null}
+                    {props.canOperateThread &&
+                    !props.draftMode &&
+                    props.selectedThreadDetailRef !== null ? (
+                      <PrewalkSuggestionCard
+                        threadRef={props.selectedThreadDetailRef}
+                        threadRuntimeMode={props.selectedThread.runtimeMode}
+                      />
                     ) : null}
                     {props.canOperateThread ? (
                       <ManagedRuntimeModeNotice

@@ -133,3 +133,27 @@ export function providerSectionIsCollapsed(input: {
   }
   return input.defaultExpanded ? input.hasExpansionOverride : !input.hasExpansionOverride;
 }
+
+/**
+ * The sheet's Plan first switch, or null where it offers none: no choice was given, or Auto holds
+ * the model and no model is pressed. A pressed model, once saved, disarms Plan first (a manual pick
+ * wins), so while one is pending the switch shows what was staged for it instead.
+ */
+export function planFirstRow(input: {
+  readonly choice: {
+    readonly armed: boolean;
+    readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;
+  } | null;
+  readonly pendingModel: ModelSelection | null;
+  readonly selectedModel: ModelSelection | null;
+  readonly autoPicked: boolean;
+  readonly staged: boolean;
+}): { readonly armed: boolean; readonly disabled: boolean } | null {
+  const model = input.pendingModel ?? (input.autoPicked ? null : input.selectedModel);
+  if (input.choice === null || model === null) return null;
+  const allowed = input.choice.allowedOn(model.instanceId);
+  return {
+    armed: allowed && (input.pendingModel !== null ? input.staged : input.choice.armed),
+    disabled: !allowed,
+  };
+}

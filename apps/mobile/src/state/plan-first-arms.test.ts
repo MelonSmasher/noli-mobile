@@ -1,0 +1,60 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@noli/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  armPlanFirst,
+  canPlanFirstOn,
+  canSendPlanFirst,
+  disarmPlanFirst,
+  planFirstOffered,
+  readPlanFirstArm,
+} from "./plan-first-arms";
+
+const claude = ProviderInstanceId.make("claude-work");
+const gemini = ProviderInstanceId.make("antigravity");
+const claudeAgent = ProviderDriverKind.make("claudeAgent");
+const antigravity = ProviderDriverKind.make("antigravity");
+const providers = [
+  { instanceId: claude, driver: claudeAgent, enabled: true },
+  { instanceId: gemini, driver: antigravity, enabled: true },
+];
+
+describe("Plan first arms", () => {
+  it("a send clears only the arm it read, so one made meanwhile stays for the next message", () => {
+    const key = "env:thread-arms";
+    armPlanFirst(key, 1);
+    const read = readPlanFirstArm(key);
+    armPlanFirst(key, 2);
+    disarmPlanFirst(key, read);
+    expect(readPlanFirstArm(key)).toBe(2);
+    disarmPlanFirst(key);
+    expect(readPlanFirstArm(key)).toBeUndefined();
+  });
+});
+
+describe("which models plan first", () => {
+  it("plans only on Claude and Codex, by the instance's driver or an any-account pick", () => {
+    expect(canPlanFirstOn(claude, providers)).toBe(true);
+    expect(canPlanFirstOn(gemini, providers)).toBe(false);
+    // "Any Codex account" is the driver's own id, which no listed provider has.
+    expect(canPlanFirstOn(ProviderInstanceId.make("codex"), providers)).toBe(true);
+    // Auto names no instance, so a thread on Auto never plans first.
+    expect(canPlanFirstOn(ProviderInstanceId.make("auto"), providers)).toBe(false);
+  });
+
+  it("follows the machine's planning model when one is set, else the thread's", () => {
+    expect(canSendPlanFirst(gemini, { instanceId: claude, model: "opus" }, providers)).toBe(true);
+    expect(canSendPlanFirst(claude, { instanceId: gemini, model: "gem" }, providers)).toBe(false);
+    expect(canSendPlanFirst(claude, undefined, providers)).toBe(true);
+  });
+
+  it("is offered, disabled, on a model that cannot plan while some enabled provider can", () => {
+    expect(planFirstOffered(gemini, undefined, providers)).toBe(true);
+    expect(
+      planFirstOffered(gemini, undefined, [
+        { instanceId: claude, driver: claudeAgent, enabled: false },
+        { instanceId: gemini, driver: antigravity, enabled: true },
+      ]),
+    ).toBe(false);
+  });
+});

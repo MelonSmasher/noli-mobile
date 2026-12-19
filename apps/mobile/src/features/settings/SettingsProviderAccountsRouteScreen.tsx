@@ -38,6 +38,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AutomaticSelectionSection } from "./AutomaticSelectionSection";
+import { PrewalkSection } from "./PrewalkSection";
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
 import { CLAUDE_DRIVER } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -81,6 +82,7 @@ export function SettingsProviderAccountsRouteScreen() {
                   />
                 )}
               </SettingsSection>
+              <PrewalkSection environment={environment} />
               <AutomaticSelectionSection
                 environment={environment}
                 providers={managedProviders(environment, providersByEnvironment)}
