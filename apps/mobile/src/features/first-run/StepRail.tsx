@@ -22,23 +22,14 @@ export function useStepLabels(): Readonly<Record<FirstRunStep, string>> {
  * The first run's progress, drawn as the desktop's step rail (FirstRunSteps.tsx): numbered square
  * keys joined by a rule, the current one lit, the ones behind it ticked. The desktop names only the
  * current step below its `sm` width; a phone names it in the heading under the rail instead, so
- * the rail fits the narrowest screen at any text size.
+ * the rail fits the narrowest screen at any text size, and reads it out with the step's number.
  */
 export function StepRail(props: { readonly index: number }) {
-  const gt = useGT();
-  const labels = useStepLabels();
-  const current = FIRST_RUN_STEPS[props.index];
   return (
     <View
-      accessible
-      // Read as one line by screen readers, but no stop for a hardware keyboard's focus.
-      focusable={false}
-      accessibilityRole="text"
-      accessibilityLabel={
-        current
-          ? gt`Setup progress: step ${{ step: props.index + 1 }} of ${{ total: FIRST_RUN_STEPS.length }}, ${{ label: labels[current] }}`
-          : gt`Setup progress: done`
-      }
+      // Decoration: the heading under it says the step and where it stands.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       className="flex-row items-center gap-1.5"
     >
       {FIRST_RUN_STEPS.map((step, i) => (

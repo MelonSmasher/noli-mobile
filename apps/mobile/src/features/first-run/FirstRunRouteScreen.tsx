@@ -114,7 +114,7 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
   return (
     <>
       <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
-      <StepHeading step={paired ? undefined : FIRST_RUN_STEPS[rail]} />
+      <StepHeading step={paired ? undefined : FIRST_RUN_STEPS[rail]} index={rail} />
       <PairingFlow
         onStep={(next: PairingFlowStep) => setRail((previous) => railIndex(next, previous))}
         onDone={props.onFinish}
@@ -126,7 +126,7 @@ function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPair
   );
 }
 
-function StepHeading(props: { readonly step: FirstRunStep | undefined }) {
+function StepHeading(props: { readonly step: FirstRunStep | undefined; readonly index: number }) {
   const gt = useGT();
   const labels = useStepLabels();
   if (props.step === undefined) return null;
@@ -138,7 +138,11 @@ function StepHeading(props: { readonly step: FirstRunStep | undefined }) {
   };
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-2xl font-noli-bold text-foreground">
+      <Text
+        accessibilityRole="header"
+        accessibilityLabel={gt`${{ label: labels[props.step] }}, step ${{ step: props.index + 1 }} of ${{ total: FIRST_RUN_STEPS.length }}`}
+        className="text-2xl font-noli-bold text-foreground"
+      >
         {labels[props.step]}
       </Text>
       {detail[props.step] ? (
