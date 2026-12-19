@@ -364,10 +364,10 @@ The phone does not learn its role or grant generation from Mesh status, and the 
   - Each first says how many unsent drafts and outbox items it would delete.
   - Until a `state_reset` is acknowledged, its machines stay registered and suspended.
 
-**What iOS does to a suspended app's listener.** This was measured with a loopback probe on iPadOS 18.1.1 and 26.2 (section 12):
+**What iOS does to a suspended app's listener.** This was measured with a loopback probe on iPadOS 18.1.1 and 26.2, and on an iPhone 14 Pro with iOS 26.6.2 (section 12):
 
-- **The port stays reserved.** While the app is suspended, another app's `bind` to the port fails with `EADDRINUSE`, with or without `SO_REUSEPORT`. This held for 90 s, 5 min and 30 min. The socket stays open in the app's process, so the port cannot change hands while the process lives, and a killed process leaves no stale request behind.
-- **The listener goes dead.** After resume, `NWListener` still reports `ready`, but connections are refused. Cancelling it and binding the same port again works at once.
+- **The port stays reserved.** While the app is suspended, another app's `bind` to the port fails with `EADDRINUSE`, with or without `SO_REUSEPORT`. This held on every device, for 90 s, 5 min and 30 min. The socket stays open in the app's process, so the port cannot change hands while the process lives, and a killed process leaves no stale request behind.
+- **The listener may go dead.** On the iPads, after resume, `NWListener` still reported `ready` but connections were refused. On the iPhone, after about 95 s, it still worked. Connections made while it was suspended were queued, not refused. Either way, cancelling it and binding the same port again works at once, so the app always rebinds on resume.
 
 So no request can reach another app. The lifecycle only has to keep the app working.
 
@@ -955,9 +955,9 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
 
 These were settled while this plan was reviewed, by S1, or by the loopback probe:
 
-- **Loopback probe** (2026-12-18). Two apps, a listener and a squatter, ran on iPadOS 18.1.1 and 26.2. The iPhone was unreachable from the Mac.
-  - The squatter could never bind the suspended listener's port: `EADDRINUSE`, with and without `SO_REUSEPORT`, over 90 s, 5 min and 30 min.
-  - On resume, the listener refused connections while `NWListener` still reported `ready`. Cancelling it and binding the same port again worked at once.
+- **Loopback probe** (2026-12-18). Two apps, a listener and a squatter, ran on iPadOS 18.1.1 and 26.2, and on an iPhone 14 Pro with iOS 26.6.2 over USB. Over Wi-Fi the iPhone needed a wired connection first, after its iOS update.
+  - The squatter could never bind the suspended listener's port: `EADDRINUSE`, with and without `SO_REUSEPORT`. That held over 90 s, 5 min and 30 min on the iPads, and over about 95 s on the iPhone. No request ever reached it.
+  - On resume, the iPads' listener refused connections while `NWListener` still reported `ready`. The iPhone's still worked. On both, cancelling it and binding the same port again worked at once.
   - `http://127.0.0.1`, `http://localhost` and `ws://127.0.0.1` are allowed with no ATS keys.
 
 - **S1 (`spike/s1-workspace`, `d13ab73`):**
