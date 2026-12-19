@@ -51,9 +51,15 @@ export type SessionAnswer =
 
 const decodeGrant = Schema.decodeUnknownOption(Schema.fromJsonString(MeshSessionGrant));
 const decodeRefusal = Schema.decodeUnknownOption(Schema.fromJsonString(MeshSessionRefusal));
-const decodeDescriptor = Schema.decodeUnknownOption(
-  Schema.fromJsonString(ExecutionEnvironmentDescriptor),
-);
+/**
+ * What the follower reads of a descriptor, and nothing more: a newer server's descriptor (a new
+ * platform, say) still names its environment.
+ */
+const MachineDescriptor = Schema.Struct({
+  environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
+  label: Schema.optionalKey(Schema.String),
+});
+const decodeDescriptor = Schema.decodeUnknownOption(Schema.fromJsonString(MachineDescriptor));
 
 export function readSessionAnswer(answer: ExchangeAnswer): SessionAnswer {
   if (answer.status === 409) {
@@ -86,7 +92,7 @@ export function readSessionAnswer(answer: ExchangeAnswer): SessionAnswer {
 /** The machine's descriptor from `GET /.well-known/noli/environment`, if it answered one. */
 export function readDescriptor(
   answer: ExchangeAnswer,
-): Option.Option<ExecutionEnvironmentDescriptor> {
+): Option.Option<typeof MachineDescriptor.Type> {
   return answer.status === 200 ? decodeDescriptor(answer.body) : Option.none();
 }
 

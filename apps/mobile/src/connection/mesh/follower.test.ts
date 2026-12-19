@@ -1384,42 +1384,40 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect(
-    "asks a new readiness wait after a resume, not the one the background cancelled",
-    () => {
-      let waitsAsked = 0;
-      let asked: () => void = () => undefined;
-      let cancel: () => void = () => undefined;
-      const firstAsked = new Promise<void>((resolve) => (asked = resolve));
-      return run(
-        fake({
-          // A native wait runs to its end, then reports `cancelled` if the epoch moved meanwhile.
-          waitReady: () => {
-            waitsAsked += 1;
-            if (waitsAsked > 1) return Promise.resolve();
-            asked();
-            return new Promise<void>(
-              (_resolve, reject) => (cancel = () => reject(nativeFailure("cancelled"))),
-            );
-          },
+  it.effect("stacks no readiness wait on one an earlier foreground left out", () => {
+    let waitsAsked = 0;
+    let asked: () => void = () => undefined;
+    let cancel: () => void = () => undefined;
+    const firstAsked = new Promise<void>((resolve) => (asked = resolve));
+    return run(
+      fake({
+        // A native wait runs to its end, then reports `cancelled` if the epoch moved meanwhile.
+        waitReady: () => {
+          waitsAsked += 1;
+          if (waitsAsked > 1) return Promise.resolve();
+          asked();
+          return new Promise<void>(
+            (_resolve, reject) => (cancel = () => reject(nativeFailure("cancelled"))),
+          );
+        },
+      }),
+      stored(),
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => firstAsked);
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [{ instanceId: A, port: 50_001 }],
+          });
+          yield* until(changes, `resume ${envA}`);
+          // No second wait beside it: the session is asked straight away.
+          expect(waitsAsked).toBe(1);
+          cancel();
         }),
-        stored(),
-        ({ driver, changes }) =>
-          Effect.gen(function* () {
-            yield* Effect.promise(() => firstAsked);
-            driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
-            driver.emitLifecycle({
-              phase: "foreground",
-              epoch: "4",
-              listeners: [{ instanceId: A, port: 50_001 }],
-            });
-            yield* until(changes, `resume ${envA}`);
-            expect(waitsAsked).toBe(2);
-            cancel();
-          }),
-      );
-    },
-  );
+    );
+  });
 
   it.effect("reads the descriptor again before the first grant after a failed session", () => {
     let sessionsAsked = 0;
@@ -2634,6 +2632,27 @@ describe("the Mesh route follower", () => {
           expect(yield* Fiber.join(forgetting)).toMatchObject({
             _tag: "PlatformEnvironmentRemovalError",
           });
+        }),
+    );
+  });
+
+  it.effect("handles a background while the node's start hangs", () => {
+    let starting: () => void = () => undefined;
+    const startAsked = new Promise<void>((resolve) => (starting = resolve));
+    return run(
+      fake({
+        // The foreground's start never ends.
+        start: () => {
+          starting();
+          return new Promise(() => undefined);
+        },
+      }),
+      stored(),
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => startAsked);
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          yield* until(changes, `suspend ${envA}`);
         }),
     );
   });

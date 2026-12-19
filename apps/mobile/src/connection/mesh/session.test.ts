@@ -93,6 +93,17 @@ describe("readDescriptor", () => {
     expect(Option.isSome(readDescriptor({ status: 200, body }))).toBe(true);
     expect(Option.isNone(readDescriptor({ status: 404, body }))).toBe(true);
   });
+
+  it("reads the environment of a descriptor this build could not read whole", () => {
+    const body = JSON.stringify({
+      environmentId: "environment-a",
+      label: "Studio",
+      platform: { os: "plan9", arch: "riscv" },
+    });
+    expect(readDescriptor({ status: 200, body })).toEqual(
+      Option.some({ environmentId: "environment-a", label: "Studio" }),
+    );
+  });
 });
 
 describe("registrations", () => {

@@ -584,6 +584,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const waitReady = (instanceId: string, now: bigint) => {
     const pending = waits.get(instanceId);
     if (pending !== undefined && pending.epoch === now) return pending.done;
+    // One an earlier foreground left out still holds a lane: no second wait beside it. The
+    // session's own dial is bounded, so it is asked straight away.
+    if (pending !== undefined) return Promise.resolve();
     const done = native.waitReady(instanceId, 60_000).finally(() => {
       if (waits.get(instanceId)?.done === done) waits.delete(instanceId);
     });
@@ -632,7 +635,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (forwardedDial === undefined) {
       if (START_FINAL.has(startFailure ?? "")) return yield* idle(instanceId);
       yield* keepStarting;
-      return { _tag: "again", after: "backoff" } satisfies Step as Step;
+      // A start under way (the foreground's, say) holds the lock until it ends, either way: it
+      // is waited for, a little, not a whole backoff.
+      yield* startLock
+        .withPermits(1)(Effect.void)
+        .pipe(Effect.raceFirst(Effect.sleep(Duration.millis(initialBackoffMs))));
+      if (forwardedDial === undefined) {
+        if (START_FINAL.has(startFailure ?? "")) return yield* idle(instanceId);
+        return { _tag: "again", after: "backoff" } satisfies Step as Step;
+      }
     }
     // Waited for once per foreground (section 5.2), and again after the machine was unreachable.
     const now = yield* Ref.get(epoch);
@@ -913,10 +924,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     for (const listener of event.listeners) {
       yield* setRoute(listener.instanceId, (route) => ({ ...route, port: listener.port }));
     }
-    yield* startNode;
+    // Apart: a slow start must not hold up the events behind it (a background, a denial). The
+    // machines are followed once it has ended; at once if the node is open already.
+    yield* Effect.forkIn(startNode.pipe(Effect.andThen(followAll)), scope);
     if (!(yield* ensureSeeded(1))) return;
     yield* apply;
-    yield* followAll;
+    if (forwardedDial !== undefined) yield* followAll;
   });
 
   const onBackground = Effect.gen(function* () {
@@ -1037,7 +1050,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (cleared) yield* apply;
     // A status means the node is open, even one that would not start before (Settings may have
     // repaired it since): what it can do is learned now, not at the next foreground.
-    if (forwardedDial === undefined) yield* ensureStarted;
+    if (forwardedDial === undefined) {
+      startFailure = undefined;
+      yield* Effect.forkIn(ensureStarted.pipe(Effect.andThen(followAll)), scope);
+      return;
+    }
     yield* followAll;
   });
 
@@ -1117,16 +1134,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const requireSeeded = seed(1);
 
   /**
-   * Machines that waited only on an environment another machine held (settled with no verdict,
-   * never stored): with that machine forgotten, they are followed again.
+   * Machines that waited only on an environment another machine held (settled with no verdict):
+   * with that machine forgotten, they are followed again.
    */
   const releaseClaims = Effect.gen(function* () {
     const all = yield* Ref.get(routes);
-    const stored = new Set(
-      (yield* Ref.get(document)).machines.map((machine) => machine.instanceId),
-    );
     for (const instanceId of yield* Ref.get(settled)) {
-      if (stored.has(instanceId) || (all.get(instanceId)?.verdict ?? null) !== null) continue;
+      if ((all.get(instanceId)?.verdict ?? null) !== null) continue;
       yield* toggle(settled, instanceId, false);
     }
     yield* followAll;
@@ -1142,8 +1156,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    */
   const applyRemoved = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
     removing.add(environmentId);
+    pendingOff.delete(environmentId);
     yield* apply.pipe(
-      Effect.andThen(registered(environmentId)),
+      // Taken over meanwhile by a machine paired again: it is that machine's now, not to remove.
+      Effect.andThen(
+        Effect.zipWith(
+          registered(environmentId),
+          holderOf(environmentId),
+          (still, holder) => still && holder === undefined,
+        ),
+      ),
       Effect.flatMap((still) =>
         still ? Effect.fail(new PlatformEnvironmentRemovalError({ environmentId })) : Effect.void,
       ),
@@ -1216,14 +1238,23 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // Removed in the save itself: a machine may have taken the environment over meanwhile, and
       // then there is nothing to forget.
       let removed = false;
+      removing.add(environmentId);
       yield* saveDocument((latest) => {
         const retired = latest.retired.filter((binding) => binding.environmentId !== environmentId);
         removed = retired.length !== latest.retired.length;
         return removed ? { ...latest, retired } : latest;
       }).pipe(
-        Effect.andThen(Effect.suspend(() => (removed ? applyRemoved(environmentId) : Effect.void))),
+        Effect.andThen(
+          Effect.suspend(() => {
+            if (removed) return applyRemoved(environmentId);
+            removing.delete(environmentId);
+            return Effect.void;
+          }),
+        ),
+        Effect.tapError(() => Effect.sync(() => removing.delete(environmentId))),
         Effect.uninterruptible,
       );
+      yield* releaseClaims;
       return;
     }
     // Dropped by an earlier Forget whose registry removal did not finish: tried again.
