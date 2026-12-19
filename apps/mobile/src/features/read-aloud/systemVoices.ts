@@ -8,10 +8,9 @@ export interface SystemVoice {
 }
 
 /**
- * The system voices read aloud may use. On Android, only voices that speak on the phone: a voice
- * that needs the network, or one whose data is not installed, would send the reply text to the
- * engine's servers (section 10.1 of .noli-port/PORT-PLAN.md). A voice without the flag counts as
- * needing the network. iOS voices all speak on the device.
+ * The system voices read aloud may use: on Android only those the patch marks as speaking on the
+ * phone, since any other could send the reply text off it (section 10.1 of .noli-port/PORT-PLAN.md).
+ * A voice without the flag counts as needing the network. iOS voices all speak on the device.
  */
 export function usableSystemVoices<Voice extends SystemVoice>(
   voices: ReadonlyArray<Voice>,

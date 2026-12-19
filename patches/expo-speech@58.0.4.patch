@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/speech/SpeechModule.kt b/android/src/main/java/expo/modules/speech/SpeechModule.kt
-index af958a5..2395ebc 100644
+index af958a5..61d0b1f 100644
 --- a/android/src/main/java/expo/modules/speech/SpeechModule.kt
 +++ b/android/src/main/java/expo/modules/speech/SpeechModule.kt
 @@ -100,7 +100,8 @@ class SpeechModule : Module() {
@@ -36,13 +36,18 @@ index af958a5..2395ebc 100644
  
      val params = Bundle().apply {
        options.volume?.let {
-@@ -203,6 +212,10 @@ class SpeechModule : Module() {
+@@ -203,6 +212,15 @@ class SpeechModule : Module() {
    }
  
    // Helpers
-+  private fun Voice.speaksOnDevice() =
-+    !isNetworkConnectionRequired &&
-+      TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in (features ?: emptySet())
++  // A voice that needs the network, one whose data is not installed, or Google's per-language
++  // voice, which stands for whatever voice setLanguage would pick, including a server voice.
++  private fun Voice.speaksOnDevice(): Boolean {
++    val features = features ?: emptySet()
++    return !isNetworkConnectionRequired &&
++      TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features &&
++      "legacySetLanguageVoice" !in features
++  }
 +
    private fun idToMap(id: String) = Bundle().apply {
      putString("id", id)
@@ -60,7 +65,7 @@ index 480ce46..0d61529 100644
 +  @Field val requiresNetwork: Boolean
  ) : Record
 diff --git a/build/Speech.types.d.ts b/build/Speech.types.d.ts
-index 28ab00d..1d5a24d 100644
+index 28ab00d..d242fb6 100644
 --- a/build/Speech.types.d.ts
 +++ b/build/Speech.types.d.ts
 @@ -100,6 +100,11 @@ export type Voice = {
@@ -69,14 +74,14 @@ index 28ab00d..1d5a24d 100644
      language: string;
 +    /**
 +     * Android: whether the voice needs the network to speak, so the text would leave the device.
-+     * A voice whose data is not installed counts as needing it. `speak` refuses such a voice.
++     * A voice whose data is not installed, or Google's per-language voice, counts as needing it. `speak` refuses such a voice.
 +     */
 +    requiresNetwork?: boolean;
  };
  export type WebVoice = Voice & {
      isDefault: boolean;
 diff --git a/src/Speech.types.ts b/src/Speech.types.ts
-index 2e1b03d..139c348 100644
+index 2e1b03d..d9dface 100644
 --- a/src/Speech.types.ts
 +++ b/src/Speech.types.ts
 @@ -105,6 +105,11 @@ export type Voice = {
@@ -85,7 +90,7 @@ index 2e1b03d..139c348 100644
    language: string;
 +  /**
 +   * Android: whether the voice needs the network to speak, so the text would leave the device.
-+   * A voice whose data is not installed counts as needing it. `speak` refuses such a voice.
++   * A voice whose data is not installed, or Google's per-language voice, counts as needing it. `speak` refuses such a voice.
 +   */
 +  requiresNetwork?: boolean;
  };

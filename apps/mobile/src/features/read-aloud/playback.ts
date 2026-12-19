@@ -75,7 +75,11 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
           if (current === generation) done();
         },
         onError: (error) => {
-          if (current === generation) fail(error);
+          // Android's engine reports a failed synthesis without a message.
+          if (current === generation)
+            fail(
+              error.message ? error : new Error(m(msg("Could not read aloud with this voice."))),
+            );
         },
       });
     },

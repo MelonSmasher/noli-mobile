@@ -8782,6 +8782,7 @@
   "60170ec8d73e9796": "Velocidad de reproducción",
   "88e63f144acff25e": "Dejar de leer",
   "912fdb97fe4427d7": "Cancelar la generación de voz",
+  "27e910fdd7a565e1": "Could not read aloud with this voice.",
   "2af72a690d4eb76c": "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
   "a1578428b5f6df44": "Comentario de archivo",
   "63db6c03731f2fdf": ["Líneas ", ["first"], "-", ["last"]],
