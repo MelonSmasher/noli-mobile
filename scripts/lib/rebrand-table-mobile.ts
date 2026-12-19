@@ -130,21 +130,23 @@ export const KEPT_PATHS: ReadonlyArray<RegExp> = [
   ...Noli.KEPT_PATHS,
   /^scripts\/lib\/rebrand-table-mobile\.ts$/,
   /^scripts\/(?:import-upstream-mobile|check-outbound)\.ts$/,
-  /^scripts\/stand-in\//,
   /^\.noli-port\//,
   // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts.
   /^apps\/mobile\/deps\/README\.md$/,
-  // Vendored code, kept byte for byte; it follows its module's renamed folder (below).
+  // Vendored code and third-party notices, kept byte for byte. Of licence and notice files, Noli's
+  // kept paths cover only LICENSE* and NOTICE*. A module's copy follows its renamed folder (below).
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
+  /^apps\/mobile\/(?:modules\/[^/]+|assets\/fonts)\/THIRD_PARTY_NOTICES\.md$/,
 ];
 
 /**
- * A module's licence and vendored code follow its renamed folder; their names and text stay
- * upstream's (generated C names a macro parameter `t3`).
+ * A module's licence, notices and vendored code follow its renamed folder; their names and text
+ * stay upstream's (generated C names a macro parameter `t3`).
  */
 export const KEPT_PATHS_FOLLOWING_DIRECTORY: ReadonlyArray<RegExp> = [
   /^apps\/mobile\/modules\/[^/]+\/(?:.+\/)?(?:LICENSE|NOTICE)[^/]*$/,
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
+  /^apps\/mobile\/modules\/[^/]+\/THIRD_PARTY_NOTICES\.md$/,
 ];
 
 const appConfig = /^apps\/mobile\/app\.config\.ts$/;
@@ -254,9 +256,9 @@ export const EXTRA_RULES: ReadonlyArray<Noli.ContentRule> = [
   },
 ];
 
-export const I18N_APPS: ReadonlyArray<{ readonly dir: string; readonly catalogs: string }> = [
-  { dir: "apps/mobile", catalogs: "apps/mobile/src/i18n/translations" },
-];
+// None: a rename in the upstream tree would re-key against upstream's renamed packages. The
+// catalogs are renamed as text and re-keyed in this repository (import-upstream-mobile.ts, step 3).
+export const I18N_APPS: ReadonlyArray<{ readonly dir: string; readonly catalogs: string }> = [];
 
 /**
  * What `check-identity --built` scans: the JavaScript bundles Metro writes before Hermes compiles
