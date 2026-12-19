@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { turnOnMesh } from "../../connection/mesh/machines";
 import { useHardwareBack } from "../../lib/backHandler";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -24,6 +25,7 @@ export function FirstRunRouteScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const save = useAtomCommand(saveMobilePreferences);
+  const turnOn = useAtomCommand(turnOnMesh, "mesh turn on");
   const [pairing, setPairing] = useState(false);
   const [rail, setRail] = useState(0);
 
@@ -37,9 +39,12 @@ export function FirstRunRouteScreen() {
     return true;
   });
 
+  // "Get started" is the consent to join: the node starts (section 7, step 2), through the
+  // follower and so after the storage gate's wipe, and the Mesh step shows how it goes.
   const start = () => {
     setPairing(true);
     setRail(1);
+    void turnOn(undefined);
   };
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
   // launch in that window must not open the first run again.
