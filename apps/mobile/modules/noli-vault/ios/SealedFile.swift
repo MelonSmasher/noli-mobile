@@ -120,7 +120,8 @@ enum SealedFile {
                     try output.write(contentsOf: try seal(chunk, index: index, kind: dataKind, key: key))
                     index += 1
                     total += UInt64(chunk.count)
-                    return chunk.count == fileRecord
+                    // Only an empty read ends the file: a short one never ends it early.
+                    return true
                 }
                 if !more { break }
             }

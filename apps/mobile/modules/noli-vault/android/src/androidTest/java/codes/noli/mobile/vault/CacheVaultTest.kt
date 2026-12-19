@@ -254,6 +254,10 @@ class CacheVaultTest {
         vault.sealedRestore("whole", restored)
         assertArrayEquals(bytes, restored.readBytes())
 
+        // A seal that fails leaves the earlier one whole.
+        assertThrows<java.io.FileNotFoundException> { vault.sealedWriteFile("whole", File(directory, "missing.bin")) }
+        vault.sealedRestore("whole", restored)
+        assertArrayEquals(bytes, restored.readBytes())
         assertThrows<java.io.FileNotFoundException> { vault.sealedWriteFile("never", File(directory, "missing.bin")) }
         assertFalse(File(attachments, "never").exists())
         assertFalse(File(attachments, "never.sealing").exists())

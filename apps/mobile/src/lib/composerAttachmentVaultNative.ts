@@ -67,18 +67,23 @@ function legacyFolder() {
  */
 export function sealLegacyComposerAttachments(): Promise<void> {
   legacySealed ??= (async () => {
-    const folder = legacyFolder();
-    if (!folder.exists) return;
-    for (const entry of folder.list()) {
-      if (ownedComposerAttachmentName(entry.uri) === null) continue;
-      try {
-        await composerAttachmentVault.seal(entry.uri);
-        entry.delete();
-      } catch (error) {
-        console.warn("[composer-attachments] could not seal an earlier attachment file", error);
+    // Never rejects: reads and deletes of attachments wait on it.
+    try {
+      const folder = legacyFolder();
+      if (!folder.exists) return;
+      for (const entry of folder.list()) {
+        if (ownedComposerAttachmentName(entry.uri) === null) continue;
+        try {
+          await composerAttachmentVault.seal(entry.uri);
+          entry.delete();
+        } catch (error) {
+          console.warn("[composer-attachments] could not seal an earlier attachment file", error);
+        }
       }
+      if (folder.list().length === 0) folder.delete();
+    } catch (error) {
+      console.warn("[composer-attachments] could not go through earlier attachment files", error);
     }
-    if (folder.list().length === 0) folder.delete();
   })();
   return legacySealed;
 }

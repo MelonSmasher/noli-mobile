@@ -277,6 +277,10 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: restored), bytes)
 
         let missing = attachments.deletingLastPathComponent().appendingPathComponent("missing.bin")
+        // A seal that fails leaves the earlier one whole.
+        XCTAssertThrowsError(try vault.sealedWriteFile(name: "whole", from: missing))
+        try vault.sealedRestore(name: "whole", to: restored)
+        XCTAssertEqual(try Data(contentsOf: restored), bytes)
         XCTAssertThrowsError(try vault.sealedWriteFile(name: "never", from: missing))
         XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("never").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: attachments.appendingPathComponent("never.sealing").path))
