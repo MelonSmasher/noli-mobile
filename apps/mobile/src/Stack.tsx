@@ -79,6 +79,7 @@ import {
 } from "./features/threads/ThreadRouteScreen";
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
+import { MeshPairingRouteScreen } from "./features/mesh/MeshPairingRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import {
   AddProjectLocalRoute,
@@ -215,6 +216,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   ThreadFiles: msg("Files"),
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
   Connections: msg("Noli Mesh"),
+  MeshPairing: msg("Pair a machine"),
 };
 
 // Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the
@@ -834,6 +836,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ConnectionsRouteScreen,
       linking: "connections",
       options: sheetRoute({ detent: 0.55, maxDetent: 0.7, android: "card" }),
+    }),
+    MeshPairing: createNativeStackScreen({
+      screen: MeshPairingRouteScreen,
+      options: sheetRoute({ detent: "full", header: "none", android: "card" }),
     }),
     NotFound: createNativeStackScreen({
       screen: NotFoundScreen,
