@@ -4,6 +4,7 @@ import type {
   EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
   RunId,
+  ServerProvider,
   ThreadId,
 } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
@@ -25,6 +26,7 @@ import {
 } from "./turn-rows";
 
 const EMPTY_FACTS: ReadonlyMap<RunId, RunRowFacts> = new Map();
+const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 // Atom.family needs a primitive key; environment and thread ids hold no NUL.
 const KEY_DELIMITER = "\u0000";
 
@@ -69,7 +71,8 @@ export function ThreadTurnRows(props: {
 }) {
   const gt = useGT();
   const resolve = useMessages();
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? NO_PROVIDERS;
   const facts = useAtomValue(
     runFactsFamily(`${props.environmentId}${KEY_DELIMITER}${props.threadId}`),
   );

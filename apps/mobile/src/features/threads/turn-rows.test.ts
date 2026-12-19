@@ -17,6 +17,7 @@ import {
   prewalkLine,
   rolloverDescription,
   runRowFacts,
+  selectionModelName,
   standingRollover,
 } from "./turn-rows";
 
@@ -70,6 +71,24 @@ describe("runRowFacts", () => {
 });
 
 describe("the rows' words, as the desktop has them", () => {
+  it("names a router's model without its sub-provider, as the desktop does", () => {
+    const router = ProviderInstanceId.make("router");
+    const routed = [
+      {
+        instanceId: router,
+        displayName: "Router",
+        driver: "opencode",
+        models: [
+          { slug: "anthropic/sonnet", name: "Anthropic: Sonnet Max", subProvider: "Anthropic" },
+        ],
+      },
+    ] as unknown as ReadonlyArray<ServerProvider>;
+    expect(selectionModelName({ instanceId: router, model: "anthropic/sonnet" }, routed)).toBe(
+      "Sonnet Max",
+    );
+    expect(selectionModelName({ instanceId: router, model: "gone" }, routed)).toBe("gone");
+  });
+
   it("names a fallback's target by what changed, and why it moved", () => {
     const to = { instanceId: codex, model: "gpt-big" };
     expect(fallbackTargetLabel({ to, step: "account" }, providers)).toBe("Codex");

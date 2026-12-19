@@ -1,4 +1,7 @@
-import { squashAtomCommandFailure } from "@noli/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@noli/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "@noli/client-runtime/state/shell";
@@ -104,9 +107,9 @@ export function UsageLimitRecoveryCard({
     });
     // Once recorded, the card follows the thread; an offer that comes back can be taken again.
     setContinuing(false);
-    if (AsyncResult.isFailure(result)) {
+    if (AsyncResult.isFailure(result) && !isAtomCommandInterrupted(result)) {
       const cause = squashAtomCommandFailure(result);
-      const detail = errorDisplayMessage(cause, m);
+      const detail = errorDisplayMessage(cause, resolve);
       setError(
         detail === null
           ? gt`Could not continue on another account`
@@ -187,12 +190,12 @@ export function UsageLimitRecoveryCard({
                         ? gt`Resume now`
                         : gt`Resume at reset`
                   }
-                  disabled={pending}
+                  disabled={pending || continuing}
                   onPress={() => void toggle("resume")}
                 />
                 <RecoveryAction
                   label={snoozed ? gt`Wake now` : gt`Snooze until reset`}
-                  disabled={pending || (!snoozed && resetPassed)}
+                  disabled={pending || continuing || (!snoozed && resetPassed)}
                   onPress={() => void toggle("snooze")}
                 />
               </>

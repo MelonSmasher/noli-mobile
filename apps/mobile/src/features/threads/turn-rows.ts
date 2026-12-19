@@ -54,18 +54,24 @@ export function runRowFacts(
   return facts;
 }
 
-/** A model as the composer's picker names it. */
+/** A router's model name without its sub-provider ("Anthropic: Claude …" reads "Claude …"). */
+function withoutQualifier(name: string, qualifier: string | null | undefined): string {
+  const trimmed = qualifier?.trim();
+  if (!trimmed) return name;
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return name.replace(new RegExp(`^${escaped}(?:\\s*[.:/-]\\s*|\\s+)`, "iu"), "").trim() || name;
+}
+
+/** A model as the desktop's rows name it (`getTriggerDisplayModelName`). */
 export function selectionModelName(
   selection: ModelSelection,
   providers: ReadonlyArray<ServerProvider>,
 ): string {
   const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === selection.model);
-  return (
-    (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
-    model?.name ??
-    selection.model
-  );
+  if (model === undefined) return selection.model;
+  const name = resolveModelShortName(model, provider?.driver) ?? model.name;
+  return withoutQualifier(name, model.subProvider);
 }
 
 const instanceName = (instanceId: ProviderInstanceId, providers: ReadonlyArray<ServerProvider>) =>
