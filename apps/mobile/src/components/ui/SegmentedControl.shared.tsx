@@ -43,7 +43,7 @@ function computeSegmentWidths(
 export function SegmentedControl<Value extends string | number>(
   props: SegmentedControlProps<Value>,
 ) {
-  const { colorScheme, colors, themeId } = useControlTheme();
+  const { colorScheme, colors } = useControlTheme();
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const optionsKey = `${props.size ?? "default"}\0${props.options.map((option) => option.label).join("\0")}`;
   const [measured, setMeasured] = useState<{
@@ -99,7 +99,6 @@ export function SegmentedControl<Value extends string | number>(
     colorScheme,
     props.variant,
     Platform.OS,
-    themeId,
   );
   const minHeight = props.size === "compact" ? 32 : Platform.OS === "android" ? 40 : 36;
 

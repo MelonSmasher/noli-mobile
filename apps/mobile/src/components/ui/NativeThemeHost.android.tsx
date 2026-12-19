@@ -6,7 +6,8 @@ import { useControlTheme } from "./useControlTheme";
 export function NativeThemeHost(
   props: Omit<ComponentProps<typeof Host>, "colorScheme" | "seedColor" | "colorOverrides">,
 ) {
-  const { colors, colorScheme, systemColorsActive } = useControlTheme();
-  const colorOverrides = systemColorsActive ? undefined : createNativeThemeColors(colors);
-  return <Host {...props} colorScheme={colorScheme} colorOverrides={colorOverrides} />;
+  const { colors, colorScheme } = useControlTheme();
+  return (
+    <Host {...props} colorScheme={colorScheme} colorOverrides={createNativeThemeColors(colors)} />
+  );
 }

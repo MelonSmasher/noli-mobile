@@ -105,6 +105,11 @@ const MOBILE_REMOVED_PATHS: ReadonlyArray<string> = [
   "scripts/upload-sourcemaps.mts",
   // EAS cloud builds and project: this repository builds with xcodebuild and Gradle.
   "eas.json",
+  // Android's Material You; the theme is always Noli's (section 9.1).
+  "src/lib/materialYouPalette.android.ts",
+  "src/lib/materialYouPalette.ts",
+  "src/lib/materialYouTheme.android.ts",
+  "src/lib/materialYouTheme.ts",
   // Store screenshots come from the brand gallery instead.
   "src/features/showcase/",
 ].map(mobile);
