@@ -1,127 +1,10 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-const fileSystemMocks = vi.hoisted(() => {
-  const files = new Map<string, string>();
-  let failNextWrite = false;
-  let failRelocationTo = "";
-  let snapshots: Map<string, string>[] | undefined;
-  const record = () => snapshots?.push(new Map(files));
-
-  class File {
-    name: string;
-    readonly parentDirectory: Directory;
-    readonly contents: string;
-
-    constructor(parent: string | Directory, nameOrContents: string) {
-      this.name = typeof parent === "string" ? parent : nameOrContents;
-      this.parentDirectory = typeof parent === "string" ? new Directory() : parent;
-      this.contents = typeof parent === "string" ? nameOrContents : "";
-    }
-
-    get exists(): boolean {
-      return files.has(this.name);
-    }
-
-    create(): void {
-      files.set(this.name, "");
-      record();
-    }
-
-    async write(contents: string): Promise<void> {
-      files.set(this.name, contents.slice(0, 1));
-      record();
-      if (failNextWrite) {
-        failNextWrite = false;
-        throw new Error("interrupted write");
-      }
-      files.set(this.name, contents);
-      record();
-    }
-
-    copySync(destination: File): void {
-      files.delete(destination.name);
-      record();
-      files.set(destination.name, files.get(this.name)!.slice(0, 1));
-      record();
-      if (destination.name.endsWith(failRelocationTo) && failRelocationTo) {
-        failRelocationTo = "";
-        throw new Error("copy failed after partial destination write");
-      }
-      files.set(destination.name, files.get(this.name)!);
-      record();
-    }
-
-    moveSync(destination: File): void {
-      // Expo removes the destination before attempting the native move.
-      files.delete(destination.name);
-      record();
-      if (destination.name.endsWith(failRelocationTo) && failRelocationTo) {
-        failRelocationTo = "";
-        throw new Error("move failed after destination removal");
-      }
-      // Android can fall back to copy-and-delete after native moves fail.
-      files.set(destination.name, files.get(this.name)!.slice(0, 1));
-      record();
-      if (failRelocationTo === "partial") {
-        failRelocationTo = "";
-        throw new Error("move failed during fallback copy");
-      }
-      files.set(destination.name, files.get(this.name)!);
-      files.delete(this.name);
-      this.name = destination.name;
-      record();
-    }
-
-    delete(): void {
-      files.delete(this.name);
-      record();
-    }
-
-    async text(): Promise<string> {
-      return files.get(this.name)!;
-    }
-  }
-
-  class Directory {
-    create(): void {}
-
-    list(): ReadonlyArray<File> {
-      return [...files].map(([name, contents]) => new File(name, contents));
-    }
-  }
-
-  return {
-    Directory,
-    File,
-    failNextWrite() {
-      failNextWrite = true;
-    },
-    failRelocationTo(suffix: string) {
-      failRelocationTo = suffix;
-    },
-    trackOperations() {
-      snapshots = [];
-      return snapshots;
-    },
-    setEntries(next: File[]) {
-      files.clear();
-      for (const file of next) {
-        files.set(file.name, file.contents);
-      }
-      failNextWrite = false;
-      failRelocationTo = "";
-      snapshots = undefined;
-    },
-  };
-});
-
-vi.mock("expo-file-system", () => ({
-  Directory: fileSystemMocks.Directory,
-  File: fileSystemMocks.File,
-  Paths: { document: "/documents" },
-}));
-
+import {
+  memoryDocuments,
+  setProtectedDocumentsForTests,
+} from "../../persistence/protected-documents";
 import {
   loadIncomingShareDrafts,
   removeIncomingShareDraft,
@@ -137,28 +20,60 @@ const VALID_DRAFT = {
   warnings: [],
 } as const;
 
+let documents = memoryDocuments();
+
 afterEach(() => {
-  fileSystemMocks.setEntries([]);
+  documents = memoryDocuments();
+  setProtectedDocumentsForTests(undefined);
   vi.restoreAllMocks();
 });
 
-describe("incoming share storage", () => {
-  it("loads one complete share after interruption at each replacement operation", async () => {
-    await writeIncomingShareDraft(VALID_DRAFT);
-    const updated = { ...VALID_DRAFT, text: "Updated" };
-    const snapshots = fileSystemMocks.trackOperations();
-    await writeIncomingShareDraft(updated);
+function useDocuments() {
+  setProtectedDocumentsForTests(documents);
+}
 
-    for (const snapshot of snapshots) {
-      fileSystemMocks.setEntries(
-        [...snapshot].map(([name, contents]) => new fileSystemMocks.File(name, contents)),
-      );
-      const loaded = await loadIncomingShareDrafts({ strict: true });
-      expect(loaded).toHaveLength(1);
-      expect([VALID_DRAFT, updated]).toContainEqual(loaded[0]);
-      await removeIncomingShareDraft(VALID_DRAFT.id);
-      await expect(loadIncomingShareDrafts({ strict: true })).resolves.toEqual([]);
-    }
-    expect(snapshots.length).toBeGreaterThan(0);
+describe("incoming share storage", () => {
+  it("keeps each share as an encrypted document, replaced whole and removed whole", async () => {
+    useDocuments();
+    await writeIncomingShareDraft(VALID_DRAFT);
+    await expect(loadIncomingShareDrafts()).resolves.toEqual([VALID_DRAFT]);
+    expect([...documents.entries.keys()]).toEqual(["incoming-shares/share-valid.json"]);
+
+    const updated = { ...VALID_DRAFT, text: "Updated" };
+    await writeIncomingShareDraft(updated);
+    await expect(loadIncomingShareDrafts()).resolves.toEqual([updated]);
+
+    await removeIncomingShareDraft(VALID_DRAFT.id);
+    await expect(loadIncomingShareDrafts()).resolves.toEqual([]);
+  });
+
+  it("lists the newest share first and skips an unreadable one unless asked to be strict", async () => {
+    useDocuments();
+    const older = { ...VALID_DRAFT, id: "share-older", createdAt: "2026-08-27T12:00:00.000Z" };
+    await writeIncomingShareDraft(older);
+    await writeIncomingShareDraft(VALID_DRAFT);
+    documents.entries.set("incoming-shares/share-broken.json", "{");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(loadIncomingShareDrafts()).resolves.toEqual([VALID_DRAFT, older]);
+    expect(warn).toHaveBeenCalledOnce();
+    await expect(loadIncomingShareDrafts({ strict: true })).rejects.toMatchObject({
+      _tag: "IncomingShareStorageError",
+      operation: "load",
+    });
+  });
+
+  it("reports a failed write with its share", async () => {
+    setProtectedDocumentsForTests({
+      ...documents,
+      write: async () => {
+        throw new Error("database locked");
+      },
+    });
+    await expect(writeIncomingShareDraft(VALID_DRAFT)).rejects.toMatchObject({
+      _tag: "IncomingShareStorageError",
+      operation: "write",
+      shareId: VALID_DRAFT.id,
+    });
   });
 });

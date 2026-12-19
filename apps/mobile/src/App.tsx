@@ -1,4 +1,5 @@
 import { installPermissionUpdateNotice } from "./features/connection/permissionUpdateNotice";
+import { installOwnedDataCleanupRetry } from "./connection/environment-owned-data-retry";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
 import * as Linking from "expo-linking";
@@ -203,6 +204,7 @@ const appServiceDisposers = [
   installAppearanceRuntime(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
+  installOwnedDataCleanupRetry(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAppShortcuts(linkToAppPath),

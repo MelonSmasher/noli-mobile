@@ -1,53 +1,37 @@
-import { safeErrorLogAttributes } from "@noli/client-runtime/errors";
 import { Persistence } from "@noli/client-runtime/platform";
 import { clearIssueCommentDraftsEnvironment } from "@noli/client-runtime/state/issues";
-import type { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 
+import { protectedDocuments } from "../persistence/protected-documents";
 import { appAtomRegistry } from "../state/atom-registry";
 import { clearThreadComposerErrorsForEnvironment } from "../state/thread-composer-error";
 import { clearThreadOutboxEnvironment } from "../state/thread-outbox-removal";
-import { clearComposerDraftsEnvironment } from "../state/use-composer-drafts";
 import { mobileThreadTriageOutboxStore } from "../state/thread-triage-outbox-storage";
+import { clearComposerDraftsEnvironment } from "../state/use-composer-drafts";
+import { makeOwnedDataCleanup } from "./owned-data-tombstones";
 
-class EnvironmentOwnedDataClearError extends Schema.TaggedError<EnvironmentOwnedDataClearError>()(
-  "EnvironmentOwnedDataClearError",
-  { cause: Schema.Defect() },
-) {}
+export const ownedDataCleanup = makeOwnedDataCleanup({
+  documents: protectedDocuments,
+  clears: {
+    outbox: clearThreadOutboxEnvironment,
+    drafts: clearComposerDraftsEnvironment,
+    "issue-comment-drafts": async (environmentId) =>
+      clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
+    "composer-errors": async (environmentId) =>
+      clearThreadComposerErrorsForEnvironment(environmentId),
+    "triage-outbox": (environmentId) =>
+      Effect.runPromise(mobileThreadTriageOutboxStore.clearEnvironment(environmentId)),
+  },
+  warn: (message, attributes) => console.warn(message, attributes),
+});
 
 export const layer = Layer.succeed(
   Persistence.EnvironmentOwnedDataCleanup,
   Persistence.EnvironmentOwnedDataCleanup.of({
+    // The registry treats this as best effort; a cleanup that does not finish leaves its tombstone.
     clear: Effect.fn("Persistence.EnvironmentOwnedDataCleanup.clear")(function (environmentId) {
-      // Each clear settles on its own: a failure must not interrupt a clear that is still running.
-      const settle = (
-        operation: "outbox" | "drafts",
-        clear: (environmentId: EnvironmentId) => Promise<void>,
-      ) =>
-        Effect.tryPromise({
-          try: () => clear(environmentId),
-          catch: (cause) => new EnvironmentOwnedDataClearError({ cause }),
-        }).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("Could not clear mobile environment-owned data.", {
-              environmentId,
-              operation,
-              ...safeErrorLogAttributes(error.cause),
-            }),
-          ),
-        );
-      return Effect.all(
-        [
-          settle("outbox", clearThreadOutboxEnvironment),
-          settle("drafts", clearComposerDraftsEnvironment),
-          Effect.sync(() => clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId)),
-          Effect.sync(() => clearThreadComposerErrorsForEnvironment(environmentId)),
-          Effect.ignore(mobileThreadTriageOutboxStore.clearEnvironment(environmentId)),
-        ],
-        { concurrency: "unbounded", discard: true },
-      );
+      return Effect.promise(() => ownedDataCleanup.clear(environmentId)).pipe(Effect.asVoid);
     }),
   }),
 );

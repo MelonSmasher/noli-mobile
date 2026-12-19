@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { writeFileAtomically } from "../../lib/atomic-file";
+import { protectedDocuments } from "../../persistence/protected-documents";
 import { SerializedAsyncQueue } from "../../lib/serialized-async-queue";
 import {
   EMPTY_REVIEW_DRAFT,
@@ -26,18 +26,14 @@ const queue = new SerializedAsyncQueue();
 let loading: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let savedDrafts: Record<string, ReviewDraft> | null = null;
-async function draftFile() {
-  const { Directory, File, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, "pull-request-drafts");
-  directory.create({ idempotent: true, intermediates: true });
-  return new File(directory, "drafts.json");
-}
+/** Review drafts are a document in the client database, which is encrypted. */
+const DRAFTS_DOCUMENT = "pull-request-drafts/drafts.json";
 function load() {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const file = await draftFile();
-      const drafts = file.exists ? decodeDocument(JSON.parse(await file.text())).drafts : {};
+      const raw = await protectedDocuments().read(DRAFTS_DOCUMENT);
+      const drafts = raw !== null ? decodeDocument(JSON.parse(raw)).drafts : {};
       savedDrafts = drafts;
       appAtomRegistry.set(state, { drafts, ready: true, error: null });
     } catch {
@@ -63,7 +59,7 @@ async function persist() {
           ([, draft]) => draft.summary || draft.comment || draft.comments.length,
         ),
       );
-      await writeFileAtomically(await draftFile(), JSON.stringify({ version: 1, drafts }));
+      await protectedDocuments().write(DRAFTS_DOCUMENT, JSON.stringify({ version: 1, drafts }));
       savedDrafts = current.drafts;
       if (appAtomRegistry.get(state).error)
         appAtomRegistry.set(state, { ...appAtomRegistry.get(state), error: null });

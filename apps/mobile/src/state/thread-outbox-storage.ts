@@ -1,14 +1,14 @@
 import { EnvironmentId, MessageId, ThreadId } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 
-import { writeFileAtomically } from "../lib/atomic-file";
+import { protectedDocuments } from "../persistence/protected-documents";
 import {
   decodeQueuedThreadMessage,
   encodeQueuedThreadMessage,
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 
-const THREAD_OUTBOX_DIRECTORY = "thread-outbox";
+const THREAD_OUTBOX_PREFIX = "thread-outbox/";
 
 const inFlightWrites = new Set<Promise<void>>();
 
@@ -56,16 +56,9 @@ function messageFileName(messageId: MessageId): string {
   return `${encodeURIComponent(messageId)}.json`;
 }
 
-async function getOutboxDirectory() {
-  const { Directory, Paths } = await import("expo-file-system");
-  const directory = new Directory(Paths.document, THREAD_OUTBOX_DIRECTORY);
-  directory.create({ idempotent: true, intermediates: true });
-  return directory;
-}
-
-async function getMessageFile(messageId: MessageId) {
-  const { File } = await import("expo-file-system");
-  return new File(await getOutboxDirectory(), messageFileName(messageId));
+/** Each queued message is a document in the client database, which is encrypted. */
+function messageDocument(fileName: string): string {
+  return `${THREAD_OUTBOX_PREFIX}${fileName}`;
 }
 
 export const expoThreadOutboxStorage: ThreadOutboxStorage = {
@@ -73,15 +66,11 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
     const messages: QueuedThreadMessage[] = [];
     const errors: ThreadOutboxStorageError[] = [];
     try {
-      const { File } = await import("expo-file-system");
-      const directory = await getOutboxDirectory();
-
-      for (const entry of directory.list()) {
-        if (!(entry instanceof File) || !entry.name.endsWith(".json")) {
-          continue;
-        }
+      for (const entry of await protectedDocuments().list(THREAD_OUTBOX_PREFIX)) {
+        const fileName = entry.name.slice(THREAD_OUTBOX_PREFIX.length);
+        if (!fileName.endsWith(".json")) continue;
         try {
-          messages.push(decodeQueuedThreadMessage(JSON.parse(await entry.text()) as unknown));
+          messages.push(decodeQueuedThreadMessage(JSON.parse(entry.payload) as unknown));
         } catch (cause) {
           errors.push(
             new ThreadOutboxStorageError({
@@ -89,7 +78,7 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
               environmentId: null,
               threadId: null,
               messageId: null,
-              fileName: entry.name,
+              fileName,
               cause,
             }),
           );
@@ -111,10 +100,10 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
     const fileName = messageFileName(message.messageId);
     try {
       await trackInFlightWrite(
-        (async () => {
-          const file = await getMessageFile(message.messageId);
-          await writeFileAtomically(file, JSON.stringify(encodeQueuedThreadMessage(message)));
-        })(),
+        protectedDocuments().write(
+          messageDocument(fileName),
+          JSON.stringify(encodeQueuedThreadMessage(message)),
+        ),
       );
     } catch (cause) {
       throw new ThreadOutboxStorageError({
@@ -130,10 +119,7 @@ export const expoThreadOutboxStorage: ThreadOutboxStorage = {
   remove: async (message) => {
     const fileName = messageFileName(message.messageId);
     try {
-      const file = await getMessageFile(message.messageId);
-      if (file.exists) {
-        file.delete();
-      }
+      await protectedDocuments().remove(messageDocument(fileName));
     } catch (cause) {
       throw new ThreadOutboxStorageError({
         operation: "remove",

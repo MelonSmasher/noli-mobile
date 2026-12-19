@@ -9,6 +9,10 @@ import {
   type ComposerContextRecord,
   type OrchestrationMessageContext,
 } from "@noli/contracts";
+import {
+  memoryDocuments,
+  setProtectedDocumentsForTests,
+} from "../persistence/protected-documents";
 import { appAtomRegistry } from "./atom-registry";
 import {
   beginQueuedRunEdit,
@@ -32,18 +36,7 @@ vi.mock("./threads", () => ({
   threadEnvironment: { setModelSelection: {} },
 }));
 
-vi.mock("expo-file-system", () => ({
-  Directory: class {
-    create() {}
-  },
-  File: class {
-    exists = false;
-    create() {}
-    write() {}
-    moveSync() {}
-  },
-  Paths: { document: { uri: "file:///documents" } },
-}));
+setProtectedDocumentsForTests(memoryDocuments());
 
 const image = (id: string): ChatAttachment => ({
   type: "image",

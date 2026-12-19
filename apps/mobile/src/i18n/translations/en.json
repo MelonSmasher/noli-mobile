@@ -5731,7 +5731,7 @@
   "a62be71183d9bef2": "Noli can’t open its data",
   "18f2d5782f83692d": "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
   "2a136f47aec961eb": "Noli started over on this phone",
-  "4cbf67f82848c614": "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect.",
+  "d8c25d64c05221e5": "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
   "35325225704f953e": "Retry or remove the failed attachment",
   "730db67b8fa5c1ac": [["label"], " · unavailable"],
   "79da500ca91c35a5": ["Remove context items until there are at most ", ["max"], "."],

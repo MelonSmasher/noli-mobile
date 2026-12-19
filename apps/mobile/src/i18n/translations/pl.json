@@ -6476,7 +6476,7 @@
   "a62be71183d9bef2": "Noli nie może otworzyć swoich danych",
   "18f2d5782f83692d": "Noli nie zdołał dokończyć przygotowania pamięci, więc nie otworzy jeszcze zapisanych danych. Zamknij Noli i otwórz go ponownie.",
   "2a136f47aec961eb": "Noli zaczął od nowa na tym telefonie",
-  "4cbf67f82848c614": "Noli nie mógł odczytać danych zapisanych na tym telefonie, więc je usunął i zaczął od nowa. Twoje czaty wrócą z maszyn, gdy ponownie się połączą.",
+  "d8c25d64c05221e5": "Noli nie mógł odczytać danych zapisanych na tym telefonie, więc je usunął i zaczął od nowa. Twoje czaty wrócą z maszyn, gdy ponownie się połączą. Niewysłane wersje robocze i wiadomości zostały utracone.",
   "35325225704f953e": "Ponów albo usuń załącznik, którego wysyłka się nie powiodła",
   "730db67b8fa5c1ac": [["label"], " · niedostępne"],
   "79da500ca91c35a5": ["Usuń elementy kontekstu, aż będzie ich co najwyżej ", ["max"], "."],

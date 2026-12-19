@@ -20,20 +20,20 @@ const mocks = vi.hoisted(() => {
     markLoaded,
   };
 });
-vi.mock("expo-file-system", () => ({
-  Directory: class {
-    create() {}
-  },
-  File: class {
+vi.mock("../../persistence/protected-documents", async (importOriginal) => {
+  const documents =
+    await importOriginal<typeof import("../../persistence/protected-documents")>();
+  documents.setProtectedDocumentsForTests({
+    ...documents.memoryDocuments(),
     // The draft store reads this once while loading and sets ready in the same tick.
-    get exists() {
+    read: async () => {
       mocks.markLoaded();
-      return false;
-    }
-  },
-  Paths: { document: {} },
-}));
-vi.mock("../../lib/atomic-file", () => ({ writeFileAtomically: mocks.write }));
+      return null;
+    },
+    write: (_name, contents) => mocks.write(undefined, contents),
+  });
+  return documents;
+});
 vi.mock("../../lib/uuid", () => ({ uuidv4: mocks.uuid }));
 vi.mock("@noli/client-runtime/state/runtime", async (importOriginal) => {
   const runtime = await importOriginal<typeof import("@noli/client-runtime/state/runtime")>();
