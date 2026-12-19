@@ -82,6 +82,7 @@ import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -720,7 +721,7 @@ export function CommandPalette(props: {
                 width: Math.min(600, width - 32 - bounds.left - bounds.right),
                 height: Math.min(520, height - 80),
                 flexShrink: 1,
-                borderRadius: 20,
+                borderRadius: NOLI_RADIUS.floating,
               }}
             >
               <View className="px-3 pb-2.5 pt-3.5">

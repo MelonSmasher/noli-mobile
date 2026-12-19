@@ -31,6 +31,7 @@ import {
 } from "./terminalTheme";
 import { useTerminalSurfaceBuffer } from "./useTerminalSurfaceBuffer";
 import { createTerminalOutputWriter } from "./terminalOutputWriter";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 interface TerminalInputEvent {
   readonly data: string;
@@ -120,7 +121,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
       style={[
         {
           backgroundColor: theme.background,
-          borderRadius: 8,
+          borderRadius: NOLI_RADIUS.control,
           overflow: "hidden",
         },
         props.style,
@@ -190,7 +191,7 @@ const FallbackTerminalSurface = memo(function FallbackTerminalSurface({
             opacity: !props.isRunning || props.readOnly ? 0.35 : pressed ? 0.65 : 1,
             paddingHorizontal: 10,
             paddingVertical: 6,
-            borderRadius: 8,
+            borderRadius: NOLI_RADIUS.control,
             backgroundColor: theme.border,
           })}
           onPress={() => props.onInput("\u0003")}

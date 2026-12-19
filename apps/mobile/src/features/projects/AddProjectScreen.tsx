@@ -223,8 +223,8 @@ function ListSection(props: { readonly children: ReactNode }) {
     <View
       className={
         Platform.OS === "android"
-          ? "overflow-hidden rounded-[28px] bg-grouped-card"
-          : "overflow-hidden rounded-[24px] bg-grouped-card"
+          ? "overflow-hidden rounded-2xl bg-grouped-card"
+          : "overflow-hidden rounded-2xl bg-grouped-card"
       }
     >
       {props.children}
@@ -347,7 +347,7 @@ function ProjectPathInput(props: {
   return (
     <TextInput
       accessibilityLabel={gt`Folder path`}
-      className="rounded-[24px] px-4 py-0 text-base leading-snug"
+      className="rounded-2xl px-4 py-0 text-base leading-snug"
       value={props.value}
       onChangeText={(text) => props.onChangeText(resolvePastedPath(props.value, text))}
       autoCapitalize="none"
@@ -1075,7 +1075,7 @@ export function AddProjectRepositoryScreen(props: {
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-[24px] px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-12 rounded-2xl px-4 py-0 text-base leading-snug"
             value={repositoryInput}
             onChangeText={changeRepositoryInput}
             autoCapitalize="none"
@@ -1374,7 +1374,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-[24px] px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-12 rounded-2xl px-4 py-0 text-base leading-snug"
             value={name}
             onChangeText={setName}
             autoCorrect={false}
@@ -1787,7 +1787,7 @@ export function AddProjectDestinationScreen(props: {
     <AddProjectShell title={gt`Clone destination`}>
       {error ? <ErrorBanner message={error} /> : null}
       {repositoryTitle ? (
-        <View className="rounded-[24px] bg-grouped-card px-4 py-3">
+        <View className="rounded-2xl bg-grouped-card px-4 py-3">
           <Text className="text-base font-noli-bold">{repositoryTitle}</Text>
           <Text className="mt-0.5 text-xs text-foreground-muted" numberOfLines={2}>
             {remoteUrl}

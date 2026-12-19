@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { NATIVE_HEADER_TITLE_STYLE } from "../../lib/fontFamilies";
 
 import { GLASS_HEADER_OPTIONS, type AppScreenOptions } from "../../native/glass-header-options";
 import { formSheetDetents } from "../../native/sheet-surface";
@@ -19,7 +20,7 @@ const SOLID_HEADER_OPTIONS: AppScreenOptions = {
   headerLargeTitle: false,
   headerShadowVisible: false,
   headerShown: true,
-  headerTitleStyle: { fontSize: 18, fontWeight: "800" },
+  headerTitleStyle: NATIVE_HEADER_TITLE_STYLE,
   headerTransparent: false,
 };
 

@@ -10,6 +10,9 @@ export const MOBILE_TYPOGRAPHY = {
   display: { fontSize: 30, lineHeight: 36 },
 } as const;
 
+/** Chrome text never sets below this, whatever the text size preference (Noli's design language). */
+export const CHROME_TEXT_MIN_SIZE = 10;
+
 export const MOBILE_CODE_SURFACE = {
   rowHeight: 22,
   gutterWidth: 46,

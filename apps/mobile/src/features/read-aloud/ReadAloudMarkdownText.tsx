@@ -15,6 +15,7 @@ import { useReadAloudSettings } from "./useReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
 import { readAloudController } from "./playback";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 /** The web's `--read-aloud-block` and `--read-aloud-word`: its info blue at these strengths. */
 const READ_ALOUD_TINT = {
@@ -76,9 +77,11 @@ export function ReadAloudMarkdownText(
   const tint = READ_ALOUD_TINT[themeAppearance === "dark" ? "dark" : "light"];
   const highlights = ranges
     ? [
-        ...(ranges.block ? [{ ...ranges.block, color: tint.block, borderRadius: 4 }] : []),
+        ...(ranges.block
+          ? [{ ...ranges.block, color: tint.block, borderRadius: NOLI_RADIUS.control }]
+          : []),
         ...(ranges.word && !opaque
-          ? [{ ...ranges.word, color: tint.word, borderRadius: 4, padding: 1 }]
+          ? [{ ...ranges.word, color: tint.word, borderRadius: NOLI_RADIUS.control, padding: 1 }]
           : []),
       ]
     : NO_HIGHLIGHTS;

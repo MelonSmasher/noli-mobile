@@ -221,7 +221,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
         }
       >
         {!target ? (
-          <View className="rounded-[22px] border border-border bg-card px-4 py-5">
+          <View className="rounded-2xl border border-border bg-card px-4 py-5">
             <Text className="text-base font-noli-bold text-foreground">
               <T>No selection</T>
             </Text>
@@ -244,7 +244,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
               </Text>
             </View>
 
-            <View className="overflow-hidden rounded-[22px] border border-border bg-card">
+            <View className="overflow-hidden rounded-2xl border border-border bg-card">
               <ScrollView
                 horizontal
                 bounces={false}
@@ -296,7 +296,7 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
               <Text className="text-sm font-noli-bold text-foreground">
                 <T context="noun, field label">Comment</T>
               </Text>
-              <View className="min-h-[132px] flex-1 overflow-hidden rounded-[20px] border border-border bg-card">
+              <View className="min-h-[132px] flex-1 overflow-hidden rounded-2xl border border-border bg-card">
                 <View className="min-h-0 flex-1 px-4 pt-3.5">
                   <TextInputWrapper onPaste={handleNativePaste} style={{ flex: 1, minHeight: 0 }}>
                     <TextInput

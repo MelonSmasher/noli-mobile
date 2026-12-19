@@ -26,6 +26,7 @@ import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSi
 import { cn } from "../../lib/cn";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { voiceInputAtom } from "./VoiceInputProvider";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const WAVEFORM_BAR_HEIGHT = 32;
 const WAVEFORM_MIN_BAR_HEIGHT = 2;
@@ -148,7 +149,11 @@ export function ComposerDictationLevelPill(props: {
     >
       <ComposerSurface
         animateLayout={false}
-        style={{ borderRadius: 18, borderCurve: "circular", paddingHorizontal: 12 }}
+        style={{
+          borderRadius: NOLI_RADIUS.floating,
+          borderCurve: "circular",
+          paddingHorizontal: 12,
+        }}
       >
         <View className="h-9 flex-row items-center" style={{ width: LEVEL_PILL_WIDTH }}>
           <VoiceWaveform audioLevels={props.audioLevels} height={LEVEL_PILL_BAR_HEIGHT} />

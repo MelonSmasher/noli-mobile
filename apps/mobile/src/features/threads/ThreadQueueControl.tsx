@@ -57,6 +57,7 @@ import {
   buildCancelQueuedRunCommand,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const REMOVE_ACTION_WIDTH = 76;
 const THUMBNAIL_LIMIT = 3;
@@ -589,7 +590,7 @@ function QueueAttachmentThumbnail(props: {
           source={assetImageSource(props.environmentId, resource, url)}
           cachePolicy="memory-disk"
           contentFit="cover"
-          style={{ width: 24, height: 24, borderRadius: 4 }}
+          style={{ width: 24, height: 24, borderRadius: NOLI_RADIUS.control }}
           accessibilityIgnoresInvertColors
         />
       )}

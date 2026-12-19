@@ -20,6 +20,7 @@ import { WindowHingeContext } from "../../native/window-hinge-context";
 import { OverlayPortal } from "./OverlayPortal";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 import { MenuPopup } from "./MenuPopup";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 const SCREEN_MARGIN = 12;
 const ANCHOR_GAP = 6;
@@ -332,7 +333,7 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
                 style={{
                   left,
                   width: menuWidth,
-                  borderRadius: 4 * scale,
+                  borderRadius: NOLI_RADIUS.control * scale,
                   ...verticalPlacement,
                 }}
               >

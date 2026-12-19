@@ -30,7 +30,7 @@ export function CameraPanel({
       background={
         <View
           pointerEvents="none"
-          className="absolute inset-x-0 bottom-0 overflow-hidden rounded-t-[32px] bg-black"
+          className="absolute inset-x-0 bottom-0 overflow-hidden rounded-t-2xl bg-black"
           style={panel}
         >
           {preview}

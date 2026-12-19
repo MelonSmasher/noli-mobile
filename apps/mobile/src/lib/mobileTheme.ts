@@ -319,6 +319,78 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+/** The candidate that reads best on `fill`: the first at 4.5:1, else the one with the most contrast. */
+function readableOnFill(fill: string, candidates: ReadonlyArray<string>): string {
+  let best = candidates[0] ?? fill;
+  let bestContrast = 0;
+  for (const candidate of candidates) {
+    const contrast = themeColorContrastRatio(candidate, fill);
+    if (contrast >= 4.5) return candidate;
+    if (contrast > bestContrast) {
+      best = candidate;
+      bestContrast = contrast;
+    }
+  }
+  return best;
+}
+
+/**
+ * The instrument tokens of Noli's design language (noli/docs/internals/11_design-language.md,
+ * "Lit means live"), as the desktop derives them for a theme. designLanguage.golden.test.ts pins
+ * these numbers to noli/apps/web/src/index.css.
+ */
+export const INSTRUMENT_UNLIT_ALPHA: Readonly<Record<MobileThemeAppearance, number>> = {
+  light: 0.17,
+  dark: 0.13,
+};
+/** Glow strength: off in light, on in dark, and a theme's `signal.glow` wins. */
+export const INSTRUMENT_GLOW_DEFAULT: Readonly<Record<MobileThemeAppearance, number>> = {
+  light: 0,
+  dark: 1,
+};
+/** The hard floating shadow, `4px 4px 0`: the foreground at 9% (with a faint soft drop) in light, black at 55% in dark. */
+export const FLOATING_SHADOW = {
+  offset: 4,
+  light: { foregroundAlpha: 0.09, soft: "0 1px 2px rgba(0, 0, 0, 0.06)" },
+  dark: { blackAlpha: 0.55 },
+} as const;
+
+function instrumentVariables(
+  c: ThemeColors,
+  appearance: MobileThemeAppearance,
+  signal: ThemeSignal | undefined,
+) {
+  const canvasIsDark = isDarkThemeColor(c.canvas);
+  // Lit labels also sit on the sidebar when it has the canvas's polarity, as on the desktop.
+  const litSurfaces =
+    isDarkThemeColor(c.sidebar) === canvasIsDark
+      ? [c.canvas, c.surface, c.sidebar]
+      : [c.canvas, c.surface];
+  const offset = `${FLOATING_SHADOW.offset}px ${FLOATING_SHADOW.offset}px 0`;
+  return {
+    "--color-instrument-lit": c.accent,
+    "--color-instrument-lit-ink": themeAccentWithContrast(c.accent, litSurfaces, 4.5),
+    "--color-instrument-lit-foreground": readableOnFill(c.accent, [
+      c.accentForeground,
+      c.canvas,
+      c.text,
+      "#000000",
+      "#ffffff",
+    ]),
+    // A non-text indicator, so 3:1 (WCAG 1.4.11).
+    "--color-instrument-focus": themeAccentWithContrast(c.focus, [c.canvas, c.surface], 3),
+    "--color-instrument-warn": c.warning,
+    "--color-instrument-hot": c.error,
+    "--color-instrument-dim": c.textMuted,
+    "--color-instrument-unlit": themeColorWithAlpha(c.text, INSTRUMENT_UNLIT_ALPHA[appearance]),
+    "--glow": String(signal?.glow ?? INSTRUMENT_GLOW_DEFAULT[appearance]),
+    "--shadow-floating":
+      appearance === "dark"
+        ? `${offset} rgba(0, 0, 0, ${FLOATING_SHADOW.dark.blackAlpha})`
+        : `${offset} ${themeColorWithAlpha(c.text, FLOATING_SHADOW.light.foregroundAlpha)}, ${FLOATING_SHADOW.light.soft}`,
+  };
+}
+
 /** The web's stock success and info text inks, for themes without a signal block. */
 const STANDARD_SIGNAL_INKS: Readonly<
   Record<MobileThemeAppearance, Readonly<{ ok: string; info: string }>>
@@ -477,6 +549,7 @@ export function createMobileThemeVariables(
     "--color-dot-separator": withAlpha(c.textMuted, 0.35),
     "--color-wordmark": c.text,
     "--color-chevron": withAlpha(c.textMuted, 0.42),
+    ...instrumentVariables(c, appearance, signal),
   };
 }
 

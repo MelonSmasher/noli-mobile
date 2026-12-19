@@ -44,6 +44,7 @@ import {
   enrichedModelReference,
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
+import { NOLI_RADIUS } from "../lib/designLanguage";
 
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
@@ -57,7 +58,7 @@ function enrichedStyle(
   const block = {
     marginTop: 4,
     marginBottom: 12,
-    borderRadius: 8,
+    borderRadius: NOLI_RADIUS.control,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: style.dividerColor,
   };

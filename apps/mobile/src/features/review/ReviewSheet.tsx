@@ -272,7 +272,7 @@ export function ReviewSelectionActionBar(props: {
         bottom: Math.max(props.bottomInset, 10) + 14,
       }}
     >
-      <View className="gap-2.5 rounded-[22px] border border-border bg-card p-3">
+      <View className="gap-2.5 rounded-2xl border border-border bg-card p-3">
         <View className="flex-row items-center gap-2 pl-1">
           <View className="min-w-0 flex-1 flex-row items-center gap-2">
             <Text className="font-mono text-xs font-noli-bold text-foreground" numberOfLines={1}>

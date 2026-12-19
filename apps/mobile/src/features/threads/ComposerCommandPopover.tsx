@@ -26,6 +26,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 export type ComposerCommandItem =
   | {
       readonly id: string;
@@ -96,7 +97,7 @@ interface ComposerCommandPopoverProps {
 
 function PopoverSurface(props: { readonly children: React.ReactNode; readonly style?: ViewStyle }) {
   const baseStyle: ViewStyle = {
-    borderRadius: 16,
+    borderRadius: NOLI_RADIUS.floating,
     overflow: "hidden",
     ...props.style,
   };

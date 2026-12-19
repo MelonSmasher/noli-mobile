@@ -1,5 +1,6 @@
 import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { Platform } from "react-native";
+import { NATIVE_HEADER_TITLE_STYLE } from "../lib/fontFamilies";
 
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "./native-glass";
 import { nativeHeaderScrollEdgeEffects } from "./scrollEdgeEffects";
@@ -17,7 +18,7 @@ export const GLASS_HEADER_OPTIONS: AppScreenOptions = {
   headerShadowVisible: false,
   headerShown: true,
   headerStyle: NATIVE_LIQUID_GLASS_SUPPORTED ? { backgroundColor: "transparent" } : undefined,
-  headerTitleStyle: { fontSize: 18, fontWeight: "800" },
+  headerTitleStyle: NATIVE_HEADER_TITLE_STYLE,
   headerTransparent: NATIVE_LIQUID_GLASS_SUPPORTED,
   scrollEdgeEffects: NATIVE_LIQUID_GLASS_SUPPORTED
     ? nativeHeaderScrollEdgeEffects(Platform.OS, Platform.Version)

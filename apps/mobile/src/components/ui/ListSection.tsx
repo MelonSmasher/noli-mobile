@@ -23,7 +23,7 @@ export function ListSection(props: {
             }
           >
             {props.titleIcon}
-            <Text textRole="footnote" className="shrink font-noli-medium text-foreground-muted">
+            <Text className="shrink font-chrome-medium text-chrome text-foreground-muted">
               {props.title}
             </Text>
           </View>

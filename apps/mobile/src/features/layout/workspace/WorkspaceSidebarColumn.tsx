@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { StandaloneStack } from "../nested-stacks";
 import { pageRoute } from "../route-options";
 import { getCompactBrandHeaderOptions } from "./brand-header-options";
+import { NATIVE_HEADER_TITLE_STYLE } from "../../../lib/fontFamilies";
 
 /** The iOS sidebar column hosts its own stack so it gets a native bar with the brand title. */
 export function WorkspaceSidebarColumn(props: {
@@ -14,7 +15,7 @@ export function WorkspaceSidebarColumn(props: {
   const m = useMessages();
   const options = {
     ...pageRoute(),
-    ...getCompactBrandHeaderOptions({ fontSize: 18, fontWeight: "800" }, m),
+    ...getCompactBrandHeaderOptions(NATIVE_HEADER_TITLE_STYLE, m),
   };
   return (
     <View

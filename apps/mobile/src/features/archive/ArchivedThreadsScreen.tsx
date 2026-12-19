@@ -198,7 +198,7 @@ function ArchivedThreadRow(props: {
     <View
       className={`flex-row items-center gap-3 bg-grouped-card px-4 py-3 ${props.isLast ? "" : "border-b border-separator"}`}
     >
-      <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-subtle">
+      <View className="h-[34px] w-[34px] items-center justify-center rounded-xl bg-subtle">
         <SymbolView
           name="archivebox.fill"
           size={15}
@@ -274,7 +274,7 @@ function ArchivedThreadRow(props: {
 function ArchiveError(props: { readonly message: string; readonly onRetry: () => void }) {
   const gt = useGT();
   return (
-    <View className="mb-4 rounded-[20px] border border-danger-border bg-danger p-4">
+    <View className="mb-4 rounded-2xl border border-danger-border bg-danger p-4">
       <Text className="text-base font-noli-bold text-danger-foreground">
         <T>Could not load every archive</T>
       </Text>

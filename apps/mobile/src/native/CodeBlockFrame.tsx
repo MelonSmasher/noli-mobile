@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SymbolView, type AppSymbolName } from "../components/ui/AppSymbol";
 import { themeColorWithAlpha } from "../lib/mobileTheme";
 import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
+import { NOLI_RADIUS } from "../lib/designLanguage";
 
 /**
  * The native code block's border and header, for a fence drawn in React once it closes.
@@ -81,7 +82,7 @@ export function CodeBlockHeaderButton(props: {
 
 const styles = StyleSheet.create({
   block: {
-    borderRadius: 8,
+    borderRadius: NOLI_RADIUS.control,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },

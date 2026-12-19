@@ -1,3 +1,4 @@
+import { EVERGRUV_THEME } from "@noli/shared/themePalettes";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
 // Keep config parsing independent of local env files and build credentials.
@@ -40,4 +41,13 @@ it("numbers store builds from the version, within what both stores accept", asyn
   expect(() => storeBuildNumber("0.0.0")).toThrow("outside the stores");
   expect(() => storeBuildNumber("210001.0.0")).toThrow("outside the stores");
   expect(() => storeBuildNumber("0.100.0")).toThrow("major.minor.patch");
+});
+
+it("paints the splash on Evergruv's canvas in light and dark", async () => {
+  const config = await loadConfig(undefined);
+  const splash = config.plugins?.find(
+    (plugin) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen",
+  ) as [string, { backgroundColor: string; dark: { backgroundColor: string } }] | undefined;
+  expect(splash?.[1].backgroundColor).toBe(EVERGRUV_THEME.colors.canvas);
+  expect(splash?.[1].dark.backgroundColor).toBe(EVERGRUV_THEME.variants?.dark?.canvas);
 });

@@ -32,7 +32,8 @@ const FONT_CHOICES: ReadonlyArray<FontChoice<MobileFontId>> = [
     // oxlint-disable-next-line noli/no-untranslated-copy -- typeface names are not translated
     detail: Platform.OS === "ios" ? "SF Pro" : "Roboto",
   },
-  { id: "dm-sans", label: msg({ context: "font choice: the DM Sans typeface name" })`DM Sans` },
+  // oxlint-disable-next-line noli/no-untranslated-copy -- typeface names are not translated
+  { id: "inter", label: "Inter" },
 ];
 
 const MONO_FONT_CHOICES: ReadonlyArray<FontChoice<MobileMonoFontId>> = [

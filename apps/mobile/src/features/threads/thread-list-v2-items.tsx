@@ -67,6 +67,7 @@ import {
   providerInstanceNameLabel,
 } from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontFamilies";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
@@ -122,6 +123,7 @@ import {
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@noli/client-runtime/thread-row-layout";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -207,11 +209,10 @@ const DONE_STATUS_LABEL: StatusLabel = {
   iconTintClassName: "accent-adaptive-emerald-700-300",
 };
 
-// DM Sans has no tabular figures, so a ticking timer in it reflows the row every second.
+// A running clock is chrome, and mono keeps a ticking timer from reflowing the row every second.
 const TABULAR_DURATION_STYLE = {
-  fontFamily: Platform.OS === "ios" ? "System" : "sans-serif",
+  fontFamily: CHROME_FONT_FAMILIES.bold,
   fontWeight: "700",
-  fontVariant: ["tabular-nums"],
 } as const;
 
 function ThreadListV2Duration(props: {
@@ -2012,7 +2013,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         style={{
           width: 22,
           height: 22,
-          borderRadius: 11,
+          borderRadius: NOLI_RADIUS.card,
           borderWidth: 1.75,
         }}
       >

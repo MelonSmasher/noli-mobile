@@ -28,6 +28,7 @@ import {
   enrichedThreadLinkPresentation,
 } from "../lib/enrichedLinkPresentation";
 import { formatProviderSkillDisplayName } from "@noli/shared/inlineSkills";
+import { NOLI_RADIUS } from "../lib/designLanguage";
 
 function chipCustomization(
   chip: ReturnType<typeof enrichedContextLinkPresentation>,
@@ -184,7 +185,7 @@ export function useEnrichedLinkVariants(
                     pill: {
                       borderColor: "transparent",
                       borderWidth: 0,
-                      borderRadius: 6,
+                      borderRadius: NOLI_RADIUS.control,
                       paddingHorizontal: 5,
                       paddingVertical: 2,
                     },

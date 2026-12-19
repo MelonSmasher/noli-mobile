@@ -29,6 +29,7 @@ import {
   type FilePreviewSource,
   type FilePreviewItem,
 } from "../../components/ui/FilePreviewModal";
+import { NOLI_RADIUS } from "../../lib/designLanguage";
 
 export const PullRequestMediaVisibleContext = createContext(true);
 
@@ -148,7 +149,7 @@ export function PullRequestMedia(props: {
           sourceIdentifier={props.url}
           thumbnailSource={visible ? media.uri : null}
           actionsSource={{ ...videoActionsSource, sourceIdentifier: props.url }}
-          style={{ width: 176, height: 112, borderRadius: 16 }}
+          style={{ width: 176, height: 112, borderRadius: NOLI_RADIUS.floating }}
           onPress={() => setVideo(videoPreviewSource)}
         />
       ) : (

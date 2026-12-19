@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 
-export type MobileFontId = "system" | "dm-sans";
+export type MobileFontId = "system" | "inter";
 export type MobileMonoFontId = "system" | "meslo";
 
 export interface MobileFontFamilies {
@@ -24,11 +24,11 @@ export const MOBILE_FONT_FAMILIES: Readonly<Record<MobileFontId, MobileFontFamil
     semibold: SYSTEM_SEMIBOLD_FAMILY,
     bold: SYSTEM_FAMILY,
   },
-  "dm-sans": {
-    regular: "DMSans-Regular",
-    medium: "DMSans-Medium",
-    semibold: "DMSans-Bold",
-    bold: "DMSans-Bold",
+  inter: {
+    regular: "Inter-Regular",
+    medium: "Inter-Medium",
+    semibold: "Inter-SemiBold",
+    bold: "Inter-Bold",
   },
 };
 
@@ -37,11 +37,12 @@ export const MOBILE_MONO_FONT_FAMILIES: Readonly<Record<MobileMonoFontId, string
   meslo: "MesloLGS-NF-Regular",
 };
 
-export const DEFAULT_MOBILE_FONT_ID: MobileFontId = Platform.OS === "ios" ? "system" : "dm-sans";
+/** Prose is in the desktop's sans on both platforms (noli/docs/internals/11_design-language.md). */
+export const DEFAULT_MOBILE_FONT_ID: MobileFontId = "inter";
 export const DEFAULT_MOBILE_MONO_FONT_ID: MobileMonoFontId = "system";
 
 export function resolveMobileFontId(value: unknown): MobileFontId {
-  return value === "system" || value === "dm-sans" ? value : DEFAULT_MOBILE_FONT_ID;
+  return value === "system" || value === "inter" ? value : DEFAULT_MOBILE_FONT_ID;
 }
 
 export function resolveMobileMonoFontId(value: unknown): MobileMonoFontId {
@@ -61,3 +62,23 @@ export function resolveFontFamilyVariables(
     "--font-mono": MOBILE_MONO_FONT_FAMILIES[monoFontId],
   };
 }
+
+/**
+ * JetBrains Mono for chrome (labels, buttons, badges, paths, counters, status), whatever the prose
+ * font. Each weight is its own family name, as the faces are on iOS. Keep aligned with app.config.ts.
+ */
+export const CHROME_FONT_FAMILIES = {
+  regular: "JetBrainsMono-Regular",
+  medium: "JetBrainsMono-Medium",
+  bold: "JetBrainsMono-Bold",
+} as const;
+
+/**
+ * The native bar's title on iOS: the system bar stays, with the chrome font in its title. Mono runs
+ * about 15% wider than the sans, so it sets a step smaller than upstream's 18.
+ */
+export const NATIVE_HEADER_TITLE_STYLE = {
+  fontFamily: CHROME_FONT_FAMILIES.bold,
+  fontSize: 16,
+  fontWeight: "700",
+} as const;
