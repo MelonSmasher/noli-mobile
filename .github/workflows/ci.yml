@@ -95,6 +95,17 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # React Native's own NDK and build-tools, installed with retries before Gradle would fetch
+      # them mid-build, where one cut-short download fails the run.
+      - name: Android SDK, pinned NDK and build-tools
+        run: |
+          .github/scripts/android-sdk.sh
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          versions="$(node -p "require('node:path').dirname(require.resolve('react-native/package.json', { paths: ['apps/mobile'] }))")/gradle/libs.versions.toml"
+          ndk="$(sed -n 's/^ndkVersion = "\(.*\)"$/\1/p' "$versions")"
+          tools="$(sed -n 's/^buildTools = "\(.*\)"$/\1/p' "$versions")"
+          test -n "$ndk" && test -n "$tools"
+          .github/scripts/sdk-install.sh "ndk;$ndk" "build-tools;$tools"
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ${{ runner.temp }}/mesh-core-cache
