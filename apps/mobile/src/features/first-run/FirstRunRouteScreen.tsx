@@ -1,17 +1,19 @@
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackHandler, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { turnOnMesh } from "../../connection/mesh/machines";
 import { useHardwareBack } from "../../lib/backHandler";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { FirstRunWelcome } from "./FirstRunWelcome";
-import { FIRST_RUN_STEPS, railIndex, type FirstRunStep } from "./firstRunSteps";
+import { endedPaired, FIRST_RUN_STEPS, railIndex, type FirstRunStep } from "./firstRunSteps";
+import { useNodeView } from "../mesh/hooks";
 import { PairingFlow } from "../mesh/PairingFlow";
 import type { PairingFlowStep } from "../mesh/pairing";
 import { StepRail, useStepLabels } from "./StepRail";
@@ -27,12 +29,10 @@ export function FirstRunRouteScreen() {
   const save = useAtomCommand(saveMobilePreferences);
   const turnOn = useAtomCommand(turnOnMesh, "mesh turn on");
   const [pairing, setPairing] = useState(false);
-  const [rail, setRail] = useState(0);
 
   useHardwareBack(true, () => {
     if (pairing) {
       setPairing(false);
-      setRail(0);
     } else {
       BackHandler.exitApp();
     }
@@ -43,7 +43,6 @@ export function FirstRunRouteScreen() {
   // follower and so after the storage gate's wipe, and the Mesh step shows how it goes.
   const start = () => {
     setPairing(true);
-    setRail(1);
     void turnOn(undefined);
   };
   // Written before it navigates: the stored machines can lag a pairing that just completed, and a
@@ -56,6 +55,7 @@ export function FirstRunRouteScreen() {
         : CommonActions.reset({ index: 0, routes: [{ name: "Home" }] }),
     );
   };
+  const markDone = () => void save({ firstRunCompleted: true });
 
   return (
     <View collapsable={false} className="flex-1 bg-screen" style={{ paddingTop: insets.top + 16 }}>
@@ -67,12 +67,7 @@ export function FirstRunRouteScreen() {
           contentContainerClassName="gap-6 px-5"
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
         >
-          <StepRail index={rail} />
-          <StepHeading step={FIRST_RUN_STEPS[Math.min(rail, FIRST_RUN_STEPS.length - 1)]} />
-          <PairingFlow
-            onStep={(step: PairingFlowStep) => setRail((previous) => railIndex(step, previous))}
-            onDone={() => void finish()}
-          />
+          <FirstRunPairing onFinish={() => void finish()} onPaired={markDone} />
         </ScrollView>
       ) : (
         <View className="flex-1 px-6" style={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}>
@@ -80,6 +75,45 @@ export function FirstRunRouteScreen() {
         </View>
       )}
     </View>
+  );
+}
+
+/**
+ * Steps 2 to 6: one PairingFlow, kept mounted from "Join Noli Mesh" on (leaving it cancels a
+ * pairing under way), with the rail following only what it reports.
+ */
+function FirstRunPairing(props: { readonly onFinish: () => void; readonly onPaired: () => void }) {
+  const gt = useGT();
+  const view = useNodeView();
+  const [rail, setRail] = useState(1);
+  const [step, setStep] = useState<PairingFlowStep | null>(null);
+  const [paired, setPaired] = useState(false);
+  const pairedSeen = useRef(false);
+  const pairedAnyway = endedPaired(step, view.status?.pairings ?? []);
+
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a pairing that completed though its confirm call failed ends the first run too: it is marked done once and offers the way on
+  useEffect(() => {
+    if (!pairedAnyway || pairedSeen.current) return;
+    pairedSeen.current = true;
+    setPaired(true);
+    props.onPaired();
+  }, [pairedAnyway, props]);
+
+  return (
+    <>
+      <StepRail index={paired ? FIRST_RUN_STEPS.length : rail} />
+      <StepHeading step={paired ? undefined : FIRST_RUN_STEPS[rail]} />
+      <PairingFlow
+        onStep={(next: PairingFlowStep) => {
+          setStep(next);
+          setRail((previous) => railIndex(next, previous));
+        }}
+        onDone={props.onFinish}
+      />
+      {paired ? (
+        <Button label={gt`Continue to Chats`} tone="primary" fullWidth onPress={props.onFinish} />
+      ) : null}
+    </>
   );
 }
 

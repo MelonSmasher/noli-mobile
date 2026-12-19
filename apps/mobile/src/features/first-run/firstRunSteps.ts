@@ -1,4 +1,5 @@
-import type { PairingFlowStep } from "../mesh/pairing";
+import type { Pairing } from "../../../modules/noli-mesh";
+import { pairingOutcomes, type PairingFlowStep } from "../mesh/pairing";
 
 /** The first run's steps, in the order of section 7 of .noli-port/PORT-PLAN.md. */
 export const FIRST_RUN_STEPS = [
@@ -34,4 +35,15 @@ export function railIndex(step: PairingFlowStep | "welcome", previous: number): 
     case "done":
       return FIRST_RUN_STEPS.length;
   }
+}
+
+/**
+ * A pairing whose confirm call failed can still complete: the flow then ends on it, showing it
+ * paired, without `onDone`. The first run counts that as done rather than leave the user in it.
+ */
+export function endedPaired(step: PairingFlowStep | null, pairings: readonly Pairing[]): boolean {
+  return (
+    step === "ended" &&
+    pairingOutcomes(pairings, new Set()).some((outcome) => outcome.kind === "paired")
+  );
 }

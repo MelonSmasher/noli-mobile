@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import { flowStepOf, pairingOutcomes, pairingStep } from "../mesh/pairing";
 import { nodeStage } from "../mesh/stage";
-import { FIRST_RUN_STEPS, railIndex } from "./firstRunSteps";
+import { endedPaired, FIRST_RUN_STEPS, railIndex } from "./firstRunSteps";
 
 const REQUEST = "1".repeat(64);
 
@@ -83,5 +83,27 @@ describe("the first run over a scripted Mesh node", () => {
         { status: status({ pairings: [] }) },
       ]),
     ).toEqual(["pick", "approve", "approve", "pick"]);
+  });
+
+  it("counts a pairing that completed though its confirm call failed as done", () => {
+    // The confirm never reached Mesh Core here, so the flow has no confirmed pairing and ends on
+    // it instead of reporting done; the first run still finishes on it.
+    const ended = (state: Pairing["state"]) => {
+      const pairings = [pairing(state)];
+      const step = pairingStep({
+        stage: nodeStage({
+          status: status({ pairings }),
+          startFailure: null,
+          network: "available",
+        }),
+        outcomes: pairingOutcomes(pairings, new Set()),
+        started: new Set([REQUEST]),
+        confirmed: null,
+      });
+      return endedPaired(flowStepOf(step), pairings);
+    };
+    expect(ended("complete")).toBe(true);
+    expect(ended("expired")).toBe(false);
+    expect(ended("rejected")).toBe(false);
   });
 });
