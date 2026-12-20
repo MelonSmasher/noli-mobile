@@ -1384,6 +1384,31 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("opens nothing for a node found closed in the background", () => {
+    let starts = 0;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          return { forwardedDial: true };
+        },
+        lifecycle: async () => ({ phase: "background", epoch: "1", listeners: [] }),
+      }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `suspend ${envA}`);
+          // Before any start, and after a command opened it: the background starts nothing.
+          driver.emitClosed();
+          yield* follower.forget(envB).pipe(Effect.ignore);
+          const opened = starts;
+          driver.emitClosed();
+          yield* Effect.yieldNow;
+          expect(starts).toBe(opened);
+        }),
+    );
+  });
+
   it.effect("Start asks the node whether it is open, and opens one that closed", () => {
     let starts = 0;
     let open = true;

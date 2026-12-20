@@ -132,13 +132,15 @@ export function createRuntimeClient(
           snapshot = { seq, status: parseStatus(raw.json) };
         } catch (error) {
           const meshError = toMeshError(error);
-          notify(errorListeners, meshError);
           // Not started yet, or the node closed: stop until a new subscriber (or start) asks again,
-          // unless a start succeeded while this call was out. Anything else retries after a pause.
+          // unless a start succeeded while this call was out, which makes the error stale and
+          // not worth reporting. Anything else is reported and retried after a pause.
           if (meshError.code === "not_started" || meshError.code === "handle") {
             if (starts !== startsBefore) continue;
+            notify(errorListeners, meshError);
             return;
           }
+          notify(errorListeners, meshError);
           await new Promise((resolve) => setTimeout(resolve, retryMs));
           continue;
         }
@@ -154,6 +156,8 @@ export function createRuntimeClient(
   return {
     start: async () => {
       const info = await meshCall(() => native.start());
+      // A node opened again numbers its status from the start: the old cursor would hide it.
+      if (info.opened) latest = null;
       starts += 1;
       if (listeners.size > 0 && !polling) void poll();
       return info;
