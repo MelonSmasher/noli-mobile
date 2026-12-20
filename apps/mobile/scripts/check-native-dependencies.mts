@@ -15,7 +15,8 @@ const DENIED_MAVEN_GROUPS = [
 ];
 
 /** Pods that would bring Firebase, Google's utilities or App Check into the iOS app. */
-const DENIED_POD = /^(Firebase|GoogleUtilities|GoogleDataTransport|AppCheck|RecaptchaInterop)/;
+const DENIED_POD =
+  /^(Firebase|GoogleUtilities|GoogleDataTransport|GoogleAppMeasurement|GoogleMLKit|MLKit|AppCheck|RecaptchaInterop)/;
 
 /** The release app's permissions; a library that adds one fails here until it is decided. */
 export const ALLOWED_PERMISSIONS = new Set([
@@ -76,7 +77,7 @@ export function manifestElements(xmltree: string): ManifestElement[] {
       continue;
     }
     const attribute =
-      /^\s*A: (?:http:\/\/schemas\.android\.com\/apk\/res\/android:)?([A-Za-z_]\w*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
+      /^\s*A: (?:(?:http:\/\/schemas\.android\.com\/apk\/res\/)?android:)?([A-Za-z_]\w*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
         line,
       );
     if (attribute && open.length > 0) {
@@ -112,7 +113,14 @@ export function assessManifest(xmltree: string): string[] {
   if (!elements.some((entry) => entry.element === "manifest")) {
     return ["the manifest dump has no manifest element"];
   }
-  const problems: string[] = [];
+  // A control: the app's own INTERNET permission must be read, or the dump wasn't understood.
+  const problems: string[] = elements.some(
+    (node) =>
+      node.element === "uses-permission" &&
+      node.attributes.get("name")?.text === "android.permission.INTERNET",
+  )
+    ? []
+    : ["control: the manifest's INTERNET permission was not read"];
   for (const node of elements) {
     const name = node.attributes.get("name");
     if (node.element.startsWith("uses-permission")) {
@@ -153,6 +161,10 @@ export function assessGradleDependencies(report: string): string[] {
   if (!/releaseRuntimeClasspath/.test(report)) {
     return ["the dependency report is not releaseRuntimeClasspath's"];
   }
+  // A control: React Native itself must be read, or the report wasn't understood.
+  if (!/com\.facebook\.react:react-android/.test(report)) {
+    return ["control: React Native was not read from the dependency report"];
+  }
   return [...coordinates].sort().map((coordinate) => `dependency ${coordinate}`);
 }
 
@@ -161,8 +173,10 @@ export function assessPodfileLock(lock: string): string[] {
   const pods = lock.split(/^DEPENDENCIES:/m)[0] ?? "";
   if (!pods.startsWith("PODS:")) return ["not a Podfile.lock"];
   const names = new Set(
-    [...pods.matchAll(/^ {2,4}- "?([\w+/-]+)/gm)].map((match) => match[1]!.split("/")[0]!),
+    [...pods.matchAll(/^ {2,4}- ["']?([\w+/-]+)/gm)].map((match) => match[1]!.split("/")[0]!),
   );
+  // A control: Expo's own module pod must be read, or the lock wasn't understood.
+  if (!names.has("ExpoModulesCore")) return ["control: ExpoModulesCore was not read from the lock"];
   return [...names]
     .filter((name) => DENIED_POD.test(name))
     .sort()

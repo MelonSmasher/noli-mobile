@@ -1,7 +1,7 @@
 /**
  * Two clean prebuilds of a platform must write the same native project, byte for byte, so the
  * project a release builds follows from the commit alone. A promotion gate (section 10.5 of
- * PORT-PLAN.md), run from apps/mobile: node scripts/check-prebuild-reproducible.mts ios|android
+ * PORT-PLAN.md): node apps/mobile/scripts/check-prebuild-reproducible.mts ios|android
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

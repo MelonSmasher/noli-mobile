@@ -13,6 +13,8 @@ const dump = (...lines: ReadonlyArray<readonly [number, string]>) =>
   [
     `N: android=${ANDROID} (line=2)`,
     "  E: manifest (line=2)",
+    "      E: uses-permission (line=3)",
+    `        A: android:name(0x01010003)="android.permission.INTERNET" (Raw: "android.permission.INTERNET")`,
     ...lines.map(([depth, text]) => `${"  ".repeat(depth + 2)}${text}`),
   ].join("\n");
 const element = (depth: number, name: string): [number, string] => [depth, `E: ${name} (line=3)`];
@@ -75,6 +77,9 @@ describe("the merged manifest", () => {
       'provider name="com.google.android.datatransport.runtime.Provider"',
     ]);
     expect(assessManifest("not a dump")).toEqual(["the manifest dump has no manifest element"]);
+    expect(assessManifest("  E: manifest (line=2)")).toEqual([
+      "control: the manifest's INTERNET permission was not read",
+    ]);
   });
 
   it("allows Play services only as the disabled picker marker", () => {
@@ -123,7 +128,11 @@ describe("the merged manifest", () => {
 
 describe("the Gradle dependency tree", () => {
   const report = (...lines: ReadonlyArray<string>) =>
-    ["releaseRuntimeClasspath - Runtime classpath of '/release'.", ...lines].join("\n");
+    [
+      "releaseRuntimeClasspath - Runtime classpath of '/release'.",
+      "+--- com.facebook.react:react-android -> 0.88.1",
+      ...lines,
+    ].join("\n");
 
   it("fails Google's ML Kit, Firebase, Play services and datatransport, however deep", () => {
     expect(
@@ -156,6 +165,9 @@ describe("the Gradle dependency tree", () => {
     expect(assessGradleDependencies("debugRuntimeClasspath\n")).toEqual([
       "the dependency report is not releaseRuntimeClasspath's",
     ]);
+    expect(assessGradleDependencies("releaseRuntimeClasspath\nNo dependencies\n")).toEqual([
+      "control: React Native was not read from the dependency report",
+    ]);
   });
 });
 
@@ -167,6 +179,7 @@ describe("the Podfile.lock", () => {
       "    - React-Core",
       "  - FirebaseCore (11.0.0):",
       '  - "GoogleUtilities/Environment (8.0.0)"',
+      "  - 'GoogleMLKit/BarcodeScanning (7.0.0)'",
       "  - AppCheckCore (11.0.0)",
       "",
       "DEPENDENCIES:",
@@ -175,8 +188,12 @@ describe("the Podfile.lock", () => {
     expect(assessPodfileLock(lock)).toEqual([
       "pod AppCheckCore",
       "pod FirebaseCore",
+      "pod GoogleMLKit",
       "pod GoogleUtilities",
     ]);
     expect(assessPodfileLock("not a lock")).toEqual(["not a Podfile.lock"]);
+    expect(assessPodfileLock("PODS: []\n\nDEPENDENCIES:\n")).toEqual([
+      "control: ExpoModulesCore was not read from the lock",
+    ]);
   });
 });

@@ -66,10 +66,9 @@ export function assessPackage(file: string): { libraries: number; problems: stri
           `${entry.name}: LOAD segment aligned to ${hex(lowest)}, below ${hex(PAGE_16K)}`,
         );
       }
-      if (file.endsWith(".apk") && entry.method === 0 && zip.dataOffset(entry) % PAGE_16K !== 0) {
-        problems.push(
-          `${entry.name}: stored at offset ${hex(zip.dataOffset(entry))}, not on a 16 KB boundary`,
-        );
+      const start = file.endsWith(".apk") && entry.method === 0 ? zip.dataOffset(entry) : 0;
+      if (start % PAGE_16K !== 0) {
+        problems.push(`${entry.name}: stored at offset ${hex(start)}, not on a 16 KB boundary`);
       }
     }
     if (libraries === 0) problems.push("no native libraries");
@@ -86,7 +85,15 @@ export function main(argv: ReadonlyArray<string>): number {
   }
   let failed = false;
   for (const file of argv) {
-    const { libraries, problems } = assessPackage(file);
+    let result: { libraries: number; problems: string[] };
+    try {
+      result = assessPackage(file);
+    } catch (error) {
+      failed = true;
+      console.error(`FAIL ${file}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    const { libraries, problems } = result;
     if (problems.length === 0) {
       console.log(`PASS ${file}: ${libraries} native libraries load with 16 KB pages`);
     } else {

@@ -852,6 +852,13 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
     - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
     - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
+    - **Native module tests:**
+      - the Mesh module's Swift tests, run by `modules/noli-mesh/scripts/ios-tests.sh`, which needs a simulator and XcodeGen;
+      - its Kotlin tests;
+      - the vault's and radio's hosted unit tests.
+
+      The Kotlin tests aren't reachable as unit-test tasks in the app's Gradle build yet.
+    - **Built identity** (`check-identity --built`): a Metro export (`apps/mobile/dist`) next to the prebuilt projects.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;

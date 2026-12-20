@@ -372,4 +372,6 @@ jobs:
           - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place.
           - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator, compared with `.noli-port/outbound-allowed.json`.
           - [ ] **Signed iOS archive** with the share extension, on the paid team.
+          - [ ] **Native module tests**: the Mesh module's Kotlin and Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests.
+          - [ ] **Built identity** (`check-identity --built`) over a Metro export and the prebuilt projects.
           EOF
