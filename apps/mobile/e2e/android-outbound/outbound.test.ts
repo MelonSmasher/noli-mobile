@@ -76,7 +76,7 @@ const base: Packet = {
   syn: false,
   ack: false,
   close: false,
-  tls: false,
+  closeRecord: false,
   query: null,
   answer: null,
   sni: null,
@@ -163,14 +163,14 @@ const connect = (
   ];
 };
 /** Data on an open connection at `time`: `out` bytes sent, `inBytes` received, then a FIN if `close`.
- * Sent as TLS records unless `tls` is false. */
+ * Each packet is one TLS 1.3 record unless `record` is false. */
 const more = (
   flow: Packet[],
   time: number,
   out: number,
   inBytes: number,
   close = false,
-  tls = true,
+  record = true,
 ): Packet[] => {
   const sent = flow[0]!;
   const fin = {
@@ -185,7 +185,16 @@ const more = (
   };
   return [
     ...(close ? [fin] : []),
-    { ...sent, time, syn: false, ack: true, payload: out, tls, sni: null, host: null },
+    {
+      ...sent,
+      time,
+      syn: false,
+      ack: true,
+      payload: out,
+      closeRecord: record,
+      sni: null,
+      host: null,
+    },
     {
       ...sent,
       src: sent.dst,
@@ -197,7 +206,7 @@ const more = (
       syn: false,
       ack: true,
       payload: inBytes,
-      tls,
+      closeRecord: record,
       sni: null,
       host: null,
     },
@@ -551,6 +560,13 @@ describe("round three: what the gate still let through", () => {
     ]);
   });
 
+  it("never takes two records in one packet for a goodbye", () => {
+    // A small data record and a close_notify coalesced into one segment beside the FIN.
+    expect(run([...passing, ...more(stream, 330, 60, 0, true, false)]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 0 bytes in",
+    ]);
+  });
+
   it("never takes a cleartext request for a goodbye", () => {
     const plain = connect(250, "51.81.80.92", { host: "stream.nightride.fm", dstPort: 80 });
     expect(run([...passing, ...plain, ...more(plain, 330, 78, 200, true, false)]).failures).toEqual(
@@ -639,6 +655,28 @@ describe("reading tshark's fields", () => {
   const row = (values: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
     TSHARK_FIELDS.map((field) => values[field] ?? "").join("\t");
 
+  it("takes only a single alert or TLS 1.3 record for a possible close_notify", () => {
+    const tls = (fields: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
+      packetsFrom(
+        row({
+          "frame.time_epoch": "1797788016",
+          "ip.src": "10.0.2.15",
+          "ip.dst": "51.81.80.91",
+          "ip.dsfield.dscp": "46",
+          "ip.proto": "6",
+          "tcp.len": "60",
+          ...fields,
+        }),
+      ).packets[0]!.closeRecord;
+    expect(tls({ "tls.record.content_type": "21" })).toBe(true);
+    expect(tls({ "tls.record.opaque_type": "23" })).toBe(true);
+    expect(tls({ "tls.record.content_type": "23" })).toBe(false);
+    expect(tls({ "tls.record.content_type": "23|21" })).toBe(false);
+    expect(tls({ "tls.record.content_type": "21|21" })).toBe(false);
+    expect(tls({ "tls.record.opaque_type": "23|23" })).toBe(false);
+    expect(tls({})).toBe(false);
+  });
+
   it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {
     const { packets, unreadable } = packetsFrom(
       [
@@ -705,11 +743,11 @@ describe("reading tshark's fields", () => {
       payload: 517,
       syn: false,
       ack: true,
-      tls: true,
+      closeRecord: false,
       sni: "stream.nightride.fm",
     });
-    expect(packets[1]).toMatchObject({ payload: 24, tls: true, close: true });
-    expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com", tls: false });
+    expect(packets[1]).toMatchObject({ payload: 24, closeRecord: true, close: true });
+    expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com", closeRecord: false });
     expect(packets[3]).toMatchObject({
       payload: 112,
       answer: { name: "open-vsx.org", addresses: ["151.101.1.242", "151.101.65.242"] },

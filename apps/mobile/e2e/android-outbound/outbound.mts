@@ -44,6 +44,8 @@ export const PAGE_BYTES_IN = 64 * 1024;
 /** The largest record next to a close that still counts as its goodbye (TLS 1.3's close_notify is 24).
  * A connection gets one, however many it sends. */
 export const CLOSE_RECORD_BYTES = 128;
+// TLS's alert record type, which a TLS 1.2 close_notify shows in the clear.
+const TLS_ALERT = "21";
 
 export interface Packet {
   readonly time: number;
@@ -59,8 +61,9 @@ export interface Packet {
   readonly ack: boolean;
   /** A FIN or RST: the connection closing. */
   readonly close: boolean;
-  /** Carries TLS records, as a goodbye must: a cleartext request is never one. */
-  readonly tls: boolean;
+  /** A single TLS record that may be a close_notify, as a goodbye must be: a TLS 1.2 alert, or a
+   * TLS 1.3 record, whose type is encrypted. Cleartext, TLS 1.2 data or two records never are. */
+  readonly closeRecord: boolean;
   /** The question of a DNS query; null for a response. */
   readonly query: string | null;
   /** A DNS response's question and every address it answered. */
@@ -92,8 +95,8 @@ export interface Flow {
     readonly time: number;
     readonly out: number;
     readonly in: number;
-    /** It carried TLS records. */
-    readonly tls: boolean;
+    /** It was a single TLS record that may be a close_notify. */
+    readonly closeRecord: boolean;
   }>;
   /** When it sent or received a FIN or RST. */
   readonly closes: ReadonlyArray<number>;
@@ -196,10 +199,8 @@ export function packetsFrom(output: string): {
     const port = (value: string) => (value === "" ? null : Number(value));
     const name = field("dns.qry.name").toLowerCase();
     const response = truthy(field("dns.flags.response"));
-    const contentTypes = [
-      ...values("tls.record.content_type"),
-      ...values("tls.record.opaque_type"),
-    ].filter((value) => value !== "");
+    const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
+    const opaqueTypes = values("tls.record.opaque_type").filter((value) => value !== "");
     packets.push({
       time,
       src,
@@ -217,7 +218,9 @@ export function packetsFrom(output: string): {
       syn: truthy(field("tcp.flags.syn")),
       ack: truthy(field("tcp.flags.ack")),
       close: truthy(field("tcp.flags.fin")) || truthy(field("tcp.flags.reset")),
-      tls: contentTypes.length > 0,
+      closeRecord:
+        plainTypes.length + opaqueTypes.length === 1 &&
+        (plainTypes[0] === TLS_ALERT || opaqueTypes.length === 1),
       query: name !== "" && !response ? name : null,
       answer:
         name !== "" && response
@@ -265,7 +268,7 @@ interface Building {
   packets: number;
   bytesOut: number;
   bytesIn: number;
-  pieces: Array<{ time: number; out: number; in: number; tls: boolean }>;
+  pieces: Array<{ time: number; out: number; in: number; closeRecord: boolean }>;
   closes: number[];
 }
 
@@ -455,7 +458,12 @@ export function judge(
       flow.host ??= packet.host;
       if (packet.payload > 0) {
         flow.bytesOut += packet.payload;
-        flow.pieces.push({ time: packet.time, out: packet.payload, in: 0, tls: packet.tls });
+        flow.pieces.push({
+          time: packet.time,
+          out: packet.payload,
+          in: 0,
+          closeRecord: packet.closeRecord,
+        });
       }
       continue;
     }
@@ -466,7 +474,12 @@ export function judge(
       if (flow !== undefined && packet.close) flow.closes.push(packet.time);
       if (flow !== undefined && packet.payload > 0) {
         flow.bytesIn += packet.payload;
-        flow.pieces.push({ time: packet.time, out: 0, in: packet.payload, tls: packet.tls });
+        flow.pieces.push({
+          time: packet.time,
+          out: 0,
+          in: packet.payload,
+          closeRecord: packet.closeRecord,
+        });
       }
     }
   }
@@ -513,7 +526,7 @@ export function judge(
       return (
         piece.out > 0 &&
         piece.out <= CLOSE_RECORD_BYTES &&
-        piece.tls &&
+        piece.closeRecord &&
         where !== phase &&
         !stillAllowed(where, flow) &&
         flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS)
