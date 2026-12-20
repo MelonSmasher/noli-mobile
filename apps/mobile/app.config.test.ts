@@ -1,3 +1,4 @@
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
@@ -171,4 +172,53 @@ it("signs Android release builds with the project keystore, never the debug key"
   expect(() => withReleaseSigning(template.replace("signingConfigs {", "signing {"))).toThrow(
     "no longer matches the Expo template",
   );
+});
+
+it("blocks the Android permissions only libraries ask for", async () => {
+  const config = await loadConfig(undefined);
+  expect(config.android?.blockedPermissions).toEqual([
+    "android.permission.ACTIVITY_RECOGNITION",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+  ]);
+});
+
+it("drops the dev launcher's Bonjour service from store builds only", async () => {
+  const plugin = "./plugins/withoutDevLauncherBonjour.cjs";
+  expect((await loadConfig(undefined)).plugins?.[0]).toBe(plugin);
+  expect((await loadConfig("production")).plugins).toContain(plugin);
+  expect((await loadConfig("preview")).plugins).toContain(plugin);
+  expect((await loadConfig("development")).plugins).not.toContain(plugin);
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  const { withoutDevLauncherService } = require(plugin) as {
+    withoutDevLauncherService: (plist: Record<string, unknown>) => Record<string, unknown>;
+  };
+  const description = { NSLocalNetworkUsageDescription: "Noli connects directly" };
+  expect(withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp"] })).toEqual(
+    description,
+  );
+  expect(
+    withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp", "_other._tcp"] }),
+  ).toEqual({ ...description, NSBonjourServices: ["_other._tcp"] });
+  expect(withoutDevLauncherService(description)).toEqual(description);
+  expect(withoutDevLauncherService({ NSBonjourServices: ["_Expo._tcp."] })).toEqual({});
+  // The Info.plist prebuild writes, after every plugin's mods, as Expo's CLI resolves it.
+  const resolvedServices = (variant: string) => {
+    const output = NodeChildProcess.execFileSync(
+      process.execPath,
+      [require.resolve("expo/bin/cli"), "config", "--type", "introspect", "--json"],
+      {
+        cwd: NodeURL.fileURLToPath(new URL(".", import.meta.url)),
+        env: { ...process.env, APP_VARIANT: variant },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    return (JSON.parse(output) as { ios: { infoPlist: Record<string, unknown> } }).ios.infoPlist
+      .NSBonjourServices;
+  };
+  expect(resolvedServices("production")).toBeUndefined();
+  expect(resolvedServices("development")).toEqual(["_expo._tcp"]);
 });
