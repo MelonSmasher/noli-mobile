@@ -466,11 +466,12 @@ class ForwarderTest {
     val accepted = server.accept()
     server.close()
     val closed = CountDownLatch(1)
+    val readsEnd = CountDownLatch(1)
     val forwarder = MeshForwarder(accepted) { closed.countDown() }
     forwarder.attach(
       object : MeshStream {
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-          Thread.sleep(60_000)
+          readsEnd.await(5, TimeUnit.SECONDS)
           return -1
         }
 
@@ -481,16 +482,25 @@ class ForwarderTest {
         override fun close() = Unit
       }
     )
-    client.use {
+    try {
       // Shutting the stream down throws: the close still finishes, and the transport hears of it.
       runCatching { forwarder.close() }
       assertTrue(closed.await(5, TimeUnit.SECONDS))
       assertTrue(forwarder.isClosed)
       // A second close returns at once rather than waiting on one that never finished.
-      val second = Thread { forwarder.close() }.apply { start() }
+      val second = Thread { forwarder.close() }.apply {
+        isDaemon = true
+        start()
+      }
       second.join(5_000)
       assertFalse(second.isAlive)
+    } finally {
+      // The throwing shutdown skipped closing the socket, and its read is waiting: both let go.
+      readsEnd.countDown()
+      accepted.close()
+      client.close()
     }
+    assertTrue(eventually { forwarder.streamClosed })
   }
 
   private fun openDescriptors(): Int = File("/proc/self/fd").list()?.size ?: 0
