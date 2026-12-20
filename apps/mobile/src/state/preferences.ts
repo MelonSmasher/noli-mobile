@@ -6,7 +6,7 @@ import {
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 
 import {
   reportUnreadableSettings,
@@ -34,6 +34,11 @@ type PreferencesUpdate =
 export interface PreferencesReadRetry {
   /** The wait before the next read, after `failures` failed reads in a row. */
   readonly delayMs: (failures: number) => number;
+  /**
+   * Runs `read` after `ms`, and returns what cancels it. It may skip the read only in a state that
+   * `onReturn` is sure to read on leaving, or reads would stop for good.
+   */
+  readonly after: (ms: number, read: () => void) => () => void;
   /** Calls `retry` each time the app comes back to the foreground; returns an unsubscribe. */
   readonly onReturn: (retry: () => void) => () => void;
   /**
@@ -114,10 +119,10 @@ export function createMobilePreferencesState(
       });
     }
     const read = () => get.refresh(storedPreferencesAtom);
-    const timer = setTimeout(read, retry.delayMs(failedReads));
+    const cancel = retry.after(retry.delayMs(failedReads), read);
     const unsubscribe = retry.onReturn(read);
     get.addFinalizer(() => {
-      clearTimeout(timer);
+      cancel();
       unsubscribe();
     });
   }).pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:read-retry"));
@@ -213,8 +218,33 @@ export function resetOutcome(
   return result.value.reset ? "reset" : "readable";
 }
 
+/** The wait before reading again after `failures` failed reads in a row: doubling, up to 15 s. */
+export function readRetryDelayMs(failures: number): number {
+  return Math.min(15_000, 1_000 * 2 ** (failures - 1));
+}
+
+const scheduleTimeout = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
+/**
+ * A due read waits while the app is in the background: the return to the foreground reads anyway.
+ * Only the background: a passing "inactive" is no return, so a read skipped then would never come.
+ */
+export function readWhenNotInBackground(
+  appState: () => string | null | undefined,
+  schedule: (run: () => void, ms: number) => () => void = scheduleTimeout,
+): PreferencesReadRetry["after"] {
+  return (ms, read) =>
+    schedule(() => {
+      if (appState() !== "background") read();
+    }, ms);
+}
+
 const defaultReadRetry: PreferencesReadRetry = {
-  delayMs: (failures) => Math.min(15_000, 1_000 * 2 ** (failures - 1)),
+  delayMs: readRetryDelayMs,
+  after: readWhenNotInBackground(() => AppState.currentState),
   onReturn: (retry) => subscribeAppReturn(retry),
   reportAfter: 3,
   // The system alert: the app's own dialog host may not be mounted this early.
