@@ -438,6 +438,27 @@ describe("dictation ducking", () => {
     expect(isRadioDucked()).toBe(true);
   });
 
+  it("tells the other listeners when one throws, and skips one another removed", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const heard: boolean[] = [];
+    let removeLast = () => {};
+    const throwing = subscribeRadioDuck(() => {
+      throw new Error("listener failed");
+    });
+    const removing = subscribeRadioDuck(() => removeLast());
+    const recording = subscribeRadioDuck((ducked) => heard.push(ducked));
+    const removed: boolean[] = [];
+    removeLast = subscribeRadioDuck((ducked) => removed.push(ducked));
+    expect(() => setReadAloudReading(true)).not.toThrow();
+    setReadAloudReading(false);
+    await settle();
+    for (const unsubscribe of [throwing, removing, recording, removeLast]) unsubscribe();
+    expect(heard).toEqual([true, false]);
+    expect(removed).toEqual([]);
+    expect(warn).toHaveBeenCalledWith("A radio duck listener failed", expect.any(Error));
+    warn.mockRestore();
+  });
+
   it("never lets the radio up when one reason ends and another starts in the same call stack", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
