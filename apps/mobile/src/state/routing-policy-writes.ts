@@ -9,17 +9,12 @@ import { useGT } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { appAtomRegistry } from "./atom-registry";
-import {
-  makeRoutingWriteQueue,
-  routingPolicyKey,
-  type RoutingSendOutcome,
-} from "./routing-policy-queue";
+import { makeRoutingWriteQueue, type RoutingSendOutcome } from "./routing-policy-queue";
 import { serverEnvironment } from "./server";
 import { useAtomCommand } from "./use-atom-command";
 
-/** How long a write waits for its reply, then for the machine to show it. */
+/** How long a write waits for its reply before the next goes on. */
 const REPLY_WAIT_MS = 30_000;
-const SHOWN_WAIT_MS = 10_000;
 
 /** Routing policy writes queued or in flight, per machine. */
 const routingWritesAtom = Atom.make<ReadonlyMap<EnvironmentId, number>>(
@@ -28,31 +23,6 @@ const routingWritesAtom = Atom.make<ReadonlyMap<EnvironmentId, number>>(
 
 const shownPolicy = (environmentId: EnvironmentId) =>
   appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings.accountRouting;
-
-/** True once the machine shows the policy with this key; false after `SHOWN_WAIT_MS`. */
-const machineShows = (environmentId: EnvironmentId, key: string) =>
-  new Promise<boolean>((resolve) => {
-    let unsubscribe: (() => void) | undefined;
-    let done = false;
-    const finish = (shown: boolean) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      unsubscribe?.();
-      resolve(shown);
-    };
-    const check = () => {
-      const policy = shownPolicy(environmentId);
-      if (policy !== undefined && routingPolicyKey(policy) === key) finish(true);
-    };
-    const timer = setTimeout(() => finish(false), SHOWN_WAIT_MS);
-    unsubscribe = appAtomRegistry.subscribe(
-      serverEnvironment.configValueAtom(environmentId),
-      check,
-    );
-    if (done) unsubscribe();
-    check();
-  });
 
 const queues = new Map<EnvironmentId, ReturnType<typeof makeRoutingWriteQueue>>();
 const queueFor = (environmentId: EnvironmentId) => {
@@ -64,7 +34,6 @@ const queueFor = (environmentId: EnvironmentId) => {
       revision: () =>
         appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings,
       now: Date.now,
-      shows: (key) => machineShows(environmentId, key),
       onPending: (count) => {
         const next = new Map(appAtomRegistry.get(routingWritesAtom));
         if (count > 0) next.set(environmentId, count);
@@ -79,27 +48,30 @@ const queueFor = (environmentId: EnvironmentId) => {
 
 /** Sends one write; a reply that never comes does not hold every later write. */
 async function sendPolicy(
-  update: (call: { readonly signal: AbortSignal }) => Promise<AtomCommandResult<unknown, unknown>>,
+  update: (call: {
+    readonly signal: AbortSignal;
+  }) => Promise<AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>>,
 ): Promise<RoutingSendOutcome> {
   // A write not sent by then never is.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), REPLY_WAIT_MS);
   try {
     const result = await update({ signal: abort.signal });
-    if (result._tag !== "Failure") return "taken";
+    if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
     // Cut off, or the connection lost before a reply: the machine may have taken it.
-    return abort.signal.aborted || isAtomCommandOutcomeUnknown(result) ? "unknown" : "refused";
+    return abort.signal.aborted || isAtomCommandOutcomeUnknown(result)
+      ? { _tag: "unknown" }
+      : { _tag: "refused" };
   } catch {
-    return "unknown";
+    return { _tag: "unknown" };
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
- * Writes a machine's routing policy as a change to the policy it shows, one write at a time, each
- * once the machine shows the one before. A write it does not confirm, and those refused after it,
- * are said to be (`makeRoutingWriteQueue`).
+ * Writes a machine's routing policy as a change to the newest policy known, one write at a time.
+ * A write with no reply, and those refused after it, are said to be (`makeRoutingWriteQueue`).
  */
 export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
   readonly saving: boolean;
