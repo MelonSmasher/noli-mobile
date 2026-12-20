@@ -90,8 +90,8 @@ jobs:
       # Gradle's caches, the NDK and React Native's native builds outgrow the runner's free disk.
       - name: Free runner disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost ${AGENT_TOOLSDIRECTORY:+"$AGENT_TOOLSDIRECTORY/CodeQL"}
-      # JDK 21 runs Gradle; React Native compiles every Kotlin module with a JDK 17 toolchain, which
-      # Gradle is pointed at below rather than left to whatever the runner image ships.
+      # JDK 21 runs Gradle; React Native compiles every Kotlin module with a JDK 17 toolchain. Gradle
+      # is pointed at setup-java's JDK 17 below, so the build does not rely on the runner image's.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -142,7 +142,8 @@ jobs:
         run: |
           echo "0.0.0.0 plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
           echo ":: plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
-          if curl -fsS --max-time 10 -o /dev/null https://plugins.gradle.org/m2/; then
+          # Any answer at all means it is reachable.
+          if curl -sS --max-time 10 -o /dev/null https://plugins.gradle.org/m2/; then
             echo "Gradle's plugin portal is still reachable"
             exit 1
           fi

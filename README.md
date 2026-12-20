@@ -13,7 +13,7 @@ Noli Mobile 0.2 is being rebuilt on the mobile app of Noli 0.2's upstream, renam
 
 ## Build from source
 
-Needs Node.js 26.14 and pnpm 12.26, plus Xcode 27 and CocoaPods for iOS, or JDK 21 and JDK 17 (React Native compiles Kotlin with a JDK 17 toolchain) and the Android SDK and NDK for Android.
+Needs Node.js 26.14 and pnpm 12.26, plus Xcode 27 and CocoaPods for iOS, or JDK 21 and JDK 17 (React Native compiles Kotlin with a JDK 17 toolchain) and the Android SDK and NDK for Android. If Gradle can't find your JDK 17, set `org.gradle.java.installations.paths=<its home>` in `~/.gradle/gradle.properties`.
 
 ```sh
 git clone --recurse-submodules https://github.com/MelonSmasher/noli-mobile.git

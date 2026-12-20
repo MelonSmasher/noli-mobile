@@ -17,13 +17,6 @@ const REPOSITORIES = `  repositories {
   }
 `;
 
-/**
- * Gives the generated settings.gradle's pluginManagement Google and Maven Central, and Spotless's
- * plugin by its module, so nothing resolves from the plugin portal.
- *
- * @param {string} settings The generated android/settings.gradle.
- * @returns {string}
- */
 /** The `pluginManagement { … }` block a settings file opens with, its braces balanced. */
 function pluginManagementBlock(settings) {
   let depth = 0;
@@ -34,6 +27,13 @@ function pluginManagementBlock(settings) {
   return settings;
 }
 
+/**
+ * Gives the generated settings.gradle's pluginManagement Google and Maven Central, and Spotless's
+ * plugin by its module, so nothing resolves from the plugin portal.
+ *
+ * @param {string} settings The generated android/settings.gradle.
+ * @returns {string}
+ */
 function withPluginRepositories(settings) {
   // A prebuild without --clean runs this over a project it already changed.
   if (settings.startsWith(`${OPENING}${REPOSITORIES}`)) return settings;

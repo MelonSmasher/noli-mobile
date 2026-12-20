@@ -191,6 +191,7 @@ overrides:
   "@vercel/config>zod": 4.6.7
   react-native-image-viewing: 0.2.2
   "@react-native/normalize-colors": 0.88.1
+  # Patched; move with react-native.
   "@react-native/gradle-plugin": 0.88.1
   expo-audio: 58.0.12
   expo-network: 58.0.5
