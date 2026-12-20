@@ -8,7 +8,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { readAllowlist } from "../../../../scripts/lib/outbound-allowlist.ts";
+import { forPlatform, readAllowlist } from "../../../../scripts/lib/outbound-allowlist.ts";
 import { formatReport, judge, packetsFrom, TSHARK_FIELDS, type Verdict } from "./outbound.mts";
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../../../..");
@@ -48,7 +48,7 @@ export function analyze(pcap: string): Verdict {
     const reason = tshark.error?.message ?? tshark.stderr.trim().split("\n").slice(-3).join(" ");
     return { failures: [`tshark could not read the capture: ${reason}`], phases: [], review: [] };
   }
-  return judge(packetsFrom(tshark.stdout), allowlist);
+  return judge(packetsFrom(tshark.stdout), forPlatform(allowlist, "android"));
 }
 
 /** Writes the report next to the capture (or to `report`), prints it, and returns the exit code. */

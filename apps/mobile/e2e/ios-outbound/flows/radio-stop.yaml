@@ -1,0 +1,4 @@
+appId: codes.noli.mobile
+---
+- tapOn: "Stop radio"
+- tapOn: "Close"

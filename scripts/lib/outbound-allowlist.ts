@@ -1,6 +1,7 @@
 /**
- * The dynamic outbound gate's allowlist (.noli-port/outbound-allowed.json): read by the gate
- * (apps/mobile/e2e/android-outbound), and checked on every pull request by the static gate.
+ * The dynamic outbound gate's allowlist (.noli-port/outbound-allowed.json): read by the gate on
+ * Android and iOS (apps/mobile/e2e/android-outbound, ios-outbound), and checked on every pull
+ * request by the static gate. One list for both platforms; only their minimums differ.
  */
 import { OPEN_VSX_HOSTS, RADIO_CONTACTED_HOSTS } from "./outbound-hosts.ts";
 
@@ -14,6 +15,8 @@ export interface AllowedPhase {
   readonly minSeconds: number;
   /** What the app must receive in the phase, proof that it did what the phase asks. */
   readonly minAppBytesIn: number;
+  /** A host the app must complete an exchange with in the phase: a connection that got bytes back. */
+  readonly exchange?: string;
   readonly steps: string;
   readonly why: string;
 }
@@ -102,6 +105,32 @@ const POLICY: ReadonlyArray<{
   { phase: "browse", appTraffic: false, minSeconds: 30, minAppBytesIn: 0, hosts: [] },
   { phase: "mesh", appTraffic: true, minSeconds: 50, minAppBytesIn: 1_000, hosts: [CONTROL_PLANE] },
 ];
+export type Platform = "android" | "ios";
+// Each platform's minimums where they differ from the allowlist's own, which they replace: the JSON
+// tightens Android's floors, and these pin iOS's. On iOS, Mesh Core can reuse what it fetched before
+// and receive under a kilobyte, so its floor is low, and a completed exchange with the control
+// plane, on either platform, keeps a SYN alone from passing.
+const PLATFORM_MINIMUMS: Readonly<
+  Record<Platform, Readonly<Record<string, { minAppBytesIn?: number; exchange?: string }>>>
+> = {
+  android: { firstrun: { exchange: CONTROL_PLANE }, mesh: { exchange: CONTROL_PLANE } },
+  ios: {
+    firstrun: { minAppBytesIn: 500, exchange: CONTROL_PLANE },
+    mesh: { minAppBytesIn: 500, exchange: CONTROL_PLANE },
+  },
+};
+
+/** The allowlist as a platform's gate judges it: the same hosts, its own pinned minimums. */
+export function forPlatform(allowlist: OutboundAllowlist, platform: Platform): OutboundAllowlist {
+  return {
+    ...allowlist,
+    phases: allowlist.phases.map((phase) => ({
+      ...phase,
+      ...PLATFORM_MINIMUMS[platform][phase.phase],
+    })),
+  };
+}
+
 const BROWSER_POLICY = [{ phase: "firstrun", name: "login.tailscale.com" }];
 // NAT-PMP's External Address (0) and Map UDP (1) requests on its port, while Mesh is on. Mesh Core
 // keeps Tailscale's standard port mapping, before sign-in too, by the owner's decision.
@@ -146,21 +175,31 @@ export function readAllowlist(text: string): {
     return Array.isArray(value) ? (value as unknown[]) : [];
   };
 
-  const phases = list("phases").filter((phase, index): phase is AllowedPhase => {
-    const valid =
-      isRecord(phase) &&
-      isText(phase.phase) &&
-      typeof phase.appTraffic === "boolean" &&
-      isCount(phase.minSeconds) &&
-      isCount(phase.minAppBytesIn) &&
-      isText(phase.steps) &&
-      isText(phase.why);
-    if (!valid)
-      problems.push(
-        `phase ${index}: needs phase, appTraffic, minSeconds, minAppBytesIn, steps and why`,
-      );
-    return valid;
-  });
+  // Only the known fields: anything else, an exchange say, is the pinned table's to set.
+  const phases = list("phases")
+    .filter((phase, index): phase is AllowedPhase => {
+      const valid =
+        isRecord(phase) &&
+        isText(phase.phase) &&
+        typeof phase.appTraffic === "boolean" &&
+        isCount(phase.minSeconds) &&
+        isCount(phase.minAppBytesIn) &&
+        isText(phase.steps) &&
+        isText(phase.why);
+      if (!valid)
+        problems.push(
+          `phase ${index}: needs phase, appTraffic, minSeconds, minAppBytesIn, steps and why`,
+        );
+      return valid;
+    })
+    .map(({ phase, appTraffic, minSeconds, minAppBytesIn, steps, why }) => ({
+      phase,
+      appTraffic,
+      minSeconds,
+      minAppBytesIn,
+      steps,
+      why,
+    }));
   const hosts = list("hosts").filter((host, index): host is AllowedHost => {
     const valid =
       isRecord(host) &&

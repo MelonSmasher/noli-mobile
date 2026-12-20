@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import {
@@ -8,6 +8,7 @@ import {
   nodeReady,
   pairAgainTarget,
   pairingOutcomes,
+  pairingOwners,
   pairingOwnership,
   pairingStep,
   pickerList,
@@ -279,7 +280,9 @@ describe("the node before picking a machine", () => {
 describe("the pairings a flow owns", () => {
   const owner = () => {
     const cancelled: string[] = [];
-    return { cancelled, ownership: pairingOwnership((requestId) => cancelled.push(requestId)) };
+    // Each test its own registry: one test's pairings are not another's.
+    const ownership = pairingOwnership((requestId) => cancelled.push(requestId), pairingOwners());
+    return { cancelled, ownership };
   };
 
   it("cancels its unfinished pairings when it goes, and nothing before", () => {
@@ -345,6 +348,100 @@ describe("the pairings a flow owns", () => {
     ownership.leave();
     expect(ownership.started("r1")).toBe(false);
     expect(cancelled).toEqual(["r1"]);
+  });
+});
+
+describe("the pairings every flow owns", () => {
+  it("lets no flow take another's pairing as left over, nor cancel it when it goes", () => {
+    const owners = pairingOwners();
+    const firstCancelled: string[] = [];
+    const secondCancelled: string[] = [];
+    const first = pairingOwnership((requestId) => firstCancelled.push(requestId), owners);
+    const second = pairingOwnership((requestId) => secondCancelled.push(requestId), owners);
+    first.started("r1");
+    const onScreen = { step: "compare" as const, pairing: pairing({ request_id: "r1" }) };
+    expect(leftoverOf(onScreen, owners.all())).toBeNull();
+    second.leave();
+    expect(firstCancelled).toEqual([]);
+    expect(secondCancelled).toEqual([]);
+    expect(first.owned()).toEqual(new Set(["r1"]));
+    expect(second.owned()).toEqual(new Set());
+  });
+
+  it("keeps a leftover two flows take at once with the first, and the other never cancels it", () => {
+    const owners = pairingOwners();
+    const firstCancelled: string[] = [];
+    const secondCancelled: string[] = [];
+    const first = pairingOwnership((requestId) => firstCancelled.push(requestId), owners);
+    const second = pairingOwnership((requestId) => secondCancelled.push(requestId), owners);
+    // Both saw it as left over before either took it.
+    expect(first.started("r9")).toBe(true);
+    expect(second.started("r9")).toBe(false);
+    second.leave();
+    expect(owners.all()).toEqual(new Set(["r9"]));
+    expect(secondCancelled).toEqual([]);
+    first.leave();
+    expect(firstCancelled).toEqual(["r9"]);
+  });
+
+  it("leaves a pairing that started after it went to the flow that took it meanwhile", () => {
+    const owners = pairingOwners();
+    const cancelled: string[] = [];
+    const gone = pairingOwnership((requestId) => cancelled.push(requestId), owners);
+    const other = pairingOwnership(() => undefined, owners);
+    gone.leave();
+    // Status showed it first; the other flow took it as left over before this start answered.
+    other.started("r5");
+    expect(gone.started("r5")).toBe(false);
+    expect(cancelled).toEqual([]);
+    expect(other.owned()).toEqual(new Set(["r5"]));
+  });
+
+  it("forgets a pairing it cancelled once its window has passed", () => {
+    vi.useFakeTimers();
+    try {
+      const owners = pairingOwners();
+      const flow = pairingOwnership(() => undefined, owners);
+      flow.started("r9");
+      flow.leave();
+      expect(owners.all()).toEqual(new Set(["r9"]));
+      vi.advanceTimersByTime(130_000);
+      expect(owners.all()).toEqual(new Set());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets go of a pairing whose confirm is out when it goes, without cancelling it", () => {
+    const owners = pairingOwners();
+    const cancelled: string[] = [];
+    const flow = pairingOwnership((requestId) => cancelled.push(requestId), owners);
+    flow.started("r1");
+    flow.confirming("r1", true);
+    flow.leave();
+    expect(owners.all()).toEqual(new Set());
+    expect(cancelled).toEqual([]);
+    // Its confirm failed after the flow went: cancelled then.
+    flow.confirming("r1", false);
+    expect(cancelled).toEqual(["r1"]);
+  });
+
+  it("counts a pairing a flow took over as its own until it goes, telling every reader", () => {
+    const owners = pairingOwners();
+    let changes = 0;
+    owners.subscribe(() => (changes += 1));
+    const flow = pairingOwnership(() => undefined, owners);
+    flow.started("r9");
+    expect(flow.owned()).toEqual(new Set(["r9"]));
+    expect(changes).toBe(1);
+    flow.leave();
+    expect(flow.owned()).toEqual(new Set());
+    // Cancelled, and kept from every flow while the cancel is on its way.
+    expect(owners.all()).toEqual(new Set(["r9"]));
+    expect(
+      leftoverOf({ step: "compare", pairing: pairing({ request_id: "r9" }) }, owners.all()),
+    ).toBeNull();
+    expect(changes).toBe(2);
   });
 });
 

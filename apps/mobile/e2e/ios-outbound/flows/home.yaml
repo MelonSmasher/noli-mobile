@@ -1,0 +1,4 @@
+# The app to the background, so what it does on leaving runs inside the phase.
+appId: codes.noli.mobile
+---
+- pressKey: Home
