@@ -1,6 +1,7 @@
 // Copied from the `radio` subpath of @melonsmasher/noli-presentation 0.1.0 (PORT-PLAN.md §9.2),
 // itself adapted from NousResearch/hermes-agent's desktop radio (MIT, LICENSE.hermes-agent).
-// Every host this file names is in RADIO_HOSTS (./hosts.ts), which the outbound gate checks.
+// Every host this file names is in RADIO_HOSTS (scripts/lib/outbound-hosts.ts), which the
+// outbound gates check.
 
 const NIGHTRIDE = "https://stream.nightride.fm/";
 
