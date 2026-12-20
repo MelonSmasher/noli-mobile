@@ -14,9 +14,9 @@ export interface PairingStatusSource {
 
 /**
  * Settles once a confirmed pairing is no longer `approved` (stored, failed or gone), the node
- * closes, `signal` aborts (as null), or `limitMs` passes. `noli_mesh_pair_confirm` returns once the confirmation is queued;
- * Mesh Core stores the pairing only when the server acknowledges it. Never fails; gives the
- * machine's instance id when the pairing was stored, else null.
+ * closes, `signal` aborts, or `limitMs` passes. `noli_mesh_pair_confirm` returns once the
+ * confirmation is queued; Mesh Core stores the pairing only when the server acknowledges it.
+ * Never fails; gives the machine's instance id when the pairing was stored, else null.
  */
 export function untilPairingSettles(
   requestId: string,

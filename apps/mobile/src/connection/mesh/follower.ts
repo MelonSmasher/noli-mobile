@@ -53,11 +53,12 @@ export interface MeshNative {
   readonly start: () => Promise<{ readonly forwardedDial: boolean }>;
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
-  /** Settles once a confirmed pairing is stored or has failed, or `signal` aborts (`untilPairingSettles`). */
+  /** Settles once a confirmed pairing is stored or failed, or `signal` aborts (`untilPairingSettles`). */
   readonly pairingSettled: (requestId: string, signal: AbortSignal) => Promise<string | null>;
   /**
-   * Each status snapshot's paired machines and whether the node is enabled, and `onClosed` when the
-   * status stream finds the node not running (it closed, or lost its handle); returns the unsubscribe.
+   * Each status snapshot's paired machines and whether the node is enabled, and `onClosed` when
+   * the status stream finds the node not running (it closed, or lost its handle). Returns the
+   * unsubscribe.
    */
   readonly onPairedMachines: (
     listener: (machines: ReadonlyArray<PairedMachine>, enabled: boolean) => void,
