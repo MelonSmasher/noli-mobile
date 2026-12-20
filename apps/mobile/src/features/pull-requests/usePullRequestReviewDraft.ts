@@ -14,6 +14,7 @@ import {
   type ReviewDraft,
 } from "@noli/client-runtime/pull-request-review-drafts";
 import type { PullRequestParams } from "./usePullRequestDiff";
+import { countReviewDraftsEnvironment, reviewDraftEnvironment } from "./review-drafts-environment";
 import { m } from "../../i18n/messages";
 
 const state = Atom.make<{
@@ -84,19 +85,26 @@ export async function clearPullRequestReviewDraftsEnvironment(
   const current = appAtomRegistry.get(state);
   if (!current.ready) throw new Error("Review drafts could not be loaded.");
   const drafts = Object.fromEntries(
-    Object.entries(current.drafts).filter(([key]) => {
-      try {
-        return (JSON.parse(key) as ReadonlyArray<unknown>)[0] !== environmentId;
-      } catch {
-        return true;
-      }
-    }),
+    Object.entries(current.drafts).filter(([key]) => reviewDraftEnvironment(key) !== environmentId),
   );
   if (Object.keys(drafts).length !== Object.keys(current.drafts).length) {
     appAtomRegistry.set(state, { ...current, drafts });
   }
   // Also when nothing changed now: an earlier clear may have failed to save.
   if (!(await persist())) throw new Error("Review drafts could not be saved.");
+}
+
+/**
+ * The environment's review drafts with something to send, as its removal would delete them.
+ * Rejects when they could not be read, so the count reads as unknown rather than none.
+ */
+export async function countPullRequestReviewDraftsEnvironment(
+  environmentId: string,
+): Promise<number> {
+  await load();
+  const current = appAtomRegistry.get(state);
+  if (!current.ready) throw new Error("Review drafts could not be loaded.");
+  return countReviewDraftsEnvironment(current.drafts, environmentId);
 }
 
 export function usePullRequestReviewDraft(params: PullRequestParams) {
