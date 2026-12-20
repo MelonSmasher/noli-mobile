@@ -89,6 +89,8 @@ interface Fake {
   pairedNow?: ReadonlyArray<string>;
   /** Disconnecting the node fails. */
   disconnectFails?: boolean;
+  /** Disconnecting finds the node closed (`not_started`) while this holds. */
+  disconnectClosed?: () => boolean;
   /** What the node's last discovery found online. */
   onlineNow?: ReadonlyArray<string>;
   /** What the node reports as paired at each of its next reads, in turn. */
@@ -232,6 +234,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     disconnect: async () => {
       calls.push("disconnect");
       if (fake.disconnectFails === true) throw nativeFailure("busy");
+      if (fake.disconnectClosed?.() === true) throw nativeFailure("not_started");
       // Every listener refuses, as the native fence does.
       grants.clear();
       forwarding.clear();
@@ -5436,6 +5439,28 @@ describe("the Mesh route follower", () => {
         }),
     ),
   );
+
+  it.effect("opens a node it finds closed when turning Mesh off, and turns it off", () => {
+    let closed = false;
+    return run(
+      fake({
+        disconnectClosed: () => closed,
+        start: async () => {
+          closed = false;
+          return { forwardedDial: true };
+        },
+      }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          // The node closed underneath: the switch opens it again and turns it off, as turning on does.
+          closed = true;
+          yield* follower.turnOff;
+          expect(driver.calls.filter((call) => call === "disconnect")).toHaveLength(2);
+        }),
+    );
+  });
 
   it.effect("follows every machine again when Mesh could not be turned off", () =>
     run(fake({ disconnectFails: true }), stored(), ({ follower, changes }) =>

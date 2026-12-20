@@ -2325,7 +2325,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Each turn under way stops its machine as it ends; the rest are stopped here.
     yield* loopLock.withPermits(1)(FiberMap.clear(loops));
     for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
-    yield* call(() => native.disconnect()).pipe(
+    // A node found closed is opened and turned off, or it would come back on when it next opens.
+    yield* callOpen(() => native.disconnect()).pipe(
       Effect.onError(() => Ref.set(off, false).pipe(Effect.andThen(followAll))),
     );
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));

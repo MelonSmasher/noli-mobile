@@ -196,6 +196,48 @@ describe("createRuntimeClient", () => {
     expect(fake.calls.at(-2)).toBe("0");
   });
 
+  it("forgets a closed node's status, so a screen opened before the next start asks from 0", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    await client.start();
+    const first = client.subscribe(() => undefined);
+    await fake.answer("7", "online");
+    await fake.lose();
+    await expect.poll(() => client.latest()).toBeNull();
+    first();
+    // A screen subscribing now gets no dead node's status, and asks the next node from the start.
+    const states: string[] = [];
+    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    expect(states).toEqual([]);
+    expect(fake.calls.at(-1)).toBe("0");
+  });
+
+  it("drops a snapshot of the node a start replaced, though it arrives after the start", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    await client.start();
+    const states: string[] = [];
+    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    await fake.answer("1", "starting");
+    await fake.waiting();
+    // The node is replaced while a status call is out on it; its answer comes in after the start.
+    const outstanding = fake.pending.shift()!;
+    vi.mocked(fake.native.start).mockResolvedValueOnce({
+      abiVersion: 2,
+      opens: 2,
+      opened: true,
+      forwardedDial: true,
+    });
+    await client.start();
+    const asked = fake.calls.length;
+    outstanding.resolve({ seq: "9", json: status("online") });
+    await expect.poll(() => fake.calls.length).toBeGreaterThan(asked);
+    expect(fake.calls.at(-1)).toBe("0");
+    expect(client.latest()).toBeNull();
+    await fake.answer("1", "disabled");
+    expect(states).toEqual(["starting", "disabled"]);
+  });
+
   it("keeps the stream going for everyone when one subscriber throws", async () => {
     const fake = fakeNative();
     const client = createRuntimeClient(fake.native);
