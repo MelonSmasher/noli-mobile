@@ -3,6 +3,7 @@ import {
   pruneCaughtUpAcknowledgedThreadMessages,
 } from "./acknowledged-thread-messages";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 import {
   CommandId,
   EnvironmentId,
@@ -179,9 +180,12 @@ import * as composerDrafts from "./use-composer-drafts";
 import { setProtectedDocumentsForTests } from "../persistence/protected-documents";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
 import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
+import type { grantQueuedThreadReferences } from "./thread-reference-grants";
 import {
   completeQueuedMessageDelivery,
+  grantReferencesFor,
   prepareQueuedMessageAttachments,
+  REFERENCE_GRANT_REUSE_MS,
   restoreRejectedQueuedMessage,
 } from "./threadOutboxDelivery";
 
@@ -464,6 +468,78 @@ describe("thread outbox recovery rollback", () => {
       );
       expect(remainingMessages()).toEqual([]);
       expect(appAtomRegistry.get(threadComposerErrorsAtom)[draftKey]?.message).toBe("too large");
+    }),
+  );
+});
+
+describe("thread outbox reference grants", () => {
+  const source = {
+    environmentId: EnvironmentId.make("environment-2"),
+    threadId: ThreadId.make("thread-2"),
+    title: "Elsewhere",
+  };
+  const referring = (messageId: string): QueuedThreadMessage => ({
+    ...queuedMessage({ messageId, text: "see that thread" }),
+    threadReferences: [source],
+    context: { version: 1, records: [] },
+  });
+  /** Each grant issued answers with a context of its own, so a reused one is the same object. */
+  const machines = () => {
+    const issued: Array<Parameters<typeof grantQueuedThreadReferences>[0]> = [];
+    let refuse = false;
+    const grant: typeof grantQueuedThreadReferences = async (input) => {
+      issued.push(input);
+      return refuse
+        ? { ok: false, reason: "unavailable", message: "" }
+        : { ok: true, context: { version: 1, records: [] } };
+    };
+    return {
+      issued,
+      grant,
+      refuse: (value: boolean) => {
+        refuse = value;
+      },
+    };
+  };
+
+  it.effect("reuses a message's grants when its send is tried again", () =>
+    Effect.gen(function* () {
+      const fake = machines();
+      const message = referring("message-retried");
+      const first = yield* grantReferencesFor(message, () => true, fake.grant);
+      const retried = yield* grantReferencesFor(message, () => true, fake.grant);
+      expect(fake.issued).toHaveLength(1);
+      expect(first.ok && retried.ok && retried.context === first.context).toBe(true);
+      // A message changed meanwhile is not sent on them.
+      expect(yield* grantReferencesFor(message, () => false, fake.grant)).toMatchObject({
+        ok: false,
+        reason: "cancelled",
+      });
+    }),
+  );
+
+  it.effect("grants again for a changed message, a failed grant, or grants near expiry", () =>
+    Effect.gen(function* () {
+      const fake = machines();
+      const message = referring("message-renewed");
+      yield* grantReferencesFor(message, () => true, fake.grant);
+      const edited: QueuedThreadMessage = {
+        ...message,
+        threadReferences: [source, { ...source, threadId: ThreadId.make("thread-3") }],
+      };
+      yield* grantReferencesFor(edited, () => true, fake.grant);
+      expect(fake.issued).toHaveLength(2);
+
+      fake.refuse(true);
+      const other = referring("message-refused");
+      expect((yield* grantReferencesFor(other, () => true, fake.grant)).ok).toBe(false);
+      fake.refuse(false);
+      expect((yield* grantReferencesFor(other, () => true, fake.grant)).ok).toBe(true);
+      expect(fake.issued).toHaveLength(4);
+
+      yield* TestClock.adjust(REFERENCE_GRANT_REUSE_MS);
+      yield* grantReferencesFor(edited, () => true, fake.grant);
+      expect(fake.issued).toHaveLength(5);
     }),
   );
 });

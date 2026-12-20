@@ -630,16 +630,66 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
   },
 );
 
-/** The live grants a queued message's references need, issued at its send. */
-const grantReferencesFor = (queuedMessage: QueuedThreadMessage, isCurrent: () => boolean) =>
-  Effect.promise(() =>
-    grantQueuedThreadReferences({
-      destination: { environmentId: queuedMessage.environmentId, threadId: queuedMessage.threadId },
-      sources: queuedMessage.threadReferences ?? [],
-      context: queuedMessage.context,
-      isCurrent,
-    }),
+/** Under the ten minutes a machine keeps a grant pending, with room for the send to land. */
+export const REFERENCE_GRANT_REUSE_MS = 5 * 60 * 1000;
+
+/** Each message's last grants, by the payload they were issued for. */
+const keptReferenceGrants = new Map<
+  string,
+  {
+    readonly payload: string;
+    readonly at: number;
+    readonly context: QueuedThreadMessage["context"];
+  }
+>();
+
+/** What a message's grants were issued for: its thread, the threads it refers to, its context. */
+function referencePayload(queuedMessage: QueuedThreadMessage): string {
+  return JSON.stringify([
+    queuedMessage.environmentId,
+    queuedMessage.threadId,
+    queuedMessage.threadReferences ?? [],
+    queuedMessage.context ?? null,
+  ]);
+}
+
+/**
+ * The live grants a queued message's references need, issued at its send. A retry of the same
+ * payload reuses them for a while: a send whose answer was lost may have delivered them, and each
+ * new set holds pending grants on both machines until they expire.
+ */
+export const grantReferencesFor = Effect.fnUntraced(function* (
+  queuedMessage: QueuedThreadMessage,
+  isCurrent: () => boolean,
+  grant: typeof grantQueuedThreadReferences = grantQueuedThreadReferences,
+) {
+  const destination = {
+    environmentId: queuedMessage.environmentId,
+    threadId: queuedMessage.threadId,
+  };
+  const sources = queuedMessage.threadReferences ?? [];
+  const payload = referencePayload(queuedMessage);
+  const now = yield* Clock.currentTimeMillis;
+  for (const [messageId, kept] of keptReferenceGrants) {
+    if (now - kept.at >= REFERENCE_GRANT_REUSE_MS) keptReferenceGrants.delete(messageId);
+  }
+  const kept = keptReferenceGrants.get(queuedMessage.messageId);
+  if (kept?.payload === payload) {
+    if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
+    return { ok: true as const, context: kept.context };
+  }
+  const outcome = yield* Effect.promise(() =>
+    grant({ destination, sources, context: queuedMessage.context, isCurrent }),
   );
+  if (outcome.ok && sources.length > 0) {
+    keptReferenceGrants.set(queuedMessage.messageId, {
+      payload,
+      at: now,
+      context: outcome.context,
+    });
+  }
+  return outcome;
+});
 
 /** Derive keys from message ids so failed recovery retries reuse the same draft. */
 function recoveryDraftKey(queuedMessage: QueuedThreadMessage): string {
