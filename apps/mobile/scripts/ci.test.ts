@@ -97,28 +97,49 @@ it("blocks Gradle's plugin portal before the Android build first runs Gradle", (
   expect(step).toContain("https://plugins.gradle.org/m2/");
 });
 
-it("keeps Gradle's downloads between Android builds, with the open-source cache", () => {
+/** The Android build job, with its comments dropped. */
+function androidJob(): string {
   const workflow = NodeFS.readFileSync(CI, "utf8");
-  const job = workflow.indexOf("\n  build-android:");
-  expect(job).toBeGreaterThan(-1);
-  const setup = workflow.indexOf("gradle/actions/setup-gradle@", job);
-  expect(setup).toBeGreaterThan(job);
-  // Its key hashes the Gradle files, so after Prebuild writes the app's, and before Gradle first runs.
-  const prebuild = workflow.indexOf("- name: Prebuild", job);
-  expect(prebuild).toBeGreaterThan(job);
-  expect(setup).toBeGreaterThan(prebuild);
-  expect(setup).toBeLessThan(workflow.indexOf("./gradlew", job));
-  const next = workflow.indexOf("\n      - ", setup);
-  const step = workflow
-    .slice(setup, next === -1 ? undefined : next)
+  const start = workflow.indexOf("\n  build-android:");
+  expect(start).toBeGreaterThan(-1);
+  const end = workflow.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+  return workflow
+    .slice(start, end === -1 ? undefined : start + 1 + end)
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
-  // MIT: the default provider is closed source and Gradle uses its cache metadata.
-  expect(step).toContain("cache-provider: basic");
-  // Not only the default branch's runs write: a staging push or dispatch, and a PR's later pushes,
-  // reuse their own. A tag's run only reads, since nothing could read what it wrote.
-  expect(step).toContain("cache-read-only: ${{ startsWith(github.ref, 'refs/tags/') }}");
+}
+
+/** The step of `job` that starts with `head`, up to the next step. */
+function step(job: string, head: string): string {
+  const start = job.indexOf(head);
+  expect(start).toBeGreaterThan(-1);
+  const end = job.indexOf("\n      - ", start);
+  return job.slice(start, end === -1 ? undefined : end);
+}
+
+it("keeps Gradle's downloads between Android builds, saved only by a whole passing branch run", () => {
+  const job = androidJob();
+  const restore = step(job, "- name: Restore Gradle's downloads");
+  const save = step(job, "- name: Save Gradle's downloads");
+  // Plain actions/cache: setup-gradle's default cache is closed source and reports to Gradle.
+  expect(restore).toContain("uses: actions/cache/restore@");
+  expect(save).toContain("uses: actions/cache/save@");
+  expect(NodeFS.readFileSync(CI, "utf8")).not.toContain("gradle/actions/setup-gradle");
+  // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs.
+  expect(job.indexOf(restore)).toBeGreaterThan(job.indexOf("- name: Prebuild"));
+  expect(job.indexOf(restore)).toBeLessThan(job.indexOf("./gradlew"));
+  expect(restore).toMatch(
+    /hashFiles\('pnpm-lock\.yaml', 'apps\/mobile\/android\/\*\*\/\*\.gradle\*'/,
+  );
+  // Last, and only from a passing branch run that missed: no thin entry from a failed download,
+  // no near-copies from PRs or tags crowding master's out.
+  expect(job.indexOf(save)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
+  expect(job.indexOf(save)).toBeGreaterThan(job.indexOf("actions/upload-artifact@"));
+  expect(save).toContain(
+    "if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')",
+  );
+  expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
   // One cache only: setup-java's would race it for the same files.
-  expect(workflow).not.toContain("cache: gradle");
+  expect(job).not.toContain("cache: gradle");
 });

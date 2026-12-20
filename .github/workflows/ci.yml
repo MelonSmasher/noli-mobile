@@ -139,18 +139,20 @@ jobs:
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
       # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
-      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. The basic provider, MIT:
-      # the default is closed source under Gradle's terms, and Gradle uses its cache metadata; Noli
-      # sends nothing to a third party, CI included. Its key hashes every Gradle file in the
-      # workspace, so it comes after Prebuild writes the app's and before Gradle first runs. A run
-      # restores only an entry with its exact key (a changed Gradle file starts cold) and saves one
-      # when it found none; a tag's run never saves, since no other run could read it. A v* tag's
-      # run reads only master's, and an entry unused for 7 days is dropped: dispatch the release
-      # dry run on master in the week before tagging.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Plain actions/cache, MIT:
+      # setup-gradle's default cache is closed source and Gradle uses its cache metadata, and Noli
+      # sends nothing to a third party, CI included. Keyed on the lockfile and the Gradle files,
+      # the app's written by Prebuild just above, so it comes before Gradle first runs. Only an
+      # exact match restores: a dependency or Gradle change starts cold instead of carrying old
+      # downloads forward. Saved at the job's end (below).
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
-          cache-provider: basic
-          cache-read-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/modules/*/android/**/*.gradle*') }}
       # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
       # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
       # need for it fails every run, not a release that meets an outage.
@@ -290,6 +292,21 @@ jobs:
           name: android-${{ matrix.variant }}
           path: dist/
           retention-days: 30
+      # Only once the whole build passed, so a run cut short by a refused download never stores a
+      # thin entry that later runs would restore and never add to. Only from a branch's run (a
+      # dispatch): a PR's would add near-copies (one per variant, each some GB) that can push
+      # master's out of the repository's cache quota, and a tag's could be read only by its own
+      # re-runs. A v* tag's run reads only master's, and an entry unused for 7 days is dropped:
+      # dispatch the release dry run on master in the week before tagging. A PR into master reads
+      # master's too.
+      - name: Save Gradle's downloads
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
           if-no-files-found: error
 
   # Two clean prebuilds of each platform write the same native project, and the built app names
