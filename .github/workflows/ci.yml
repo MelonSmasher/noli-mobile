@@ -60,6 +60,8 @@ jobs:
       - run: pnpm check:identity
       - run: pnpm check:outbound
       - run: pnpm check:writers
+      # Every message in the source has its key in all 11 catalogs (issue #158).
+      - run: pnpm check:i18n
       - run: pnpm typecheck
       - run: pnpm lint
 
