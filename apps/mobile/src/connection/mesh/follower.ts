@@ -1119,6 +1119,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // An older Noli: listed as such, and not asked again on a timer; Retry, after it is updated,
     // or the next foreground asks again.
     if (learned === "older" && stored === undefined) {
+      // A denial from before is over: it answered.
+      yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
       yield* pend({ instanceId, name, reason: "older" });
       yield* toggle(settled, instanceId, true);
       return { _tag: "settled" } satisfies Step as Step;
@@ -1398,21 +1400,28 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ).pipe(Effect.andThen(FiberMap.remove(loops, instanceId))),
     );
 
-  /** Lets go of every hold a command took; a machine stays held while another command holds it. */
+  /**
+   * Lets go of every hold a command took; a machine stays held while another command holds it.
+   * Under the loop lock and in one step, as `hold` is, so the count and `held` never disagree.
+   */
   const release = (mine: ReadonlySet<string>) =>
-    Effect.forEach(
-      mine,
-      (instanceId) =>
-        Effect.suspend(() => {
-          const left = (holds.get(instanceId) ?? 0) - 1;
-          if (left > 0) {
-            holds.set(instanceId, left);
-            return Effect.void;
-          }
-          holds.delete(instanceId);
-          return toggle(held, instanceId, false);
-        }),
-      { discard: true },
+    loopLock.withPermits(1)(
+      Effect.uninterruptible(
+        Effect.forEach(
+          mine,
+          (instanceId) =>
+            Effect.suspend(() => {
+              const left = (holds.get(instanceId) ?? 0) - 1;
+              if (left > 0) {
+                holds.set(instanceId, left);
+                return Effect.void;
+              }
+              holds.delete(instanceId);
+              return toggle(held, instanceId, false);
+            }),
+          { discard: true },
+        ),
+      ),
     );
 
   const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
@@ -1812,7 +1821,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   /**
-   * Machines that waited only on an environment another machine held (settled with no verdict):
+   * Machines that waited only on an environment another machine held (settled with no verdict, an
+   * older Noli aside):
    * with that machine forgotten, they are followed again.
    */
   const releaseClaims = Effect.gen(function* () {
@@ -2165,7 +2175,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         return yield* hold(machine.instanceId, mine).pipe(
           Effect.andThen(switchOff(machine, environmentId)),
           Effect.ensuring(
-            release(mine).pipe(Effect.andThen(startLoop(machine.instanceId, machine.label))),
+            Effect.suspend(() =>
+              mine.has(machine.instanceId)
+                ? release(mine).pipe(Effect.andThen(startLoop(machine.instanceId, machine.label)))
+                : Effect.void,
+            ),
           ),
         );
       }
@@ -2228,7 +2242,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         Effect.gen(function* () {
           yield* release(mine);
           const paired = yield* Ref.get(pairedNames);
-          for (const instanceId of instanceIds) {
+          // Only those it held: one it never reached keeps its turn under way.
+          for (const instanceId of mine) {
             if ((yield* machineFor(instanceId)) !== undefined || paired.has(instanceId)) {
               yield* startLoop(instanceId, yield* nameOf(instanceId));
             }

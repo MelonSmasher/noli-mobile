@@ -38,7 +38,8 @@ export function untilPairingSettles(
         const pairing = snapshot.status.pairings.find(
           (candidate) => candidate.request_id === requestId,
         );
-        if (pairing?.state !== "approved") finish();
+        // Still pending can only be a snapshot from before the confirm, which needs `approved`.
+        if (pairing?.state !== "approved" && pairing?.state !== "pending") finish();
       },
       (error) => {
         // A closed node stores nothing more; any other failure is retried by the stream.

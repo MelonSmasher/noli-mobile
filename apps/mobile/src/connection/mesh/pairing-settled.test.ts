@@ -57,6 +57,9 @@ describe("a confirmed pairing settling", () => {
     const settled = untilPairingSettles("request-1", stream.status, 10_000);
     stream.emit("approved");
     expect(await settledYet(settled)).toBe(false);
+    // A snapshot from before the confirm is no answer.
+    stream.emit("pending");
+    expect(await settledYet(settled)).toBe(false);
     stream.emit("complete");
     expect(await settledYet(settled)).toBe(true);
     expect(stream.subscribed()).toBe(0);
