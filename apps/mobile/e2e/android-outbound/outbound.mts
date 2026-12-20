@@ -22,6 +22,8 @@ export const RESOLVERS: ReadonlyArray<string> = ["10.0.2.3", "fec0::3"];
 export const GATEWAY = "10.0.2.2";
 // The router's other addresses: the app may send it nothing but the gateway's listed NAT-PMP.
 const ROUTER: ReadonlyArray<string> = [GATEWAY, "fec0::2", "fe80::2"];
+// The emulator's IPv6 prefix for the guest (as tshark prints it).
+const GUEST_IPV6_PREFIX = "fec0::";
 // NAT-PMP's request sizes by opcode (RFC 6886): External Address, Map UDP, Map TCP.
 const NAT_PMP_REQUEST_BYTES: Readonly<Record<number, number>> = { 0: 2, 1: 12, 2: 12 };
 const NAT_PMP_NAMES: Readonly<Record<number, string>> = {
@@ -29,17 +31,18 @@ const NAT_PMP_NAMES: Readonly<Record<number, string>> = {
   1: "Map UDP",
   2: "Map TCP",
 };
-/** How long after its phase a connection may still carry data (its close, a late reply). */
+/** How long after its phase a connection may still receive a late reply. It may send nothing more. */
 export const GRACE_SECONDS = 5;
-/** What a connection may still receive in a later phase, such as a server's closing frames. */
-export const LATE_BYTES_IN = 64 * 1024;
-/** How near a FIN or RST data counts as the connection's goodbye (TLS 1.3 encrypts its alerts). */
+/** What a connection may still receive in a later phase, past the grace: a server's closing frames. */
+export const LATE_BYTES_IN = 4 * 1024;
+/** How near a FIN or RST a record counts as the connection's goodbye (TLS 1.3 encrypts its alerts). */
 export const TEARDOWN_SECONDS = 2;
 /** How old a lookup's answer may be and still name a connection. */
 export const ANSWER_SECONDS = 600;
 /** What the browser must receive from its page in the phase: far more than a handshake or an error. */
 export const PAGE_BYTES_IN = 64 * 1024;
-/** The largest record next to a close that still counts as its goodbye (TLS 1.3's close_notify is 24). */
+/** The largest record next to a close that still counts as its goodbye (TLS 1.3's close_notify is 24).
+ * A connection gets one, however many it sends. */
 export const CLOSE_RECORD_BYTES = 128;
 
 export interface Packet {
@@ -109,7 +112,7 @@ export interface PhaseReport {
 export interface Verdict {
   readonly failures: ReadonlyArray<string>;
   readonly phases: ReadonlyArray<PhaseReport>;
-  /** Lookups nothing reached in phases where the app sends nothing: no UID, so a person reviews them. */
+  /** Unlisted lookups nothing reached, outside the sign-in phase: no UID, so a person reviews them. */
   readonly review: ReadonlyArray<string>;
 }
 
@@ -269,12 +272,24 @@ export function judge(
   if (packets.length === 0) return { failures: ["the capture is empty"], phases: [], review: [] };
   if (capture.unreadable > 0) failures.push(`${capture.unreadable} capture rows could not be read`);
 
-  // The guest is 10.0.2.15, and over IPv6 whichever address its control pings came from.
+  // The guest is 10.0.2.15, and over IPv6 whichever addresses its control pings came from and any
+  // other address on the guest's prefix that sent marked packets (a temporary address, say). Never
+  // the router or the resolver, and never off the prefix, so a server can't mark its way in.
   const guests = new Set(["10.0.2.15"]);
   for (const packet of packets) {
     if (
       packet.dscp === CONTROL_DSCP &&
       (packet.dst === CONTROL_IPV4 || packet.dst === CONTROL_IPV6)
+    ) {
+      guests.add(packet.src);
+    }
+  }
+  for (const packet of packets) {
+    if (
+      partyOf(packet.dscp) !== "system" &&
+      packet.src.startsWith(GUEST_IPV6_PREFIX) &&
+      !ROUTER.includes(packet.src) &&
+      !RESOLVERS.includes(packet.src)
     ) {
       guests.add(packet.src);
     }
@@ -483,10 +498,20 @@ export function judge(
   });
 
   for (const failure of routerFailures) failures.push(failure);
-  // A small record next to a FIN or RST is the connection's goodbye, not a request.
-  const goodbye = (flow: Flow, piece: Flow["pieces"][number]) =>
-    piece.out + piece.in <= CLOSE_RECORD_BYTES &&
-    flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS);
+  // One small record the app sends next to a FIN or RST is the connection's goodbye, not a request.
+  const goodbye = (flow: Flow) =>
+    flow.pieces.find(
+      (piece) =>
+        piece.out > 0 &&
+        piece.out <= CLOSE_RECORD_BYTES &&
+        flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS),
+    );
+  // Names from lookups are only candidates: an address can serve several hosts. A connection that
+  // carried data must be allowed under each; one that sent none revealed only the address.
+  const permitted = (phase: string, flow: Flow) =>
+    flow.namedBy === "lookup" && flow.bytesOut > 0
+      ? flow.names.every((name) => listed(phase, [name]).length > 0)
+      : listed(phase, flow.names).length > 0;
   const describe = (flow: Flow) =>
     `${flow.names.join(" / ") || flow.dst} (${flow.protocol}/${flow.dstPort}, ${flow.dst})`;
   for (const flow of flows) {
@@ -510,13 +535,7 @@ export function judge(
       );
       continue;
     }
-    // Names from lookups are only candidates: an address can serve several hosts. A connection
-    // that carried data must be allowed under each; one that sent none revealed only the address.
-    const allowed =
-      flow.namedBy === "lookup" && flow.bytesOut > 0
-        ? flow.names.every((name) => listed(phase, [name]).length > 0)
-        : listed(phase, flow.names).length > 0;
-    if (!allowed) {
+    if (!permitted(phase, flow)) {
       const reason =
         flow.namedBy === "lookup" && listed(phase, flow.names).length > 0
           ? `its address also answered for hosts not listed for ${phase}`
@@ -530,12 +549,15 @@ export function judge(
       );
       continue;
     }
-    // A connection kept open across phases may carry data only where its host is listed.
+    // A connection kept open across phases may carry data only where its host is listed. Past its
+    // phase it may send its one goodbye, and receive a late reply in the grace and a little after.
     const graceEnd = phaseEnd(phase) + GRACE_SECONDS;
+    const farewell = goodbye(flow);
     const later = new Map<string, { out: number; in: number }>();
     for (const piece of flow.pieces) {
       const where = phaseAt(piece.time) ?? END_PHASE;
-      if (piece.time < graceEnd || where === phase || goodbye(flow, piece)) continue;
+      if (where === phase || piece === farewell) continue;
+      if (piece.in > 0 && piece.time < graceEnd) continue;
       const sum = later.get(where) ?? { out: 0, in: 0 };
       sum.out += piece.out > 0 ? 1 : 0;
       sum.in += piece.in;
@@ -607,13 +629,14 @@ export function judge(
         `${phase.phase}: lasted ${Math.round(report.seconds)} s, under its ${phase.minSeconds} s`,
       );
     }
-    // Only what arrived inside the phase counts, wherever its connection opened.
+    // Only what arrived inside the phase, from hosts listed for it, counts: wherever the connection
+    // opened, but not a previous phase's late reply.
     const inPhase = (flow: Flow) =>
       flow.pieces
         .filter((piece) => phaseAt(piece.time) === phase.phase)
         .reduce((sum, piece) => sum + piece.in, 0);
     const received = flows
-      .filter((flow) => flow.party === "app")
+      .filter((flow) => flow.party === "app" && permitted(phase.phase, flow))
       .reduce((sum, flow) => sum + inPhase(flow), 0);
     if (phase.appTraffic && received < Math.max(1, phase.minAppBytesIn)) {
       failures.push(
@@ -628,12 +651,15 @@ export function judge(
       if (!loaded) failures.push(`${phase.phase}: the browser never loaded ${host.name}`);
     }
   }
+  // Lookups nothing reached carry no UID, so unlisted ones go to a person, in every phase but the
+  // sign-in's, where the browser's own lookups would bury them.
   const review = allowlist.phases
-    .filter((phase) => !phase.appTraffic)
+    .filter((phase) => !allowlist.browser.some((host) => host.phase === phase.phase))
     .flatMap((phase) =>
       phases
         .find((report) => report.phase === phase.phase)!
-        .unreached.map((name) => `${phase.phase}: ${name}`),
+        .unreached.filter((name) => listed(phase.phase, [name]).length === 0)
+        .map((name) => `${phase.phase}: ${name}`),
     );
   return { failures, phases, review };
 }

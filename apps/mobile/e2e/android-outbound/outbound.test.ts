@@ -466,6 +466,60 @@ describe("round three: what the gate still let through", () => {
     ]);
   });
 
+  it("excuses one goodbye per connection, and nothing the app sends in the grace", () => {
+    // Two small requests before a FIN: one may be the goodbye, the other is data.
+    const beacon = [...more(stream, 330, 90, 0), ...more(stream, 330.5, 90, 0, true)];
+    expect(run([...passing, ...beacon]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 0 bytes in",
+    ]);
+    // The grace is for late replies: a request in it fails, a large reply in it doesn't.
+    expect(run([...passing, ...more(stream, 302, 200, 0)]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 0 bytes in",
+    ]);
+    expect(run([...passing, ...more(stream, 302, 0, 50_000)]).failures).toEqual([]);
+  });
+
+  it("counts toward a phase's minimum only hosts listed for it", () => {
+    const controlPlane = passing.filter(
+      (packet) => packet.dst === "192.200.0.109" || packet.src === "192.200.0.109",
+    );
+    // A previous phase's late reply, in the grace, doesn't show this phase did its work.
+    const late = more(controlPlane.slice(5), 201, 0, 100_000);
+    const withoutStream = passing.filter((packet) => !stream.includes(packet));
+    expect(run([...withoutStream, ...late]).failures).toEqual([
+      "radio: the app received 5000 bytes, under the 100000 that show the phase did its work",
+    ]);
+  });
+
+  it("counts replies to the guest's other IPv6 addresses", () => {
+    const temporary = "fec0::9c1a:77ff:fe00:1";
+    const v6 = connect(230, "2001:db8::51", { sni: "stream.nightride.fm", bytesIn: 300_000 }).map(
+      (packet) =>
+        packet.src === GUEST
+          ? { ...packet, src: temporary }
+          : packet.dst === GUEST
+            ? { ...packet, dst: temporary }
+            : packet,
+    );
+    const withoutStream = passing.filter((packet) => !stream.includes(packet));
+    expect(run([...withoutStream, ...v6]).failures).toEqual([]);
+    const lateReply = more(v6, 330, 0, 100_000);
+    expect(run([...withoutStream, ...v6, ...lateReply]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 2001:db8::51), opened in radio: 0 packet(s) of data out, 100000 bytes in",
+    ]);
+  });
+
+  it("sends unlisted lookups nothing reached to review in every phase but the sign-in's", () => {
+    const verdict = run([
+      ...passing,
+      ...lookup("beacon.example", 250, ["203.0.113.50"]),
+      ...lookup("all.api.radio-browser.info", 251, ["203.0.113.51"]),
+      ...lookup("www.gstatic.com", 150, ["203.0.113.52"]),
+    ]);
+    expect(verdict.failures).toEqual([]);
+    expect(verdict.review).toEqual(["radio: beacon.example"]);
+  });
+
   it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {
     const verdict = run([...passing, ...lookup("beacon.example", 50, ["203.0.113.50"])]);
     expect(verdict.failures).toEqual([]);
