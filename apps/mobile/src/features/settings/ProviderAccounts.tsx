@@ -22,7 +22,7 @@ import { ListActionRow } from "../../components/ui/ListActionRow";
 import { Menu } from "../../components/ui/Menu";
 import { accounts } from "../../state/accounts";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ACCOUNT_DRIVERS, accountOrderChoices, accountWeightChoices } from "./provider-accounts";
+import { ACCOUNT_DRIVERS, parseAccountOrder, parseAccountWeight } from "./provider-accounts";
 import type { SettingsTarget } from "./settings-environment-filter";
 
 const LABEL_MAX = 120;
@@ -62,7 +62,6 @@ function useAccountStateLabel(): (account: AccountRecord) => string {
 export function useAccountActions(
   environmentId: EnvironmentId,
   account: AccountRecord,
-  siblings: number,
 ): { readonly actions: MenuAction[]; readonly onAction: (id: string) => boolean } {
   const gt = useGT();
   const update = useAtomCommand(accounts.update, "account update");
@@ -71,8 +70,6 @@ export function useAccountActions(
   if (!canManage) return { actions: [], onAction: () => false };
   const save = (patch: Omit<Parameters<typeof update>[0]["input"], "id">) =>
     void update({ environmentId, input: { id: account.id, ...patch } });
-  const orders = accountOrderChoices(siblings, account.order);
-  const weights = accountWeightChoices(account.weight);
   const actions: MenuAction[] = [
     { id: "account:rename", title: gt`Display name`, image: "pencil" },
     {
@@ -84,21 +81,11 @@ export function useAccountActions(
       id: "account:order",
       title: gt({ context: "position in a list" })`Order`,
       subtitle: gt`Lower numbers are used first.`,
-      subactions: orders.map((order) => ({
-        id: `account:order:${order}`,
-        title: String(order),
-        state: order === account.order ? "on" : "off",
-      })),
     },
     {
       id: "account:weight",
       title: gt`Weight`,
       subtitle: gt`Share of new turns when accounts are balanced, from 1 to 100.`,
-      subactions: weights.map((weight) => ({
-        id: `account:weight:${weight}`,
-        title: String(weight),
-        state: weight === account.weight ? "on" : "off",
-      })),
     },
     {
       id: "account:scope",
@@ -130,14 +117,29 @@ export function useAccountActions(
     } else if (id === "account:enabled") save({ enabled: !account.enabled });
     else if (id === "account:scope") {
       save({ scope: account.scope === "this_machine" ? "fleet" : "this_machine" });
-    } else if (id.startsWith("account:order:")) {
-      const order = Number(id.slice("account:order:".length));
-      if (Number.isInteger(order) && order >= 0 && order !== account.order) save({ order });
-    } else if (id.startsWith("account:weight:")) {
-      const weight = Number(id.slice("account:weight:".length));
-      if (Number.isInteger(weight) && weight >= 1 && weight <= 100 && weight !== account.weight) {
-        save({ weight });
-      }
+    } else if (id === "account:order") {
+      // A number, as the desktop's field: accounts in the same place share turns.
+      Dialog.prompt({
+        title: gt`Account order`,
+        message: gt`Lower numbers are used first.`,
+        initialValue: String(account.order),
+        confirmText: gt`Save`,
+        onConfirm: (value) => {
+          const order = parseAccountOrder(value);
+          if (order !== null && order !== account.order) save({ order });
+        },
+      });
+    } else if (id === "account:weight") {
+      Dialog.prompt({
+        title: gt`Account weight`,
+        message: gt`Share of new turns when accounts are balanced, from 1 to 100.`,
+        initialValue: String(account.weight),
+        confirmText: gt`Save`,
+        onConfirm: (value) => {
+          const weight = parseAccountWeight(value);
+          if (weight !== null && weight !== account.weight) save({ weight });
+        },
+      });
     } else if (id === "account:remove") {
       Dialog.alert(
         gt`Remove the ${{ account: account.label }} account?`,
@@ -163,16 +165,11 @@ export function useAccountActions(
 export function AccountRow(props: {
   readonly environment: SettingsTarget;
   readonly account: AccountRecord;
-  readonly siblings: number;
   readonly divider: boolean;
 }) {
   const stateLabel = useAccountStateLabel();
   const driver = accountDriverKind(props.account.kind);
-  const { actions, onAction } = useAccountActions(
-    props.environment.environmentId,
-    props.account,
-    props.siblings,
-  );
+  const { actions, onAction } = useAccountActions(props.environment.environmentId, props.account);
   const providerName = driver === undefined ? "" : (PROVIDER_DISPLAY_NAMES[driver] ?? driver);
   const status = [providerName, stateLabel(props.account), props.account.identity.plan]
     .filter(Boolean)

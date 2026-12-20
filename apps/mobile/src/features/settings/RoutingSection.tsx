@@ -54,8 +54,8 @@ const isSchedule = (value: unknown): value is AccountSchedule =>
 
 /**
  * A machine's "Routing", as the desktop's `RoutingSettings`: how each harness with accounts picks
- * one for a turn, and whether an API key takes over when every subscription is out. Shown once
- * the machine has accounts; the whole routing policy is written.
+ * one for a turn, and whether an API key takes over when every subscription is out. Shown on a
+ * server with accounts; the whole routing policy is written.
  */
 export function RoutingSection(props: { readonly environment: SettingsTarget }) {
   const { environment } = props;
@@ -63,10 +63,11 @@ export function RoutingSection(props: { readonly environment: SettingsTarget }) 
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
   if (accounts === null || accounts === "loading") return null;
+  // Each harness with accounts gets its schedule; the API-key fallback shows on any server with
+  // accounts, as on the desktop.
   const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
     accounts.some((account) => accountDriverKind(account.kind) === driver),
   );
-  if (drivers.length === 0) return null;
   return (
     <RoutingRows
       drivers={drivers}

@@ -14,14 +14,10 @@ export const ACCOUNT_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
   ),
 );
 
-const WEIGHT_PRESETS = [1, 10, 25, 50, 100];
-
 export interface AccountRowModel {
   readonly account: AccountRecord;
   /** The instance the account projects to, when this machine lists one. */
   readonly provider: ServerProvider | undefined;
-  /** How many accounts its harness has, for the order choices. */
-  readonly siblings: number;
 }
 
 /**
@@ -44,19 +40,22 @@ export function providerAccountRows(
       provider: providers.find(
         (candidate) => candidate.instanceId === accountInstanceId(account.id),
       ),
-      siblings: own.length,
     }));
   });
   return { rows, others: providers.filter((provider) => !ACCOUNT_DRIVERS.has(provider.driver)) };
 }
 
-/** Places an account may take: one per account of its harness, and the one it holds. */
-export function accountOrderChoices(siblings: number, current: number): ReadonlyArray<number> {
-  const choices = new Set(Array.from({ length: Math.max(siblings, 1) }, (_, index) => index));
-  choices.add(current);
-  return [...choices].sort((a, b) => a - b);
+/** A typed place in the order: a whole number from 0, as the desktop's Order field takes. */
+export function parseAccountOrder(text: string): number | null {
+  const value = text.trim();
+  if (!/^\d{1,9}$/.test(value)) return null;
+  return Number(value);
 }
 
-export function accountWeightChoices(current: number): ReadonlyArray<number> {
-  return [...new Set([...WEIGHT_PRESETS, current])].sort((a, b) => a - b);
+/** A typed weight: a whole number from 1 to 100, as the desktop's Weight field takes. */
+export function parseAccountWeight(text: string): number | null {
+  const value = text.trim();
+  if (!/^\d{1,3}$/.test(value)) return null;
+  const weight = Number(value);
+  return weight >= 1 && weight <= 100 ? weight : null;
 }

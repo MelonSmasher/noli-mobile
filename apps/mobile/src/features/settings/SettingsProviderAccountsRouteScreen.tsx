@@ -123,14 +123,13 @@ function EnvironmentProviders({
   const others = otherProviders.filter(canManageProvider);
   return (
     <>
-      {rows.map(({ account, provider, siblings }, index) => {
+      {rows.map(({ account, provider }, index) => {
         return provider !== undefined && canManageProvider(provider) ? (
           <ManagedAccount
             key={account.id}
             environment={environment}
             provider={provider}
             account={account}
-            siblings={siblings}
             divider={index > 0}
           />
         ) : (
@@ -138,7 +137,6 @@ function EnvironmentProviders({
             key={account.id}
             environment={environment}
             account={account}
-            siblings={siblings}
             divider={index > 0}
           />
         );
@@ -151,7 +149,11 @@ function EnvironmentProviders({
           divider={rows.length + index > 0}
         />
       ))}
-      {harnessAccounts === "loading" ? null : (
+      {harnessAccounts === "loading" ? (
+        <View className="items-center p-4">
+          <AppActivityIndicator colorClassName="accent-icon" />
+        </View>
+      ) : (
         <View
           className={rows.length + others.length > 0 ? "border-t border-border-subtle" : undefined}
         >
@@ -166,10 +168,9 @@ function ManagedAccount(props: {
   readonly environment: SettingsTarget;
   readonly provider: ServerProvider;
   readonly account: AccountRecord;
-  readonly siblings: number;
   readonly divider: boolean;
 }) {
-  const manage = useAccountActions(props.environment.environmentId, props.account, props.siblings);
+  const manage = useAccountActions(props.environment.environmentId, props.account);
   return (
     <ProviderAccount
       environment={props.environment}

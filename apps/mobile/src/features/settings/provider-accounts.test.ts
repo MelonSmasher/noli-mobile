@@ -6,11 +6,7 @@ import {
 } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  accountOrderChoices,
-  accountWeightChoices,
-  providerAccountRows,
-} from "./provider-accounts";
+import { parseAccountOrder, parseAccountWeight, providerAccountRows } from "./provider-accounts";
 
 const account = (id: string, kind: AccountRecord["kind"], order: number): AccountRecord =>
   ({
@@ -46,22 +42,26 @@ describe("providerAccountRows", () => {
       [work, codexKey, personal],
     );
     expect(rows.map((row) => row.account.id)).toEqual([personal.id, work.id, codexKey.id]);
-    expect(rows.map((row) => row.siblings)).toEqual([2, 2, 1]);
     expect(rows[1]?.provider).toBe(workInstance);
     expect(rows[0]?.provider).toBeUndefined();
     expect(others.map((entry) => entry.instanceId)).toEqual([ProviderInstanceId.make("cursor")]);
   });
 });
 
-describe("account order and weight choices", () => {
-  it("offers a place per account and keeps one held outside that range", () => {
-    expect(accountOrderChoices(3, 1)).toEqual([0, 1, 2]);
-    expect(accountOrderChoices(2, 10)).toEqual([0, 1, 10]);
-    expect(accountOrderChoices(0, 0)).toEqual([0]);
+describe("typed account order and weight", () => {
+  it("takes a whole place from 0, as the desktop's field does", () => {
+    expect(parseAccountOrder(" 4 ")).toBe(4);
+    expect(parseAccountOrder("0")).toBe(0);
+    expect(parseAccountOrder("-1")).toBeNull();
+    expect(parseAccountOrder("2.5")).toBeNull();
+    expect(parseAccountOrder("")).toBeNull();
   });
 
-  it("offers preset weights and keeps the current one", () => {
-    expect(accountWeightChoices(10)).toEqual([1, 10, 25, 50, 100]);
-    expect(accountWeightChoices(33)).toEqual([1, 10, 25, 33, 50, 100]);
+  it("takes a whole weight from 1 to 100", () => {
+    expect(parseAccountWeight("30")).toBe(30);
+    expect(parseAccountWeight("100")).toBe(100);
+    expect(parseAccountWeight("0")).toBeNull();
+    expect(parseAccountWeight("101")).toBeNull();
+    expect(parseAccountWeight("ten")).toBeNull();
   });
 });

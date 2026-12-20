@@ -13674,5 +13674,7 @@
   "c8391238d82b152c": "Proponuje kontynuowanie na innym koncie lub modelu przed przeniesieniem tury. Wątki delegowane i zaplanowane kontynuują bez pytania.",
   "00b41d749331a0a2": "Czekaj na reset",
   "afc0e152da07bc99": "Zostawia turę na jej koncie do resetu limitu użycia.",
-  "600e5dbdd21fe8b8": "Gdy konto osiągnie limit"
+  "600e5dbdd21fe8b8": "Gdy konto osiągnie limit",
+  "dc384c441b973a26": "Kolejność konta",
+  "28c0b99ec0058cd3": "Waga konta"
 }
