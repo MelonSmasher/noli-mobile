@@ -172,6 +172,9 @@ export function SegmentedControl<Value extends string | number>(
                 // segment already has its row, so a label wider than the track takes a second line
                 // between words before it shrinks.
                 numberOfLines={wraps ? 2 : 1}
+                // Segment labels are words, not identifiers, so a long one is hyphenated on Android
+                // rather than broken at any letter, although chrome text is not hyphenated.
+                android_hyphenationFrequency={wraps ? "normal" : "none"}
                 adjustsFontSizeToFit
                 minimumFontScale={SEGMENT_MIN_FONT_SCALE}
               >

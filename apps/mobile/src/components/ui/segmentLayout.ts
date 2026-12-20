@@ -1,4 +1,7 @@
-/** A squeezed segment's label shrinks to no less than this share of its size. */
+/**
+ * A squeezed segment's label shrinks to no less than this share of its size. Best effort: a lone
+ * segment, or a label too long for two lines of a whole row, can still shrink below it on Android.
+ */
 export const SEGMENT_MIN_FONT_SCALE = 0.6;
 
 /**
