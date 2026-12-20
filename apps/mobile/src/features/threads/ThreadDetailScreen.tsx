@@ -170,6 +170,7 @@ import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useThreadLatestRequest } from "./threadLatestRequest";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -1587,6 +1588,13 @@ function ThreadDetailBody(
       freeze.set(false);
     });
   };
+
+  // A link to this thread, already on screen, lands it at its newest activity as a new one would.
+  useThreadLatestRequest(selectedThreadKey, () => {
+    void scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false }).catch(() => {
+      freeze.set(false);
+    });
+  });
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
 

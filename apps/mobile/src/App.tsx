@@ -100,6 +100,9 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 import { useFirstRunLaunch } from "./features/first-run/useFirstRunLaunch";
+import type { EnvironmentId, ThreadId } from "@noli/contracts";
+import { requestThreadLatest } from "./features/threads/threadLatestRequest";
+import { scopedThreadKey } from "./lib/scopedEntities";
 
 import "../global.css";
 
@@ -139,8 +142,15 @@ const appLinking = {
   ): ReturnType<typeof getActionFromState> => {
     const current = rootNavigationRef.isReady() ? rootNavigationRef.getRootState() : undefined;
     const selection = workspaceDetailLinkAction(state);
-    // A link to a chat is a choice of that chat, also when the app had reopened that same chat.
-    if (selection?.payload.detail.name === "Thread") markWorkspaceThreadReopened(undefined);
+    // A link to a chat is a choice of that chat, also when the app had reopened that same chat,
+    // and lands at its newest activity, also when that chat is on screen already.
+    if (selection?.payload.detail.name === "Thread") {
+      markWorkspaceThreadReopened(undefined);
+      const { environmentId, threadId } = selection.payload.detail.params ?? {};
+      if (environmentId && threadId) {
+        requestThreadLatest(scopedThreadKey(environmentId as EnvironmentId, threadId as ThreadId));
+      }
+    }
     return (
       // Our router handles the selection; React Navigation's type only lists its own actions.
       (selection as ReturnType<typeof getActionFromState>) ??

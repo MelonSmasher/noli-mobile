@@ -1,0 +1,50 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+
+import { requestThreadLatest, useThreadLatestRequest } from "./threadLatestRequest";
+
+function Screen(props: { readonly threadKey: string; readonly onRequest: () => void }) {
+  useThreadLatestRequest(props.threadKey, props.onRequest);
+  return null;
+}
+
+let root: Root | null = null;
+function mount(threadKey: string, onRequest: () => void) {
+  root = createRoot(document.createElement("div"));
+  act(() => root!.render(<Screen threadKey={threadKey} onRequest={onRequest} />));
+}
+
+beforeAll(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+});
+
+describe("a link to the thread on screen", () => {
+  it("asks that thread's screen to show its newest activity, once per link", () => {
+    const onRequest = vi.fn();
+    mount("env:on-screen", onRequest);
+    act(() => requestThreadLatest("env:on-screen"));
+    expect(onRequest).toHaveBeenCalledTimes(1);
+    act(() => requestThreadLatest("env:on-screen"));
+    expect(onRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves another thread's screen where its reader is", () => {
+    const onRequest = vi.fn();
+    mount("env:reading", onRequest);
+    act(() => requestThreadLatest("env:other"));
+    expect(onRequest).not.toHaveBeenCalled();
+  });
+
+  it("doesn't act on a link from before the screen opened, which opened it at its end", () => {
+    act(() => requestThreadLatest("env:opened-by-link"));
+    const onRequest = vi.fn();
+    mount("env:opened-by-link", onRequest);
+    expect(onRequest).not.toHaveBeenCalled();
+  });
+});
