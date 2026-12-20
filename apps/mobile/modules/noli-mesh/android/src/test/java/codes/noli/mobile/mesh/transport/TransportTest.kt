@@ -22,21 +22,9 @@ class TransportTest {
 
   private fun track(transport: MeshTransport) = transport.also { transports += it }
 
-  /**
-   * Takes a port a listener just closed. The port can stay held for a moment after the close
-   * returns (its accept thread lets the socket go), so the bind is tried again for up to a second.
-   */
-  private fun takePort(port: Int): java.net.ServerSocket {
-    val loopback = java.net.InetAddress.getByName("127.0.0.1")
-    repeat(100) {
-      try {
-        return java.net.ServerSocket(port, 50, loopback)
-      } catch (ignored: java.net.BindException) {
-        Thread.sleep(10)
-      }
-    }
-    return java.net.ServerSocket(port, 50, loopback)
-  }
+  /** Takes a port a listener just closed: `cancel` returns once the port is let go. */
+  private fun takePort(port: Int): java.net.ServerSocket =
+    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1"))
 
   @After fun tearDown() = transports.forEach { it.shutdown() }
 
@@ -984,6 +972,50 @@ class TransportTest {
     assertNull(listeners.first().previousPort)
     assertEquals(MeshListenerMode.REFUSING, listeners.first().mode)
     assertTrue(dialer.dials.none { it.forwarded })
+  }
+
+  @Test fun everyForegroundRebindKeepsThePortWhileNothingElseTakesIt() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    // Each rebind closes the listener while its accept thread is blocked, then binds again at
+    // once: the port is let go before the bind, so it never moves.
+    repeat(50) {
+      transport.enterBackground()
+      val (_, listeners) =
+        transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch)!!
+      assertEquals(port, listeners.first().port)
+      assertNull(listeners.first().previousPort)
+    }
+  }
+
+  @Test fun aCancelledListenersPortIsFreeOnceCancelReturns() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    repeat(50) {
+      transport.listenerForTests(MACHINE_A)!!.cancel()
+      takePort(port).close()
+      assertEquals(port, transport.listenerForTests(MACHINE_A)!!.restore())
+    }
+  }
+
+  @Test fun restoreWaitsBrieflyForItsPortRatherThanMoving() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    val listener = transport.listenerForTests(MACHINE_A)!!
+    listener.cancel()
+    // The port is still held for a moment, as an old socket the system has not let go yet is.
+    val holding = takePort(port)
+    val letGo = Thread {
+      Thread.sleep(40)
+      holding.close()
+    }
+    letGo.start()
+    try {
+      assertEquals(port, listener.restore())
+    } finally {
+      letGo.join()
+      holding.close()
+    }
   }
 
   @Test fun rebindKeepsThePortOrReportsTheMove() {

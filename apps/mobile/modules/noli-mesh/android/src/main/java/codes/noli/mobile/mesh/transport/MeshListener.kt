@@ -14,7 +14,8 @@ import java.net.Socket
  * It is bound once per process and kept bound, so the port cannot change
  * hands while the app runs: an Android process keeps its listeners in the
  * background. [rebind] exists for parity with iOS, where a resumed listener
- * may be dead; Android does not need it.
+ * may be dead; it keeps the same port (section 10.4) unless another process
+ * has taken it.
  */
 internal class MeshListener(
   val instanceId: String,
@@ -22,6 +23,7 @@ internal class MeshListener(
 ) {
   private val lock = Any()
   private var server: ServerSocket? = null
+  private var acceptor: Thread? = null
   private var boundPort = 0
 
   /** The last port it was bound on, which [restore] asks for first. */
@@ -58,23 +60,39 @@ internal class MeshListener(
     }
     synchronized(lock) {
       server = created
+      acceptor = accepting
       boundPort = bound
       lastPort = bound
     }
     return bound
   }
 
-  /** Closes the listener. Its port reads 0 from now on; [lastBoundPort] keeps the one it had. */
+  /**
+   * Closes the listener. Its port reads 0 from now on; [lastBoundPort] keeps the one it had.
+   * Called from another thread, it returns once the accept thread has let the port go (bounded),
+   * so binding the same port straight after does not find it still taken.
+   */
   fun cancel() {
-    val current =
+    val (current, accepting) =
       synchronized(lock) {
         boundPort = 0
-        server.also { server = null }
-      } ?: return
+        val closing = server ?: return
+        val thread = acceptor
+        server = null
+        acceptor = null
+        closing to thread
+      }
     try {
       current.close()
     } catch (ignored: IOException) {
       // Closing anyway.
+    }
+    if (accepting != null && accepting !== Thread.currentThread()) {
+      try {
+        accepting.join(RELEASE_WAIT_MS)
+      } catch (interrupted: InterruptedException) {
+        Thread.currentThread().interrupt()
+      }
     }
   }
 
@@ -84,14 +102,26 @@ internal class MeshListener(
     return restore()
   }
 
-  /** Binds an unbound listener again: on the port it last had if it can, otherwise on a new one. */
+  /**
+   * Binds an unbound listener again: on the port it last had if it can, tried a few times while
+   * the system lets the old socket go, otherwise on a new one.
+   */
   fun restore(): Int {
     val previous = synchronized(lock) { lastPort }
-    if (previous != 0) {
+    var tries = if (previous != 0) SAME_PORT_TRIES else 0
+    while (tries > 0) {
+      tries -= 1
       try {
         return bind(previous)
       } catch (ignored: MeshFailure) {
-        // Taken meanwhile: a new port below.
+        // Not free yet, or taken meanwhile: tried again, then a new port below.
+        if (tries == 0) break
+        try {
+          Thread.sleep(SAME_PORT_PAUSE_MS)
+        } catch (interrupted: InterruptedException) {
+          Thread.currentThread().interrupt()
+          break
+        }
       }
     }
     return try {
@@ -145,6 +175,13 @@ internal class MeshListener(
     const val BACKLOG = 50
     const val MIN_PAUSE_MS = 10L
     const val MAX_PAUSE_MS = 1_000L
+
+    /** How long [cancel] waits for the accept thread to let the port go. */
+    const val RELEASE_WAIT_MS = 500L
+
+    /** [restore] asks for the same port this many times, this far apart, before taking a new one. */
+    const val SAME_PORT_TRIES = 5
+    const val SAME_PORT_PAUSE_MS = 20L
     val LOOPBACK: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
   }
 }
