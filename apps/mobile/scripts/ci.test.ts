@@ -122,24 +122,43 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   const job = androidJob();
   const restore = step(job, "- name: Restore Gradle's downloads");
   const save = step(job, "- name: Save Gradle's downloads");
+  const prebuild = job.indexOf("- name: Prebuild");
+  const upload = job.indexOf("actions/upload-artifact@");
+  expect(prebuild).toBeGreaterThan(-1);
+  expect(upload).toBeGreaterThan(-1);
   // Plain actions/cache: setup-gradle's default cache is closed source and reports to Gradle.
   expect(restore).toContain("uses: actions/cache/restore@");
   expect(save).toContain("uses: actions/cache/save@");
   expect(NodeFS.readFileSync(CI, "utf8")).not.toContain("gradle/actions/setup-gradle");
-  // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs.
-  expect(job.indexOf(restore)).toBeGreaterThan(job.indexOf("- name: Prebuild"));
+  // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs;
+  // every Gradle project the job builds, and the lockfile behind node_modules' own.
+  expect(job.indexOf(restore)).toBeGreaterThan(prebuild);
   expect(job.indexOf(restore)).toBeLessThan(job.indexOf("./gradlew"));
-  expect(restore).toMatch(
-    /hashFiles\('pnpm-lock\.yaml', 'apps\/mobile\/android\/\*\*\/\*\.gradle\*'/,
+  expect(restore).toContain(
+    "key: gradle-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', " +
+      "'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', " +
+      "'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', " +
+      "'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*') }}",
   );
+  // An exact match only: no older entry carried forward.
+  expect(restore).not.toContain("restore-keys");
+  // The downloads, without Gradle's lock files; the same paths both ways.
+  const paths = (text: string) => text.slice(text.indexOf("path: |"), text.indexOf("key:"));
+  expect(paths(restore)).toContain("~/.gradle/caches/modules-2\n");
+  expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/*.lock\n");
+  expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/gc.properties\n");
+  expect(paths(restore)).toContain("~/.gradle/wrapper/dists\n");
+  expect(paths(save)).toBe(paths(restore));
   // Last, and only from a passing branch run that missed: no thin entry from a failed download,
   // no near-copies from PRs or tags crowding master's out.
   expect(job.indexOf(save)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
-  expect(job.indexOf(save)).toBeGreaterThan(job.indexOf("actions/upload-artifact@"));
+  expect(job.indexOf(save)).toBeGreaterThan(upload);
   expect(save).toContain(
     "if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')",
   );
   expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
+  // The upload still fails on missing builds.
+  expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
   // One cache only: setup-java's would race it for the same files.
   expect(job).not.toContain("cache: gradle");
 });
