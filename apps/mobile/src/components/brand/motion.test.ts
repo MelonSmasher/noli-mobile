@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { GHOST_BOB_CYCLE_MS, GHOST_BOB_TRAVEL_PERCENT } from "@noli/shared/brand/ghost";
 import { ATTENTION_CYCLE_MS, ATTENTION_MOTION_MS, STREAM_CURSOR } from "@noli/shared/brand/glyphs";
 import {
   RUNNING_SPINNER_CYCLE_MS,
@@ -8,7 +9,16 @@ import {
 import { TASK_GLYPH_FRAMES, TASK_GLYPH_FRAME_MS } from "@noli/shared/brand/taskGlyph";
 
 import { BrandClockController } from "./clockController";
-import { cursorVisible, heldOpacity, spinnerFrame, taskFrame, SPINNER_DOT_OPACITY } from "./motion";
+import {
+  cursorVisible,
+  ghostBobFrame,
+  ghostBobOffset,
+  heldOpacity,
+  spinnerFrame,
+  stepBrandClock,
+  taskFrame,
+  SPINNER_DOT_OPACITY,
+} from "./motion";
 
 describe("brand motion frames", () => {
   it("steps the trail spinner every 100ms, and a running thread's once a second per cycle", () => {
@@ -44,10 +54,101 @@ describe("brand motion frames", () => {
     expect(heldOpacity(ATTENTION_CYCLE_MS + beat)).toBe(0.35);
   });
 
+  it("bobs the running-subagents ghost down, up and back over one cycle, as web's keyframes do", () => {
+    const travel = GHOST_BOB_TRAVEL_PERCENT / 100;
+    expect(ghostBobOffset(0)).toBeCloseTo(travel);
+    // Eased, not linear: an eighth of the way through it still sits at 71% of its travel.
+    expect(ghostBobOffset(GHOST_BOB_CYCLE_MS / 8)).toBeCloseTo(travel * Math.SQRT1_2);
+    expect(ghostBobOffset(GHOST_BOB_CYCLE_MS / 4)).toBeCloseTo(0);
+    expect(ghostBobOffset(GHOST_BOB_CYCLE_MS / 2)).toBeCloseTo(-travel);
+    expect(ghostBobOffset(GHOST_BOB_CYCLE_MS)).toBeCloseTo(travel);
+  });
+
   it("blinks the stream cursor once a second", () => {
     expect(cursorVisible(0)).toBe(true);
     expect(cursorVisible(STREAM_CURSOR.blinkMs / 2)).toBe(false);
     expect(cursorVisible(STREAM_CURSOR.blinkMs)).toBe(true);
+  });
+});
+
+/** A clock frame that counts its writes, so a test sees which frames a step assigns. */
+function countedFrame(initial: number) {
+  let current = initial;
+  return {
+    writes: 0,
+    get value() {
+      return current;
+    },
+    set value(next: number) {
+      this.writes += 1;
+      current = next;
+    },
+  };
+}
+
+function countedClock() {
+  return {
+    time: countedFrame(0),
+    spinner: countedFrame(0),
+    runningSpinner: countedFrame(0),
+    held: countedFrame(1),
+    ghost: countedFrame(ghostBobFrame(0)),
+  };
+}
+
+/** Steps the clock in 16ms frames until `untilMs`. */
+function runUntil(clock: ReturnType<typeof countedClock>, untilMs: number) {
+  while (clock.time.value < untilMs) {
+    stepBrandClock(clock, Math.min(16, untilMs - clock.time.value));
+  }
+}
+
+describe("a brand clock step", () => {
+  it("advances at most 100ms a frame and never backwards, so a stall does not skip motion", () => {
+    const clock = countedClock();
+    stepBrandClock(clock, 16);
+    expect(clock.time.value).toBe(16);
+    stepBrandClock(clock, 5_000);
+    expect(clock.time.value).toBe(116);
+    stepBrandClock(clock, -50);
+    expect(clock.time.value).toBe(116);
+  });
+
+  it("assigns a motif's frame only when it steps", () => {
+    const clock = countedClock();
+    stepBrandClock(clock, 10);
+    stepBrandClock(clock, 10);
+    expect([clock.spinner.writes, clock.runningSpinner.writes, clock.held.writes]).toEqual([
+      0, 0, 0,
+    ]);
+    stepBrandClock(clock, SPINNER_FRAME_MS - 20);
+    expect(clock.spinner.value).toBe(1);
+    expect(clock.spinner.writes).toBe(1);
+    expect(clock.held.writes).toBe(0);
+  });
+
+  it("assigns the running spinner and the held beat once as each steps, then holds them", () => {
+    const clock = countedClock();
+    const runningFrameMs = RUNNING_SPINNER_CYCLE_MS / SPINNER_FRAMES.length;
+    runUntil(clock, runningFrameMs - 1);
+    expect(clock.runningSpinner.writes).toBe(0);
+    stepBrandClock(clock, 1);
+    stepBrandClock(clock, 1);
+    expect([clock.runningSpinner.value, clock.runningSpinner.writes]).toEqual([1, 1]);
+    const beat = ATTENTION_MOTION_MS / 4;
+    runUntil(clock, beat - 1);
+    expect(clock.held.writes).toBe(0);
+    stepBrandClock(clock, 1);
+    stepBrandClock(clock, 1);
+    expect([clock.held.value, clock.held.writes]).toEqual([0.35, 1]);
+  });
+
+  it("publishes the ghost's offset once per hundredth of its height it moves", () => {
+    const clock = countedClock();
+    runUntil(clock, GHOST_BOB_CYCLE_MS / 2);
+    const travel = GHOST_BOB_TRAVEL_PERCENT / 100;
+    expect(clock.ghost.value).toBeCloseTo(-travel);
+    expect(clock.ghost.writes).toBe(Math.round(travel * 2 * 100));
   });
 });
 

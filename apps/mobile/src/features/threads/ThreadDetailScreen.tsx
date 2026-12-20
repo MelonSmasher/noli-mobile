@@ -1,6 +1,7 @@
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
+import { backgroundWorkLineSymbol } from "./background-work-symbol";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
 import {
@@ -841,7 +842,7 @@ function ThreadDetailBody(
     if (pendingBackgroundWork === null || contentPresentationKind !== "ready") return null;
     return {
       key: "background",
-      icon: pendingBackgroundWork.waiting ? "person.2" : "terminal",
+      icon: backgroundWorkLineSymbol(pendingBackgroundWork.items),
       label: pendingBackgroundWork.title,
       accessibilityLabel: `${pendingBackgroundWork.title}: ${compactBackgroundWorkLabels(
         pendingBackgroundWork.items,
@@ -1887,6 +1888,7 @@ function ThreadDetailBody(
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
+                    agentsRunning={(turnSubagents?.liveCount ?? 0) > 0}
                     onOpenAgents={() => {
                       Keyboard.dismiss();
                       if (props.onOpenAgentsInspector) {

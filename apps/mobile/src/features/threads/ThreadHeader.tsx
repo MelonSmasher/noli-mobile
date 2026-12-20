@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope, EnvironmentId } from "@noli/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
+import { Platform } from "react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
@@ -55,7 +56,8 @@ export function ThreadHeader(props: {
   if (props.hasSubagents && props.onOpenAgentsInspector) {
     actions.push({
       accessibilityLabel: gt`Agents`,
-      icon: "person.2",
+      // iOS's native toolbar takes SF Symbols only; Android draws the ghost as other sub-agent marks.
+      icon: Platform.OS === "ios" ? "person.2" : "ghost",
       selected: agentsVisible,
       separateBackground: false,
       onPress: agentsVisible ? toggleAuxiliaryPane : props.onOpenAgentsInspector,

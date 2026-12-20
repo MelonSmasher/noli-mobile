@@ -1,7 +1,7 @@
 import { makeMutable } from "react-native-reanimated";
 
 import { BrandClockController } from "./clockController";
-import { heldOpacity, spinnerFrame } from "./motion";
+import { ghostBobFrame, stepBrandClock } from "./motion";
 
 /**
  * The one brand clock (the phone's form of "no per-frame script"): a single Reanimated frame
@@ -13,23 +13,13 @@ export const brandClock = {
   spinner: makeMutable(0),
   runningSpinner: makeMutable(0),
   held: makeMutable(1),
+  ghost: makeMutable(ghostBobFrame(0)),
 };
 
-/** The longest step one frame may advance the clock, so a stall does not skip motion. */
-const MAX_FRAME_STEP_MS = 100;
-
-/** Advances the clock by one frame and assigns only the frames that changed. */
+/** Advances the brand clock by one frame. */
 export function tickBrandClock(dtMs: number) {
   "worklet";
-  const clock = brandClock;
-  const now = clock.time.value + Math.min(Math.max(dtMs, 0), MAX_FRAME_STEP_MS);
-  clock.time.value = now;
-  const spinner = spinnerFrame(now, false);
-  if (clock.spinner.value !== spinner) clock.spinner.value = spinner;
-  const running = spinnerFrame(now, true);
-  if (clock.runningSpinner.value !== running) clock.runningSpinner.value = running;
-  const held = heldOpacity(now);
-  if (clock.held.value !== held) clock.held.value = held;
+  stepBrandClock(brandClock, dtMs);
 }
 
 export const brandClockController = new BrandClockController();

@@ -1,4 +1,5 @@
 import { BRAILLE_CELL, BRAILLE_DOTS } from "@noli/shared/brand/braille";
+import type { ColorValue } from "react-native";
 import Animated, { useAnimatedProps, type SharedValue } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
@@ -21,7 +22,7 @@ export function BrailleSpinner(props: {
   /** False draws the still first frame, as a stopped indicator does. */
   readonly animating?: boolean;
   readonly tintColorClassName?: string;
-  readonly color?: string;
+  readonly color?: ColorValue;
 }) {
   const { themeVariables } = useAppearancePreferences();
   const tint = useGlyphColor(props.tintColorClassName);
@@ -59,7 +60,7 @@ function SpinnerDot(props: {
   readonly cx: number;
   readonly cy: number;
   readonly r: number;
-  readonly color: string;
+  readonly color: ColorValue;
   readonly frame: SharedValue<number>;
   readonly animate: boolean;
 }) {
@@ -83,7 +84,7 @@ function SteppingDot(props: {
   readonly cx: number;
   readonly cy: number;
   readonly r: number;
-  readonly color: string;
+  readonly color: ColorValue;
   readonly frame: SharedValue<number>;
 }) {
   const { dot, frame } = props;

@@ -174,7 +174,7 @@ export function SubagentProviderSegment(props: {
           showBadge
         />
       ) : driver === undefined ? (
-        <SymbolView name="robot" size={11} tintColorClassName="accent-icon-muted" />
+        <SymbolView name="ghost" size={11} tintColorClassName="accent-icon-muted" />
       ) : (
         <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={12} />
       )}
