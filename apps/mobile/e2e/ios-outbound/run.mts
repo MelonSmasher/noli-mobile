@@ -582,6 +582,8 @@ try {
 } catch (error) {
   failed = error;
 } finally {
+  // Once interrupted, the signal's way out does the rest, and exits: nothing here may cut it short.
+  if (interrupted) await new Promise<never>(() => {});
   try {
     if (udid !== null) await screenshot("last");
   } catch {
@@ -592,6 +594,7 @@ try {
   // Lookups still running settle or give up; whatever is left stays unknown, the app's.
   for (let wait = 0; looking.size > 0 && wait < 30; wait += 1) await sleep(500);
 }
+if (interrupted) await new Promise<never>(() => {});
 // Everything after the capture, under one guard: whatever happens, the capture is deleted and
 // confirmed gone, unless kept to debug, and a run that can't confirm that fails.
 let code = 1;
