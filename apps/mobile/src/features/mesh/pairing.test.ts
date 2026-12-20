@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import {
-  comparisonColumns,
   countdown,
   flowStepOf,
   leftoverOf,
@@ -333,14 +332,5 @@ describe("a pairing the flow did not start", () => {
   it("is never one the machine approved, which the user may have confirmed elsewhere", () => {
     const approved = pairing({ request_id: "r9", state: "approved" });
     expect(leftoverOf({ step: "compare", pairing: approved }, new Set())).toBeNull();
-  });
-});
-
-describe("comparison columns", () => {
-  it("puts six emoji to a row at the usual text size, and fewer as text grows", () => {
-    expect(comparisonColumns(1)).toBe(6);
-    expect(comparisonColumns(1.3)).toBe(4);
-    expect(comparisonColumns(1.6)).toBe(3);
-    expect(comparisonColumns(2)).toBe(2);
   });
 });

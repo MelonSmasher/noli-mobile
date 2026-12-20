@@ -1,7 +1,7 @@
 import { comparisonEmoji, type ComparisonEmoji } from "@noli/shared/meshComparison";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { NoliMesh, type Pairing } from "../../../modules/noli-mesh";
 import { confirmMeshPairing } from "../../connection/mesh/machines";
@@ -12,14 +12,12 @@ import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Notice } from "../../components/ui/Notice";
 import { type MeshCommands, settled, useNow } from "./hooks";
-import { comparisonColumns, countdown, type PairingOutcome } from "./pairing";
+import { countdown, type PairingOutcome } from "./pairing";
 
 /** The 11 emoji in rows, each named, so they still compare without a colour emoji font. */
 function EmojiGrid(props: { readonly emoji: ReadonlyArray<ComparisonEmoji> }) {
   const gt = useGT();
   const names = props.emoji.map((item) => item.name).join(", ");
-  // Fewer to a row as text grows: the names are read against the other machine's.
-  const width = `${100 / comparisonColumns(useWindowDimensions().fontScale)}%` as const;
   return (
     <View
       accessible
@@ -28,8 +26,14 @@ function EmojiGrid(props: { readonly emoji: ReadonlyArray<ComparisonEmoji> }) {
       className="flex-row flex-wrap justify-center gap-y-3"
     >
       {props.emoji.map((item, position) => (
-        // oxlint-disable-next-line react/no-array-index-key -- the 11 emoji are a fixed sequence, and one may repeat
-        <View key={position} className="items-center gap-1 px-0.5" style={{ width }}>
+        // Each as wide as its name, at least a sixth of the row: whatever the text size, the app's
+        // or the system's, a name is never broken mid-word, and a row holds fewer as text grows.
+        <View
+          // oxlint-disable-next-line react/no-array-index-key -- the 11 emoji are a fixed sequence, and one may repeat
+          key={position}
+          className="items-center gap-1 px-1"
+          style={{ minWidth: "16.66%", maxWidth: "100%" }}
+        >
           <Text
             textRole="display"
             maxFontSizeMultiplier={1.3}
