@@ -400,8 +400,8 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     return color ? hex(color) : fallback;
   };
   // A border must stand apart from all it edges (the canvas border edges cards too), or outlines
-  // vanish: the theme's, then the derived one, then the base moved a fifth, then a third, of the way
-  // to white or black.
+  // vanish: the theme's, then the derived one, then the base moved ever further toward white or
+  // black, and failing all, the step that stands furthest apart.
   const pickApart = (base: Rgb, also: Rgb[], fallback: string, ...keys: string[]) => {
     // Judged as shipped: the rounded hex, against the rounded colours it edges.
     const edged = [base, ...also].map((color) => rgbOf(hex(color)));
