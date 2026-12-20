@@ -1268,13 +1268,16 @@ describe("the Mesh route follower", () => {
   it.effect("restarts nothing when a pairing completes for a machine it follows already", () => {
     let store: (paired: string) => void = () => undefined;
     const stored_ = new Promise<string | null>((resolve) => (store = resolve));
-    return run(fake({ pairingSettled: () => stored_ }), stored(), ({ follower, changes }) =>
+    return run(fake({ pairingSettled: () => stored_ }), stored(), ({ follower, driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
+        const sessions = () => driver.calls.filter((call) => call.startsWith("session")).length;
+        const before = sessions();
         yield* follower.confirmPairing("request-1");
         store(A);
         for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
-        // Whatever changed meanwhile, read without waiting: no Retry among it.
+        // No new session (its loop was not restarted), and no Retry asked of the registry.
+        expect(sessions()).toBe(before);
         const meanwhile = yield* Queue.clear(changes);
         expect(meanwhile.filter((change) => change.startsWith("retry"))).toEqual([]);
       }),
