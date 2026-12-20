@@ -12633,5 +12633,11 @@
   "9573c89ced78b9e0": "muerto",
   "fed6ae5d55c7ba7a": "Una solicitud de Docker espera tu respuesta en el hilo.",
   "fa94240acdc13887": "Rechazado",
-  "106257ae43a893f4": "Iniciar"
+  "106257ae43a893f4": "Iniciar",
+  "1f66f418409de1d5": "Día y noche",
+  "6cbf80c6af91e148": ["Luz todo el día, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Oscuro todo el día, ", ["timeZone"]],
+  "d3ed24a765874133": ["Luz diurna estimada de ", ["from"], " a ", ["to"]],
+  "d62c9d476544b035": ["Luz diurna aproximada de ", ["from"], " a ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Sigue la luz diurna estimada a partir de tu zona horaria."
 }

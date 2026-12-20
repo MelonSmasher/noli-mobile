@@ -13717,5 +13717,11 @@
   "9573c89ced78b9e0": "martwy",
   "fed6ae5d55c7ba7a": "Żądanie Dockera czeka na twoją odpowiedź w wątku.",
   "fa94240acdc13887": "Odrzucono",
-  "106257ae43a893f4": "Uruchom"
+  "106257ae43a893f4": "Uruchom",
+  "1f66f418409de1d5": "Dzień i noc",
+  "6cbf80c6af91e148": ["Jasno przez cały dzień, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Ciemno przez cały dzień, ", ["timeZone"]],
+  "d3ed24a765874133": ["Szacowany dzień od ", ["from"], " do ", ["to"]],
+  "d62c9d476544b035": ["Przybliżony dzień od ", ["from"], " do ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Podąża za światłem dziennym szacowanym na podstawie strefy czasowej."
 }

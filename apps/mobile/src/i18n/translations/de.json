@@ -12648,5 +12648,11 @@
   "9573c89ced78b9e0": "tot",
   "fed6ae5d55c7ba7a": "Eine Docker-Anfrage wartet im Thread auf deine Antwort.",
   "fa94240acdc13887": "Abgelehnt",
-  "106257ae43a893f4": "Starten"
+  "106257ae43a893f4": "Starten",
+  "1f66f418409de1d5": "Tag und Nacht",
+  "6cbf80c6af91e148": ["Ganztägig hell, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Ganztägig dunkel, ", ["timeZone"]],
+  "d3ed24a765874133": ["Geschätztes Tageslicht ", ["from"], " bis ", ["to"]],
+  "d62c9d476544b035": ["Ungefähres Tageslicht ", ["from"], " bis ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Folgt dem anhand deiner Zeitzone geschätzten Tageslicht."
 }
