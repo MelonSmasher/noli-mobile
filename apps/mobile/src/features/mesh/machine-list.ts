@@ -48,6 +48,8 @@ export interface RetiredRow {
   readonly instanceId: string;
   readonly environmentId: EnvironmentId;
   readonly machineName: string;
+  /** Its removal began and has not finished: tapping it tries again. */
+  readonly deleting?: true;
 }
 
 export interface MeshMachines {
@@ -76,6 +78,7 @@ export function meshMachines(input: {
   readonly status: NodeStatus | null;
   readonly entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>;
   readonly pending: ReadonlyMap<string, PendingMachine>;
+  readonly forgetting?: ReadonlySet<EnvironmentId>;
 }): MeshMachines {
   const servers = new Map(input.status?.servers.map((server) => [server.instance_id, server]));
   const presenceOf = (instanceId: string): MeshMachineRow["presence"] => {
@@ -97,6 +100,7 @@ export function meshMachines(input: {
         instanceId: old,
         environmentId,
         machineName: servers.get(old)?.name ?? entry.target.label,
+        ...(input.forgetting?.has(environmentId) === true ? { deleting: true as const } : {}),
       });
       continue;
     }

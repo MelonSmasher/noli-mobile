@@ -7500,8 +7500,6 @@
   "0dc6bc1ddbb98c3a": ["Conectar con ", ["machine"]],
   "b109d886a5f7bffd": "Máquinas restablecidas",
   "fafa03cfb7f1e4ab": "Este dispositivo conserva lo que guardó en caché del entorno anterior de una máquina hasta que lo sueltes.",
-  "37e6f16500490065": ["Se restableció ", ["machine"]],
-  "b85cdece97ff7a05": "Eliminar lo que este dispositivo conservaba de antes",
   "0933921f56d8faee": [
     "Entretanto ",
     ["machine"],
@@ -7513,6 +7511,9 @@
     ["machine"],
     "."
   ],
+  "61e75b555840008b": ["Aún se está borrando lo que este dispositivo guardó de ", ["machine"]],
+  "37e6f16500490065": ["Se restableció ", ["machine"]],
+  "b85cdece97ff7a05": "Eliminar lo que este dispositivo conservaba de antes",
   "3b565e6005a3950f": "Máquinas emparejadas",
   "2f2559ee9cfe992f": "Todavía no hay máquinas emparejadas con este dispositivo.",
   "c05f968f830feac9": "Cada máquina aprobó este dispositivo en su propia app de Noli. Olvida una para dejar de confiar en ella aquí.",

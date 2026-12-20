@@ -7493,8 +7493,6 @@
   "0dc6bc1ddbb98c3a": ["Conectar a ", ["machine"]],
   "b109d886a5f7bffd": "Máquinas redefinidas",
   "fafa03cfb7f1e4ab": "Este dispositivo mantém o que guardou em cache de um ambiente anterior de uma máquina até você liberar.",
-  "37e6f16500490065": [["machine"], " foi redefinida"],
-  "b85cdece97ff7a05": "Excluir o que este dispositivo guardou antes",
   "0933921f56d8faee": [
     ["machine"],
     " assumiu esse ambiente nesse meio-tempo, então nada foi excluído."
@@ -7505,6 +7503,9 @@
     ["machine"],
     " ser redefinida foi excluído."
   ],
+  "61e75b555840008b": ["Ainda excluindo o que este dispositivo guardou de ", ["machine"]],
+  "37e6f16500490065": [["machine"], " foi redefinida"],
+  "b85cdece97ff7a05": "Excluir o que este dispositivo guardou antes",
   "3b565e6005a3950f": "Máquinas pareadas",
   "2f2559ee9cfe992f": "Nenhuma máquina está pareada com este dispositivo ainda.",
   "c05f968f830feac9": "Cada máquina aprovou este dispositivo no próprio app Noli. Esqueça uma para deixar de confiar nela aqui.",

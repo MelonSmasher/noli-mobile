@@ -2934,6 +2934,33 @@ describe("the Mesh route follower", () => {
       ),
   );
 
+  it.effect("shows a machine's own verdict over one the connection reached itself", () => {
+    let denying = false;
+    return run(
+      fake({
+        session: async () => {
+          if (denying) throw nativeFailure("denied");
+          return guardedGrant;
+        },
+      }),
+      stored(),
+      ({ snapshots, changes, refuse }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* refuse(envA);
+          yield* until(changes, `refuse ${envA}`);
+          denying = true;
+          yield* TestClock.adjust("20 seconds");
+          // The connection's own verdict goes first, so the registry shows the machine's denial.
+          const latest = yield* verdictFor(snapshots, envA);
+          expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
+            /no longer accepts this device/,
+          );
+          yield* until(changes, `clear ${envA}`);
+        }),
+    );
+  });
+
   it.effect("connects a machine whose new name could not be saved", () =>
     run(
       fake({
@@ -3258,6 +3285,48 @@ describe("the Mesh route follower", () => {
             yield* follower.forget(envB);
             expect(cleaned.has(envB)).toBe(true);
             expect(current().forgetting).toBeUndefined();
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "registers a retired environment the launch could not install before forgetting it, data and all",
+    () => {
+      let skipping = true;
+      const cleaned = new Set<EnvironmentId>();
+      return run(
+        fake({
+          session: () => new Promise(() => undefined),
+          skipsInstall: (environmentId) => skipping && environmentId === envB,
+          cleaned,
+        }),
+        {
+          machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+          retired: [{ instanceId: B, environmentId: envB, label: "Laptop" }],
+        },
+        ({ follower, stored: current }) =>
+          Effect.gen(function* () {
+            yield* follower.retry(envA);
+            // Still not registered: Forget says so, and the binding stays listed for a later try.
+            const failed = yield* follower
+              .forgetRetired({ instanceId: B, environmentId: envB })
+              .pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "PlatformEnvironmentRemovalError" });
+            expect(current().forgetting).toEqual([
+              { instanceId: B, environmentId: envB, label: "Laptop" },
+            ]);
+            expect(cleaned.has(envB)).toBe(false);
+            // Settings shows it as a removal still under way.
+            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envB]));
+            // Registered now: the removal runs its cleanup before the record lets it go.
+            skipping = false;
+            expect(yield* follower.forgetRetired({ instanceId: B, environmentId: envB })).toBe(
+              "forgotten",
+            );
+            expect(cleaned.has(envB)).toBe(true);
+            expect(current().forgetting).toBeUndefined();
+            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set());
           }),
       );
     },
@@ -4505,6 +4574,52 @@ describe("the Mesh route follower", () => {
           yield* Effect.yieldNow;
           yield* Effect.yieldNow;
           expect((yield* SubscriptionRef.get(follower.pending)).has(A)).toBe(false);
+        }),
+    );
+  });
+
+  it.effect("follows a machine waiting for an environment again once its holder moves away", () => {
+    let aReports: EnvironmentId = envA;
+    const envC = EnvironmentId.make("environment-c");
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: (instanceId) =>
+          Promise.resolve(
+            instanceId === A ? descriptor(aReports, "Studio") : descriptor(envA, "Studio"),
+          ),
+        // A moved server hands out a new token, which has the descriptor read again.
+        session: (instanceId) =>
+          instanceId !== A
+            ? new Promise(() => undefined)
+            : Promise.resolve(
+                aReports === envA
+                  ? guardedGrant
+                  : { ...guardedGrant, body: guardedGrant.body.replace("fresh", "moved") },
+              ),
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.instanceId === A);
+          // A now reports another environment: its old one is retired, and B takes it over.
+          aReports = envC;
+          yield* follower.retryMachine(A);
+          yield* pendingWhen(follower, (all) => !all.has(B));
+          expect(
+            current()
+              .machines.map((machine) => `${machine.instanceId}:${machine.environmentId}`)
+              .sort(),
+          ).toEqual([`${A}:${envC}`, `${B}:${envA}`].sort());
         }),
     );
   });

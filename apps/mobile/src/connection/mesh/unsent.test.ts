@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@noli/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { countUnsent, unsentSummary } from "./unsent";
@@ -14,6 +14,12 @@ describe("unsent counts", () => {
     drafts: {
       [`${studio}:thread-1`]: text("half a reply"),
       [`${studio}:thread-2`]: text(""),
+      // Only a model and mode choice: no message to lose.
+      [`${studio}:thread-4`]: {
+        ...text(""),
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access" as const,
+      },
       [`${laptop}:thread-3`]: text("for the laptop"),
       "new-task:abc": {
         ...text("a new task"),

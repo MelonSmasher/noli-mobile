@@ -8439,8 +8439,6 @@
   "0dc6bc1ddbb98c3a": ["Połącz z ", ["machine"]],
   "b109d886a5f7bffd": "Zresetowane komputery",
   "fafa03cfb7f1e4ab": "To urządzenie przechowuje to, co zapisało w pamięci podręcznej z wcześniejszego środowiska komputera, dopóki tego nie porzucisz.",
-  "37e6f16500490065": ["Komputer ", ["machine"], " został zresetowany"],
-  "b85cdece97ff7a05": "Usuń to, co to urządzenie przechowywało wcześniej",
   "0933921f56d8faee": [
     "Komputer ",
     ["machine"],
@@ -8452,6 +8450,9 @@
     ["machine"],
     " został zresetowany, zostało usunięte."
   ],
+  "61e75b555840008b": ["Trwa usuwanie tego, co to urządzenie zachowało z ", ["machine"]],
+  "37e6f16500490065": ["Komputer ", ["machine"], " został zresetowany"],
+  "b85cdece97ff7a05": "Usuń to, co to urządzenie przechowywało wcześniej",
   "3b565e6005a3950f": "Sparowane komputery",
   "2f2559ee9cfe992f": "Żaden komputer nie jest jeszcze sparowany z tym urządzeniem.",
   "c05f968f830feac9": "Każdy komputer zatwierdził to urządzenie we własnej aplikacji Noli. Zapomnij jeden, aby przestać mu tutaj ufać.",

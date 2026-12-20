@@ -7515,8 +7515,6 @@
   "0dc6bc1ddbb98c3a": ["Se connecter à ", ["machine"]],
   "b109d886a5f7bffd": "Machines réinitialisées",
   "fafa03cfb7f1e4ab": "Cet appareil conserve ce qu’il a mis en cache de l’environnement précédent d’une machine jusqu’à ce que vous le libériez.",
-  "37e6f16500490065": [["machine"], " a été réinitialisée"],
-  "b85cdece97ff7a05": "Supprimer ce que cet appareil conservait d’avant",
   "0933921f56d8faee": [
     ["machine"],
     " a repris cet environnement entre-temps, donc rien n’a été supprimé."
@@ -7527,6 +7525,9 @@
     ["machine"],
     " est supprimé."
   ],
+  "61e75b555840008b": ["Suppression en cours de ce que cet appareil a gardé de ", ["machine"]],
+  "37e6f16500490065": [["machine"], " a été réinitialisée"],
+  "b85cdece97ff7a05": "Supprimer ce que cet appareil conservait d’avant",
   "3b565e6005a3950f": "Machines appairées",
   "2f2559ee9cfe992f": "Aucune machine n’est encore appairée avec cet appareil.",
   "c05f968f830feac9": "Chaque machine a approuvé cet appareil dans sa propre app Noli. Oubliez-en une pour ne plus lui faire confiance ici.",

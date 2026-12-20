@@ -166,6 +166,18 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.machines).toHaveLength(1);
   });
 
+  it("shows a removal the follower has not finished as still deleting, not as a reset", () => {
+    const list = meshMachines({
+      status: status({ servers: [] }),
+      entries: new Map([[envOld, entry(envOld, `mesh-retired:${A}:${envOld}`, "Studio")]]),
+      pending: NO_PENDING,
+      forgetting: new Set([envOld]),
+    });
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envOld, machineName: "Studio", deleting: true },
+    ]);
+  });
+
   it("tells a machine from before this phone's reset to be paired again, not forgotten", () => {
     const list = meshMachines({
       status: status({ servers: [], state_reset: "protected_key_missing" }),

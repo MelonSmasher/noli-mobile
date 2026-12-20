@@ -17,6 +17,7 @@ import {
   forgetMachine,
   forgetPairedMachine,
   forgetRetiredEnvironment,
+  forgettingEnvironmentsAtom,
   handOverMachine,
   pendingMachinesAtom,
   retryMachine,
@@ -258,40 +259,50 @@ function RetiredSection(props: {
       title={gt`Reset machines`}
       footer={gt`This device keeps what it cached from a machine's earlier environment until you let it go.`}
     >
-      {props.retired.map(shown).map((retired) => (
-        <ListActionRow
-          key={retired.environmentId}
-          icon="exclamationmark.triangle"
-          label={gt`${{ machine: retired.machineName }} was reset`}
-          description={gt`Delete what this device kept from before`}
-          loading={props.commands.busy === "forget"}
-          disabled={props.commands.busy !== null}
-          onPress={() =>
-            // Counted inside a command: a second tap while it counts opens no second dialog.
-            void props.commands.run("forget", () =>
-              confirmRetiredAcknowledged(
-                retired,
-                () =>
-                  void props.commands.run("forget", async () => {
-                    const outcome = await settled(
-                      forget({
-                        instanceId: retired.instanceId,
-                        environmentId: retired.environmentId,
-                      }),
-                    );
-                    props.onForgotten(
-                      outcome === "takenOver"
-                        ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
-                        : outcome === "changed"
-                          ? gt`That environment changed meanwhile, so nothing was deleted.`
-                          : gt`What this device kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
-                    );
-                  }),
-              ),
-            )
-          }
-        />
-      ))}
+      {props.retired.map(shown).map((retired) => {
+        const acknowledge = async () => {
+          const outcome = await settled(
+            forget({ instanceId: retired.instanceId, environmentId: retired.environmentId }),
+          );
+          props.onForgotten(
+            outcome === "takenOver"
+              ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
+              : outcome === "changed"
+                ? gt`That environment changed meanwhile, so nothing was deleted.`
+                : gt`What this device kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+          );
+        };
+        return (
+          <ListActionRow
+            key={retired.environmentId}
+            icon="exclamationmark.triangle"
+            // A removal the user already confirmed that has not finished: a tap tries it again.
+            label={
+              retired.deleting === true
+                ? gt`Still deleting what this device kept from ${{ machine: retired.machineName }}`
+                : gt`${{ machine: retired.machineName }} was reset`
+            }
+            description={
+              retired.deleting === true
+                ? gt`Try again`
+                : gt`Delete what this device kept from before`
+            }
+            loading={props.commands.busy === "forget"}
+            disabled={props.commands.busy !== null}
+            onPress={() =>
+              retired.deleting === true
+                ? void props.commands.run("forget", acknowledge)
+                : // Counted inside a command: a second tap while it counts opens no second dialog.
+                  void props.commands.run("forget", () =>
+                    confirmRetiredAcknowledged(
+                      retired,
+                      () => void props.commands.run("forget", acknowledge),
+                    ),
+                  )
+            }
+          />
+        );
+      })}
     </SettingsSection>
   );
 }
@@ -316,7 +327,13 @@ export function MachinesSection(props: {
   useEffect(() => {
     if (online) void NoliMesh.discover().catch(() => {});
   }, [online]);
-  const list = meshMachines({ status: props.status, entries: catalog.entries, pending });
+  const forgetting = useAtomValue(forgettingEnvironmentsAtom);
+  const list = meshMachines({
+    status: props.status,
+    entries: catalog.entries,
+    pending,
+    forgetting,
+  });
   const summaries = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
   );

@@ -122,7 +122,7 @@ describe("the machine picker", () => {
     );
     expect(list.paired).toEqual([{ instanceId: A, name: "studio", online: true }]);
     expect(list.discovered).toEqual([
-      { instanceId: B, peerId: "peer-b", name: "laptop", replaces: null },
+      { instanceId: B, peerId: "peer-b", name: "laptop", matches: null },
     ]);
   });
 
@@ -135,18 +135,25 @@ describe("the machine picker", () => {
     );
     expect(list.paired).toEqual([{ instanceId: A, name: "studio", online: null }]);
     expect(list.discovered).toEqual([
-      { instanceId: B, peerId: "peer-a", name: "studio", replaces: "studio" },
+      { instanceId: B, peerId: "peer-a", name: "studio", matches: "studio" },
     ]);
   });
 
-  it("does not warn while the paired key itself still answers", () => {
+  it("warns about every other key under a paired machine's name, while its own key answers too", () => {
     const list = pickerList(
       status({
         servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }],
-        peers: [peer({ paired: true }), peer({ peer_id: "peer-b", instance_id: B })],
+        peers: [
+          peer({ paired: true }),
+          peer({ peer_id: "peer-b", instance_id: B }),
+          peer({ peer_id: "peer-c", instance_id: C }),
+        ],
       }),
     );
-    expect(list.discovered[0]?.replaces).toBeNull();
+    expect(list.discovered.map((machine) => [machine.instanceId, machine.matches])).toEqual([
+      [B, "studio"],
+      [C, "studio"],
+    ]);
   });
 });
 

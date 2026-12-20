@@ -7371,14 +7371,15 @@
   "0dc6bc1ddbb98c3a": ["Connect to ", ["machine"]],
   "b109d886a5f7bffd": "Reset machines",
   "fafa03cfb7f1e4ab": "This device keeps what it cached from a machine's earlier environment until you let it go.",
-  "37e6f16500490065": [["machine"], " was reset"],
-  "b85cdece97ff7a05": "Delete what this device kept from before",
   "0933921f56d8faee": [
     ["machine"],
     " took that environment back meanwhile, so nothing was deleted."
   ],
   "d3cdac60ca9e579f": "That environment changed meanwhile, so nothing was deleted.",
   "28901dae7243fe26": ["What this device kept from before ", ["machine"], " was reset is deleted."],
+  "61e75b555840008b": ["Still deleting what this device kept from ", ["machine"]],
+  "37e6f16500490065": [["machine"], " was reset"],
+  "b85cdece97ff7a05": "Delete what this device kept from before",
   "3b565e6005a3950f": "Paired machines",
   "2f2559ee9cfe992f": "No machines are paired with this device yet.",
   "c05f968f830feac9": "Each machine approved this device in its own Noli app. Forget one to stop trusting it here.",

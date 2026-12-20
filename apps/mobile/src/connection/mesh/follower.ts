@@ -286,6 +286,8 @@ export interface MeshFollower {
   /** Opens the node, as the first foreground does; fails with why it would not start. */
   readonly start: Effect.Effect<void, MeshNativeCallError>;
   readonly pending: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, PendingMachine>>;
+  /** Environments the stored record lists as being forgotten: a removal not finished yet. */
+  readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
   /**
    * Whether a machine is paired: stored (switched off counts), or reported by Mesh Core with no
    * registration yet. A retired environment alone does not count. Reads the stored machines first
@@ -318,6 +320,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const body = sessionRequestBody(options.clientVersion);
 
   const document = yield* Ref.make<MeshMachinesDocument>({ machines: [], retired: [] });
+  const forgetting = yield* SubscriptionRef.make<ReadonlySet<EnvironmentId>>(new Set());
+  /** The stored record as now, and the removals it lists, which Settings shows as under way. */
+  const setDocument = (next: MeshMachinesDocument) =>
+    Ref.set(document, next).pipe(
+      Effect.andThen(
+        SubscriptionRef.set(
+          forgetting,
+          new Set(forgettingOf(next).map((binding) => binding.environmentId)),
+        ),
+      ),
+    );
   const routes = yield* Ref.make<ReadonlyMap<string, MachineRoute>>(new Map());
   const foreground = yield* Ref.make(false);
   /** The newest lifecycle epoch handled: an older event or snapshot is stale. */
@@ -632,10 +645,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Saved and published in one step, in order, that an interruption cannot split. */
   const saveDocument = (transform: (current: MeshMachinesDocument) => MeshMachinesDocument) =>
     saveLock.withPermits(1)(
-      store.update(transform).pipe(
-        Effect.tap((next) => Ref.set(document, next)),
-        Effect.uninterruptible,
-      ),
+      store.update(transform).pipe(Effect.tap(setDocument), Effect.uninterruptible),
     );
 
   /** Saved, then applied, as one step: an interruption never leaves the registry behind the store. */
@@ -784,6 +794,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       );
       return "claimed";
     }
+    // Moved: its earlier environment is retired now, so a machine waiting for it is followed
+    // again at once. Apart, as `settleRemovals` does: following takes the loop lock.
+    if (known !== undefined && known.environmentId !== environmentId) {
+      yield* Effect.forkIn(releaseClaims, scope);
+    }
     yield* unpend(instanceId);
     const learned = yield* machineFor(instanceId);
     if (learned !== undefined && !learned.enabled) {
@@ -841,6 +856,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // listener refuses, and still suspended if the verdict is cleared later.
     yield* stopForwarding(machine);
     yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
+    // A verdict the connection reached itself outlives the registration's, so the machine's own
+    // answer would not show: it goes first, under the apply lock. The entry is suspended already.
+    yield* applyLock.withPermits(1)(
+      Effect.gen(function* () {
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(machine.environmentId);
+        if (entry?.unsupportedReason === undefined) return;
+        yield* registry.setCompatibility(machine.environmentId, null).pipe(Effect.ignore);
+      }),
+    );
     yield* apply;
     // An install the registry could not finish is tried again apart, without asking the machine.
     if (!(yield* installed(machine))) yield* Effect.forkIn(installVerdict(machine), scope);
@@ -1229,7 +1253,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const seedStored = Effect.fn("mobile.mesh.seed")(function* (attempts: number) {
     if (seeded) return;
     const stored = yield* store.read.pipe(Effect.retry({ times: attempts - 1, schedule: backoff }));
-    yield* Ref.set(document, stored);
+    yield* setDocument(stored);
     for (const machine of stored.machines) yield* rebind(machine.instanceId);
     // A Forget a kill cut short: registered again for a moment, so the registry knows it, and
     // the apply below, which leaves it out, removes it with its data.
@@ -1600,25 +1624,33 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     SubscriptionRef.get(registry.entries).pipe(Effect.map((all) => all.has(environmentId)));
 
   /**
-   * Saves a document listing the environment in `forgetting` and marks it as being removed, in
-   * one hold of the apply lock: no snapshot in between removes it unmarked.
+   * Saves a document listing the environment in `forgetting` and marks it as being removed, under
+   * the apply lock. One the registry does not hold is registered first, suspended, as `reattach`
+   * does, so its removal runs the data cleanup rather than counting as done; one it still cannot
+   * register stays listed, unmarked, for a later try.
    */
   const markedRemoved = (
     environmentId: EnvironmentId,
     transform: (current: MeshMachinesDocument) => MeshMachinesDocument,
   ) =>
     applyLock.withPermits(1)(
-      saveDocument(transform).pipe(
-        Effect.tap((next) =>
-          Effect.sync(() => {
-            if (forgettingOf(next).some((binding) => binding.environmentId === environmentId)) {
-              removing.add(environmentId);
-            }
-          }),
-        ),
-        Effect.uninterruptible,
-      ),
+      Effect.gen(function* () {
+        const next = yield* saveDocument(transform);
+        const binding = forgettingOf(next).find((other) => other.environmentId === environmentId);
+        if (binding === undefined) return next;
+        if (!(yield* registered(environmentId))) {
+          yield* registry.reconcilePlatform(yield* snapshotOf([binding]));
+        }
+        if (yield* registered(environmentId)) removing.add(environmentId);
+        return next;
+      }).pipe(Effect.uninterruptible),
     );
+
+  /** A removal `markedRemoved` listed but could not register goes through only at a later try. */
+  const removalBegun = (environmentId: EnvironmentId) =>
+    removing.has(environmentId)
+      ? Effect.void
+      : Effect.fail(new PlatformEnvironmentRemovalError({ environmentId }));
 
   /**
    * Applies the snapshot until the registry has let the environment go: its removal is best
@@ -1699,6 +1731,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           );
           yield* startsClean(machine.instanceId);
           pendingOff.delete(environmentId);
+          yield* removalBegun(environmentId);
           yield* applyRemoved(environmentId);
         }),
       );
@@ -1752,7 +1785,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         [...forgettingOf(latest).filter((other) => other.environmentId !== environmentId), binding],
       );
     }).pipe(
-      Effect.andThen(Effect.suspend(() => (removed ? applyRemoved(environmentId) : Effect.void))),
+      Effect.andThen(
+        Effect.suspend(() =>
+          removed
+            ? removalBegun(environmentId).pipe(Effect.andThen(applyRemoved(environmentId)))
+            : Effect.void,
+        ),
+      ),
       Effect.uninterruptible,
     );
     // Taken back by a machine meanwhile: its data is in use again, and nothing was deleted.
@@ -2133,31 +2172,39 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   ) {
     let moved: ReadonlyArray<RetiredBinding> = [];
     yield* applyLock.withPermits(1)(
-      saveDocument((latest) => {
-        moved = [...latest.machines, ...latest.retired].filter(chosen).map(asBinding);
-        if (moved.length === 0) return latest;
-        return withForgetting(
-          {
-            ...latest,
-            machines: latest.machines.filter((machine) => !chosen(machine)),
-            retired: latest.retired.filter((binding) => !chosen(binding)),
-          },
-          [...forgettingOf(latest), ...moved],
-        );
-      }).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            for (const binding of moved) removing.add(binding.environmentId);
-          }),
-        ),
-        Effect.uninterruptible,
-      ),
+      Effect.gen(function* () {
+        yield* saveDocument((latest) => {
+          moved = [...latest.machines, ...latest.retired].filter(chosen).map(asBinding);
+          if (moved.length === 0) return latest;
+          return withForgetting(
+            {
+              ...latest,
+              machines: latest.machines.filter((machine) => !chosen(machine)),
+              retired: latest.retired.filter((binding) => !chosen(binding)),
+            },
+            [...forgettingOf(latest), ...moved],
+          );
+        });
+        // As `markedRemoved`: one the registry does not hold is registered first, suspended.
+        const unheld: RetiredBinding[] = [];
+        for (const binding of moved) {
+          if (!(yield* registered(binding.environmentId))) unheld.push(binding);
+        }
+        if (unheld.length > 0) yield* registry.reconcilePlatform(yield* snapshotOf(unheld));
+        for (const binding of moved) {
+          if (yield* registered(binding.environmentId)) removing.add(binding.environmentId);
+        }
+      }).pipe(Effect.uninterruptible),
     );
     for (const binding of moved) {
       yield* startsClean(binding.instanceId);
       pendingOff.delete(binding.environmentId);
     }
-    for (const binding of moved) yield* applyRemoved(binding.environmentId);
+    const unbegun = moved.filter((binding) => !removing.has(binding.environmentId));
+    for (const binding of moved) {
+      if (!unbegun.includes(binding)) yield* applyRemoved(binding.environmentId);
+    }
+    for (const binding of unbegun) yield* removalBegun(binding.environmentId);
   });
 
   const storedBindings = Ref.get(document).pipe(
@@ -2314,6 +2361,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     acknowledgeStateReset,
     start,
     pending,
+    forgetting,
     hasMachines,
   } satisfies MeshFollower;
 });

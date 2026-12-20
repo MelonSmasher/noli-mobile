@@ -7440,8 +7440,6 @@
   "0dc6bc1ddbb98c3a": ["Anslut till ", ["machine"]],
   "b109d886a5f7bffd": "Återställda datorer",
   "fafa03cfb7f1e4ab": "Den här enheten behåller det den cachade från en dators tidigare miljö tills du släpper det.",
-  "37e6f16500490065": [["machine"], " återställdes"],
-  "b85cdece97ff7a05": "Radera det den här enheten behöll från tidigare",
   "0933921f56d8faee": [
     ["machine"],
     " tog tillbaka den miljön under tiden, så ingenting raderades."
@@ -7452,6 +7450,9 @@
     ["machine"],
     " återställdes raderas."
   ],
+  "61e75b555840008b": ["Tar fortfarande bort det den här enheten sparade från ", ["machine"]],
+  "37e6f16500490065": [["machine"], " återställdes"],
+  "b85cdece97ff7a05": "Radera det den här enheten behöll från tidigare",
   "3b565e6005a3950f": "Parkopplade datorer",
   "2f2559ee9cfe992f": "Inga datorer är parkopplade med den här enheten än.",
   "c05f968f830feac9": "Varje dator godkände den här enheten i sin egen Noli-app. Glöm en för att sluta lita på den här.",

@@ -7540,8 +7540,6 @@
   "0dc6bc1ddbb98c3a": ["Mit ", ["machine"], " verbinden"],
   "b109d886a5f7bffd": "Zurückgesetzte Rechner",
   "fafa03cfb7f1e4ab": "Dieses Gerät behält, was es aus der früheren Umgebung eines Rechners zwischengespeichert hat, bis du es freigibst.",
-  "37e6f16500490065": [["machine"], " wurde zurückgesetzt"],
-  "b85cdece97ff7a05": "Löschen, was dieses Gerät von früher behalten hat",
   "0933921f56d8faee": [
     ["machine"],
     " hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht."
@@ -7552,6 +7550,9 @@
     ["machine"],
     " behalten hat, wird gelöscht."
   ],
+  "61e75b555840008b": ["Wird noch gelöscht: was dieses Gerät von ", ["machine"], " behalten hat"],
+  "37e6f16500490065": [["machine"], " wurde zurückgesetzt"],
+  "b85cdece97ff7a05": "Löschen, was dieses Gerät von früher behalten hat",
   "3b565e6005a3950f": "Gekoppelte Rechner",
   "2f2559ee9cfe992f": "Mit diesem Gerät ist noch kein Rechner gekoppelt.",
   "c05f968f830feac9": "Jeder Rechner hat dieses Gerät in seiner eigenen Noli-App genehmigt. Vergiss einen, um ihm hier nicht mehr zu vertrauen.",
