@@ -103,6 +103,23 @@ export function threadDockerLane(
   return state?.lanes.find((lane) => lane.id === laneId) ?? null;
 }
 
+/**
+ * The lane to show: the stream's, once it has answered since a view started watching; until then,
+ * and while no view watches, the last one seen for the thread, so the line and the sheet's
+ * section don't drop out and come back each time the stream restarts.
+ */
+export function shownDockerLane(input: {
+  /** The stream's answer, or null while it isn't open or hasn't answered yet. */
+  readonly live: Pick<DockerResourcesState, "lanes"> | null;
+  readonly kept: DockerLane | null;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId | null;
+}): { readonly lane: DockerLane | null; readonly fresh: boolean } {
+  if (input.projectId === null) return { lane: null, fresh: false };
+  if (input.live === null) return { lane: input.kept, fresh: false };
+  return { lane: threadDockerLane(input.live, input.threadId, input.projectId), fresh: true };
+}
+
 /** The lane's containers, running first, as the sheet lists them. */
 export function threadDockerContainers(lane: DockerLane | null): ReadonlyArray<DockerResource> {
   if (lane === null) return [];

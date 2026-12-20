@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   backgroundWorkSheetCovers,
+  shownDockerLane,
   threadDockerContainers,
   threadDockerLane,
   threadDockerResourcesQuery,
@@ -79,6 +80,27 @@ describe("the thread's Docker lane", () => {
     expect(threadDockerLane({ lanes: [other, own] }, threadId, projectId)).toBe(own);
     expect(threadDockerLane(null, threadId, projectId)).toBeNull();
     expect(threadDockerContainers(own).map((row) => row.name)).toEqual(["web", "db"]);
+  });
+
+  it("shows the last lane seen until the stream answers again, then the stream's", () => {
+    const kept = lane([{ name: "web", state: "running" }]);
+    // Not watched, or watched again but not answered yet: the last lane stands in.
+    expect(shownDockerLane({ live: null, kept, threadId, projectId })).toEqual({
+      lane: kept,
+      fresh: false,
+    });
+    // The stream answered: its lane, which is kept next; a lane gone since is gone.
+    const now = lane([{ name: "web", state: "exited" }]);
+    expect(shownDockerLane({ live: { lanes: [now] }, kept, threadId, projectId })).toEqual({
+      lane: now,
+      fresh: true,
+    });
+    expect(shownDockerLane({ live: { lanes: [] }, kept, threadId, projectId })).toEqual({
+      lane: null,
+      fresh: true,
+    });
+    // Before the thread's shell loads, nothing.
+    expect(shownDockerLane({ live: null, kept, threadId, projectId: null }).lane).toBeNull();
   });
 });
 
