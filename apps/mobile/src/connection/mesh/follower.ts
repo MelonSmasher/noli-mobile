@@ -1105,14 +1105,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     return { _tag: "again", after: "backoff" } satisfies Step as Step;
   });
 
+  /**
+   * The open node is found closed, by whichever path finds it first: it is no longer taken as
+   * open, and how long it stayed open sets the next reopen's first pause. False if it was not.
+   */
+  const closedSinceOpen = Effect.gen(function* () {
+    if (forwardedDial === undefined) return false;
+    forwardedDial = undefined;
+    const openFor = (yield* Clock.currentTimeMillis) - openedAt;
+    reopenPauseMs =
+      openFor < STABLE_OPEN_MS ? Math.min(reopenPauseMs * 2, maxBackoffMs) : initialBackoffMs;
+    return true;
+  });
+
   /** Mesh Core does not pair it now, or its node is not running: nothing until a status change. */
   const idle = Effect.fnUntraced(function* (instanceId: string, code?: string) {
     const machine = yield* machineFor(instanceId);
     if (machine !== undefined) yield* stopForwarding(machine);
     // A node that started once and has closed since (a crash, a lost handle) is opened again,
     // with backoff; its machines are followed once it has.
-    if ((code === "not_started" || code === "handle") && forwardedDial !== undefined) {
-      forwardedDial = undefined;
+    if ((code === "not_started" || code === "handle") && (yield* closedSinceOpen)) {
       yield* keepStarting;
     }
     return { _tag: "idle" } satisfies Step as Step;
@@ -1123,11 +1135,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * opened again with backoff in the foreground, whether or not a machine's loop is running.
    */
   const onNodeClosed = Effect.gen(function* () {
-    if (forwardedDial === undefined) return;
-    forwardedDial = undefined;
-    const openFor = (yield* Clock.currentTimeMillis) - openedAt;
-    reopenPauseMs =
-      openFor < STABLE_OPEN_MS ? Math.min(reopenPauseMs * 2, maxBackoffMs) : initialBackoffMs;
+    if (!(yield* closedSinceOpen)) return;
     if (yield* Ref.get(foreground)) yield* keepStarting;
   });
 
@@ -1139,7 +1147,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     call(run).pipe(
       Effect.catchIf(isNodeClosed, () =>
         Effect.gen(function* () {
-          forwardedDial = undefined;
+          yield* closedSinceOpen;
           // A node that will not open says why, rather than failing the call again as closed.
           if ((yield* ensureStarted) === undefined) {
             return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });
@@ -2965,7 +2973,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         Effect.as(false),
         Effect.catch((error) => Effect.succeed(isNodeClosed(error))),
       );
-      if (closed) forwardedDial = undefined;
+      if (closed) yield* closedSinceOpen;
     }
     if ((yield* ensureStarted) === undefined) {
       return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });

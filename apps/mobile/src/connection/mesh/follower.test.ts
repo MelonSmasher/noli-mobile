@@ -1628,6 +1628,44 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("waits longer when a machine finds the node closed soon after it opened", () => {
+    let starts = 0;
+    let closed = false;
+    let failed: () => void = () => undefined;
+    const sawClosed = new Promise<void>((resolve) => (failed = resolve));
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          closed = false;
+          return { forwardedDial: true };
+        },
+        session: async () => {
+          if (closed) {
+            failed();
+            throw nativeFailure("handle");
+          }
+          return guardedGrant;
+        },
+      }),
+      stored(),
+      ({ changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          // The machine's next session finds the node gone before any status says so.
+          closed = true;
+          yield* TestClock.adjust("20 seconds");
+          yield* Effect.promise(() => sawClosed);
+          const before = starts;
+          // Open less than its stable time: reopened after the backoff's second step.
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(before);
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(before + 1);
+        }),
+    );
+  });
+
   it.effect("opens nothing for a node found closed in the background", () => {
     let starts = 0;
     return run(

@@ -27,8 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * stop reading. A write to the stream then fails, so the forwarder stops
  * sending but keeps reading the client, discarding what it sends, so a client
  * that goes away is still noticed; the stream is read until it ends, so the
- * answer reaches TCP. A machine that stopped reading has [stalledMs] to end
- * its side: one that never does would hold the connection and a pump thread.
+ * answer reaches TCP. A machine that stopped reading has [stalledMs] from its
+ * last progress to end its side: one that never does would hold the
+ * connection and a pump thread, while one still answering keeps it.
  *
  * When the stream ends, TCP gets its FIN, and the forwarder waits briefly
  * for the client to finish before closing: closing over bytes the client is
@@ -56,6 +57,9 @@ class MeshForwarder(
 
   /** Counted down once the down pump stopped reading the stream. */
   private val streamDone = CountDownLatch(1)
+
+  /** When the down pump last carried bytes to the client ([System.nanoTime]). */
+  @Volatile private var answeredAt = 0L
 
   val isClosed: Boolean get() = closed.get()
 
@@ -178,11 +182,12 @@ class MeshForwarder(
       }
     val buffer = ByteArray(CHUNK)
     // Set once the stream stopped taking the upload: what the client sends from then on is
-    // discarded, and the machine has until then to end its side.
-    var deadline = 0L
+    // discarded, and the machine has [stalledMs] from its last progress to end its side.
+    var stoppedAt = 0L
+    fun nanosLeft() = maxOf(stoppedAt, answeredAt) + stalledMs * 1_000_000L - System.nanoTime()
     while (true) {
-      if (deadline != 0L) {
-        val left = (deadline - System.nanoTime()) / 1_000_000L
+      if (stoppedAt != 0L) {
+        val left = nanosLeft() / 1_000_000L
         if (left <= 0) return close()
         try {
           socket.soTimeout = left.toInt().coerceAtLeast(1)
@@ -194,8 +199,8 @@ class MeshForwarder(
         try {
           input.read(buffer)
         } catch (error: java.net.SocketTimeoutException) {
-          // The machine stopped reading and has not ended its side meanwhile.
-          return close()
+          // Asked again above: the machine may have answered meanwhile, which gives it longer.
+          continue
         } catch (error: IOException) {
           close()
           return
@@ -203,21 +208,22 @@ class MeshForwarder(
       if (count < 0) {
         // Half-close is not carried: keep reading the Mesh stream until it ends,
         // unless the connection never asked for anything, or the machine stopped reading and
-        // does not end it in the time it has left.
+        // makes no progress ending it.
         if (synchronized(lock) { bytesToMesh } == 0L) return close()
-        if (deadline != 0L) {
-          val left = (deadline - System.nanoTime()).coerceAtLeast(0L)
-          if (!streamDone.await(left, TimeUnit.NANOSECONDS)) close()
+        if (stoppedAt != 0L) {
+          while (!streamDone.await(nanosLeft().coerceAtLeast(0L), TimeUnit.NANOSECONDS)) {
+            if (nanosLeft() <= 0) return close()
+          }
         }
         return
       }
-      if (count == 0 || deadline != 0L) continue
+      if (count == 0 || stoppedAt != 0L) continue
       try {
         mesh.write(buffer, 0, count)
       } catch (error: IOException) {
         // The machine stopped reading, perhaps having answered already: stop sending, and let
-        // the down pump carry its answer to the end, for a while. A close woke the down pump too.
-        deadline = System.nanoTime() + stalledMs * 1_000_000L
+        // the down pump carry its answer to the end. A close woke the down pump too.
+        stoppedAt = System.nanoTime()
         continue
       }
       synchronized(lock) { bytesToMesh += count }
@@ -241,7 +247,10 @@ class MeshForwarder(
           clientDone.await(DRAIN_MS.toLong(), TimeUnit.MILLISECONDS)
           break
         }
-        if (count > 0) output.write(buffer, 0, count)
+        if (count > 0) {
+          output.write(buffer, 0, count)
+          answeredAt = System.nanoTime()
+        }
       }
     } catch (error: IOException) {
       // Either side failed or close() woke this pump.
