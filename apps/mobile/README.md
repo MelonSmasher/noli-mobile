@@ -28,6 +28,11 @@ data". Device builds read the team from `NOLI_IOS_TEAM_ID`.
 
 With a client installed, start Metro with `npx expo start --dev-client`.
 
+A release build (`./gradlew assembleRelease`) never falls back to the debug key, so it needs a
+keystore. For one that is only checked or run on an emulator, make a throwaway key first, from the
+repository root: `eval "$(.github/scripts/throwaway-keystore.sh)"`. It can't update an install
+signed with the project key.
+
 Only the development variant (`APP_VARIANT=development`, as `pnpm ios:dev` and `pnpm android:dev`
 set it) declares the dev launcher's Bonjour service on iOS. A Debug build of the preview or
 production variant can't find Metro on the network by itself: enter Metro's URL in its launcher.
