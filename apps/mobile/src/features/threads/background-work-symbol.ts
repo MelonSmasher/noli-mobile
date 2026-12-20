@@ -27,3 +27,20 @@ export function noticeSymbol(
     ? "ghost"
     : null;
 }
+
+/**
+ * A work row's symbol, in web's order: reasoning's brain, then a notice's own (the alert, or the
+ * ghost), then the tool's, then the feed's.
+ */
+export function workRowIcon<Icon>(row: {
+  readonly reasoning: boolean;
+  readonly notice: "alert" | "ghost" | null;
+  readonly alert: Icon;
+  readonly tool: Icon | undefined;
+  readonly feed: () => Icon;
+}): Icon | "brain" | "ghost" {
+  if (row.reasoning) return "brain";
+  if (row.notice === "alert") return row.alert;
+  if (row.notice === "ghost") return "ghost";
+  return row.tool ?? row.feed();
+}

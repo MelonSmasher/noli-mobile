@@ -4,6 +4,7 @@ import {
   backgroundWorkLineSymbol,
   backgroundWorkSymbol,
   noticeSymbol,
+  workRowIcon,
 } from "./background-work-symbol";
 
 describe("the background-work status line's symbol", () => {
@@ -28,6 +29,9 @@ describe("one piece of background work's symbol", () => {
 describe("a notice's symbol", () => {
   it("is the alert when it failed, whatever its source, as on web", () => {
     expect(noticeSymbol({ outcome: "failed", source: { kind: "subagent" } })).toBe("alert");
+    expect(
+      noticeSymbol({ outcome: "failed", source: { kind: "delegated_task", taskIds: [] } }),
+    ).toBe("alert");
     expect(noticeSymbol({ outcome: "failed", source: { kind: "command" } })).toBe("alert");
   });
 
@@ -40,5 +44,23 @@ describe("a notice's symbol", () => {
 
   it("leaves other notices to the feed's symbol", () => {
     expect(noticeSymbol({ outcome: "completed", source: { kind: "command" } })).toBeNull();
+  });
+});
+
+describe("a work row's symbol", () => {
+  const row = { reasoning: false, notice: null, alert: "ALERT", tool: "TOOL", feed: () => "FEED" };
+
+  it("is reasoning's brain before anything else", () => {
+    expect(workRowIcon({ ...row, reasoning: true, notice: "alert" })).toBe("brain");
+  });
+
+  it("is a notice's alert or ghost before the tool's symbol", () => {
+    expect(workRowIcon({ ...row, notice: "alert" })).toBe("ALERT");
+    expect(workRowIcon({ ...row, notice: "ghost" })).toBe("ghost");
+  });
+
+  it("is the tool's symbol, and only without one the feed's", () => {
+    expect(workRowIcon(row)).toBe("TOOL");
+    expect(workRowIcon({ ...row, tool: undefined })).toBe("FEED");
   });
 });

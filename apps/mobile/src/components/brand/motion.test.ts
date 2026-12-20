@@ -204,6 +204,9 @@ describe("whether a motif steps", () => {
 
   it("follows a primary column's presentation over the screen's focus", () => {
     expect(motifAnimates({ ...onScreen, primaryColumn: { presented: false } })).toBe(false);
+    expect(
+      motifAnimates({ ...onScreen, tabActive: false, primaryColumn: { presented: true } }),
+    ).toBe(false);
     expect(motifAnimates({ ...onScreen, focused: false, primaryColumn: { presented: true } })).toBe(
       true,
     );
