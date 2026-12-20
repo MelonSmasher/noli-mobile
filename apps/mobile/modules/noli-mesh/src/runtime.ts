@@ -102,6 +102,8 @@ export function createRuntimeClient(
   let polling = false;
   /** Counts the starts that succeeded: a `not_started` asked before the latest one is stale. */
   let starts = 0;
+  /** Counts the starts that opened a node: a snapshot asked of an earlier node is stale. */
+  let opens = 0;
 
   /**
    * Calls each subscriber on its own: one that throws stops neither the stream nor the others, and
@@ -126,22 +128,29 @@ export function createRuntimeClient(
       while (listeners.size > 0) {
         let snapshot: StatusSnapshot;
         const startsBefore = starts;
+        const opensBefore = opens;
         try {
           const raw = await native.nextStatus(latest?.seq ?? "0");
           const seq = parseU64(raw.seq, "status seq");
           snapshot = { seq, status: parseStatus(raw.json) };
         } catch (error) {
           const meshError = toMeshError(error);
-          notify(errorListeners, meshError);
           // Not started yet, or the node closed: stop until a new subscriber (or start) asks again,
-          // unless a start succeeded while this call was out. Anything else retries after a pause.
+          // unless a start succeeded while this call was out, which makes the error stale and
+          // not worth reporting. Anything else is reported and retried after a pause.
           if (meshError.code === "not_started" || meshError.code === "handle") {
             if (starts !== startsBefore) continue;
+            // The closed node's status is no longer so, and its cursor would hide the next node's.
+            latest = null;
+            notify(errorListeners, meshError);
             return;
           }
+          notify(errorListeners, meshError);
           await new Promise((resolve) => setTimeout(resolve, retryMs));
           continue;
         }
+        // The node it was asked of has been replaced: asked again, of the new one, from its start.
+        if (opens !== opensBefore) continue;
         if (latest !== null && compareU64(snapshot.seq, latest.seq) <= 0) continue;
         latest = snapshot;
         notify(listeners, snapshot);
@@ -154,6 +163,11 @@ export function createRuntimeClient(
   return {
     start: async () => {
       const info = await meshCall(() => native.start());
+      // A node opened again numbers its status from the start: the old cursor would hide it.
+      if (info.opened) {
+        latest = null;
+        opens += 1;
+      }
       starts += 1;
       if (listeners.size > 0 && !polling) void poll();
       return info;

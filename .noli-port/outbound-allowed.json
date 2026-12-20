@@ -1,0 +1,186 @@
+{
+  "$comment": "The dynamic outbound gate's allowlist (PORT-PLAN.md §10.2), read by apps/mobile/e2e/android-outbound. Only the app's own traffic is judged: a connection it opens in a phase must reach a host listed for that phase over a listed transport, and stop when the phase ends. scripts/lib/outbound-allowlist.ts pins the policy, so this file can tighten it but not weaken it, and scripts/check-outbound.ts checks it on every pull request.",
+  "phases": [
+    {
+      "phase": "launch",
+      "appTraffic": false,
+      "minSeconds": 115,
+      "minAppBytesIn": 0,
+      "steps": "A fresh install launched to Welcome, then left idle for two minutes.",
+      "why": "PORT-PLAN.md §10.1 removed crash reports, traces, update checks, analytics and push: a launch sends nothing."
+    },
+    {
+      "phase": "firstrun",
+      "appTraffic": true,
+      "minSeconds": 20,
+      "minAppBytesIn": 2000,
+      "steps": "First run to Tailscale's sign-in page in the system browser, no sign-in; then Noli Mesh is turned off, the browser stopped and the first run left.",
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    },
+    {
+      "phase": "radio",
+      "appTraffic": true,
+      "minSeconds": 60,
+      "minAppBytesIn": 200000,
+      "steps": "Settings › Labs › Radio on, a preset played live for 40 s, a station search, stop.",
+      "why": "PORT-PLAN.md §10.2 allows radio hosts while the radio plays (§9.2)."
+    },
+    {
+      "phase": "openvsx",
+      "appTraffic": true,
+      "minSeconds": 15,
+      "minAppBytesIn": 20000,
+      "steps": "Settings › Appearance › Open VSX: a search, one theme installed.",
+      "why": "PORT-PLAN.md §10.2 allows Open VSX hosts while installing a theme (§9.2)."
+    },
+    {
+      "phase": "browse",
+      "appTraffic": false,
+      "minSeconds": 40,
+      "minAppBytesIn": 0,
+      "steps": "Theme and color scheme picks, Settings pages, the new-chat flow's project search without a machine.",
+      "why": "PORT-PLAN.md §10.1: nothing in the app's own UI reaches out without a machine."
+    },
+    {
+      "phase": "mesh",
+      "appTraffic": true,
+      "minSeconds": 55,
+      "minAppBytesIn": 2000,
+      "steps": "Noli Mesh turned back on from Settings, idle for a minute before any sign-in, then the app stopped.",
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination: the control plane's long poll is the only traffic."
+    }
+  ],
+  "hosts": [
+    {
+      "phase": "firstrun",
+      "name": "controlplane.tailscale.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.nightride.fm",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.radioparadise.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.surfernetwork.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "kexp.streamguys1.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "fluxfm.streamabc.net",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "media01.gamingnow.net",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "*.api.radio-browser.info",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "itunes.apple.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "musicbrainz.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host the app contacts (RADIO_CONTACTED_HOSTS), while the radio plays."
+    },
+    {
+      "phase": "openvsx",
+      "name": "open-vsx.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: an Open VSX host (OPEN_VSX_HOSTS), while installing a theme."
+    },
+    {
+      "phase": "openvsx",
+      "name": "openvsx.eclipsecontent.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: an Open VSX host (OPEN_VSX_HOSTS), while installing a theme."
+    },
+    {
+      "phase": "mesh",
+      "name": "controlplane.tailscale.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    }
+  ],
+  "browser": [
+    {
+      "phase": "firstrun",
+      "name": "login.tailscale.com",
+      "why": "The sign-in page the first run opens in the system browser (PORT-PLAN.md §7). The browser may open connections in this phase only; their other hosts are reported, not judged."
+    }
+  ],
+  "gateway": [
+    {
+      "phase": "firstrun",
+      "port": 5351,
+      "opcodes": [
+        0,
+        1
+      ],
+      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard. Mesh Core is to stop mapping ports before the node has a netmap; until then this is allowed only here, and always reported."
+    },
+    {
+      "phase": "mesh",
+      "port": 5351,
+      "opcodes": [
+        0,
+        1
+      ],
+      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard. Mesh Core is to stop mapping ports before the node has a netmap; until then this is allowed only here, and always reported."
+    }
+  ]
+}

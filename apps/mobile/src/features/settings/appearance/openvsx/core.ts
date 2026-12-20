@@ -1,6 +1,6 @@
 // Copied from the `themes` subpath of @melonsmasher/noli-presentation 0.1.0 (openvsx.js;
 // PORT-PLAN.md §9.2), typed, with its errors as codes (errors.ts). Every host this file names is
-// in the outbound gate's OPEN_VSX_HOSTS (scripts/check-outbound.ts).
+// in the outbound gates' OPEN_VSX_HOSTS (scripts/lib/outbound-hosts.ts).
 import { unzipSync } from "fflate";
 
 import { isOpenVsxError, OpenVsxError, type OpenVsxErrorCode } from "./errors";

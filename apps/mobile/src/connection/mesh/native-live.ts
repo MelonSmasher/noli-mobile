@@ -34,14 +34,18 @@ export const liveMeshNative: MeshNative = {
   forget: (instanceId) => NoliMesh.forget(instanceId),
   pairConfirm: (requestId) => NoliMesh.pairConfirm(requestId),
   identity: () => NoliMesh.status().then((status) => status.instance_id),
-  onPairedMachines: (listener) =>
-    NoliMesh.subscribe((snapshot) =>
-      listener(
-        snapshot.status.servers.map((server) => ({
-          instanceId: server.instance_id,
-          name: server.name,
-        })),
-      ),
+  onPairedMachines: (listener, onClosed) =>
+    NoliMesh.subscribe(
+      (snapshot) =>
+        listener(
+          snapshot.status.servers.map((server) => ({
+            instanceId: server.instance_id,
+            name: server.name,
+          })),
+        ),
+      (error) => {
+        if (error.code === "not_started" || error.code === "handle") onClosed();
+      },
     ),
   bind: (instanceId) => NoliMeshMachines.bind(instanceId),
   setForwarding: (instanceId, forwarding) => NoliMeshMachines.setForwarding(instanceId, forwarding),
