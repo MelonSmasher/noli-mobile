@@ -28,6 +28,8 @@ export function ListToggleRow(
       label={props.label}
       description={props.description}
       disabled={props.disabled}
+      // The label flips the switch too; a mixed row is set only by its button.
+      onPressContent={props.value === null ? undefined : () => pick(!props.value)}
       accessory={
         props.value === null ? (
           <Pressable

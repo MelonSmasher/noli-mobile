@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Platform, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 
 import { cn } from "../../lib/cn";
 import { AppText } from "./AppText";
@@ -27,12 +27,40 @@ export function ListRowLayout({
   disabled,
   accessory,
   tone = "default",
-}: ListRowContentProps & { readonly accessory?: ReactNode; readonly tone?: "default" | "danger" }) {
+  onPressContent,
+}: ListRowContentProps & {
+  readonly accessory?: ReactNode;
+  readonly tone?: "default" | "danger";
+  /** Tapping the text does what the accessory does (a toggle's label); the accessory stays the control a screen reader meets. */
+  readonly onPressContent?: () => void;
+}) {
   const { fontScale } = useWindowDimensions();
   const stackDetail = fontScale >= 1.5;
   // A wide accessory (a menu pill) wraps under the text rather than squeezing it. A row with a
   // trailing detail keeps one line: the detail is bounded and ellipsized, and keeps its chevron.
   const wraps = !detail || stackDetail;
+  const contentClassName = cn("flex-1 gap-1", wraps ? "min-w-[50%]" : "min-w-0");
+  const content = (
+    <>
+      <AppText
+        textRole="body"
+        className={tone === "danger" ? "text-danger-foreground" : "text-foreground"}
+      >
+        {label}
+      </AppText>
+      {description ? (
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {description}
+        </AppText>
+      ) : null}
+      {meta}
+      {detail && stackDetail ? (
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {detail}
+        </AppText>
+      ) : null}
+    </>
+  );
   return (
     <View
       className={cn(
@@ -56,25 +84,22 @@ export function ListRowLayout({
       ) : leading ? (
         <View className="size-6 items-center justify-center">{leading}</View>
       ) : null}
-      <View className={cn("flex-1 gap-1", wraps ? "min-w-[50%]" : "min-w-0")}>
-        <AppText
-          textRole="body"
-          className={tone === "danger" ? "text-danger-foreground" : "text-foreground"}
+      {onPressContent ? (
+        <Pressable
+          accessible={false}
+          // Android exposes a pressable view to TalkBack even when it is not accessible; its text still reads.
+          importantForAccessibility="no"
+          // Nor is it a second keyboard or D-pad stop beside the switch.
+          focusable={false}
+          disabled={disabled}
+          onPress={onPressContent}
+          className={contentClassName}
         >
-          {label}
-        </AppText>
-        {description ? (
-          <AppText textRole="footnote" className="text-foreground-muted">
-            {description}
-          </AppText>
-        ) : null}
-        {meta}
-        {detail && stackDetail ? (
-          <AppText textRole="footnote" className="text-foreground-muted">
-            {detail}
-          </AppText>
-        ) : null}
-      </View>
+          {content}
+        </Pressable>
+      ) : (
+        <View className={contentClassName}>{content}</View>
+      )}
       {detail && !stackDetail ? (
         <AppText
           textRole="footnote"
