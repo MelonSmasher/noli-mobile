@@ -317,6 +317,11 @@ extension RadioStream {
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
+        // A response already queued when the stream closed reports nothing.
+        guard !closed else {
+            completionHandler(.cancel)
+            return
+        }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             completionHandler(.cancel)
             finish("The station answered HTTP \(http.statusCode).")

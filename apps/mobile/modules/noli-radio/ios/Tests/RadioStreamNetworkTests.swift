@@ -118,9 +118,9 @@ final class RadioStreamNetworkTests: XCTestCase {
             default: break
             }
         }
+        defer { radio.close() }
         radio.start()
         wait(for: [ended], timeout: 15)
-        radio.close()
         return seen
     }
 
