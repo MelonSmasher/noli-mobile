@@ -55,6 +55,11 @@ import {
   readPlanFirstArm,
   usePlanFirstArmed,
 } from "../../state/plan-first-arms";
+import {
+  accountChoiceFor,
+  selectionOnInstance,
+  type AccountChoice,
+} from "../../lib/any-account-picker";
 import { setAutoModelChoice, useAutoModelChoice } from "../../state/auto-model-picks";
 import { draftOnAutoFor } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
@@ -239,6 +244,11 @@ type NewTaskFlowContextValue = {
     readonly pick: () => void;
   };
   /** Plan first for the draft's first message, where its machine can plan; null otherwise. */
+  /** Automatic or one account, on a harness routed across accounts; null otherwise. */
+  readonly accountChoice: {
+    readonly choice: AccountChoice;
+    readonly onPick: (instanceId: ProviderInstanceId) => void;
+  } | null;
   readonly planFirst: {
     readonly armed: boolean;
     readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;
@@ -599,15 +609,32 @@ export function NewTaskFlowProvider(
     if (!option) {
       return;
     }
-    const selection = options
-      ? { ...option.selection, options }
-      : withRememberedModelOptions(option.selection);
+    applyModelSelection(
+      options ? { ...option.selection, options } : withRememberedModelOptions(option.selection),
+    );
+  };
+  const applyModelSelection = (selection: ModelSelection) => {
+    if (!selectedProjectDraftKey) return;
     rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
     setAutoModelChoice(selectedProjectDraftKey, false);
     // A manual pick wins over Plan first, as on the desktop.
     disarmPlanFirst(selectedProjectDraftKey);
+  };
+  // The desktop picker's Account choice: Automatic, or one account of a routed harness.
+  const accountChoice =
+    selectedModel && !autoModelPicked
+      ? accountChoiceFor(selectedEnvironmentServerConfig?.providers ?? [], selectedModel)
+      : null;
+  const pickAccount = (instanceId: ProviderInstanceId) => {
+    if (!selectedModel) return;
+    const selection = selectionOnInstance(
+      selectedEnvironmentServerConfig?.providers ?? [],
+      selectedModel,
+      instanceId,
+    );
+    if (selection !== null) applyModelSelection(selection);
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -1106,6 +1133,7 @@ export function NewTaskFlowProvider(
     setSelectedModelKey,
     autoModel: { offered: autoModelOffered, picked: autoModelPicked, pick: pickAutoModel },
     planFirst,
+    accountChoice: accountChoice === null ? null : { choice: accountChoice, onPick: pickAccount },
     setWorkspaceMode,
     selectBranch,
     setStartFromOrigin,

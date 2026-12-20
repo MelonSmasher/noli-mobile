@@ -24,6 +24,7 @@ import {
   getProviderOptionDescriptors,
 } from "@noli/shared/model";
 import { resolveModelShortName } from "@noli/client-runtime/provider-clients";
+import { pickerProviders, routesAccounts } from "./any-account-picker";
 import { resolveProvidersForCwd } from "@noli/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@noli/client-runtime/state/unstarted-thread-model";
 
@@ -476,7 +477,12 @@ function computeModelOptions(
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  // A routed harness is offered once, as on the desktop; an account shows only when it is picked.
+  const offered = pickerProviders(
+    config?.providers ?? [],
+    fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
+  );
+  for (const provider of offered) {
     if (
       !matchesLockedProvider(provider) ||
       isDriverDisallowed(config, provider.driver) ||
@@ -489,7 +495,12 @@ function computeModelOptions(
     }
 
     const providerLabel = providerDisplayLabel(provider);
-    const providerBadge = providerBadgeFor(provider.instanceId);
+    const snapshotBadge = providerBadgeFor(provider.instanceId);
+    // The "Any … account" entry goes by the harness's plain name, here as in its group.
+    const providerBadge =
+      snapshotBadge && routesAccounts(provider)
+        ? { ...snapshotBadge, displayName: providerLabel }
+        : snapshotBadge;
     const updateRequired = provider.updateRequiredModels?.length
       ? {
           driver: provider.driver,
