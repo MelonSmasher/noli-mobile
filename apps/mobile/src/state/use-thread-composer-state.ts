@@ -81,6 +81,9 @@ import {
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
+import { messageThreadReferences } from "../lib/thread-references";
+import { useLinkedEnvironments } from "./peerLinks";
+import { readServesThreadReferences, threadReferenceMachineLabel } from "./thread-references";
 import {
   armPlanFirst,
   canSendPlanFirstOn,
@@ -639,6 +642,8 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
+  // Threads this one can read without a grant: its own machine's, and its linked machines'.
+  const linkedEnvironments = useLinkedEnvironments(selectedThreadShell?.environmentId ?? null);
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -816,6 +821,24 @@ export function useThreadComposerState(input: {
       alertModelUnavailable();
       return null;
     }
+    // Threads on machines this thread can't read go with live grants, issued at the send; one on
+    // a machine that can't grant them stops the send, as on the desktop.
+    const references = messageThreadReferences({
+      environmentId: thread.environmentId,
+      text,
+      records: draft.context?.records ?? [],
+      linkedEnvironments,
+      serves: readServesThreadReferences,
+    });
+    if (references.blocked !== null) {
+      const machine = threadReferenceMachineLabel(
+        readServesThreadReferences(thread.environmentId)
+          ? references.blocked.environmentId
+          : thread.environmentId,
+      );
+      Dialog.alert(m(msg`Update ${{ machine }} to reference its threads`));
+      return null;
+    }
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
         text,
@@ -904,6 +927,7 @@ export function useThreadComposerState(input: {
           : { dispatchMode: followUpDispatchMode }),
       ...(freshContext ? { freshContext: true } : {}),
       ...(planFirstArm === undefined ? {} : { planFirst: true as const }),
+      ...(references.sources.length > 0 ? { threadReferences: references.sources } : {}),
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });

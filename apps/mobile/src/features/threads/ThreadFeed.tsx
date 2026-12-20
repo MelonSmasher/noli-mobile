@@ -66,6 +66,7 @@ import * as Haptics from "expo-haptics";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
+import { presentThreadReferenceStatus } from "./thread-reference-status";
 import { scopeThreadRef } from "@noli/client-runtime/environment";
 import type { HandoffEndpoints } from "@noli/client-runtime/handoff";
 import {
@@ -2994,7 +2995,20 @@ function UserMessageContent(props: UserMessageContentProps) {
       return;
     }
     if (record?.kind === "thread" && "threadId" in record) {
-      openThreadLink(scopeThreadRef(record.environmentId, record.threadId));
+      const openThread = () =>
+        openThreadLink(scopeThreadRef(record.environmentId, record.threadId));
+      // A thread the message reaches through a live grant shows that access first, as the
+      // desktop's chip does, with a way to revoke it.
+      if (record.referenceId !== undefined && selectedThread) {
+        void presentThreadReferenceStatus({
+          environmentId: props.environmentId,
+          threadId: selectedThread.id,
+          referenceId: record.referenceId,
+          openThread,
+        });
+        return;
+      }
+      openThread();
       return;
     }
     const document = composerDocumentAttachmentRecord(record);

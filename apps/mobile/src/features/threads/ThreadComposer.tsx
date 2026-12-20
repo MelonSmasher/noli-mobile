@@ -83,6 +83,7 @@ import { ComposerActionButton, ComposerInlineControl } from "../../components/Co
 import { formatTokens } from "@noli/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import { canSendPlanFirstOn, usePlanFirstArmed } from "../../state/plan-first-arms";
+import { referenceableEnvironmentsAtom } from "../../state/thread-references";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -465,6 +466,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       ? mentionableEnvironments
       : NO_MACHINES,
     linkedEnvironments: useLinkedEnvironments(props.environmentId),
+    referenceableEnvironments: useAtomValue(referenceableEnvironmentsAtom(props.environmentId)),
     currentThreadId: props.selectedThread.id,
     projectCwd: props.projectCwd,
     pullRequestProjectId: props.serverConfig ? (project?.id ?? null) : null,

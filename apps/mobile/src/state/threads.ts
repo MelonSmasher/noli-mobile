@@ -11,7 +11,8 @@ import {
   createThreadFamilyAtoms,
 } from "@noli/client-runtime/state/threads";
 import { createSteadyShellAtoms } from "@noli/client-runtime/state/shell";
-import type { EnvironmentId, ThreadId } from "@noli/contracts";
+import { WS_METHODS, type EnvironmentId, type ThreadId } from "@noli/contracts";
+import { createEnvironmentRpcCommand } from "@noli/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
@@ -179,3 +180,27 @@ export function useEnvironmentThread(
   ) as EnvironmentThreadState;
   return state;
 }
+
+/** The live thread reference calls, as the desktop's `references/atoms.ts`. */
+export const threadReferenceCommands = {
+  prepare: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:thread-references:prepare",
+    tag: WS_METHODS.threadReferencesPrepare,
+  }),
+  delegate: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:thread-references:delegate",
+    tag: WS_METHODS.threadReferencesDelegate,
+  }),
+  activate: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:thread-references:activate",
+    tag: WS_METHODS.threadReferencesActivate,
+  }),
+  revoke: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:thread-references:revoke",
+    tag: WS_METHODS.threadReferencesRevoke,
+  }),
+  status: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:thread-references:status",
+    tag: WS_METHODS.threadReferencesStatus,
+  }),
+};

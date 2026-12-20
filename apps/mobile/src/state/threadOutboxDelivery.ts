@@ -62,6 +62,7 @@ import {
 } from "./pending-thread-creation";
 import { orchestrationEnvironment } from "./orchestration";
 import { armPlanFirst } from "./plan-first-arms";
+import { grantQueuedThreadReferences } from "./thread-reference-grants";
 import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { uploadComposerAttachmentShared } from "./composer-attachment-uploads";
@@ -629,6 +630,17 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
   },
 );
 
+/** The live grants a queued message's references need, issued at its send. */
+const grantReferencesFor = (queuedMessage: QueuedThreadMessage, isCurrent: () => boolean) =>
+  Effect.promise(() =>
+    grantQueuedThreadReferences({
+      destination: { environmentId: queuedMessage.environmentId, threadId: queuedMessage.threadId },
+      sources: queuedMessage.threadReferences ?? [],
+      context: queuedMessage.context,
+      isCurrent,
+    }),
+  );
+
 /** Derive keys from message ids so failed recovery retries reuse the same draft. */
 function recoveryDraftKey(queuedMessage: QueuedThreadMessage): string {
   return queuedMessage.creation
@@ -1032,6 +1044,12 @@ export function createThreadOutboxDelivery(): {
       if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) return;
     }
     if (!hasAccess()) return;
+    // Threads on machines this one can't read get their live grants now, at the send.
+    const references = yield* grantReferencesFor(
+      queuedMessage,
+      () => isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) && hasAccess(),
+    );
+    if (!references.ok) return yield* restoreQueuedMessage(persistedMessage, references.message);
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: {
@@ -1044,7 +1062,7 @@ export function createThreadOutboxDelivery(): {
           ...serializeComposerMessageForServer(
             queuedMessage.text,
             uploadedComposerContext(
-              queuedMessage.context,
+              references.context,
               queuedMessage.attachments,
               prepared.attachments,
             ),
@@ -1218,6 +1236,12 @@ export function createThreadOutboxDelivery(): {
         startFromOrigin: false,
       };
     }
+    // A new thread's references are granted before it starts, as a draft's are on the desktop.
+    const references = yield* grantReferencesFor(
+      queuedMessage,
+      () => isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) && hasAccess(),
+    );
+    if (!references.ok) return yield* restoreQueuedMessage(persistedMessage, references.message);
     launchedCreations.set(persistedMessage.messageId, { revision: deliveryRevision, workspace });
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
@@ -1232,7 +1256,7 @@ export function createThreadOutboxDelivery(): {
         ...serializeComposerMessageForServer(
           trimMessageText(queuedMessage.text),
           uploadedComposerContext(
-            queuedMessage.context,
+            references.context,
             queuedMessage.attachments,
             prepared.attachments,
           ),

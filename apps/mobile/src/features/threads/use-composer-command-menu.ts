@@ -268,6 +268,7 @@ export function useComposerCommandMenu({
   projects = EMPTY_PROJECTS,
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
+  referenceableEnvironments = NO_LINKED_ENVIRONMENTS,
   currentThreadId = null,
   projectCwd,
   pullRequestProjectId = null,
@@ -294,6 +295,8 @@ export function useComposerCommandMenu({
   readonly environments?: ReadonlyArray<ComposerEnvironmentCandidate>;
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
   readonly linkedEnvironments?: ReadonlyMap<EnvironmentId, string>;
+  /** Other machines whose threads this one can reference live, by name: offered too. */
+  readonly referenceableEnvironments?: ReadonlyMap<EnvironmentId, string>;
   readonly currentThreadId?: ThreadId | null;
   readonly projectCwd: string | null;
   readonly pullRequestProjectId?: ProjectId | null;
@@ -373,7 +376,9 @@ export function useComposerCommandMenu({
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
-    trigger?.kind === "path" && environmentId ? [environmentId, ...linkedEnvironments.keys()] : [],
+    trigger?.kind === "path" && environmentId
+      ? [environmentId, ...linkedEnvironments.keys(), ...referenceableEnvironments.keys()]
+      : [],
     trigger?.kind === "path" ? trigger.query : "",
     { titlesOnly: true },
   );
@@ -543,6 +548,7 @@ export function useComposerCommandMenu({
               shells: threadShells,
               environmentId,
               linkedEnvironments,
+              referenceableEnvironments,
               excludeThreadId: currentThreadId,
               query: trigger.query,
               now,

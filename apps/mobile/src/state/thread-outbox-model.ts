@@ -73,6 +73,11 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   compactBeforeSend: Schema.optional(Schema.Boolean),
   freshContext: Schema.optional(Schema.Boolean),
   planFirst: Schema.optional(Schema.Literal(true)),
+  threadReferences: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, title: Schema.String }),
+    ),
+  ),
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
   creation: Schema.optional(QueuedThreadCreationSchema),
@@ -117,6 +122,15 @@ export interface QueuedThreadMessage {
   readonly freshContext?: boolean;
   /** Plan first: the turn plans in plan mode, then another carries the plan out (Noli's prewalk). */
   readonly planFirst?: true;
+  /**
+   * Threads on machines the destination can't read. Each gets a live grant just before the send,
+   * as the desktop's composer issues them; a failed grant hands the message back.
+   */
+  readonly threadReferences?: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly title: string;
+  }>;
   readonly creation?: QueuedThreadCreation;
   readonly createdAt: string;
 }

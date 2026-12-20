@@ -57,7 +57,8 @@ import {
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
+import { messageThreadReferences } from "../../lib/thread-references";
+import { readServesThreadReferences } from "../../state/thread-references";
 
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
@@ -689,12 +690,14 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(gt`Too much context`, contextBlockReason);
       return null;
     }
-    const strandedThread = threadContextsOutsideEnvironment({
+    // A thread on another machine goes with a live grant where both machines serve references.
+    const strandedThread = messageThreadReferences({
+      environmentId: selectedProject.environmentId,
       text: draft.text,
       records: draft.context?.records ?? [],
-      environmentId: selectedProject.environmentId,
       linkedEnvironments: flow.linkedEnvironments,
-    })[0];
+      serves: readServesThreadReferences,
+    }).blocked;
     if (strandedThread) {
       const owner = flow.environments.find(
         (environment) => environment.environmentId === strandedThread.environmentId,

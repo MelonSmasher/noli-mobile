@@ -12441,5 +12441,20 @@
   "dc384c441b973a26": "Account order",
   "28c0b99ec0058cd3": "Account weight",
   "12b8e144d5c412b7": "Automatic",
-  "2257cf88c274374d": "Account"
+  "2257cf88c274374d": "Account",
+  "857948805979d810": "the other machine",
+  "9010093e0e6232f6": "That machine refused access to this thread.",
+  "3243babe23142af5": "The machine or its Mesh connection did not answer.",
+  "6d6c381c271d8fc2": "Update Noli on both machines and turn on Noli Mesh.",
+  "ba8fdcde9674efc4": "Too many live references are in progress. Try again shortly.",
+  "1055a662e6794235": "The conversation changed before access was granted.",
+  "fd77a7999d7223fb": ["Couldn't authorize ", ["title"], " on ", ["machine"]],
+  "bbaa4ae4c035716d": "Live access is pending until this message is sent",
+  "f76b05311e82fd3e": "Live read access is available",
+  "f41e5497844092b6": "Live access was revoked",
+  "fcc0bbf9778eff42": "Live access expired",
+  "e76b32ba7c1949a0": "Live access is unavailable",
+  "77197d669e96cf98": "Live access",
+  "20bccd2f2ce30845": "Revoke live access",
+  "ba0b22698dcfc325": ["Update ", ["machine"], " to reference its threads"]
 }
