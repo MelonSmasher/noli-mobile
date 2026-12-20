@@ -90,6 +90,23 @@ describe("redirects", () => {
     });
   });
 
+  it.each([
+    ["an answer from another host, not marked redirected", `${EVIL}/package.vsix`, false],
+    ["an answer marked redirected, from the host it asked", undefined, true],
+  ] as const)("refuses %s", async (_case, answeredUrl, redirected) => {
+    const { network } = web(await nightPages());
+    const client = {
+      ...network.platform,
+      fetch: async (url: string, init: Parameters<typeof network.platform.fetch>[1]) => {
+        const { headers, body } = await network.platform.fetch(url, init);
+        return { ok: true, status: 200, headers, body, url: answeredUrl ?? url, redirected };
+      },
+    };
+    await expect(installTheme(createOpenVsxIo(client).host, listing)).rejects.toMatchObject({
+      code: "destination",
+    });
+  });
+
   it("follows Open VSX's redirect when the client marks the unfollowed 302 redirected (Android)", async () => {
     const { network } = web(await nightPages());
     const android = {

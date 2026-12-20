@@ -19,6 +19,25 @@ describe("an installed variant's colour roles", () => {
     for (const role of THEME_COLOR_ROLES) expect(colors[role], role).toMatch(HEX);
   });
 
+  it("uses a theme's own selection colours when they read, and falls back when they don't", () => {
+    const selection = (foreground: string) =>
+      installedPalette({
+        label: "Selection",
+        appearance: "dark",
+        colors: {
+          "editor.background": "#282a36",
+          "editor.foreground": "#f8f8f2",
+          "list.activeSelectionBackground": "#44475a",
+          "list.activeSelectionForeground": foreground,
+        },
+      }).colors;
+    expect(selection("#f8f8f2")).toMatchObject({
+      accentSurface: "#44475a",
+      accentSurfaceForeground: "#f8f8f2",
+    });
+    expect(selection("#4a4d5e").accentSurfaceForeground).not.toBe("#4a4d5e");
+  });
+
   it.each(VARIANTS)("%s keeps text readable on the surfaces it sits on", (_name, variant) => {
     const { colors } = installedPalette(variant);
     const readable: ReadonlyArray<readonly [string, string]> = [

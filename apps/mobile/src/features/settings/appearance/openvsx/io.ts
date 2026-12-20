@@ -63,12 +63,6 @@ async function discard(body: OpenVsxBody | null) {
   }
 }
 
-/**
- * GET with every redirect hop checked before it is requested. The native clients (OkHttp,
- * URLSession) follow redirects without asking, so they run with `redirect: "manual"`, and each
- * `Location` is followed here only when it is https on an Open VSX host, at most MAX_REDIRECTS
- * times. Any other redirect comes back as it came: a 3xx is not `ok`, so nothing off-host is asked.
- */
 function answeredFrom(url: string | undefined, target: URL): boolean {
   if (!url) return true;
   try {
@@ -79,6 +73,12 @@ function answeredFrom(url: string | undefined, target: URL): boolean {
   }
 }
 
+/**
+ * GET with every redirect hop checked before it is requested. The native clients (OkHttp,
+ * URLSession) follow redirects without asking, so they run with `redirect: "manual"`, and each
+ * `Location` is followed here only when it is https on an Open VSX host, at most MAX_REDIRECTS
+ * times. Any other redirect comes back as it came: a 3xx is not `ok`, so nothing off-host is asked.
+ */
 export async function openVsxFetch(
   platform: OpenVsxPlatform,
   url: string,
