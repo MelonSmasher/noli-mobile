@@ -4,11 +4,14 @@ const native = vi.hoisted(() => ({
   enabled: false,
   listeners: new Set<(enabled: boolean) => void>(),
   appState: new Set<(state: string) => void>(),
+  currentState: "active",
 }));
 
 vi.mock("react-native", () => ({
   AppState: {
-    currentState: "active",
+    get currentState() {
+      return native.currentState;
+    },
     addEventListener: (_event: string, listener: (state: string) => void) => {
       native.appState.add(listener);
       return { remove: () => native.appState.delete(listener) };
@@ -48,6 +51,16 @@ describe("returns from the background", () => {
     change("background");
     change("active");
     expect(onReturn).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a return when it starts listening in the background", () => {
+    native.currentState = "background";
+    const onReturn = vi.fn();
+    const unsubscribe = subscribeAppReturn(onReturn);
+    for (const listener of native.appState) listener("active");
+    expect(onReturn).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    native.currentState = "active";
   });
 });
 

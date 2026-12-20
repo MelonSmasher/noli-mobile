@@ -28,7 +28,11 @@ vi.mock("../lib/runtime", async () => {
 });
 
 import type { ResetSettings } from "../features/settings/resetSettings";
-import { createMobilePreferencesState, readRetryDelayMs } from "./preferences";
+import {
+  createMobilePreferencesState,
+  readRetryDelayMs,
+  readWhenNotInBackground,
+} from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 
@@ -372,6 +376,30 @@ describe("mobile preferences that can't be read", () => {
       registry.dispose();
     }),
   );
+
+  it("skips a read due in the background, not one due in a passing inactive state", () => {
+    let state = "active";
+    const due: Array<{ readonly ms: number; readonly run: () => void }> = [];
+    const after = readWhenNotInBackground(
+      () => state,
+      (run, ms) => {
+        due.push({ ms, run });
+        return () => undefined;
+      },
+    );
+    const read = vi.fn();
+    for (const [dueIn, reads] of [
+      ["active", 1],
+      ["inactive", 2],
+      ["background", 2],
+    ] as const) {
+      after(1_000, read);
+      state = dueIn;
+      due.at(-1)!.run();
+      expect(read).toHaveBeenCalledTimes(reads);
+    }
+    expect(due.map((timer) => timer.ms)).toEqual([1_000, 1_000, 1_000]);
+  });
 
   it("waits twice as long after each failed read, up to 15 seconds", () => {
     expect([1, 2, 3, 4, 5, 6, 20].map(readRetryDelayMs)).toEqual([

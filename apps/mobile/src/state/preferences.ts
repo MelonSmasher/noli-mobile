@@ -34,7 +34,10 @@ type PreferencesUpdate =
 export interface PreferencesReadRetry {
   /** The wait before the next read, after `failures` failed reads in a row. */
   readonly delayMs: (failures: number) => number;
-  /** Runs `read` once after `ms`, and returns what cancels it. */
+  /**
+   * Runs `read` after `ms`, and returns what cancels it. It may skip the read only in a state that
+   * `onReturn` is sure to read on leaving, or reads would stop for good.
+   */
   readonly after: (ms: number, read: () => void) => () => void;
   /** Calls `retry` each time the app comes back to the foreground; returns an unsubscribe. */
   readonly onReturn: (retry: () => void) => () => void;
@@ -220,16 +223,28 @@ export function readRetryDelayMs(failures: number): number {
   return Math.min(15_000, 1_000 * 2 ** (failures - 1));
 }
 
+const scheduleTimeout = (run: () => void, ms: number) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+
+/**
+ * A due read waits while the app is in the background: the return to the foreground reads anyway.
+ * Only the background: a passing "inactive" is no return, so a read skipped then would never come.
+ */
+export function readWhenNotInBackground(
+  appState: () => string | null | undefined,
+  schedule: (run: () => void, ms: number) => () => void = scheduleTimeout,
+): PreferencesReadRetry["after"] {
+  return (ms, read) =>
+    schedule(() => {
+      if (appState() !== "background") read();
+    }, ms);
+}
+
 const defaultReadRetry: PreferencesReadRetry = {
   delayMs: readRetryDelayMs,
-  // In the background a due read waits for the return to the foreground, which reads anyway. Only
-  // the background: a passing "inactive" is no return, so a read skipped then would never come.
-  after: (ms, read) => {
-    const timer = setTimeout(() => {
-      if (AppState.currentState !== "background") read();
-    }, ms);
-    return () => clearTimeout(timer);
-  },
+  after: readWhenNotInBackground(() => AppState.currentState),
   onReturn: (retry) => subscribeAppReturn(retry),
   reportAfter: 3,
   // The system alert: the app's own dialog host may not be mounted this early.

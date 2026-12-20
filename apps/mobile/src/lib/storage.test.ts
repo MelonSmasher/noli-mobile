@@ -278,6 +278,13 @@ describe("mobile connection storage", () => {
     mocks.setSecureStoreDeleteFailure("noli.preferences.fallback");
 
     await expect(loadPreferences()).resolves.toEqual({ baseFontSize: 17 });
+    // The load that found it older already overwrote it with the database's copy.
+    const overwritten = JSON.parse(mocks.getStoredValue("noli.preferences.fallback") ?? "") as {
+      readonly payload: string;
+      readonly updatedAt: number;
+    };
+    expect(JSON.parse(overwritten.payload)).toEqual({ baseFontSize: 17 });
+    expect(overwritten.updatedAt).toBe(10);
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({ baseFontSize: 19 });
 
     // The database becomes unreadable: the fallback stands in with the newest copy, not 15.
