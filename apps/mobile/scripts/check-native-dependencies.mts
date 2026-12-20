@@ -62,10 +62,15 @@ interface ManifestElement {
   readonly parent: ManifestElement | null;
   readonly depth: number;
   /** Each attribute by its local name: a string's text, or aapt2's raw value otherwise. */
-  readonly attributes: Map<string, { readonly text: string; readonly quoted: boolean }>;
+  readonly attributes: Map<
+    string,
+    { readonly text: string; readonly quoted: boolean; readonly android: boolean }
+  >;
   /** Local names given twice (in two namespaces, say), which would hide one value. */
   readonly repeated: Set<string>;
 }
+
+const ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android";
 
 /** The element tree of `aapt2 dump xmltree` output, nested by indentation. */
 export function manifestElements(xmltree: string): ManifestElement[] {
@@ -88,31 +93,43 @@ export function manifestElements(xmltree: string): ManifestElement[] {
       continue;
     }
     // Any namespace, or none: `A: <namespace>:<name>(<id>)=<value>`.
-    const attribute = /^\s*A: (?:\S+?:)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(line);
+    const attribute = /^\s*A: (?:(\S+?):)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
+      line,
+    );
     if (attribute && open.length > 0) {
       const node = open.at(-1)!;
-      const value = attribute[2]!;
+      const [, namespace, localName, value] = attribute as unknown as [
+        string,
+        string | undefined,
+        string,
+        string,
+      ];
       const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(value);
-      if (node.attributes.has(attribute[1]!)) node.repeated.add(attribute[1]!);
-      node.attributes.set(attribute[1]!, {
+      if (node.attributes.has(localName)) node.repeated.add(localName);
+      node.attributes.set(localName, {
         text: quoted ? quoted[1]! : value.replace(/\s*\(Raw: .*\)$/, "").trim(),
         quoted: quoted !== null,
+        android: namespace === ANDROID_NAMESPACE || namespace === "android",
       });
     }
   }
   return elements;
 }
 
-const nameOf = (node: ManifestElement | null) => node?.attributes.get("name")?.text;
+/** An attribute in the android namespace, the only one the system reads. */
+const androidValue = (node: ManifestElement, name: string) => {
+  const value = node.attributes.get(name);
+  return value?.android === true ? value.text : undefined;
+};
 
 /** The picker marker as expo-image-picker declares it: a disabled service, or its action. */
 function isPickerMarker(node: ManifestElement): boolean {
-  if (node.element === "service" && nameOf(node) === PICKER_MARKER) {
-    return node.attributes.get("enabled")?.text === "false";
+  if (node.element === "service" && androidValue(node, "name") === PICKER_MARKER) {
+    return androidValue(node, "enabled") === "false";
   }
   return (
     node.element === "action" &&
-    nameOf(node) === PICKER_MARKER_ACTION &&
+    androidValue(node, "name") === PICKER_MARKER_ACTION &&
     node.parent?.element === "intent-filter" &&
     node.parent.parent !== null &&
     isPickerMarker(node.parent.parent)
@@ -199,7 +216,7 @@ const DENIED_SWIFT_PACKAGE =
 
 /** Each denied Swift package an Xcode project names, which a Podfile.lock never lists. */
 export function assessSwiftPackages(pbxproj: string): string[] {
-  return [...pbxproj.matchAll(/repositoryURL = "?([^";\s]+)"?;/g)]
+  return [...pbxproj.matchAll(/repositoryURL\s*=\s*"?([^";\s]+)"?\s*;/g)]
     .map((match) => match[1]!)
     .filter((url) => DENIED_SWIFT_PACKAGE.test(url))
     .map((url) => `Swift package ${url}`);

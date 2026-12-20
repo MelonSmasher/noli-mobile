@@ -97,6 +97,19 @@ describe("the merged manifest", () => {
     ).toEqual(['action permission="com.google.android.gms.permission.AD_ID"']);
   });
 
+  it("reads the picker marker's enabled flag only in the android namespace", () => {
+    expect(
+      assessManifest(
+        dump(
+          element(1, "application"),
+          element(2, "service"),
+          named(2, "com.google.android.gms.metadata.ModuleDependencies"),
+          [3, `A: enabled="false"`],
+        ),
+      ),
+    ).toEqual(['service name="com.google.android.gms.metadata.ModuleDependencies"']);
+  });
+
   it("allows Play services only as the disabled picker marker", () => {
     expect(assessManifest(dump(element(1, "application"), ...pickerMarker("true")))).toEqual([
       'service name="com.google.android.gms.metadata.ModuleDependencies"',
@@ -250,10 +263,12 @@ describe("Swift packages", () => {
       '    repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
       '    repositoryURL = "https://github.com/google/GoogleAppMeasurement.git";',
       "    repositoryURL = https://github.com/apple/swift-collections;",
+      '\trepositoryURL="https://github.com/google/app-check";',
     ].join("\n");
     expect(assessSwiftPackages(project)).toEqual([
       "Swift package https://github.com/firebase/firebase-ios-sdk",
       "Swift package https://github.com/google/GoogleAppMeasurement.git",
+      "Swift package https://github.com/google/app-check",
     ]);
   });
 });
