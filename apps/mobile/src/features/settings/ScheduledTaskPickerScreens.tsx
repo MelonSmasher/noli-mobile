@@ -4,7 +4,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
 import { scheduledTaskDestinationRows } from "@noli/client-runtime/scheduled-task-destination";
 import { scheduledTaskWorktreeBaseRef } from "@noli/client-runtime/scheduled-task-worktree";
-import { trimAsciiWhitespace } from "@noli/contracts";
+import { trimAsciiWhitespace, type ProviderInstanceId } from "@noli/contracts";
 import { refSearchMatches } from "@noli/shared/git";
 import * as Haptics from "expo-haptics";
 import { useMemo, useState } from "react";
@@ -14,7 +14,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
-import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
+import {
+  buildAccountChoice,
+  buildModelOptions,
+  groupByProvider,
+  selectionOnAccount,
+} from "../../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
 import {
   useEnvironmentServerConfig,
@@ -64,6 +69,8 @@ export function ScheduledTaskModelPickerRouteScreen() {
   );
 
   if (!editor) return <MissingTaskDraft />;
+  // As in a thread's sheet: a task on a routed harness picks Automatic or one account.
+  const accountChoice = buildAccountChoice(config, selectedModel, undefined, projectId);
 
   return (
     <ThreadSettingsPickerScreen
@@ -107,6 +114,29 @@ export function ScheduledTaskModelPickerRouteScreen() {
             : current,
         )
       }
+      {...(accountChoice
+        ? {
+            accountChoice: {
+              choice: accountChoice,
+              onPick: (instanceId: ProviderInstanceId) =>
+                setEditor((current) => {
+                  const selection = current?.draft.modelSelection
+                    ? selectionOnAccount(config, current.draft.modelSelection, instanceId)
+                    : null;
+                  return current && selection
+                    ? {
+                        ...current,
+                        draft: {
+                          ...current.draft,
+                          modelSelection: selection,
+                          modelSelectionIsExplicit: true,
+                        },
+                      }
+                    : current;
+                }),
+            },
+          }
+        : {})}
       runtimeMode={editor.draft.runtimeMode}
       onUpdateRuntimeMode={(runtimeMode) =>
         setEditor((current) =>

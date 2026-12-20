@@ -14,6 +14,7 @@ import type {
   ServerConfig as NoliServerConfig,
 } from "@noli/contracts";
 import {
+  accountIdOfInstance,
   isAutoModelSelection,
   isManagedDriverAllowed,
   isProviderDriverKind,
@@ -24,6 +25,13 @@ import {
   getProviderOptionDescriptors,
 } from "@noli/shared/model";
 import { resolveModelShortName } from "@noli/client-runtime/provider-clients";
+import {
+  accountChoiceFor,
+  pickerProviders,
+  routesAccounts,
+  selectionOnInstance,
+  type AccountChoice,
+} from "./any-account-picker";
 import { resolveProvidersForCwd } from "@noli/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@noli/client-runtime/state/unstarted-thread-model";
 
@@ -416,14 +424,15 @@ export function buildModelOptions(
   return options;
 }
 
-function computeModelOptions(
+/**
+ * Whether a picker offers a provider's models: it matches the thread's locked provider, the
+ * policy and the project allow it, it is installed and signed in, and it is available.
+ */
+function offeredProvider(
   config: NoliServerConfig | null | undefined,
-  fallbackModelSelection: ModelSelection | null,
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
-  includeHidden: boolean,
-): ReadonlyArray<ModelOption> {
-  const options = new Map<string, ModelOption>();
+): (provider: NoliServerConfig["providers"][number]) => boolean {
   const lockedProvider = config?.providers.find(
     (provider) => provider.instanceId === providerInstanceId,
   );
@@ -434,6 +443,58 @@ function computeModelOptions(
     if (groupKey) return provider.continuation?.groupKey === groupKey;
     return provider.driver !== "antigravity";
   };
+  return (provider) =>
+    // An account turned off can't run, whatever its project settings say.
+    (accountIdOfInstance(provider.instanceId) === undefined || provider.enabled) &&
+    matchesLockedProvider(provider) &&
+    !isDriverDisallowed(config, provider.driver) &&
+    isProviderEnabledForProject(config, provider, projectId) &&
+    provider.installed &&
+    provider.auth.status !== "unauthenticated" &&
+    !(provider.driver === "antigravity" && provider.availability === "unavailable");
+}
+
+/**
+ * The model sheet's Account choice for a selection, as the desktop's: an account or Automatic is
+ * offered where the picker would offer its models, under the same lock, policy and project.
+ */
+export function buildAccountChoice(
+  config: NoliServerConfig | null | undefined,
+  selection: ModelSelection | null,
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+): AccountChoice | null {
+  if (!config) return null;
+  const isOffered = offeredProvider(config, providerInstanceId, projectId);
+  return accountChoiceFor(config.providers, selection, (instanceId) => {
+    const provider = config.providers.find((candidate) => candidate.instanceId === instanceId);
+    if (provider === undefined || !isOffered(provider)) return false;
+    // The same models a pick chooses among: an account that hides all of them has none to offer.
+    const hidden = new Set(config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels);
+    return provider.models.some((model) => model.isCustom === true || !hidden.has(model.slug));
+  });
+}
+
+/** The selection an Account pick makes, choosing among the models the account shows. */
+export function selectionOnAccount(
+  config: NoliServerConfig | null | undefined,
+  selection: ModelSelection,
+  instanceId: ModelSelection["instanceId"],
+): ModelSelection | null {
+  if (!config) return null;
+  const hidden = new Set(config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels);
+  return selectionOnInstance(config.providers, selection, instanceId, hidden);
+}
+
+function computeModelOptions(
+  config: NoliServerConfig | null | undefined,
+  fallbackModelSelection: ModelSelection | null,
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+  includeHidden: boolean,
+): ReadonlyArray<ModelOption> {
+  const options = new Map<string, ModelOption>();
+  const isOffered = offeredProvider(config, providerInstanceId, projectId);
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
     const configValue = config?.settings?.providerInstances[instanceId]?.config;
     if (configValue === null || typeof configValue !== "object") return undefined;
@@ -444,11 +505,17 @@ function computeModelOptions(
         ? agentId.trim() || undefined
         : undefined;
   };
-  const badgeEntries = (config?.providers ?? []).map((provider) => ({
+  const badgeEntryOf = (provider: NoliServerConfig["providers"][number]) => ({
     driverKind: provider.driver,
     enabled: provider.enabled,
     acpRegistryAgentId: registryAgentId(provider.instanceId),
-  }));
+  });
+  const badgeEntries = (config?.providers ?? []).map(badgeEntryOf);
+  // As the desktop's `pickerShowsInstanceBadge`: a harness's accounts don't make its own entry
+  // need a badge, as only a picked account shows beside it.
+  const nonAccountBadgeEntries = (config?.providers ?? [])
+    .filter((provider) => accountIdOfInstance(provider.instanceId) === undefined)
+    .map(badgeEntryOf);
   const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
     const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
     const instance = config?.settings?.providerInstances[instanceId];
@@ -471,25 +538,27 @@ function computeModelOptions(
           acpRegistryAgentId: registryAgentId(instanceId),
           enabled: snapshot?.enabled ?? instance?.enabled ?? false,
         },
-        badgeEntries,
+        accountIdOfInstance(instanceId) === undefined ? nonAccountBadgeEntries : badgeEntries,
       ),
     };
   };
 
-  for (const provider of config?.providers ?? []) {
-    if (
-      !matchesLockedProvider(provider) ||
-      isDriverDisallowed(config, provider.driver) ||
-      !isProviderEnabledForProject(config, provider, projectId) ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      (provider.driver === "antigravity" && provider.availability === "unavailable")
-    ) {
-      continue;
-    }
+  // A routed harness is offered once, as on the desktop; an account shows only when it is picked.
+  const offered = pickerProviders(
+    config?.providers ?? [],
+    fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
+    (provider) => isOffered(provider) && provider.models.length > 0,
+  );
+  for (const provider of offered) {
+    if (!isOffered(provider)) continue;
 
     const providerLabel = providerDisplayLabel(provider);
-    const providerBadge = providerBadgeFor(provider.instanceId);
+    const snapshotBadge = providerBadgeFor(provider.instanceId);
+    // The "Any … account" entry goes by the harness's plain name, here as in its group.
+    const providerBadge =
+      snapshotBadge && routesAccounts(provider)
+        ? { ...snapshotBadge, displayName: providerLabel }
+        : snapshotBadge;
     const updateRequired = provider.updateRequiredModels?.length
       ? {
           driver: provider.driver,
@@ -571,9 +640,11 @@ function computeModelOptions(
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
       const providerDriver =
         provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
+      // The "Any … account" entry goes by the harness's plain name here too.
+      const routed = provider !== undefined && routesAccounts(provider);
       const providerLabel = providerDisplayLabel({
         driver: providerDriver,
-        displayName: provider?.displayName ?? instanceConfig?.displayName,
+        displayName: routed ? undefined : (provider?.displayName ?? instanceConfig?.displayName),
         instanceId: fallbackModelSelection.instanceId,
       });
       const shortName = model
@@ -588,7 +659,10 @@ function computeModelOptions(
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,
         providerDriver,
-        providerBadge: providerBadgeFor(fallbackModelSelection.instanceId),
+        providerBadge: (() => {
+          const badge = providerBadgeFor(fallbackModelSelection.instanceId);
+          return badge && routed ? { ...badge, displayName: providerLabel } : badge;
+        })(),
         isDefault: false,
         isLegacy: model?.isLegacy === true,
         ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||

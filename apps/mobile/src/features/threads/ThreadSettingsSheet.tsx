@@ -66,6 +66,8 @@ import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
+  buildAccountChoice,
+  selectionOnAccount,
   buildModelOptions,
   groupByProvider,
   serverConfigForCwd,
@@ -93,6 +95,8 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { leavePlanFirstForModelPick, selectThreadModel } from "../../state/thread-model-selection";
+import { Menu } from "../../components/ui/Menu";
+import type { AccountChoice } from "../../lib/any-account-picker";
 import {
   armPlanFirst,
   canSendPlanFirst,
@@ -337,6 +341,11 @@ type ThreadSettingsSessionProps = {
   readonly planFirst?: PlanFirstChoice;
   /** A pick for a setting rather than a turn: the model only, with no options or runtime. */
   readonly modelOnly?: boolean;
+  /** Automatic or one account, on a harness routed across accounts; applied at once. */
+  readonly accountChoice?: {
+    readonly choice: AccountChoice;
+    readonly onPick: (instanceId: ProviderInstanceId) => void;
+  };
 };
 
 /** Auto: it chooses a model and effort for a new thread's first message. */
@@ -402,6 +411,8 @@ type ThreadSettingsSessionValue = {
   readonly setPlanFirst: (armed: boolean) => void;
   /** A pick for a setting: no runtime row and no catalog management. */
   readonly modelOnly: boolean;
+  /** Null while a pressed model is pending, or where the harness has no accounts to choose. */
+  readonly accountChoice: ThreadSettingsSessionProps["accountChoice"] | null;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -799,6 +810,8 @@ function ThreadSettingsSessionProvider(
     planFirst,
     setPlanFirst,
     modelOnly: props.modelOnly === true,
+    // A pressed model would replace the pick on Save, so the choice waits for it.
+    accountChoice: pendingModel === null ? (props.accountChoice ?? null) : null,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -1171,7 +1184,19 @@ function ThreadSettingsOptionsItem(props: {
   const m = useMessages();
   const session = useThreadSettingsSession();
   const showsOptions =
-    !session.modelOnly || session.displayedDescriptors.length > 0 || session.planFirst !== null;
+    !session.modelOnly ||
+    session.displayedDescriptors.length > 0 ||
+    session.planFirst !== null ||
+    session.accountChoice !== null;
+  const accountChoice = session.accountChoice;
+  const automaticLabel = gt({
+    context: "account choice where the schedule picks an account for each turn",
+  })`Automatic`;
+  const accountLabel = gt({ context: "which account of a provider runs the thread" })`Account`;
+  const currentAccountLabel =
+    accountChoice?.choice.accounts.find(
+      (account) => account.instanceId === accountChoice.choice.current,
+    )?.label ?? automaticLabel;
 
   return (
     <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
@@ -1233,6 +1258,60 @@ function ThreadSettingsOptionsItem(props: {
                 </Animated.View>
               );
             })}
+            {accountChoice ? (
+              <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
+                <Menu
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={`${accountLabel}, ${currentAccountLabel}`}
+                  title={accountLabel}
+                  actions={[
+                    {
+                      id: accountChoice.choice.automatic,
+                      title: automaticLabel,
+                      attributes: { disabled: accountChoice.choice.automaticDisabled },
+                      state:
+                        accountChoice.choice.current === accountChoice.choice.automatic
+                          ? "on"
+                          : "off",
+                    },
+                    ...accountChoice.choice.accounts.map((account) => ({
+                      id: account.instanceId,
+                      title: account.label,
+                      state: (account.instanceId === accountChoice.choice.current
+                        ? "on"
+                        : "off") as "on" | "off",
+                      attributes: { disabled: account.disabled },
+                    })),
+                  ]}
+                  onPressAction={({ nativeEvent }) => {
+                    const picked = [
+                      ...(accountChoice.choice.automaticDisabled
+                        ? []
+                        : [accountChoice.choice.automatic]),
+                      ...accountChoice.choice.accounts
+                        .filter((account) => !account.disabled)
+                        .map((account) => account.instanceId),
+                    ].find((instanceId) => instanceId === nativeEvent.event);
+                    if (picked !== undefined && picked !== accountChoice.choice.current) {
+                      accountChoice.onPick(picked);
+                      // The picked entry replaces the one the list is filtered to, as the desktop's
+                      // tab follows it; a filter on another provider stays.
+                      if (session.providerFilter === accountChoice.choice.current) {
+                        session.setProviderFilter(picked);
+                      }
+                    }
+                  }}
+                >
+                  <DisclosureRow
+                    label={accountLabel}
+                    value={currentAccountLabel}
+                    isLast={session.modelOnly && session.planFirst === null}
+                    onPress={() => undefined}
+                  />
+                </Menu>
+              </Animated.View>
+            ) : null}
             {session.planFirst ? (
               <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
                 <SwitchRow
@@ -1782,6 +1861,14 @@ export function ExistingThreadSettingsRouteScreen({
     draftKey === threadKey &&
     !onAuto &&
     planFirstOffered(modelSelection.instanceId, prewalkFrom, providers);
+  const accountChoice = onAuto
+    ? null
+    : buildAccountChoice(
+        serverConfig,
+        modelSelection,
+        lockedProviderInstanceId,
+        selectedThread.projectId,
+      );
 
   return (
     <ThreadSettingsPickerScreen
@@ -1792,6 +1879,30 @@ export function ExistingThreadSettingsRouteScreen({
       cwd={selectedThreadCwd}
       {...(onAuto ? {} : { providerInstanceId: modelSelection.instanceId })}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
+      {...(accountChoice
+        ? {
+            accountChoice: {
+              choice: accountChoice,
+              // A pick of an account, as on the desktop: the same model there, at once.
+              onPick: (instanceId: ProviderInstanceId) => {
+                const picked = selectionOnAccount(serverConfig, modelSelection, instanceId);
+                if (picked === null) return;
+                // A pick that lands on another model brings back that model's options, as a model pick does.
+                const selection =
+                  picked.model === modelSelection.model
+                    ? picked
+                    : withRememberedModelOptions(picked);
+                rememberModelOptions(
+                  selection.instanceId,
+                  selection.model,
+                  selection.options ?? [],
+                );
+                updateModelSelection(selection);
+                leavePlanFirstForModelPick(route.params, structure?.projection.runs ?? []);
+              },
+            },
+          }
+        : {})}
       {...(offersPlanFirst
         ? {
             planFirst: {
@@ -1862,6 +1973,7 @@ export function NewTaskThreadSettingsRouteScreen() {
         ? { autoModel: { picked: flow.autoModel.picked, onPick: flow.autoModel.pick } }
         : {})}
       {...(flow.planFirst ? { planFirst: flow.planFirst } : {})}
+      {...(flow.accountChoice ? { accountChoice: flow.accountChoice } : {})}
       onClose={() => navigation.goBack()}
     />
   );
