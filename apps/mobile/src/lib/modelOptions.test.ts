@@ -12,6 +12,7 @@ import {
 } from "@noli/contracts";
 
 import {
+  buildAccountChoice,
   buildModelOptions,
   describeUnavailableModelSelection,
   groupByProvider,
@@ -478,5 +479,38 @@ describe("synchronized mobile model visibility", () => {
         detail: "Example Corp's policy does not allow the Claude provider. Choose another model.",
       });
     });
+  });
+});
+
+describe("the Account choice on a server config", () => {
+  it("doesn't offer an account that hides every model, as a pick there has none to take", () => {
+    const anyClaude = ProviderInstanceId.make("claudeAgent");
+    const work = ProviderInstanceId.make("account-00000000-0000-4000-8000-00000000000a");
+    const personal = ProviderInstanceId.make("account-00000000-0000-4000-8000-00000000000b");
+    const account = (instanceId: ProviderInstanceId, displayName: string) => ({
+      instanceId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      displayName,
+      enabled: true,
+      installed: true,
+      auth: { status: "authenticated" },
+      models: [{ slug: "opus", name: "Opus", isDefault: true }],
+    });
+    const config = {
+      providers: [
+        account(anyClaude, "Any Claude account"),
+        account(work, "Work"),
+        account(personal, "Personal"),
+      ],
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerModelPreferences: { [personal]: { hiddenModels: ["opus"], modelOrder: [] } },
+      },
+    } as unknown as ServerConfig;
+    const choice = buildAccountChoice(config, { instanceId: work, model: "opus" }, undefined, null);
+    expect(choice?.accounts.map((entry) => [entry.label, entry.disabled])).toEqual([
+      ["Work", false],
+      ["Personal", true],
+    ]);
   });
 });

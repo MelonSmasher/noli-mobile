@@ -1295,8 +1295,11 @@ function ThreadSettingsOptionsItem(props: {
                     ].find((instanceId) => instanceId === nativeEvent.event);
                     if (picked !== undefined && picked !== accountChoice.choice.current) {
                       accountChoice.onPick(picked);
-                      // The picked entry replaces the filtered one, as the desktop's tab follows it.
-                      if (session.providerFilter !== null) session.setProviderFilter(picked);
+                      // The picked entry replaces the one the list is filtered to, as the desktop's
+                      // tab follows it; a filter on another provider stays.
+                      if (session.providerFilter === accountChoice.choice.current) {
+                        session.setProviderFilter(picked);
+                      }
                     }
                   }}
                 >

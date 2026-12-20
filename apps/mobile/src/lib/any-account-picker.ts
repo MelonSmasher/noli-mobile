@@ -126,7 +126,10 @@ export function selectionOnInstance(
 ): ModelSelection | null {
   const target = providers.find((provider) => provider.instanceId === instanceId);
   if (target === undefined) return null;
-  const shown = target.models.filter((candidate) => !hiddenSlugs.has(candidate.slug));
+  // As the list: a custom model always shows, whatever the hidden list says.
+  const shown = target.models.filter(
+    (candidate) => candidate.isCustom === true || !hiddenSlugs.has(candidate.slug),
+  );
   const model =
     shown.find((candidate) => candidate.slug === selection.model) ??
     shown.find((candidate) => candidate.isDefault === true) ??

@@ -444,6 +444,8 @@ function offeredProvider(
     return provider.driver !== "antigravity";
   };
   return (provider) =>
+    // An account turned off can't run, whatever its project settings say.
+    (accountIdOfInstance(provider.instanceId) === undefined || provider.enabled) &&
     matchesLockedProvider(provider) &&
     !isDriverDisallowed(config, provider.driver) &&
     isProviderEnabledForProject(config, provider, projectId) &&
@@ -469,7 +471,7 @@ export function buildAccountChoice(
     if (provider === undefined || !isOffered(provider)) return false;
     // The same models a pick chooses among: an account that hides all of them has none to offer.
     const hidden = new Set(config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels);
-    return provider.models.some((model) => !hidden.has(model.slug));
+    return provider.models.some((model) => model.isCustom === true || !hidden.has(model.slug));
   });
 }
 
@@ -545,7 +547,7 @@ function computeModelOptions(
   const offered = pickerProviders(
     config?.providers ?? [],
     fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
-    isOffered,
+    (provider) => isOffered(provider) && provider.models.length > 0,
   );
   for (const provider of offered) {
     if (!isOffered(provider)) continue;
