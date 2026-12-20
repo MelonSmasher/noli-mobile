@@ -264,3 +264,14 @@ export function pairingOwnership(cancel: (requestId: string) => void): PairingOw
     },
   };
 }
+
+/**
+ * How many comparison emoji go in a row at a text size (the font scale): six at the usual size,
+ * fewer as text grows, so a name such as "Strawberry" never breaks mid-word.
+ */
+export function comparisonColumns(fontScale: number): number {
+  if (fontScale <= 1.15) return 6;
+  if (fontScale <= 1.45) return 4;
+  if (fontScale <= 1.85) return 3;
+  return 2;
+}
