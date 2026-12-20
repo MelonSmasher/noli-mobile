@@ -154,9 +154,13 @@ class MeshForwarder(
     }
     try {
       closed.set(true)
-      // Wake both pumps: a read on either side ends, a write fails.
-      if (current !== NO_STREAM) current.shutdown()
-      closeQuietly(socket)
+      // Wake both pumps: a read on either side ends, a write fails. The socket closes even if
+      // the stream's shutdown fails, so the client is never left connected to nothing.
+      try {
+        if (current !== NO_STREAM) current.shutdown()
+      } finally {
+        closeQuietly(socket)
+      }
       if (current === NO_STREAM) streamReleased.set(true)
     } finally {
       // Whatever failed above, no other closer waits forever, and the transport lets go of it.

@@ -419,10 +419,11 @@ class TransportTest {
     }
     try {
       connectLoopback(transport.listeners().first().port).use { client ->
-        client.getOutputStream().write(1)
         assertTrue(revoked.await(5, TimeUnit.SECONDS))
         assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
         assertEquals("never dialled", 0, dialer.dials.count { it.forwarded })
+        // Closed by its own lane, before the paused revocation would have closed it.
+        assertNotNull(client.readToEnd())
       }
     } finally {
       resume.countDown()
@@ -1127,8 +1128,8 @@ class TransportTest {
         held += takePort(current)
         transport.afterRebindForTests = { transport.enterBackground() }
         assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
-        transport.afterRebindForTests = null
       }
+      transport.afterRebindForTests = null
       val (_, listeners) = transport.enterForeground(
         rebind = true,
         requestedAt = transport.currentEpoch
@@ -1136,6 +1137,7 @@ class TransportTest {
       assertNotEquals(port, listeners.first().port)
       assertEquals("the port JavaScript knows, not the one between", port, listeners.first().previousPort)
     } finally {
+      transport.afterRebindForTests = null
       held.forEach { it.close() }
     }
   }

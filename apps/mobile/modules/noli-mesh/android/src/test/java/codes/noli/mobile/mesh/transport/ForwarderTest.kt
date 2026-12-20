@@ -483,10 +483,11 @@ class ForwarderTest {
       }
     )
     try {
-      // Shutting the stream down throws: the close still finishes, and the transport hears of it.
+      // Shutting the stream down throws: the close still finishes, the transport hears of it,
+      // and the client's connection is closed.
       runCatching { forwarder.close() }
       assertTrue(closed.await(5, TimeUnit.SECONDS))
-      assertTrue(forwarder.isClosed)
+      assertNotNull(client.readToEnd())
       // A second close returns at once rather than waiting on one that never finished.
       val second = Thread { forwarder.close() }.apply {
         isDaemon = true
@@ -495,7 +496,7 @@ class ForwarderTest {
       second.join(5_000)
       assertFalse(second.isAlive)
     } finally {
-      // The throwing shutdown skipped closing the socket, and its read is waiting: both let go.
+      // Its read is waiting: let go.
       readsEnd.countDown()
       accepted.close()
       client.close()
