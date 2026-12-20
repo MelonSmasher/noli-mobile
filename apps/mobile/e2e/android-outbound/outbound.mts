@@ -265,7 +265,7 @@ interface Building {
   packets: number;
   bytesOut: number;
   bytesIn: number;
-  pieces: Array<{ time: number; out: number; in: number }>;
+  pieces: Array<{ time: number; out: number; in: number; tls: boolean }>;
   closes: number[];
 }
 
