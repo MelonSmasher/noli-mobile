@@ -1006,9 +1006,13 @@ export function createThreadOutboxDelivery(): {
       );
       return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
     }
+    // Auto can settle on the thread's model while the attachments upload.
+    const settledThread = isAutoModelSelection(settings.modelSelection)
+      ? findThread(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), queuedMessage)
+      : undefined;
     const sendSettings = resolveQueuedThreadSettings(
       queuedMessage,
-      settings,
+      settledThread ? { ...settings, modelSelection: settledThread.modelSelection } : settings,
       currentConfig.providers,
     );
     if (queuedMessage.compactBeforeSend === true) {
