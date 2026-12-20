@@ -12517,5 +12517,21 @@
     "”. Ta bort den eller byt tillbaka till ",
     ["owner"],
     " för att skicka."
-  ]
+  ],
+  "2c113312f00d1880": "den här tråden",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["Kunde inte stoppa ", ["name"]],
+  "96d7afe3cc320bd9": ["Kunde inte starta ", ["name"]],
+  "32906eedaf3f26c6": ["Stoppa ", ["name"]],
+  "c85769280573010d": ["Starta ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["och ", ["count"], " till"],
+  "42936f4f20eeba61": "körs",
+  "58196a38a2aa6223": "pausad",
+  "edb6cbfa9818abed": "skapad",
+  "c1b8447a44760005": "avslutad",
+  "9573c89ced78b9e0": "död",
+  "fed6ae5d55c7ba7a": "En Docker-begäran väntar på ditt svar i tråden.",
+  "fa94240acdc13887": "Nekad",
+  "106257ae43a893f4": "Starta"
 }

@@ -12464,5 +12464,21 @@
     "\". Remove it, or switch back to ",
     ["owner"],
     " to send."
-  ]
+  ],
+  "2c113312f00d1880": "this thread",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["Could not stop ", ["name"]],
+  "96d7afe3cc320bd9": ["Could not start ", ["name"]],
+  "32906eedaf3f26c6": ["Stop ", ["name"]],
+  "c85769280573010d": ["Start ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["and ", ["count"], " more"],
+  "42936f4f20eeba61": "running",
+  "58196a38a2aa6223": "paused",
+  "edb6cbfa9818abed": "created",
+  "c1b8447a44760005": "exited",
+  "9573c89ced78b9e0": "dead",
+  "fed6ae5d55c7ba7a": "A Docker request waits for your answer in the thread.",
+  "fa94240acdc13887": "Refused",
+  "106257ae43a893f4": "Start"
 }

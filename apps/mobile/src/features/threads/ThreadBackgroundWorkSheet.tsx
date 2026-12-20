@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import {
+  StackActions,
+  useIsFocused,
+  useNavigation,
+  type StaticScreenProps,
+} from "@react-navigation/native";
 import { scopeThreadRef } from "@noli/client-runtime/environment";
 import {
   presentPendingBackgroundWork,
@@ -22,6 +27,11 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { useAppActive } from "../../lib/appState";
+import { useEnvironmentServerConfig } from "../../state/entities";
+import { threadHasDocker, watchesThreadDocker } from "./thread-docker";
+import { ThreadDockerSection } from "./ThreadDockerSection";
+import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
 
 const KIND_LABELS = {
   subagent: msg("Subagent"),
@@ -58,6 +68,24 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     return { item, childThreadId: item.childThreadId ?? null, remoteChild };
   });
   const reach = useLinkedThreadReach(target.environmentId, rows);
+  // The thread's Docker, watched only while this sheet is on screen and the app open.
+  const servesDocker =
+    useEnvironmentServerConfig(target.environmentId)?.environment.capabilities.docker === true;
+  const dockerWatch = watchesThreadDocker({
+    servesDocker,
+    focused: useIsFocused(),
+    active: useAppActive(),
+  });
+  const dockerLane = useThreadDockerLane({
+    environmentId: target.environmentId,
+    threadId: target.threadId,
+    projectId: thread?.projectId ?? null,
+    watch: dockerWatch,
+  });
+  const dockerSignals = useThreadDockerSignals(servesDocker ? threadRef : null);
+  const latestRunId = thread?.latestRun?.runId ?? null;
+  const showsDocker =
+    servesDocker && threadHasDocker({ lane: dockerLane, signals: dockerSignals, latestRunId });
   const openThread = (child: SubagentThreadTarget, title: string) => {
     void Haptics.selectionAsync();
     if (child.linked !== undefined) {
@@ -81,9 +109,11 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
       {presentation === null ? (
-        <Text className="pt-6 text-center text-sm text-foreground-muted">
-          <T>Nothing running in the background.</T>
-        </Text>
+        showsDocker ? null : (
+          <Text className="pt-6 text-center text-sm text-foreground-muted">
+            <T>Nothing running in the background.</T>
+          </Text>
+        )
       ) : (
         rows.map((row) => {
           const { item } = row;
@@ -101,6 +131,17 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
           );
         })
       )}
+      {showsDocker ? (
+        <ThreadDockerSection
+          environmentId={target.environmentId}
+          threadId={target.threadId}
+          title={thread?.title ?? gt`this thread`}
+          latestRunId={latestRunId}
+          lane={dockerLane}
+          signals={dockerSignals}
+          watch={dockerWatch}
+        />
+      ) : null}
     </ScrollView>
   );
   return (

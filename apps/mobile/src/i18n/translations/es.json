@@ -12617,5 +12617,21 @@
     "\". Quítalo o vuelve a ",
     ["owner"],
     " para enviar."
-  ]
+  ],
+  "2c113312f00d1880": "este hilo",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["No se pudo detener ", ["name"]],
+  "96d7afe3cc320bd9": ["No se pudo iniciar ", ["name"]],
+  "32906eedaf3f26c6": ["Detener ", ["name"]],
+  "c85769280573010d": ["Iniciar ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["y ", ["count"], " más"],
+  "42936f4f20eeba61": "en ejecución",
+  "58196a38a2aa6223": "en pausa",
+  "edb6cbfa9818abed": "creado",
+  "c1b8447a44760005": "detenido",
+  "9573c89ced78b9e0": "muerto",
+  "fed6ae5d55c7ba7a": "Una solicitud de Docker espera tu respuesta en el hilo.",
+  "fa94240acdc13887": "Rechazado",
+  "106257ae43a893f4": "Iniciar"
 }

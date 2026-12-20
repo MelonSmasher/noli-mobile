@@ -13701,5 +13701,21 @@
     "\\\". Usuń go albo przełącz z powrotem na ",
     ["owner"],
     ", aby wysłać."
-  ]
+  ],
+  "2c113312f00d1880": "ten wątek",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["Nie udało się zatrzymać ", ["name"]],
+  "96d7afe3cc320bd9": ["Nie udało się uruchomić ", ["name"]],
+  "32906eedaf3f26c6": ["Zatrzymaj ", ["name"]],
+  "c85769280573010d": ["Uruchom ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["i jeszcze ", ["count"]],
+  "42936f4f20eeba61": "działa",
+  "58196a38a2aa6223": "wstrzymany",
+  "edb6cbfa9818abed": "utworzony",
+  "c1b8447a44760005": "zakończony",
+  "9573c89ced78b9e0": "martwy",
+  "fed6ae5d55c7ba7a": "Żądanie Dockera czeka na twoją odpowiedź w wątku.",
+  "fa94240acdc13887": "Odrzucono",
+  "106257ae43a893f4": "Uruchom"
 }

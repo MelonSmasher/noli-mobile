@@ -12645,5 +12645,21 @@
     " ». Retirez-le, ou revenez à ",
     ["owner"],
     " pour envoyer."
-  ]
+  ],
+  "2c113312f00d1880": "ce fil",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["Impossible d’arrêter ", ["name"]],
+  "96d7afe3cc320bd9": ["Impossible de démarrer ", ["name"]],
+  "32906eedaf3f26c6": ["Arrêter ", ["name"]],
+  "c85769280573010d": ["Démarrer ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["et ", ["count"], " de plus"],
+  "42936f4f20eeba61": "en cours",
+  "58196a38a2aa6223": "en pause",
+  "edb6cbfa9818abed": "créé",
+  "c1b8447a44760005": "arrêté",
+  "9573c89ced78b9e0": "mort",
+  "fed6ae5d55c7ba7a": "Une demande Docker attend votre réponse dans le fil.",
+  "fa94240acdc13887": "Refusé",
+  "106257ae43a893f4": "Démarrer"
 }

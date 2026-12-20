@@ -12632,5 +12632,21 @@
     "“ nicht lesen. Entferne es oder wechsle zum Senden zurück zu ",
     ["owner"],
     "."
-  ]
+  ],
+  "2c113312f00d1880": "diesen Thread",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": [["name"], " konnte nicht gestoppt werden"],
+  "96d7afe3cc320bd9": [["name"], " konnte nicht gestartet werden"],
+  "32906eedaf3f26c6": [["name"], " stoppen"],
+  "c85769280573010d": [["name"], " starten"],
+  "7bc43c90eacc0916": ["CPU ", ["percent"]],
+  "9bfb06fb47f757bb": ["und ", ["count"], " weitere"],
+  "42936f4f20eeba61": "läuft",
+  "58196a38a2aa6223": "pausiert",
+  "edb6cbfa9818abed": "erstellt",
+  "c1b8447a44760005": "beendet",
+  "9573c89ced78b9e0": "tot",
+  "fed6ae5d55c7ba7a": "Eine Docker-Anfrage wartet im Thread auf deine Antwort.",
+  "fa94240acdc13887": "Abgelehnt",
+  "106257ae43a893f4": "Starten"
 }

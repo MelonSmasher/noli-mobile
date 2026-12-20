@@ -12617,5 +12617,21 @@
     "\". Remova-a ou volte para ",
     ["owner"],
     " para enviar."
-  ]
+  ],
+  "2c113312f00d1880": "este thread",
+  "728fadc57397d9ce": "Docker",
+  "2ad3b92f76019900": ["Não foi possível parar ", ["name"]],
+  "96d7afe3cc320bd9": ["Não foi possível iniciar ", ["name"]],
+  "32906eedaf3f26c6": ["Parar ", ["name"]],
+  "c85769280573010d": ["Iniciar ", ["name"]],
+  "7bc43c90eacc0916": ["cpu ", ["percent"]],
+  "9bfb06fb47f757bb": ["e mais ", ["count"]],
+  "42936f4f20eeba61": "em execução",
+  "58196a38a2aa6223": "pausado",
+  "edb6cbfa9818abed": "criado",
+  "c1b8447a44760005": "encerrado",
+  "9573c89ced78b9e0": "morto",
+  "fed6ae5d55c7ba7a": "Uma solicitação do Docker aguarda sua resposta no thread.",
+  "fa94240acdc13887": "Recusado",
+  "106257ae43a893f4": "Iniciar"
 }
