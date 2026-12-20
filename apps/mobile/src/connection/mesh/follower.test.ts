@@ -3000,6 +3000,28 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect("shows a machine's denial again over a verdict the connection reached since", () =>
+    run(
+      fake({ descriptor: () => Promise.reject(nativeFailure("denied")), dedupes: true }),
+      stored(),
+      ({ follower, snapshots, changes, entries, refuse }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          yield* refuse(envA);
+          yield* until(changes, `refuse ${envA}`);
+          // Denied again: the connection's verdict is cleared, and the registry, which skips a
+          // snapshot it has applied, is given one without the denial before the denial itself.
+          yield* follower.retry(envA);
+          yield* until(changes, `clear ${envA}`);
+          yield* until(changes, "reconcile");
+          yield* until(changes, "reconcile");
+          expect((yield* SubscriptionRef.get(entries)).get(envA)?.unsupportedReason).toMatch(
+            /no longer accepts this device/,
+          );
+        }),
+    ),
+  );
+
   it.effect("connects a machine whose new name could not be saved", () =>
     run(
       fake({
@@ -3568,7 +3590,7 @@ describe("the Mesh route follower", () => {
           machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
           retired: [{ instanceId: A, environmentId: envB, label: "Studio" }],
         },
-        ({ follower, changes, stored: current }) =>
+        ({ follower, changes, installs, stored: current }) =>
           Effect.gen(function* () {
             yield* until(changes, `resume ${envA}`);
             skipping = false;
@@ -3579,6 +3601,11 @@ describe("the Mesh route follower", () => {
             // Neither is removed before it is marked, so both leave the record, data and all.
             expect(current()).toEqual({ machines: [], retired: [] });
             expect([...cleaned].sort()).toEqual([envA, envB].sort());
+            // The machine stays registered as itself until it goes, so its own credential goes.
+            const held = [...(yield* Queue.takeAll(installs))].map((each) => each.get(envA));
+            expect(
+              held.filter((entry) => entry?.connectionId.startsWith("mesh-retired:") === true),
+            ).toEqual([]);
           }),
       );
     },

@@ -325,10 +325,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const setDocument = (next: MeshMachinesDocument) =>
     Ref.set(document, next).pipe(
       Effect.andThen(
-        SubscriptionRef.update(forgetting, (current) => {
+        SubscriptionRef.updateSome(forgetting, (current) => {
           const listed = new Set(forgettingOf(next).map((binding) => binding.environmentId));
           const same = listed.size === current.size && [...listed].every((id) => current.has(id));
-          return same ? current : listed;
+          return same ? Option.none() : Option.some(listed);
         }),
       ),
     );
@@ -566,20 +566,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
     );
 
-  /** The whole snapshot: every stored machine and retired binding, and `also`. */
-  const snapshotOf = Effect.fnUntraced(function* (also: ReadonlyArray<RetiredBinding> = []) {
-    const current = yield* Ref.get(document);
-    const all = yield* Ref.get(routes);
-    return [
-      ...current.machines.map((machine) =>
-        machineRegistration(machine, all.get(machine.instanceId) ?? EMPTY_ROUTE),
-      ),
-      ...[...current.retired, ...also].map(retiredRegistration),
-    ];
-  });
-
-  /** The snapshot with one machine's verdict left out. */
-  const snapshotWithoutVerdict = Effect.fnUntraced(function* (instanceId: string) {
+  /**
+   * The whole snapshot: every stored machine and retired binding, and `also`; `withoutVerdictOf`
+   * names a machine whose verdict is left out.
+   */
+  const snapshotOf = Effect.fnUntraced(function* (
+    also: ReadonlyArray<RetiredBinding> = [],
+    withoutVerdictOf?: string,
+  ) {
     const current = yield* Ref.get(document);
     const all = yield* Ref.get(routes);
     return [
@@ -587,10 +581,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         const route = all.get(machine.instanceId) ?? EMPTY_ROUTE;
         return machineRegistration(
           machine,
-          machine.instanceId === instanceId ? { ...route, verdict: null } : route,
+          machine.instanceId === withoutVerdictOf ? { ...route, verdict: null } : route,
         );
       }),
-      ...current.retired.map(retiredRegistration),
+      ...[...current.retired, ...also].map(retiredRegistration),
     ];
   });
 
@@ -877,16 +871,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* applyLock.withPermits(1)(
       Effect.gen(function* () {
         const entry = (yield* SubscriptionRef.get(registry.entries)).get(machine.environmentId);
-        const own = machineRegistration(machine, {
-          ...(yield* routeOf(machine.instanceId)),
-          verdict,
-        });
-        if (
-          entry?.unsupportedReason !== undefined &&
-          entry.unsupportedReason !== own.unsupported?.reason
-        ) {
+        const before = yield* routeOf(machine.instanceId);
+        // Left alone only when it shows this machine's own verdict already, reason and skew: one
+        // the connection reached itself can read the same, and still outlives the registration's.
+        const shows = (unsupported: ReturnType<typeof machineRegistration>["unsupported"]) =>
+          unsupported !== undefined &&
+          entry?.unsupportedReason === unsupported.reason &&
+          JSON.stringify(entry.versionSkew) === JSON.stringify(unsupported.versionSkew);
+        const ours =
+          before.verdict !== null &&
+          shows(machineRegistration(machine, before).unsupported) &&
+          shows(machineRegistration(machine, { ...before, verdict }).unsupported);
+        if (entry?.unsupportedReason !== undefined && !ours) {
           yield* registry.setCompatibility(machine.environmentId, null).pipe(Effect.ignore);
-          yield* registry.reconcilePlatform(yield* snapshotWithoutVerdict(machine.instanceId));
+          yield* registry.reconcilePlatform(yield* snapshotOf([], machine.instanceId));
         }
         yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
         yield* applyHeld;
@@ -902,7 +900,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /**
    * Registers listed removals again, suspended, and marks those the registry took as being
    * removed, in one hold of the apply lock: no snapshot in between removes one unmarked. Only
-   * those the record still lists; answers which it marked.
+   * those the record still lists; answers which removals began (marked, or finished meanwhile).
    */
   const reattach = (bindings: ReadonlyArray<RetiredBinding>) =>
     applyLock.withPermits(1)(
@@ -915,15 +913,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               other.instanceId === binding.instanceId,
           ),
         );
-        const marked = new Set<EnvironmentId>();
-        if (still.length === 0) return marked;
+        // One the record no longer lists finished meanwhile: begun, and nothing to register.
+        const begun = new Set(
+          bindings
+            .filter((binding) => !still.includes(binding))
+            .map((binding) => binding.environmentId),
+        );
+        if (still.length === 0) return begun;
         yield* registry.reconcilePlatform(yield* snapshotOf(still));
         for (const binding of still) {
           if (!(yield* registered(binding.environmentId))) continue;
           removing.add(binding.environmentId);
-          marked.add(binding.environmentId);
+          begun.add(binding.environmentId);
         }
-        return marked;
+        return begun;
       }).pipe(Effect.uninterruptible),
     );
 
@@ -2204,11 +2207,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     chosen: (binding: RetiredBinding | StoredMachine) => boolean,
   ) {
     let moved: ReadonlyArray<RetiredBinding> = [];
+    let movedMachines: ReadonlyArray<StoredMachine> = [];
     const begun = new Set<EnvironmentId>();
     yield* applyLock.withPermits(1)(
       Effect.gen(function* () {
         yield* saveDocument((latest) => {
           moved = [...latest.machines, ...latest.retired].filter(chosen).map(asBinding);
+          movedMachines = latest.machines.filter(chosen);
           if (moved.length === 0) return latest;
           return withForgetting(
             {
@@ -2220,10 +2225,28 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           );
         });
         // As `markedRemoved`: those the registry does not hold are registered first, suspended,
-        // in a snapshot that keeps every one moved, so none is removed before it is marked.
+        // in a snapshot that keeps every one moved, so none is removed before it is marked. A
+        // machine it holds as itself stays so, so its removal clears its own credential.
         let unheld = false;
         for (const binding of moved) unheld ||= !(yield* registered(binding.environmentId));
-        if (unheld) yield* registry.reconcilePlatform(yield* snapshotOf(moved));
+        if (unheld) {
+          const held = yield* SubscriptionRef.get(registry.entries);
+          const all = yield* Ref.get(routes);
+          const kept = moved.map((binding) => {
+            const machine = movedMachines.find(
+              (other) =>
+                other.instanceId === binding.instanceId &&
+                other.environmentId === binding.environmentId,
+            );
+            const target = held.get(binding.environmentId)?.target;
+            return machine !== undefined &&
+              target?._tag === "BearerConnectionTarget" &&
+              target.connectionId === meshConnectionId(machine.instanceId)
+              ? machineRegistration(machine, all.get(machine.instanceId) ?? EMPTY_ROUTE)
+              : retiredRegistration(binding);
+          });
+          yield* registry.reconcilePlatform([...(yield* snapshotOf()), ...kept]);
+        }
         for (const binding of moved) {
           if (!(yield* registered(binding.environmentId))) continue;
           removing.add(binding.environmentId);

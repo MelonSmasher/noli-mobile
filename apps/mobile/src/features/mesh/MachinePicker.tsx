@@ -82,7 +82,7 @@ export function MachinePicker(props: {
             accessory={
               <Button
                 size="compact"
-                tone={machine.matches === null ? "primary" : "secondary"}
+                tone={machine.matches === null || machine.matchOnline ? "primary" : "secondary"}
                 label={gt`Pair`}
                 accessibilityLabel={gt`Pair with ${{ machine: machine.name }}`}
                 disabled={commands.busy !== null}
