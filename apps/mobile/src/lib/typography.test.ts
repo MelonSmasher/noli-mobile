@@ -12,10 +12,14 @@ describe("androidHyphenation", () => {
     expect(androidHyphenation("font-mono text-xs")).toBe("none");
     expect(androidHyphenation("text-2xs font-chrome")).toBe("none");
     expect(androidHyphenation("font-chrome")).toBe("none");
+    expect(androidHyphenation("text-sm android:font-mono")).toBe("none");
+    expect(androidHyphenation("font-chrome-medium text-chrome")).toBe("none");
+    expect(androidHyphenation("font-chrome-bold")).toBe("none");
   });
 
   it("matches whole classes only", () => {
     expect(androidHyphenation("font-monolith")).toBe("normal");
     expect(androidHyphenation("not-font-mono")).toBe("normal");
+    expect(androidHyphenation("font-chromeish")).toBe("normal");
   });
 });
