@@ -604,6 +604,23 @@ describe("a follow-up queued while Auto chose the thread's model", () => {
     expect(state.start.mock.calls.map(([call]) => call.input.modelSelection)).toEqual([chosen]);
     expect(remaining()).toEqual([]);
   });
+
+  it("goes on the model Auto settled on while its compaction queued", async () => {
+    setOperateGrant("secondary", true);
+    const auto = { instanceId: ProviderInstanceId.make("auto"), model: "auto" };
+    const chosen = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: auto }]);
+    state.start.mockImplementationOnce(async () => {
+      appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: chosen }]);
+      return AsyncResult.success({});
+    });
+    await state.manager.enqueue(message({ modelSelection: auto, compactBeforeSend: true }));
+    await runDrain();
+    expect(state.start.mock.calls.map(([call]) => call.input.modelSelection)).toEqual([
+      auto,
+      chosen,
+    ]);
+  });
 });
 
 describe("queued delivery timing", () => {
