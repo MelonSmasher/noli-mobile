@@ -248,7 +248,7 @@ describe("routing policy writes", () => {
     expect(m.dropped()).toBe(0);
     expect(m.pending()).toBe(0);
     // A later burst is told the same, once.
-    m.write(setAuto("off"));
+    m.write(setAuto("on"));
     m.write(forNewThreads);
     await m.settled();
     expect(m.sent).toHaveLength(1);
