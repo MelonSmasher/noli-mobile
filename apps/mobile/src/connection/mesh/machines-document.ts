@@ -80,7 +80,11 @@ export const withForgetting = (
 
 export const EMPTY_MESH_MACHINES: MeshMachinesDocument = { machines: [], retired: [] };
 
-const decodeDocument = Schema.decodeUnknownOption(Schema.fromJsonString(MeshMachinesDocument));
+// A key this build does not know (a newer build's) is not read whole: the record is set aside
+// before the next save drops it.
+const decodeDocument = Schema.decodeUnknownOption(Schema.fromJsonString(MeshMachinesDocument), {
+  onExcessProperty: "error",
+});
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 const decodeMachine = Schema.decodeUnknownOption(StoredMachine);
 const decodeRetired = Schema.decodeUnknownOption(RetiredBinding);

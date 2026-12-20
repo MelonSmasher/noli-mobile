@@ -92,6 +92,8 @@ interface Fake {
   /** Disconnecting the node fails. */
   disconnectFails?: boolean;
   enableFails?: boolean;
+  /** The node is off at launch, as one the user turned off keeps. */
+  nodeOff?: boolean;
   /** Disconnecting finds the node closed (`not_started`) while this holds. */
   disconnectClosed?: () => boolean;
   /** What the node's last discovery found online. */
@@ -152,6 +154,8 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   /** Settles once the follower listens to status, so a test's announcement is not lost. */
   const pairedReady = new Promise<void>((resolve) => (subscribed = resolve));
   let identity = fake.identity ?? "phone";
+  /** Whether the node is on, as its status would say. */
+  let enabledNow = fake.nodeOff !== true;
   const native: Follower.MeshNative = {
     start: async () => {
       const info = await fake.start();
@@ -235,11 +239,13 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     enable: async () => {
       calls.push("enable");
       if (fake.enableFails === true) throw nativeFailure("busy");
+      enabledNow = true;
     },
     disconnect: async () => {
       calls.push("disconnect");
       if (fake.disconnectFails === true) throw nativeFailure("busy");
       if (fake.disconnectClosed?.() === true) throw nativeFailure("not_started");
+      enabledNow = false;
       // Every listener refuses, as the native fence does.
       grants.clear();
       forwarding.clear();
@@ -260,6 +266,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       if (fake.nodeOpen?.() === false) throw nativeFailure("not_started");
       return identity;
     },
+    enabled: async () => enabledNow,
     // The node's own view: what was last emitted, unless the test says otherwise.
     presence: async () => ({
       paired:
@@ -2846,7 +2853,11 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           // The background is handled: listed as unfinished, and nothing opened or forgotten.
           yield* until(changes, `suspend ${envA}`);
-          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envA]));
+          expect(
+            (yield* SubscriptionRef.get(follower.forgetting)).map(
+              (binding) => binding.environmentId,
+            ),
+          ).toEqual([envA]);
           expect(starts).toBe(0);
           expect(driver.calls).not.toContain("forget a");
           driver.emitLifecycle({ phase: "foreground", epoch: "2", listeners: [] });
@@ -3808,7 +3819,11 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           // The launch's try is refused: the machine stays marked, unfollowed, and listed.
           yield* Effect.promise(() => refusal);
-          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envA]));
+          expect(
+            (yield* SubscriptionRef.get(follower.forgetting)).map(
+              (binding) => binding.environmentId,
+            ),
+          ).toEqual([envA]);
           refusing = false;
           expect(yield* follower.forgetRetired({ instanceId: A, environmentId: envA })).toBe(
             "forgotten",
@@ -3816,7 +3831,7 @@ describe("the Mesh route follower", () => {
           expect(current()).toEqual({ machines: [], retired: [] });
           expect(cleaned.has(envA)).toBe(true);
           expect(driver.calls).not.toContain("session a");
-          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set());
+          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual([]);
         }),
     );
   });
@@ -3911,7 +3926,11 @@ describe("the Mesh route follower", () => {
             ]);
             expect(cleaned.has(envB)).toBe(false);
             // Settings shows it as a removal still under way.
-            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envB]));
+            expect(
+              (yield* SubscriptionRef.get(follower.forgetting)).map(
+                (binding) => binding.environmentId,
+              ),
+            ).toEqual([envB]);
             // Registered now: the removal runs its cleanup before the record lets it go.
             skipping = false;
             expect(yield* follower.forgetRetired({ instanceId: B, environmentId: envB })).toBe(
@@ -3919,7 +3938,7 @@ describe("the Mesh route follower", () => {
             );
             expect(cleaned.has(envB)).toBe(true);
             expect(current().forgetting).toBeUndefined();
-            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set());
+            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual([]);
           }),
       );
     },
@@ -4239,7 +4258,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "studio" }]);
-          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
           // B keeps the record and its data, and is followed: A's Forget is not B's.
           expect(current().machines).toEqual([
@@ -4274,13 +4293,10 @@ describe("the Mesh route follower", () => {
           yield* Effect.promise(() => driver.pairedReady);
           // Mesh Core pairs B, and no longer A.
           driver.emitPaired([{ instanceId: B, name: "studio" }]);
-          const listed = yield* pendingWhen(
-            follower,
-            (all) => all.get(B)?.holder?.paired === false,
-          );
+          const listed = yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           expect(listed.get(B)).toMatchObject({
             reason: "waiting",
-            holder: { instanceId: A, environmentId: envA, label: "Studio", paired: false },
+            holder: { instanceId: A, environmentId: envA, label: "Studio" },
           });
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
           expect(handedCleaned.has(envA)).toBe(false);
@@ -4321,7 +4337,7 @@ describe("the Mesh route follower", () => {
             { instanceId: A, name: "studio" },
             { instanceId: B, name: "studio" },
           ]);
-          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === true);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
           expect(handedCleaned.has(envA)).toBe(false);
           expect(driver.calls).toContain("forget a");
@@ -4373,12 +4389,11 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("still reads that Mesh is off from the first status when turning it on failed", () =>
-    run(fake({ enableFails: true }), stored(), ({ follower, driver, changes }) =>
+  it.effect("keeps Mesh off when turning it on failed and the node says it is off", () =>
+    run(fake({ enableFails: true, nodeOff: true }), stored(), ({ follower, driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
         yield* follower.turnOn.pipe(Effect.flip);
-        driver.emitPaired([{ instanceId: A, name: "studio" }], false);
         yield* until(changes, `suspend ${envA}`);
         expect(driver.forwarding.has(A)).toBe(false);
       }),
@@ -4461,6 +4476,9 @@ describe("the Mesh route follower", () => {
     return run(fake({ cleaned }), stored(), ({ follower, driver, changes, stored: current }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
+        // The reset dropped every pairing: status says so, and A no longer connects.
+        driver.emitPaired([]);
+        yield* until(changes, `suspend ${envA}`);
         yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
         expect(current()).toEqual({ machines: [], retired: [] });
         expect(cleaned.has(envA)).toBe(true);
@@ -4762,7 +4780,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "studio" }]);
-          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder !== undefined);
           const failed = yield* follower
             .handOver({ instanceId: B, holderInstanceId: C, environmentId: envC })
             .pipe(Effect.flip);

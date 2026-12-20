@@ -18,6 +18,7 @@ import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./Connection
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
+import { MESH_PRODUCT } from "../mesh/product";
 
 function connectionStatusLabel(
   environment: ConnectedEnvironmentSummary,
@@ -215,7 +216,7 @@ export function ConnectionEnvironmentRow(props: {
           ) : null}
           {/* Noli Mesh routes every machine; its address on the phone is a loopback port. */}
           <Text className="text-sm text-foreground-muted">
-            {gt`Reached through ${{ product: "Noli Mesh" }}. Its route updates automatically.`}
+            {gt`Reached through ${{ product: MESH_PRODUCT }}. Its route updates automatically.`}
           </Text>
 
           <View className="flex-row items-center justify-end gap-2">

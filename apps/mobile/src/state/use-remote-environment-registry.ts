@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
+import { useGT } from "gt-react-native";
 
 import { useConnectionController } from "../features/connection/useConnectionController";
 import { useRetryEnvironment } from "../features/connection/useRetryEnvironment";
@@ -12,6 +13,7 @@ import type { ConnectedEnvironmentSummary, EnvironmentRuntimeState } from "./rem
 import { environmentSession } from "./session";
 import { environmentCatalog } from "../connection/catalog";
 import { confirmForgetMachine } from "../connection/mesh/machines";
+import * as Dialog from "../components/ui/Dialog";
 import {
   createRemoteEnvironmentProjectionAtoms,
   createSavedEnvironmentLabelsAtom,
@@ -111,6 +113,7 @@ export function useRemoteConnectionStatus() {
 }
 
 export function useRemoteConnections() {
+  const gt = useGT();
   const controller = useConnectionController();
   const { connectedEnvironments, connectionError, connectionState } = useRemoteConnectionStatus();
 
@@ -127,8 +130,21 @@ export function useRemoteConnections() {
     if (!environment) {
       return;
     }
-    void confirmForgetMachine({ environmentId, label: environment.environmentLabel }, () => {
-      void controller.removeEnvironment(environmentId);
+    const machine = environment.environmentLabel;
+    void confirmForgetMachine({ environmentId, label: machine }, async () => {
+      const result = await controller.removeEnvironment(environmentId);
+      // A failure is reported by the command; only an outcome that deleted nothing is said here.
+      if (result._tag !== "Success") return;
+      const outcome = result.value;
+      const notice =
+        outcome === "takenOver"
+          ? gt`Another machine took that environment back meanwhile, so nothing was deleted.`
+          : outcome === "moved"
+            ? gt`${{ machine }} moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes.`
+            : outcome === "changed"
+              ? gt`That environment changed meanwhile, so nothing was deleted.`
+              : null;
+      if (notice !== null) Dialog.alert(gt`Nothing was deleted`, notice);
     });
   };
 
