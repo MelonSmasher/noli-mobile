@@ -359,11 +359,9 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     "descriptionForeground",
     "disabledForeground",
   );
-  // The action is the switch's on-track, so it must also stand apart from the off-track's muted
-  // ink; when the theme's button and accent both fail, the stock accent, then black or white.
-  // When none stands apart from all three (a contrived palette), the one, or a midtone, that comes
-  // closest: the best of its worst contrasts.
-  // Judged as shipped: rounded hex against rounded hex.
+  // The action (the switch's on-track) stands apart from canvas, raised surface and the off-track's
+  // muted ink, judged in rounded hex: the theme's button, its accent, the stock accent, then black or
+  // white; failing all, the one (or a midtone) with the best of its worst contrasts.
   const button = strong(canvas, "button.background");
   const actionAgainst = [canvas, surfaceRaised, rgbOf(textMuted)].map((color) => rgbOf(hex(color)));
   const actionCandidates = [button, accent, rgbOf(standard.accent), WHITE, BLACK].filter(
