@@ -32,12 +32,14 @@ export interface RoutingWrite {
 
 /** How long writes stay refused after one with no reply when the machine's settings never change. */
 export const UNCONFIRMED_MS = 120_000;
+/** How long a reply's policy outranks the settings shown while the machine has not shown it. */
+export const REPLIED_MS = 30_000;
 
 /**
  * One machine's routing policy writes, one at a time, each built from the newest policy known:
- * what the machine shows, or what it replied it stored for the write before, while it has not
- * shown a settings change since. After a write with no reply, later writes are refused, and said
- * to be, until the settings change, the machine shows that write, or `UNCONFIRMED_MS` pass.
+ * the one the machine replied it stored for the last write until it shows that policy (settings
+ * it shows before then are older), then what it shows. After a write with no reply, later writes
+ * are refused, and said to be, until the settings change, it shows that write, or a while passes.
  */
 export function makeRoutingWriteQueue(machine: {
   /** The policy the machine shows now; undefined before it loads. */
@@ -49,8 +51,10 @@ export function makeRoutingWriteQueue(machine: {
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  /** A reply's stored policy the machine has not shown yet, until its settings change. */
-  let replied: { readonly policy: RoutingPolicy; readonly revision: unknown } | undefined;
+  /** The last reply's stored policy, which the machine has not shown yet. */
+  let replied:
+    | { readonly policy: RoutingPolicy; readonly key: string; readonly at: number }
+    | undefined;
   let unconfirmed:
     | { readonly revision: unknown; readonly sent: string; readonly at: number }
     | undefined;
@@ -71,7 +75,12 @@ export function makeRoutingWriteQueue(machine: {
       unconfirmed = undefined;
     }
     if (unconfirmed !== undefined) return undefined;
-    if (replied !== undefined && machine.revision() !== replied.revision) replied = undefined;
+    if (
+      replied !== undefined &&
+      (routingPolicyKey(shown) === replied.key || machine.now() - replied.at >= REPLIED_MS)
+    ) {
+      replied = undefined;
+    }
     return replied?.policy ?? shown;
   };
   /** False, with nothing queued, while the machine's policy has not loaded. */
@@ -84,17 +93,16 @@ export function makeRoutingWriteQueue(machine: {
         if (current === undefined) return write.dropped();
         const next = write.change(current);
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
-        const before = machine.revision();
         const outcome = await write.send(next);
         if (outcome._tag === "taken") {
+          // The machine sends its settings in order: until this phone has them up to this write,
+          // what it shows is older than what it stored.
+          const key = routingPolicyKey(outcome.stored);
           const shown = machine.read();
-          // The machine sends its settings before it replies: unchanged since this write went
-          // out, and not showing what it stored, its settings have not reached this phone yet.
           replied =
-            machine.revision() === before &&
-            (shown === undefined || routingPolicyKey(shown) !== routingPolicyKey(outcome.stored))
-              ? { policy: outcome.stored, revision: before }
-              : undefined;
+            shown !== undefined && routingPolicyKey(shown) === key
+              ? undefined
+              : { policy: outcome.stored, key, at: machine.now() };
         } else if (outcome._tag === "unknown") {
           unconfirmed = {
             revision: machine.revision(),

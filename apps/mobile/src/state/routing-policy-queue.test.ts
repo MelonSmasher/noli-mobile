@@ -2,7 +2,12 @@ import { RoutingPolicy } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { makeRoutingWriteQueue, routingPolicyKey, UNCONFIRMED_MS } from "./routing-policy-queue";
+import {
+  makeRoutingWriteQueue,
+  REPLIED_MS,
+  routingPolicyKey,
+  UNCONFIRMED_MS,
+} from "./routing-policy-queue";
 
 const initial = Schema.decodeSync(RoutingPolicy)({});
 const fallbackOn = { ...initial, apiKeyFallback: !initial.apiKeyFallback };
@@ -75,6 +80,8 @@ function machine(
     unconfirmed: () => unconfirmed,
     /** The machine sends the settings it stores. */
     echo: () => show(stored),
+    /** The machine's settings arrive as they were after an earlier write. */
+    echoOf: (policy: RoutingPolicy) => show(policy),
     /** Another device's write, which the machine sends at once. */
     elsewhere: (policy: RoutingPolicy | undefined) => {
       stored = policy;
@@ -110,16 +117,46 @@ describe("routing policy writes", () => {
     expect(m.sent[1]).toEqual(withAuto(fallbackOn, "on"));
   });
 
-  it("build on another device's change that arrives after a write, not on that write", async () => {
+  it("keep a later write when the settings of an earlier one arrive late", async () => {
+    const m = machine({ lagging: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("suggest"));
+    await m.sentCount(2);
+    await m.settled();
+    // The first write's settings arrive after the second's reply: older, so not the base.
+    m.echoOf(fallbackOn);
+    m.write((current) => ({
+      ...current,
+      autoModel: { ...current.autoModel, forNewThreads: true },
+    }));
+    await m.sentCount(3);
+    expect(m.sent[2]).toEqual({
+      ...withAuto(fallbackOn, "suggest"),
+      autoModel: { ...initial.autoModel, forNewThreads: true },
+    });
+  });
+
+  it("build on another device's change once the machine has shown this phone's write", async () => {
     const m = machine({ lagging: true });
     m.write(setFallback(fallbackOn.apiKeyFallback));
     await m.settled();
-    // Another device's write lands after this one, whose settings never arrived.
+    // This write's settings arrive, then another device's later write.
+    m.echo();
     const elsewhere = withAuto(fallbackOn, "suggest");
     m.elsewhere(elsewhere);
     m.write(setAuto("on"));
     await m.sentCount(2);
     expect(m.sent[1]).toEqual(withAuto(elsewhere, "on"));
+  });
+
+  it("take the settings shown as they are when a write's own never arrive for a while", async () => {
+    const m = machine({ lagging: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    m.pass(REPLIED_MS);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(initial, "on"));
   });
 
   it("never carry a refused write into the next", async () => {
