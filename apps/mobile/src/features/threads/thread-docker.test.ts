@@ -85,22 +85,41 @@ describe("the thread's Docker lane", () => {
   it("shows the last lane seen until the stream answers again, then the stream's", () => {
     const kept = lane([{ name: "web", state: "running" }]);
     // Not watched, or watched again but not answered yet: the last lane stands in.
-    expect(shownDockerLane({ live: null, kept, threadId, projectId })).toEqual({
+    expect(shownDockerLane({ live: null, failed: false, kept, threadId, projectId })).toEqual({
       lane: kept,
       fresh: false,
     });
     // The stream answered: its lane, which is kept next; a lane gone since is gone.
     const now = lane([{ name: "web", state: "exited" }]);
-    expect(shownDockerLane({ live: { lanes: [now] }, kept, threadId, projectId })).toEqual({
+    expect(
+      shownDockerLane({ live: { lanes: [now] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({
       lane: now,
       fresh: true,
     });
-    expect(shownDockerLane({ live: { lanes: [] }, kept, threadId, projectId })).toEqual({
+    expect(
+      shownDockerLane({ live: { lanes: [] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({
       lane: null,
       fresh: true,
     });
-    // Before the thread's shell loads, nothing.
-    expect(shownDockerLane({ live: null, kept, threadId, projectId: null }).lane).toBeNull();
+    // Only another thread's lane: this one has none now.
+    const other = { ...now, id: "thread:other" } as unknown as DockerLane;
+    expect(
+      shownDockerLane({ live: { lanes: [other] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({ lane: null, fresh: true });
+    // The stream failed with nothing to show: no lane, rather than a stale one with no end.
+    expect(shownDockerLane({ live: null, failed: true, kept, threadId, projectId })).toEqual({
+      lane: null,
+      fresh: true,
+    });
+    // Before the thread's shell loads, nothing, and nothing kept is touched.
+    for (const live of [null, { lanes: [now] }]) {
+      expect(shownDockerLane({ live, failed: false, kept, threadId, projectId: null })).toEqual({
+        lane: null,
+        fresh: false,
+      });
+    }
   });
 });
 
