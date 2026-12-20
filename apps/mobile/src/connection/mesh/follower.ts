@@ -829,6 +829,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       }
       return true;
     }
+    if (known === undefined && (yield* routeOf(instanceId)).verdict?._tag === "denied") {
+      // It answered: a refusal from before it was learned is over.
+      yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
+    }
     if (known !== undefined) {
       // The live binding is retired: it must never connect again, and a seed's suspension does
       // not reach an entry that already exists, so it is suspended before it changes.

@@ -186,7 +186,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     <>
       <ProblemNotice problem={commands.problem} onDismiss={commands.dismiss} />
       {step.step === "node" ? <NodeSection view={view} commands={commands} /> : null}
-      {step.step === "pick" && status !== null && scan.kind === "off" && again !== undefined ? (
+      {step.step === "pick" && status !== null && scan.kind === "off" && again ? (
         <PairAgainNotice
           again={again}
           status={status}
