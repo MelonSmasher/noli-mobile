@@ -462,6 +462,30 @@ check(
   ),
   "control: the allowlist check catches two phases merged into one named radio,openvsx",
 );
+const widened = JSON.parse(allowlistText) as { reviewed: Array<Record<string, unknown>> };
+widened.reviewed.push({ name: "beacon.example", why: "planted", reviewed: "2026-12-20" });
+check(
+  readAllowlist(JSON.stringify(widened)).problems.some((problem) =>
+    problem.includes("beacon.example"),
+  ),
+  "control: the allowlist check catches a reviewed lookup the gate doesn't pin",
+);
+const swapped = JSON.parse(allowlistText) as { reviewed: Array<Record<string, unknown>> };
+swapped.reviewed[0] = { ...swapped.reviewed[0], name: "beacon.example" };
+check(
+  readAllowlist(JSON.stringify(swapped)).problems.some((problem) =>
+    problem.includes("beacon.example"),
+  ),
+  "control: the allowlist check catches a reviewed lookup swapped for one the gate doesn't pin",
+);
+const misdated = JSON.parse(allowlistText) as { reviewed: Array<Record<string, unknown>> };
+misdated.reviewed[0] = { ...misdated.reviewed[0], reviewed: "2026-13-45" };
+check(
+  readAllowlist(JSON.stringify(misdated)).problems.some((problem) =>
+    problem.startsWith("reviewed lookup 0"),
+  ),
+  "control: the allowlist check catches a reviewed lookup with no real date",
+);
 const allowlistProblems = readAllowlist(allowlistText).problems;
 check(
   allowlistProblems.length === 0,
