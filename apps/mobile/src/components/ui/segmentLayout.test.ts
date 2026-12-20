@@ -37,6 +37,10 @@ describe("computeSegmentWidths", () => {
     expect((widths[1]! - 16) / 364).toBeCloseTo(268 / 398);
   });
 
+  it("never gives a segment a negative width on a track narrower than the padding", () => {
+    for (const width of computeSegmentWidths(20, 2, [40, 60])) expect(width).toBeGreaterThan(0);
+  });
+
   it("shares equally until every label is measured", () => {
     expect(computeSegmentWidths(300, 3, null)).toEqual([100, 100, 100]);
   });
@@ -62,6 +66,10 @@ describe("segmentsWrap", () => {
   it("keeps one row until it is measured and laid out", () => {
     expect(segmentsWrap(300, null)).toBe(false);
     expect(segmentsWrap(0, [500, 500])).toBe(false);
+  });
+
+  it("wraps when the track has no room past the padding", () => {
+    expect(segmentsWrap(32, [40, 40])).toBe(true);
   });
 
   it("never wraps a lone segment", () => {
