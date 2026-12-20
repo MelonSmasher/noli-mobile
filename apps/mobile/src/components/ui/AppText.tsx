@@ -7,7 +7,7 @@ import {
   type TextProps as RNTextProps,
 } from "react-native";
 
-import { MOBILE_TEXT_CLASSES } from "../../lib/typography";
+import { androidHyphenation, MOBILE_TEXT_CLASSES } from "../../lib/typography";
 
 import { cn } from "../../lib/cn";
 
@@ -16,9 +16,21 @@ export type AppTextProps = RNTextProps & {
   readonly textRole?: keyof typeof MOBILE_TEXT_CLASSES;
 };
 
+// Headings are short, so balancing their lines costs little; body paragraphs keep their shape.
+const BALANCED_ROLES = new Set<AppTextProps["textRole"]>([
+  "headline",
+  "title",
+  "largeTitle",
+  "display",
+]);
+
 export function AppText({ className, textRole, ...props }: AppTextProps) {
   return (
     <RNText
+      // Without hyphenation, Android breaks a word too long for its line at any letter. With it, it
+      // may also hyphenate an ordinary word where that evens out the lines.
+      android_hyphenationFrequency={androidHyphenation(className)}
+      textBreakStrategy={BALANCED_ROLES.has(textRole) ? "balanced" : undefined}
       className={cn(
         "font-sans text-foreground",
         textRole && MOBILE_TEXT_CLASSES[textRole],
