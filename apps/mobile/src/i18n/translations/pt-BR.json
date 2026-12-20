@@ -13142,5 +13142,6 @@
   "8f4f712b92aee812": "Nome de exibição não salvo",
   "ca4b49827e3a3dd5": "Um nome de exibição não pode ficar vazio.",
   "438378baa8a40970": ["Um nome de exibição pode ter no máximo ", ["max"], " caracteres."],
-  "0f8cff52db49541b": "Esta máquina ainda não enviou suas contas."
+  "0f8cff52db49541b": "Esta máquina ainda não enviou suas contas.",
+  "3d0e7e2950487a9b": "Esta máquina não confirmou uma alteração de roteamento anterior, então esta não foi enviada. Verifique as configurações de roteamento e tente novamente."
 }

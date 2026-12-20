@@ -14248,5 +14248,6 @@
   "8f4f712b92aee812": "Nie zapisano nazwy wyświetlanej",
   "ca4b49827e3a3dd5": "Nazwa wyświetlana nie może być pusta.",
   "438378baa8a40970": ["Nazwa wyświetlana może mieć najwyżej ", ["max"], " znaków."],
-  "0f8cff52db49541b": "Ta maszyna nie wysłała jeszcze swoich kont."
+  "0f8cff52db49541b": "Ta maszyna nie wysłała jeszcze swoich kont.",
+  "3d0e7e2950487a9b": "Ta maszyna nie potwierdziła wcześniejszej zmiany routingu, więc ta nie została wysłana. Sprawdź ustawienia routingu i spróbuj ponownie."
 }

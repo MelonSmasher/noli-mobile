@@ -12973,5 +12973,6 @@
   "8f4f712b92aee812": "Display name not saved",
   "ca4b49827e3a3dd5": "A display name can't be empty.",
   "438378baa8a40970": ["A display name can be at most ", ["max"], " characters."],
-  "0f8cff52db49541b": "This machine has not sent its accounts yet."
+  "0f8cff52db49541b": "This machine has not sent its accounts yet.",
+  "3d0e7e2950487a9b": "This machine has not confirmed an earlier routing change, so this one was not sent. Check the routing settings and try again."
 }

@@ -13147,5 +13147,6 @@
   "8f4f712b92aee812": "Nombre visible no guardado",
   "ca4b49827e3a3dd5": "Un nombre visible no puede estar vacío.",
   "438378baa8a40970": ["Un nombre visible puede tener como máximo ", ["max"], " caracteres."],
-  "0f8cff52db49541b": "Esta máquina aún no ha enviado sus cuentas."
+  "0f8cff52db49541b": "Esta máquina aún no ha enviado sus cuentas.",
+  "3d0e7e2950487a9b": "Esta máquina no ha confirmado un cambio de enrutamiento anterior, así que este no se envió. Revisa los ajustes de enrutamiento e inténtalo de nuevo."
 }

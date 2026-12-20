@@ -13041,5 +13041,6 @@
   "8f4f712b92aee812": "Visningsnamnet sparades inte",
   "ca4b49827e3a3dd5": "Ett visningsnamn kan inte vara tomt.",
   "438378baa8a40970": ["Ett visningsnamn får vara högst ", ["max"], " tecken."],
-  "0f8cff52db49541b": "Den här maskinen har inte skickat sina konton än."
+  "0f8cff52db49541b": "Den här maskinen har inte skickat sina konton än.",
+  "3d0e7e2950487a9b": "Den här maskinen har inte bekräftat en tidigare routningsändring, så den här skickades inte. Kontrollera routningsinställningarna och försök igen."
 }

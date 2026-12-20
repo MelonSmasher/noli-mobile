@@ -13157,5 +13157,6 @@
   "8f4f712b92aee812": "Anzeigename nicht gespeichert",
   "ca4b49827e3a3dd5": "Ein Anzeigename darf nicht leer sein.",
   "438378baa8a40970": ["Ein Anzeigename darf höchstens ", ["max"], " Zeichen lang sein."],
-  "0f8cff52db49541b": "Diese Maschine hat ihre Konten noch nicht gesendet."
+  "0f8cff52db49541b": "Diese Maschine hat ihre Konten noch nicht gesendet.",
+  "3d0e7e2950487a9b": "Diese Maschine hat eine frühere Routing-Änderung nicht bestätigt, daher wurde diese nicht gesendet. Prüf die Routing-Einstellungen und versuch es noch einmal."
 }
