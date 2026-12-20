@@ -326,6 +326,8 @@ final class MeshRuntime: @unchecked Sendable {
         )
         let count: Int = lock.withLock {
             handle = opened
+            // A node opened again numbers its status from the start.
+            latest = nil
             self.bridge = bridge
             opens += 1
             return opens
@@ -381,6 +383,7 @@ extension MeshRuntime {
                     seq = next.seq
                     self?.publish(Snapshot(seq: next.seq, json: next.json))
                 } catch let failure as MeshFailure where failure.code == "handle" {
+                    self?.lost(handle, failure)
                     return
                 } catch {
                     Thread.sleep(forTimeInterval: 1)
@@ -390,6 +393,21 @@ extension MeshRuntime {
         thread.name = "codes.noli.mobile.mesh.status"
         thread.qualityOfService = .utility
         thread.start()
+    }
+
+    /// Mesh Core no longer knows `opened` (it lost the handle): it is forgotten, so the next start
+    /// opens a fresh node, and every wait on its status ends with `failure` rather than never.
+    private func lost(_ opened: UInt64, _ failure: MeshFailure) {
+        let ended: [Waiter] = lock.withLock {
+            guard handle == opened else { return [] }
+            handle = 0
+            if suspendedHandle == opened { suspendedHandle = 0 }
+            latest = nil
+            let ended = waiters
+            waiters.removeAll()
+            return ended
+        }
+        for waiter in ended { waiter.resume(.failure(failure)) }
     }
 
     private func publish(_ snapshot: Snapshot) {

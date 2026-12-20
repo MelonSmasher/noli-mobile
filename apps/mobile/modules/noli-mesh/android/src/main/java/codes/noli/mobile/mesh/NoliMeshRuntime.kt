@@ -589,12 +589,17 @@ class NoliMeshRuntime internal constructor(
           announceNetwork()
         }
       }
-    synchronized(lock) {
-      handle = opened
-      opens += 1
-      bridge = openedBridge
-      networkReporter = reporter
-    }
+    val previous =
+      synchronized(lock) {
+        handle = opened
+        opens += 1
+        bridge = openedBridge
+        // A node opened again numbers its status from the start.
+        latest = null
+        networkReporter.also { networkReporter = reporter }
+      }
+    // A node opened again after one was lost: the earlier reporter goes.
+    previous?.stop()
     // Android: the network must be reported before anything enables.
     reportNetwork(reporter.currentReport())
     reporter.start()
@@ -704,7 +709,10 @@ class NoliMeshRuntime internal constructor(
         try {
           NoliMeshNative.statusWait(opened, seq, NoliMeshNative.WAIT_FOREVER)
         } catch (error: NoliMeshException) {
-          if (error.status == NoliMeshException.HANDLE) return
+          if (error.status == NoliMeshException.HANDLE) {
+            lost(opened)
+            return
+          }
           Log.w(TAG, "status wait: ${error.code}")
           try {
             Thread.sleep(STATUS_RETRY_MS)
@@ -716,6 +724,21 @@ class NoliMeshRuntime internal constructor(
       seq = snapshot.seq
       publish(snapshot)
     }
+  }
+
+  /**
+   * Mesh Core no longer knows [opened] (it lost the handle): it is forgotten, so the next start
+   * opens a fresh node, and every wait on its status ends with `handle` rather than never.
+   */
+  private fun lost(opened: Long) {
+    val ended =
+      synchronized(lock) {
+        if (handle != opened) return
+        handle = 0L
+        latest = null
+        waiters.toList().also { waiters.clear() }
+      }
+    ended.forEach { it.reply.reject("handle", "the Mesh node's handle was lost") }
   }
 
   /** Keeps only the newest snapshot and resolves every waiter it satisfies. */

@@ -86,7 +86,13 @@ function fakeNative() {
     pending.shift()!.resolve({ seq, json: status(state) });
     await when(() => calls.length > asked);
   };
-  return { native, pending, calls, waiting, answer };
+  /** Mesh Core loses the node: the waiting call fails `handle`, and the next start opens anew. */
+  const lose = async () => {
+    await waiting();
+    started = false;
+    pending.shift()!.reject(Object.assign(new Error("handle"), { code: "handle" }));
+  };
+  return { native, pending, calls, waiting, answer, lose };
 }
 
 describe("createRuntimeClient", () => {
@@ -157,11 +163,79 @@ describe("createRuntimeClient", () => {
     const late = Promise.withResolvers<NativeStatusSnapshot>();
     vi.mocked(fake.native.nextStatus).mockImplementationOnce(() => late.promise);
     const states: string[] = [];
-    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    const errors: string[] = [];
+    client.subscribe(
+      (snapshot) => states.push(snapshot.status.state),
+      (error) => errors.push(error.code),
+    );
     await client.start();
     late.reject(Object.assign(new Error("not started"), { code: "not_started" }));
     await fake.answer("1", "disabled");
     expect(states).toEqual(["disabled"]);
+    // Stale once the start landed: not reported as the node being closed.
+    expect(errors).toEqual([]);
+  });
+
+  it("follows a node opened again from its first snapshot, though it numbers them anew", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    const states: string[] = [];
+    const errors: string[] = [];
+    await client.start();
+    client.subscribe(
+      (snapshot) => states.push(snapshot.status.state),
+      (error) => errors.push(error.code),
+    );
+    await fake.answer("7", "online");
+    await fake.lose();
+    await expect.poll(() => errors).toEqual(["handle"]);
+    // Opened again: its first snapshot is seq 1, below the lost node's 7.
+    await client.start();
+    await fake.answer("1", "starting");
+    expect(states).toEqual(["online", "starting"]);
+    expect(fake.calls.at(-2)).toBe("0");
+  });
+
+  it("forgets a closed node's status, so a screen opened before the next start asks from 0", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    await client.start();
+    const first = client.subscribe(() => undefined);
+    await fake.answer("7", "online");
+    await fake.lose();
+    await expect.poll(() => client.latest()).toBeNull();
+    first();
+    // A screen subscribing now gets no dead node's status, and asks the next node from the start.
+    const states: string[] = [];
+    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    expect(states).toEqual([]);
+    expect(fake.calls.at(-1)).toBe("0");
+  });
+
+  it("drops a snapshot of the node a start replaced, though it arrives after the start", async () => {
+    const fake = fakeNative();
+    const client = createRuntimeClient(fake.native, { retryMs: 0 });
+    await client.start();
+    const states: string[] = [];
+    client.subscribe((snapshot) => states.push(snapshot.status.state));
+    await fake.answer("1", "starting");
+    await fake.waiting();
+    // The node is replaced while a status call is out on it; its answer comes in after the start.
+    const outstanding = fake.pending.shift()!;
+    vi.mocked(fake.native.start).mockResolvedValueOnce({
+      abiVersion: 2,
+      opens: 2,
+      opened: true,
+      forwardedDial: true,
+    });
+    await client.start();
+    const asked = fake.calls.length;
+    outstanding.resolve({ seq: "9", json: status("online") });
+    await expect.poll(() => fake.calls.length).toBeGreaterThan(asked);
+    expect(fake.calls.at(-1)).toBe("0");
+    expect(client.latest()).toBeNull();
+    await fake.answer("1", "disabled");
+    expect(states).toEqual(["starting", "disabled"]);
   });
 
   it("keeps the stream going for everyone when one subscriber throws", async () => {

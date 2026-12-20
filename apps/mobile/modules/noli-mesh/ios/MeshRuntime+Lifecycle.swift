@@ -7,6 +7,8 @@ extension MeshRuntime {
     /// iOS reports `{}`: on each path update the running node re-reads the
     /// interfaces and routing table itself (noli_mesh_set_network).
     func startPathMonitor() {
+        // A node opened again after one was lost: the earlier monitor goes.
+        pathMonitor?.cancel()
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
