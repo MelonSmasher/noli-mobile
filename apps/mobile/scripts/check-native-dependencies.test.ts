@@ -15,9 +15,9 @@ const dump = (...lines: ReadonlyArray<readonly [number, string]>) =>
     `N: android=${ANDROID} (line=2)`,
     "  E: manifest (line=2)",
     "      E: uses-permission (line=3)",
-    `        A: android:name(0x01010003)="android.permission.INTERNET" (Raw: "android.permission.INTERNET")`,
+    `        A: ${ANDROID}:name(0x01010003)="android.permission.INTERNET" (Raw: "android.permission.INTERNET")`,
     "      E: uses-permission (line=4)",
-    `        A: android:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE" (Raw: "android.permission.ACCESS_NETWORK_STATE")`,
+    `        A: ${ANDROID}:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE" (Raw: "android.permission.ACCESS_NETWORK_STATE")`,
     ...lines.map(([depth, text]) => `${"  ".repeat(depth + 2)}${text}`),
   ].join("\n");
 const element = (depth: number, name: string): [number, string] => [depth, `E: ${name} (line=3)`];
@@ -101,17 +101,19 @@ describe("the merged manifest", () => {
     ).toEqual(['service permission="com.google.android.gms.permission.AD_ID"']);
   });
 
-  it("reads the picker marker's enabled flag only in the android namespace", () => {
-    expect(
-      assessManifest(
-        dump(
-          element(1, "application"),
-          element(2, "service"),
-          named(2, "com.google.android.gms.metadata.ModuleDependencies"),
-          [3, `A: enabled="false"`],
+  it("reads the picker marker's enabled flag only in the android namespace's URI", () => {
+    for (const enabled of [`A: enabled="false"`, `A: android:enabled(0x0101000e)=false`]) {
+      expect(
+        assessManifest(
+          dump(
+            element(1, "application"),
+            element(2, "service"),
+            named(2, "com.google.android.gms.metadata.ModuleDependencies"),
+            [3, enabled],
+          ),
         ),
-      ),
-    ).toEqual(['service name="com.google.android.gms.metadata.ModuleDependencies"']);
+      ).toEqual(['service name="com.google.android.gms.metadata.ModuleDependencies"']);
+    }
   });
 
   it("allows Play services only as the disabled picker marker", () => {
@@ -283,11 +285,15 @@ describe("Swift packages", () => {
       '    repositoryURL = "https://github.com/google/GoogleAppMeasurement.git";',
       "    repositoryURL = https://github.com/apple/swift-collections;",
       '\trepositoryURL="https://github.com/google/app-check";',
+      '\t"repositoryURL" = "https://github.com/firebase/firebase-ios-sdk-mirror";',
+      '\trelativePath = "../GoogleUtilities";',
     ].join("\n");
     expect(assessSwiftPackages(project)).toEqual([
       "Swift package https://github.com/firebase/firebase-ios-sdk",
       "Swift package https://github.com/google/GoogleAppMeasurement.git",
       "Swift package https://github.com/google/app-check",
+      "Swift package https://github.com/firebase/firebase-ios-sdk-mirror",
+      "Swift package ../GoogleUtilities",
     ]);
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });

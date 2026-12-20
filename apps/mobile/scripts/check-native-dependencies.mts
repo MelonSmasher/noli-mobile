@@ -119,7 +119,8 @@ export function manifestElements(xmltree: string): {
       node.attributes.set(localName, {
         text: quoted ? quoted[1]! : value.replace(/\s*\(Raw: .*\)$/, "").trim(),
         quoted: quoted !== null,
-        android: namespace === ANDROID_NAMESPACE || namespace === "android",
+        // Only the namespace's URI: a custom prefix can be declared to any string, "android" too.
+        android: namespace === ANDROID_NAMESPACE,
       });
     }
   }
@@ -159,8 +160,7 @@ export function assessManifest(xmltree: string): string[] {
     (permission) =>
       !elements.some(
         (node) =>
-          node.element.startsWith("uses-permission") &&
-          node.attributes.get("name")?.text === permission,
+          node.element.startsWith("uses-permission") && androidValue(node, "name") === permission,
       ),
   ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
@@ -227,10 +227,11 @@ export function assessGradleDependencies(report: string): string[] {
 const DENIED_SWIFT_PACKAGE =
   /firebase|GoogleUtilities|GoogleAppMeasurement|GoogleDataTransport|app-check|mlkit|recaptcha/i;
 
-/** Each denied Swift package an Xcode project names, which a Podfile.lock never lists. */
+/** Each denied Swift package, remote or local, an Xcode project names; a Podfile.lock never lists them. */
 export function assessSwiftPackages(pbxproj: string): string[] {
   if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
-  return [...pbxproj.matchAll(/repositoryURL\s*=\s*"?([^";\s]+)"?\s*;/g)]
+  // A remote package's URL or a local one's path, its key quoted or not.
+  return [...pbxproj.matchAll(/"?(?:repositoryURL|relativePath)"?\s*=\s*"?([^";\s]+)"?\s*;/g)]
     .map((match) => match[1]!)
     .filter((url) => DENIED_SWIFT_PACKAGE.test(url))
     .map((url) => `Swift package ${url}`);
