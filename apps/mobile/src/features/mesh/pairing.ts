@@ -114,11 +114,13 @@ export function pairAgainTarget(
   status: NodeStatus,
   busy: boolean,
 ): string | null {
-  if (instanceId === undefined || busy) return null;
-  const peer = status.peers.find(
-    (candidate) => candidate.instance_id === instanceId && candidate.online,
+  if (instanceId === undefined || instanceId === "" || busy) return null;
+  const online = status.peers.filter(
+    (candidate) =>
+      candidate.instance_id === instanceId && candidate.online && candidate.peer_id !== "",
   );
-  return peer === undefined || peer.peer_id === "" ? null : peer.peer_id;
+  // The pinned entry first: an unpinned one of that id is not the peer this phone paired.
+  return (online.find((candidate) => candidate.paired) ?? online[0])?.peer_id ?? null;
 }
 
 /** Paired machines, then the Noli machines discovery found, each by name. Keyed by instance id. */

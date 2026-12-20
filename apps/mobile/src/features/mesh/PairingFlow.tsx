@@ -2,9 +2,10 @@ import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { View } from "react-native";
 
-import { NoliMesh, type Pairing } from "../../../modules/noli-mesh";
+import { NoliMesh, type NodeStatus, type Pairing } from "../../../modules/noli-mesh";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { useMeshCommands, useNodeView } from "./hooks";
 import { MachinePicker } from "./MachinePicker";
 import { NodeSection, ProblemNotice } from "./NodeSection";
@@ -67,6 +68,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
   const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [againStarted, setAgainStarted] = useState(false);
   const [ownership] = useState(() => pairingOwnership(cancel));
   const status = view.status;
   const outcomes = pairingOutcomes(status?.pairings ?? [], dismissed);
@@ -117,6 +119,8 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   /** `starting` runs once the command is under way, before the machine answers. */
   const pair = (peerId: string, starting?: () => void) =>
     commands.run("pair", async () => {
+      // Any pairing started here, by hand or not, uses up a Pair again's own start.
+      setAgainStarted(true);
       starting?.();
       const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
       if (requestId === null || !ownership.started(requestId)) return;
@@ -166,13 +170,12 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   }, [foundPeer]);
 
   // Pair again: the machine the row named, once, as soon as it is online and nothing else runs.
-  const [againStarted, setAgainStarted] = useState(false);
   const againPeer =
     step.step === "pick" && status !== null && !againStarted && scan.kind === "off"
       ? pairAgainTarget(again, status, commands.busy !== null)
       : null;
   const pairAgain = useEffectEvent((peerId: string) => {
-    void pair(peerId, () => setAgainStarted(true));
+    void pair(peerId);
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a Pair again row named once Mesh Core reports it online
   useEffect(() => {
@@ -183,6 +186,15 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     <>
       <ProblemNotice problem={commands.problem} onDismiss={commands.dismiss} />
       {step.step === "node" ? <NodeSection view={view} commands={commands} /> : null}
+      {step.step === "pick" && status !== null && scan.kind === "off" && again !== undefined ? (
+        <PairAgainNotice
+          again={again}
+          status={status}
+          started={againStarted}
+          busy={commands.busy !== null}
+          onPair={(peerId) => void pair(peerId)}
+        />
+      ) : null}
       {step.step === "pick" && status !== null && scan.kind === "off" ? (
         <MachinePicker
           status={status}
@@ -235,5 +247,34 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
         </View>
       ) : null}
     </>
+  );
+}
+
+/**
+ * While a Pair again waits on its machine: says so while it is offline, and offers to pair it by
+ * hand once it is online if the flow's own start did not take (a refusal, say).
+ */
+function PairAgainNotice(props: {
+  readonly again: string;
+  readonly status: NodeStatus;
+  readonly started: boolean;
+  readonly busy: boolean;
+  readonly onPair: (peerId: string) => void;
+}) {
+  const gt = useGT();
+  const target = pairAgainTarget(props.again, props.status, false);
+  const machine =
+    props.status.servers.find((server) => server.instance_id === props.again)?.name ||
+    props.again.slice(0, 8);
+  if (target === null) {
+    return (
+      <Text textRole="body" className="text-foreground-muted">
+        {gt`Waiting for ${{ machine }} to come online.`}
+      </Text>
+    );
+  }
+  if (!props.started) return null;
+  return (
+    <Button label={gt`Pair again`} disabled={props.busy} onPress={() => props.onPair(target)} />
   );
 }

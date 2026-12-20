@@ -7424,6 +7424,7 @@
   "9fa06d30167925ae": "Camera viewfinder. Point it at the pairing code on the machine's screen; it is read automatically.",
   "4e8cd5d0917d4178": "this device",
   "1cc56541697daee4": ["Paired with ", ["machine"], "."],
+  "9107195b8b301a1c": ["Waiting for ", ["machine"], " to come online."],
   "f464b7c8e8b43f5f": ["Comparison emoji, in order: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "This pairing can't be compared: its comparison code is malformed. Cancel it and pair again.",

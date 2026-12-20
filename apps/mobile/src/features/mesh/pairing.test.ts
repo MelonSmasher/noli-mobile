@@ -176,6 +176,19 @@ describe("pairing a machine again", () => {
     expect(pairAgainTarget(C, paired, false)).toBeNull();
     expect(pairAgainTarget(undefined, paired, false)).toBeNull();
   });
+
+  it("prefers the pinned entry of that machine, and never a peer with no id", () => {
+    const listed = status({
+      peers: [
+        peer({ peer_id: "peer-other", paired: false }),
+        peer({ peer_id: "peer-a", paired: true }),
+      ],
+    });
+    expect(pairAgainTarget(A, listed, false)).toBe("peer-a");
+    expect(
+      pairAgainTarget(A, status({ peers: [peer({ peer_id: "", paired: true })] }), false),
+    ).toBeNull();
+  });
 });
 
 describe("the machine picker's look-alikes", () => {

@@ -1198,6 +1198,48 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.effect(
+    "drops a refusal once the machine answers, though another record holds its environment",
+    () => {
+      let denying = true;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          descriptor: async (instanceId) => {
+            if (instanceId === A) return descriptor(envA, "Studio");
+            if (denying) throw nativeFailure("denied");
+            return descriptor(envA, "Studio");
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "studio" },
+            ]);
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(B)),
+              Stream.runHead,
+            );
+            // Paired again, it answers with the environment A holds: it waits on that claim.
+            denying = false;
+            yield* follower.retryMachine(B);
+            yield* pendingWhen(follower, (all) => all.get(B)?.reason === "waiting");
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => !all.has(B)),
+              Stream.runHead,
+            );
+          }),
+      );
+    },
+  );
+
   it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
     run(
       fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),

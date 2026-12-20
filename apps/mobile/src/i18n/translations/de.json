@@ -7597,6 +7597,7 @@
   "9fa06d30167925ae": "Kamerasucher. Richte ihn auf den Kopplungscode auf dem Bildschirm des Rechners; er wird automatisch gelesen.",
   "4e8cd5d0917d4178": "dieses Gerät",
   "1cc56541697daee4": ["Mit ", ["machine"], " gekoppelt."],
+  "9107195b8b301a1c": ["Warte, bis ", ["machine"], " online ist."],
   "f464b7c8e8b43f5f": ["Vergleichs-Emojis in dieser Reihenfolge: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Diese Kopplung kann nicht verglichen werden: Ihr Vergleichscode ist fehlerhaft. Brich sie ab und koppel erneut.",

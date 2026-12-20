@@ -7497,6 +7497,7 @@
   "9fa06d30167925ae": "Kamerasökare. Rikta den mot parkopplingskoden på datorns skärm; den läses av automatiskt.",
   "4e8cd5d0917d4178": "den här enheten",
   "1cc56541697daee4": ["Parkopplad med ", ["machine"], "."],
+  "9107195b8b301a1c": ["Väntar på att ", ["machine"], " ska bli online."],
   "f464b7c8e8b43f5f": ["Emoji att jämföra, i ordning: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Den här parkopplingen kan inte jämföras: jämförelsekoden är felaktig. Avbryt den och parkoppla igen.",

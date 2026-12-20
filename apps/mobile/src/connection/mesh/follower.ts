@@ -255,7 +255,10 @@ export interface MeshFollower {
     | ConnectionPersistenceError
     | ConnectionAttemptError
   >;
-  /** Retry for a paired machine that has no registration yet, by its instance. */
+  /**
+   * Retry for a paired machine by its instance, registered or not (a Pair again's completion, a
+   * row with no registration yet); a stored one's registration is asked to reconnect now too.
+   */
   readonly retryMachine: (instanceId: string) => Effect.Effect<void>;
   /**
    * The waiting machine takes the place of the stored record that holds its environment: the
@@ -635,18 +638,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   const routeOf = (instanceId: string) =>
     Ref.get(routes).pipe(Effect.map((all) => all.get(instanceId) ?? EMPTY_ROUTE));
+  /** One change at a time, so `denied` is always published from the newest routes. */
+  const routeLock = Semaphore.makeUnsafe(1);
   const setRoute = (instanceId: string, change: (route: MachineRoute) => MachineRoute) =>
-    Ref.updateAndGet(routes, (all) =>
-      new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
-    ).pipe(
-      Effect.flatMap((all) => {
-        const now = [...all].filter(([, route]) => route.verdict?._tag === "denied");
-        return SubscriptionRef.update(denied, (before) =>
-          before.size === now.length && now.every(([id]) => before.has(id))
-            ? before
-            : new Set(now.map(([id]) => id)),
-        );
-      }),
+    routeLock.withPermits(1)(
+      Effect.uninterruptible(
+        Ref.updateAndGet(routes, (all) =>
+          new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
+        ).pipe(
+          Effect.flatMap((all) => {
+            const now = [...all].filter(([, route]) => route.verdict?._tag === "denied");
+            return SubscriptionRef.updateSome(denied, (before) =>
+              before.size === now.length && now.every(([id]) => before.has(id))
+                ? Option.none()
+                : Option.some(new Set(now.map(([id]) => id))),
+            );
+          }),
+        ),
+      ),
     );
 
   /**
@@ -1128,6 +1137,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Another machine holds its environment: nothing more until Retry, the next foreground, or a
     // status that drops it.
     if (learned === "claimed") {
+      // It answered: a refusal from before is over, and the claim is what it waits on now.
+      if (stored === undefined) {
+        yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
+      }
       yield* toggle(settled, instanceId, true);
       return yield* idle(instanceId);
     }
@@ -2177,6 +2190,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* ensureSeeded(1);
       if (forwardedDial === undefined) yield* Effect.forkIn(startNode, scope);
       yield* startLoop(instanceId, yield* nameOf(instanceId), "retry");
+      // A stored machine's registration is asked to reconnect now too, as the row's Retry does.
+      const stored = yield* machineFor(instanceId);
+      if (stored !== undefined) yield* registry.retryNow(stored.environmentId);
     },
   );
 

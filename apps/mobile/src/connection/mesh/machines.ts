@@ -84,7 +84,7 @@ export const forgetPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
-/** Retry for a paired machine that has no registration yet. */
+/** Retry for a paired machine by its instance, registered or not. */
 export const retryPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.retryPairedMachine",
   scheduler,

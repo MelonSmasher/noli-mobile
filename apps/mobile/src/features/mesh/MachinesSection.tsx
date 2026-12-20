@@ -169,7 +169,10 @@ function MachineRow(props: {
       onPress: () => void commands.run("retry", () => settled(retryPaired(row.instanceId))),
     });
   }
-  if (props.refused || state.kind === "denied") {
+  // As Retry: a machine switched off is not asked again, so pairing it again would change nothing.
+  const refusedLive =
+    props.refused && state.kind === "registered" && state.enabled && row.paired !== false;
+  if (refusedLive || state.kind === "denied") {
     buttons.push({
       key: "pairAgain",
       label: gt`Pair again`,

@@ -8497,6 +8497,7 @@
   "9fa06d30167925ae": "Wizjer aparatu. Skieruj go na kod parowania na ekranie komputera; zostanie odczytany automatycznie.",
   "4e8cd5d0917d4178": "to urządzenie",
   "1cc56541697daee4": ["Sparowano z ", ["machine"], "."],
+  "9107195b8b301a1c": ["Czekam, aż ", ["machine"], " będzie online."],
   "f464b7c8e8b43f5f": ["Emoji do porównania, po kolei: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Tego parowania nie można porównać: jego kod porównawczy jest nieprawidłowy. Anuluj je i sparuj ponownie.",

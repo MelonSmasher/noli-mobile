@@ -7550,6 +7550,7 @@
   "9fa06d30167925ae": "Visor da câmera. Aponte para o código de pareamento na tela da máquina; ele é lido automaticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Pareado com ", ["machine"], "."],
+  "9107195b8b301a1c": ["Aguardando ", ["machine"], " ficar online."],
   "f464b7c8e8b43f5f": ["Emojis de comparação, em ordem: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Este pareamento não pode ser comparado: o código de comparação está malformado. Cancele e faça o pareamento de novo.",

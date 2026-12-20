@@ -7572,6 +7572,7 @@
   "9fa06d30167925ae": "Viseur de l’appareil photo. Pointez-le vers le code d’appairage affiché sur l’écran de la machine ; il est lu automatiquement.",
   "4e8cd5d0917d4178": "cet appareil",
   "1cc56541697daee4": ["Appairé avec ", ["machine"], "."],
+  "9107195b8b301a1c": ["En attente que ", ["machine"], " soit en ligne."],
   "f464b7c8e8b43f5f": ["Emoji de comparaison, dans l’ordre : ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Cet appairage ne peut pas être comparé : son code de comparaison est mal formé. Annulez-le et appairez à nouveau.",
