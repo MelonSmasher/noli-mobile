@@ -71,7 +71,7 @@ const KEPT_WORDS = new Set([
 
 type Message = string | ReadonlyArray<unknown> | { readonly [key: string]: unknown };
 
-/** The message's own words: its text, without variables, numbers and punctuation. */
+/** The message's own words: its text, without variables, code, numbers and punctuation. */
 function words(message: unknown): string[] {
   if (typeof message === "string") {
     // Names of more than one word, whose parts can be ordinary words elsewhere ("Open").
@@ -79,16 +79,15 @@ function words(message: unknown): string[] {
     return text.match(/\p{L}{2,}/gu) ?? [];
   }
   if (Array.isArray(message)) {
-    // A variable is `["name"]` or `["name", "plural" | "select", branches]`: only its branches count.
-    if (
-      typeof message[0] === "string" &&
-      (message.length === 1 || typeof message[1] === "string")
-    ) {
-      return message.length >= 3 ? words(message[2]) : [];
-    }
+    // A variable is `["name"]` or `["name", "plural" | "select" | "selectordinal", branches]`.
+    if (message.length === 1 && typeof message[0] === "string" && isVariable(message)) return [];
+    if (typeof message[0] === "string" && BRANCHING.has(message[1])) return words(message[2]);
     return message.flatMap(words);
   }
   if (message !== null && typeof message === "object") {
+    const node = message as { readonly t?: unknown };
+    // An inline code element keeps its text as written.
+    if (node.t === "Code") return [];
     return Object.entries(message).flatMap(([key, value]) =>
       key === "v" || key === "i" || key === "t" ? [] : words(value),
     );
@@ -96,8 +95,15 @@ function words(message: unknown): string[] {
   return [];
 }
 
+const BRANCHING = new Set<unknown>(["plural", "select", "selectordinal"]);
+
+/** `["name"]` inside a message: one identifier, never text with spaces. */
+function isVariable(message: ReadonlyArray<unknown>): boolean {
+  return typeof message[0] === "string" && /^[A-Za-z_][\w.]*$/.test(message[0]);
+}
+
 /** True when a locale shows this message in English though it has words to translate. */
-export function untranslated(english: Message, translated: unknown): boolean {
+function untranslated(english: Message, translated: unknown): boolean {
   if (JSON.stringify(english) !== JSON.stringify(translated)) return false;
   return words(english).some((word) => !KEPT_WORDS.has(word));
 }
@@ -124,6 +130,21 @@ const PLANTED: ReadonlyArray<readonly [Message, unknown, boolean]> = [
   ["Open", "Open", true],
   ["Open VSX", "Open VSX", false],
   ["MesloLGS NF", "MesloLGS NF", false],
+  [
+    ["Closed", " ", { i: 1, v: "v" }, " ", "ago"],
+    ["Closed", " ", { i: 1, v: "v" }, " ", "ago"],
+    true,
+  ],
+  [
+    ["Run ", { t: "Code", i: 1, c: ["noli mesh status"] }],
+    ["Run ", { t: "Code", i: 1, c: ["noli mesh status"] }],
+    true,
+  ],
+  [
+    [{ t: "Code", i: 1, c: ["noli mesh status"] }],
+    [{ t: "Code", i: 1, c: ["noli mesh status"] }],
+    false,
+  ],
 ];
 
 let selfCheckFailed = false;
@@ -157,4 +178,7 @@ for (const file of NodeFS.readdirSync(CATALOGS)
   }
 }
 
-if (selfCheckFailed) process.exit(1);
+if (selfCheckFailed) {
+  console.error("report-i18n: its classifier failed a planted case above; the counts are wrong.");
+  process.exit(1);
+}

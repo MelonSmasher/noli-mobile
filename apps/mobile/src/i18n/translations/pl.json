@@ -7294,7 +7294,7 @@
     ["name"],
     " i usunie tutaj jego zapisane w pamięci podręcznej wątki. Nie cofa to uprawnień tego urządzenia na komputerze ",
     ["name"],
-    ": aby zakończyć jego dostęp, cofnij je tam. Zamiast tego wyłącz go, aby zachować go zapisanego."
+    ": aby zakończyć dostęp tego urządzenia, cofnij je tam. Zamiast tego wyłącz go, aby pozostał zapisany."
   ],
   "fe2704928c9f0189": "Zapomnij",
   "65eaa12aea22117b": "Ten komputer już nie akceptuje tego urządzenia. Zapomnij go i sparuj ponownie.",
@@ -7910,7 +7910,7 @@
   "73c1c19ec2b2398d": "Prawie brak miejsca na dysku",
   "ac73cf5a2fe2e009": ["Na ", ["name"], " prawie brak miejsca na dysku"],
   "d931ea4a823c5243": "Komputer przeciążony",
-  "20de429f218cecde": [["name"], " jest przeciążona"],
+  "20de429f218cecde": [["name"], " jest przeciążony"],
   "cc68f10e6c5a1150": "Agenci ciągle czekają, aż system zwolni pamięć, więc mogą przestać odpowiadać. Zatrzymanie największego agenta pomoże pozostałym.",
   "86bfd4007360f1b2": "Gdy dysk się zapełni, agenci przestaną działać. Usuń niepotrzebne worktree.",
   "0a9c310b515de07b": [
@@ -8543,7 +8543,7 @@
     ["machine"],
     ". Nic dla niego nie jest tu w pamięci podręcznej, więc nic więcej nie zostanie usunięte. Nie cofa to uprawnień tego urządzenia na komputerze ",
     ["machine"],
-    ": aby zakończyć jego dostęp, cofnij je tam."
+    ": aby zakończyć dostęp tego urządzenia, cofnij je tam."
   ],
   "5399682d23c87ad6": "Użyć danych starszego rekordu?",
   "fa42fd05d1fbfc3d": [
