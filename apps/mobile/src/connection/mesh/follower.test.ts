@@ -3878,6 +3878,42 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.effect(
+    "does not ask a machine on an older Noli again when another machine is forgotten",
+    () => {
+      let readsOfB = 0;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          descriptor: async (instanceId) => {
+            if (instanceId === A) return descriptor(envA, "Studio");
+            readsOfB += 1;
+            return { status: 404, body: "" };
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "laptop" },
+            ]);
+            yield* pendingWhen(follower, (all) => all.get(B)?.reason === "older");
+            const asked = readsOfB;
+            // A Forget lets go of claims machines waited on; an older Noli waits on none.
+            yield* follower.forget(envA);
+            yield* TestClock.adjust("1 minute");
+            expect(readsOfB).toBe(asked);
+          }),
+      );
+    },
+  );
+
   /** What a hand-over's registry cleared: a hand-over keeps the data, so nothing. */
   const handedCleaned = new Set<EnvironmentId>();
 
@@ -4153,11 +4189,12 @@ describe("the Mesh route follower", () => {
             .acknowledgeStateReset([{ instanceId: A, environmentId: envA }])
             .pipe(Effect.forkChild);
           for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
-          // The confirm returned, but the pairing is not stored yet: nothing is deleted.
+          // The user's confirm has answered, but the pairing is not stored yet: nothing is
+          // deleted until it is.
+          yield* Fiber.join(confirming);
           expect(current().machines).toHaveLength(1);
           expect(driver.calls).not.toContain("acknowledge");
           store();
-          yield* Fiber.join(confirming);
           yield* Fiber.join(acknowledging);
           expect(current()).toEqual({ machines: [], retired: [] });
         }),

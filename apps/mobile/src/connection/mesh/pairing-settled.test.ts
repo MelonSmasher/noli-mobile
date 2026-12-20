@@ -62,6 +62,22 @@ describe("a confirmed pairing settling", () => {
     expect(stream.subscribed()).toBe(0);
   });
 
+  it("settles when the stream answers during the subscription, and unsubscribes", async () => {
+    let subscribed = 0;
+    const status: PairingStatusSource = {
+      // As the live client does: its latest snapshot is given before `subscribe` returns.
+      subscribe: (next) => {
+        subscribed += 1;
+        next(snapshot("complete"));
+        return () => {
+          subscribed -= 1;
+        };
+      },
+    };
+    await untilPairingSettles("request-1", status, 10_000);
+    expect(subscribed).toBe(0);
+  });
+
   it("settles on a failed or gone pairing, on a closed node, and at its limit", async () => {
     for (const end of ["error", "expired", null] as const) {
       const stream = source();

@@ -11,6 +11,7 @@ import type { EnvironmentId } from "@noli/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -1375,14 +1376,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     return stored?.enabled !== false && stored?.forgetting !== true;
   });
 
-  /** Holds a machine for a command: under the loop lock, so no loop starts between the two. */
   /**
    * How many commands hold each machine. Held while any does: one command letting go never ends
    * another's hold, which would follow the machine again mid-command.
    */
   const holds = new Map<string, number>();
 
-  /** Holds a machine for a command, recorded in `mine` in the same step, so only a hold taken is let go. */
+  /**
+   * Holds a machine for a command, under the loop lock so no loop starts between the two, and
+   * recorded in `mine` in the same step, so only a hold taken is let go.
+   */
   const hold = (instanceId: string, mine: Set<string>) =>
     loopLock.withPermits(1)(
       Effect.uninterruptible(
@@ -1814,8 +1817,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    */
   const releaseClaims = Effect.gen(function* () {
     const all = yield* Ref.get(routes);
+    const waiting = yield* SubscriptionRef.get(pending);
     for (const instanceId of yield* Ref.get(settled)) {
       if ((all.get(instanceId)?.verdict ?? null) !== null) continue;
+      // An older Noli is not waiting on a claim: nothing here changes what it answers.
+      if (waiting.get(instanceId)?.reason === "older") continue;
       yield* toggle(settled, instanceId, false);
     }
     yield* followAll;
@@ -2777,15 +2783,33 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   }, oneCommand);
 
   // The permit is kept until the pairing is stored or has failed, not only until the confirm
-  // returns: Mesh Core stores it when the server acknowledges, after the call.
-  const confirmPairing: MeshFollower["confirmPairing"] = (requestId) =>
-    pairingGate
-      .withPermits(1)(
-        Effect.uninterruptible(call(() => native.pairConfirm(requestId))).pipe(
-          Effect.andThen(Effect.promise(() => native.pairingSettled(requestId))),
-        ),
-      )
-      .pipe(Effect.withSpan("mobile.mesh.confirmPairing"));
+  // returns: Mesh Core stores it when the server acknowledges, after the call. The follower keeps
+  // it, apart, so the user's confirm answers once the confirm itself has, and no interruption of
+  // the command lets it go early.
+  const confirmPairing: MeshFollower["confirmPairing"] = Effect.fn("mobile.mesh.confirmPairing")(
+    function* (requestId) {
+      const confirmed = yield* Deferred.make<void, MeshNativeCallError>();
+      yield* Effect.forkIn(
+        pairingGate
+          .withPermits(1)(
+            Effect.uninterruptible(
+              call(() => native.pairConfirm(requestId)).pipe(
+                Effect.onExit((exit) => Deferred.done(confirmed, exit)),
+              ),
+            ).pipe(
+              Effect.andThen(
+                Effect.promise(() => native.pairingSettled(requestId)).pipe(Effect.ignoreCause),
+              ),
+              Effect.ignore,
+            ),
+          )
+          // Ended before the confirm ran (the follower closing): the command ends too.
+          .pipe(Effect.ensuring(Deferred.interrupt(confirmed))),
+        scope,
+      );
+      return yield* Deferred.await(confirmed);
+    },
+  );
 
   const start: MeshFollower["start"] = Effect.gen(function* () {
     // Asked of the node, not taken from what this process last saw: it may have closed since.
