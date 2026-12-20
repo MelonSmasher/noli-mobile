@@ -115,12 +115,22 @@ export function pairAgainTarget(
   busy: boolean,
 ): string | null {
   if (instanceId === undefined || instanceId === "" || busy) return null;
-  const online = status.peers.filter(
-    (candidate) =>
-      candidate.instance_id === instanceId && candidate.online && candidate.peer_id !== "",
+  // A pinned machine is paired again only on the peer its pin names: another peer giving that
+  // instance id is not it, so while the pinned one is offline it is waited for.
+  const pinnedPeer = status.servers.find((server) => server.instance_id === instanceId)?.peer_id;
+  if (pinnedPeer !== undefined && pinnedPeer !== "") {
+    const pinned = status.peers.find((candidate) => candidate.peer_id === pinnedPeer);
+    return pinned?.online === true ? pinnedPeer : null;
+  }
+  const named = status.peers.filter(
+    (candidate) => candidate.instance_id === instanceId && candidate.peer_id !== "",
   );
-  // The pinned entry first: an unpinned one of that id is not the peer this phone paired.
-  return (online.find((candidate) => candidate.paired) ?? online[0])?.peer_id ?? null;
+  return (
+    (
+      named.find((candidate) => candidate.paired && candidate.online) ??
+      named.find((candidate) => candidate.online)
+    )?.peer_id ?? null
+  );
 }
 
 /** Paired machines, then the Noli machines discovery found, each by name. Keyed by instance id. */

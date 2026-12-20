@@ -185,6 +185,21 @@ describe("pairing a machine again", () => {
       ],
     });
     expect(pairAgainTarget(A, listed, false)).toBe("peer-a");
+    // The pinned entry offline, another peer giving its id online: waited for, not passed over.
+    const pinnedAway = status({
+      servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }],
+      peers: [
+        peer({ peer_id: "peer-other", paired: false }),
+        peer({ peer_id: "peer-a", paired: true, online: false }),
+      ],
+    });
+    expect(pairAgainTarget(A, pinnedAway, false)).toBeNull();
+    // Online on its pin's peer, it is that peer, whatever another one claims.
+    const pinnedHere = status({
+      servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }],
+      peers: [peer({ peer_id: "peer-other" }), peer({ peer_id: "peer-a", paired: true })],
+    });
+    expect(pairAgainTarget(A, pinnedHere, false)).toBe("peer-a");
     expect(
       pairAgainTarget(A, status({ peers: [peer({ peer_id: "", paired: true })] }), false),
     ).toBeNull();

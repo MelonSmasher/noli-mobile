@@ -2256,7 +2256,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* startLoop(instanceId, yield* nameOf(instanceId), "retry");
       // A stored machine's registration is asked to reconnect now too, as the row's Retry does.
       const stored = yield* machineFor(instanceId);
-      if (stored !== undefined) yield* registry.retryNow(stored.environmentId);
+      if (stored?.enabled === true) yield* registry.retryNow(stored.environmentId);
     },
   );
 
@@ -2854,7 +2854,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                       : Ref.get(routes).pipe(
                           Effect.flatMap((all) =>
                             all.get(paired)?.verdict?._tag === "denied"
-                              ? retryMachine(paired)
+                              ? // Unsettled first: in the background the retry waits for the
+                                // next foreground, which keeps a settled refusal otherwise.
+                                toggle(settled, paired, false).pipe(
+                                  Effect.andThen(Effect.sync(() => recheck.add(paired))),
+                                  Effect.andThen(retryMachine(paired)),
+                                )
                               : Effect.void,
                           ),
                         ),
