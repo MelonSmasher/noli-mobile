@@ -160,6 +160,7 @@ it("drops the dev launcher's Bonjour service from store builds only", async () =
     withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp", "_other._tcp"] }),
   ).toEqual({ ...description, NSBonjourServices: ["_other._tcp"] });
   expect(withoutDevLauncherService(description)).toEqual(description);
+  expect(withoutDevLauncherService({ NSBonjourServices: ["_Expo._tcp."] })).toEqual({});
   // The Info.plist prebuild writes, after every plugin's mods, as Expo's CLI resolves it.
   const resolvedServices = (variant: string) => {
     const output = NodeChildProcess.execFileSync(

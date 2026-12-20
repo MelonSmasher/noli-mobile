@@ -233,9 +233,9 @@ const config: ExpoConfig = {
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
     // Declared by libraries for features the app doesn't use: expo-sensors' pedometer, Expo's
-    // template overlay for the dev menu, legacy storage access (media is saved through MediaStore,
-    // or shared on Android 9 and older), and expo-application's install referrer, which lets it
-    // ask Google Play where the app was installed from (old Noli Mobile blocked the middle three).
+    // template overlay for the dev menu, legacy storage (media is saved through MediaStore, or
+    // shared on Android 9 and older; WebView downloads and image-picker's camera, which would need
+    // it there, are unused), and expo-application's Play install referrer.
     blockedPermissions: [
       "android.permission.ACTIVITY_RECOGNITION",
       "android.permission.SYSTEM_ALERT_WINDOW",
