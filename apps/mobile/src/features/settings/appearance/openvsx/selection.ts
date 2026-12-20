@@ -69,6 +69,9 @@ function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[])
   const patch: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = { themes: text };
   const valid = (value: MobileThemeId | undefined, appearance?: MobileThemeAppearance) =>
     value !== undefined && isAvailableMobileThemeId(value, installed, appearance);
+  const before = readInstalledThemes(current.themes);
+  const wasOf = (value: MobileThemeId | undefined, appearance: MobileThemeAppearance) =>
+    value !== undefined && isAvailableMobileThemeId(value, before, appearance);
   // What each appearance shows: its own slot, or `themeId` when it has none.
   const shown = (appearance: MobileThemeAppearance) =>
     current[APPEARANCE_SLOT[appearance]] ?? current.themeId;
@@ -88,11 +91,13 @@ function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[])
     const value = shown(appearance);
     return !fallen.has(appearance) && value !== DEFAULT_MOBILE_THEME_ID && valid(value, appearance);
   };
-  // Then each fallen variant now of the other appearance moves there, where no choice stands.
+  // Then each fallen variant the update turned (it was of this appearance, and is now of the
+  // other) moves there, where no choice stands.
   for (const appearance of fallen) {
     const value = shown(appearance);
     const turned = OTHER_APPEARANCE[appearance];
-    if (valid(value, turned) && !stands(turned)) patch[APPEARANCE_SLOT[turned]] = value;
+    if (wasOf(value, appearance) && valid(value, turned) && !stands(turned))
+      patch[APPEARANCE_SLOT[turned]] = value;
   }
   return patch;
 }

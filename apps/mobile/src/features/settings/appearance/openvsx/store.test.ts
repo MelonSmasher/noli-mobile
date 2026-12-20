@@ -284,6 +284,26 @@ describe("installing and removing", () => {
     });
   });
 
+  it("leaves a variant an appearance never showed where it is when an update changes nothing", () => {
+    const current = {
+      themes: serializeInstalledThemes([CATPPUCCIN]),
+      themeId: LATTE_ID,
+      lightThemeId: "evergruv" as const,
+    };
+    const patch = installThemePatch(current, { ...CATPPUCCIN, version: "2.0.0" });
+    expect(patch).not.toHaveProperty("lightThemeId");
+    // Nor does an unrelated install move a dark themeId over an explicit dark choice.
+    const unrelated = installThemePatch(
+      {
+        themes: serializeInstalledThemes([CATPPUCCIN]),
+        themeId: MOCHA_ID,
+        darkThemeId: "evergruv",
+      },
+      DRACULA,
+    );
+    expect(unrelated).not.toHaveProperty("darkThemeId");
+  });
+
   it("removes a theme, and the variants in use fall back to the default", () => {
     const current = {
       themes: serializeInstalledThemes([DRACULA, CATPPUCCIN]),

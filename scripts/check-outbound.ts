@@ -329,20 +329,20 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
     /\.(?:[cm]?[jt]sx?|kt|swift|xml|gradle|podspec)$/.test(file) &&
     !/(?:\.test\.[jt]sx?|\.test-support\.ts|\/__fixtures__\/|\/Tests\/|\/androidTest\/)/.test(file),
 );
-// Any web or socket URL (past any user@), and a quoted protocol-relative one with a dotted or IPv6
-// host ("//host.example/x", not a "//" comment), plain http:// included. In XML only, namespace
-// declarations name a schema, not a destination, and are left out.
+// Any web or socket URL past any user@ (which never crosses a slash, backslash, ? or #), and a
+// quoted protocol-relative one with a dotted or IPv6 host ("//host.example/x", not a "//" comment).
+// In XML only, namespace declarations name a schema, not a destination, and are left out.
 const webHosts = (text: string, xml = false) =>
   [
     ...(xml ? text.replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g, "") : text).matchAll(
-      /(?:\b(?:https?|wss?):\/\/(?:[^\s/?#@"'`]+@)?|["'`]\/\/(?:[^\s/?#@"'`]+@)?(?=[a-z0-9-]+\.|\[))(\[[0-9a-f:.]+\]|[a-z0-9*][a-z0-9.*-]*)/gi,
+      /(?:\b(?:https?|wss?):\/\/(?:[^\s/\\?#@"'`]+@)?|["'`]\/\/(?:[^\s/\\?#@"'`]+@)?(?=[a-z0-9-]+\.|\[))(\[[0-9a-f:.]+\]|[a-z0-9*][a-z0-9.*-]*)/gi,
     ),
   ].map((match) => match[1]!.toLowerCase());
 check(
   webHosts(
-    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"; "https://stream.nightride.fm@f.example/x"; "http://[::1]:8080/"; "https://g.example"; "https://h.example?x=@stream.nightride.fm"; "//stream.nightride.fm@i.example/x"; "//[::2]/x"',
+    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"; "https://stream.nightride.fm@f.example/x"; "http://[::1]:8080/"; "https://g.example"; "https://h.example?x=@stream.nightride.fm"; "https://j.example#@stream.nightride.fm"; "https://k.example\\\\@stream.nightride.fm"; "//stream.nightride.fm@i.example/x"; "//[::2]/x"',
   ).join() ===
-    "a.example,b.example,c.example,d.example,e.example,f.example,[::1],g.example,h.example,i.example,[::2]" &&
+    "a.example,b.example,c.example,d.example,e.example,f.example,[::1],g.example,h.example,j.example,k.example,i.example,[::2]" &&
     webHosts(
       `<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools='http://schemas.android.com/tools'>`,
       true,
