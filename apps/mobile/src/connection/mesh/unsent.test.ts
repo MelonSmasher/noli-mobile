@@ -48,12 +48,14 @@ describe("unsent counts", () => {
     // Comments drafted on two of the studio's issues and one of the laptop's.
     issueComments: (environmentId: EnvironmentId) =>
       environmentId === studio ? 2 : environmentId === laptop ? 1 : 0,
+    // A pull-request review started on the laptop.
+    reviewDrafts: (environmentId: EnvironmentId) => (environmentId === laptop ? 1 : 0),
   };
 
-  it("counts drafts with something in them, issue comments, queued messages and offline triage, per environment", () => {
+  it("counts drafts with something in them, issue comments, reviews, queued messages and offline triage, per environment", () => {
     expect(countUnsent(sources, [studio])).toEqual({ drafts: 5, outbox: 3 });
-    expect(countUnsent(sources, [laptop])).toEqual({ drafts: 2, outbox: 2 });
-    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 7, outbox: 5 });
+    expect(countUnsent(sources, [laptop])).toEqual({ drafts: 3, outbox: 2 });
+    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 8, outbox: 5 });
     // An environment named twice is counted once.
     expect(countUnsent(sources, [studio, studio])).toEqual({ drafts: 5, outbox: 3 });
   });
@@ -75,6 +77,7 @@ describe("unsent counts", () => {
           drafts: { [`${prefixed}:t`]: text("x") },
           triage: [],
           issueComments: () => 0,
+          reviewDrafts: () => 0,
         },
         [studio],
       ),
