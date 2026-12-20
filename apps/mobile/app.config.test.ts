@@ -130,3 +130,33 @@ it("names Android font resources in the native styles as expo-font registers the
     for (const name of used) expect(registered, `${plugin}: ${name}`).toContain(name);
   }
 });
+
+it("blocks the Android permissions only libraries ask for", async () => {
+  const config = await loadConfig(undefined);
+  expect(config.android?.blockedPermissions).toEqual([
+    "android.permission.ACTIVITY_RECOGNITION",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+  ]);
+});
+
+it("drops the dev launcher's Bonjour service from store builds only", async () => {
+  const plugin = "./plugins/withoutDevLauncherBonjour.cjs";
+  expect((await loadConfig("production")).plugins).toContain(plugin);
+  expect((await loadConfig("preview")).plugins).toContain(plugin);
+  expect((await loadConfig("development")).plugins).not.toContain(plugin);
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  const { withoutDevLauncherService } = require(plugin) as {
+    withoutDevLauncherService: (plist: Record<string, unknown>) => Record<string, unknown>;
+  };
+  const description = { NSLocalNetworkUsageDescription: "Noli connects directly" };
+  expect(withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp"] })).toEqual(
+    description,
+  );
+  expect(
+    withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp", "_other._tcp"] }),
+  ).toEqual({ ...description, NSBonjourServices: ["_other._tcp"] });
+  expect(withoutDevLauncherService(description)).toEqual(description);
+});

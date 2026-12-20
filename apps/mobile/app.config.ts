@@ -232,13 +232,24 @@ const config: ExpoConfig = {
     },
     // JS back dispatch needs RN's Android 16 shim and withAndroidPredictiveBackCompat on Android 13-15.
     predictiveBackGestureEnabled: true,
-    // expo-sensors declares this for its pedometer, which the app does not use.
-    blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
+    // Declared by libraries for features the app doesn't use: expo-sensors' pedometer, Expo's
+    // template overlay for the dev menu, legacy storage access (media is saved through MediaStore,
+    // or shared on Android 9 and older), and expo-application's install referrer, which lets it
+    // ask Google Play where the app was installed from (old Noli Mobile blocked the middle three).
+    blockedPermissions: [
+      "android.permission.ACTIVITY_RECOGNITION",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
+    ],
   },
   web: {
     favicon: variant.assets.appIcon,
   },
   plugins: [
+    // A store build declares no Bonjour service; before expo-dev-client, so it runs after.
+    ...(APP_VARIANT === "development" ? [] : ["./plugins/withoutDevLauncherBonjour.cjs"]),
     "expo-asset",
     [
       "expo-font",
