@@ -13,12 +13,20 @@ Noli Mobile 0.2 is being rebuilt on the mobile app of Noli 0.2's upstream, renam
 
 ## Build from source
 
-Needs Node.js 26.14 and pnpm 12.26, plus Xcode 27 and CocoaPods for iOS, or JDK 21 and the Android SDK for Android.
+Needs Node.js 26.14 and pnpm 12.26, plus Xcode 27 and CocoaPods for iOS, or JDK 21 and the Android SDK and NDK for Android.
 
 ```sh
-git submodule update --init
+git clone --recurse-submodules https://github.com/MelonSmasher/noli-mobile.git
+cd noli-mobile                # or, in an existing clone: git submodule update --init
 pnpm install --frozen-lockfile
+pnpm native:prepare           # fetches Mesh Core, which the native builds link
 ```
+
+Then build a development client as [`apps/mobile/README.md`](apps/mobile/README.md) describes. pnpm, not npm or yarn: the workspace takes Noli's packages from the `noli/` submodule, and the install must leave `noli/` clean.
+
+## Pair with a machine
+
+The phone reaches only machines you pair, over Noli Mesh. The machine runs Noli 0.2 with Noli Mesh on (`noli mesh login` on a server). In the app, sign in to Tailscale, pick the machine and compare the emoji. Then approve the phone on the machine: in the desktop app's prompt, or on a server with `noli mesh status` and `noli mesh approve <request id>` (`--chat-only` keeps the phone to chats). [`docs/support.md`](docs/support.md) has the full steps.
 
 ## License
 
