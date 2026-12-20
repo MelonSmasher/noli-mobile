@@ -326,6 +326,34 @@ describe("installing", () => {
     ]);
   });
 
+  it("judges appearance by the canvas drawn, over a declaration that contradicts it", async () => {
+    const pkg = vsix({
+      "package.json": json(
+        manifest({
+          contributes: {
+            themes: [
+              // Declared light, drawn dark: the status bar must still read on it.
+              { label: "Misdeclared", uiTheme: "vs", path: "./themes/night.json" },
+              // A light colour at 30% over black is a dark canvas.
+              { label: "Faint", uiTheme: "vs", path: "./themes/faint.json" },
+              // Only a pane surface, light, under a dark declaration.
+              { label: "Bare", uiTheme: "hc-black", path: "./themes/bare.json" },
+            ],
+          },
+        }),
+      ),
+      "themes/night.json": json({ colors: NIGHT }),
+      "themes/faint.json": json({ colors: { "editor.background": "#fafafa4d" } }),
+      "themes/bare.json": json({ colors: { "editorPane.background": "#fafafa" } }),
+    });
+    const theme = await (await install(served(pkg))).result;
+    expect(theme.variants.map((v) => [v.label, v.appearance])).toEqual([
+      ["Misdeclared", "dark"],
+      ["Faint", "dark"],
+      ["Bare", "light"],
+    ]);
+  });
+
   it("refuses an archive whose stored entry declares a size it does not have", async () => {
     const pkg = zipSync({
       "extension/package.json": [json(manifest()), { level: 0 }],

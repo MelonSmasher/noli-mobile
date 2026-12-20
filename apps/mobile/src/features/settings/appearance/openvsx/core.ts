@@ -4,7 +4,9 @@
 import { unzipSync } from "fflate";
 
 import { isOpenVsxError, OpenVsxError, type OpenVsxErrorCode } from "./errors";
-import { appearanceOf, isRecord, parseJsonc, pickColors, type Appearance } from "./palette";
+import { parseJsonc } from "./jsonc";
+import { MAX_THEMES, OPEN_LICENSES } from "./limits";
+import { appearanceOf, isRecord, pickColors, type Appearance } from "./palette";
 
 // Open VSX (the open VS Code extension registry) as a colour-theme source: search the Themes
 // category, keep extensions whose manifest contributes colour themes under an open-source
@@ -22,25 +24,12 @@ const MAX_CHECKSUM_BYTES = 256;
 const MAX_FILE_BYTES = 4 * MAX_JSON_BYTES;
 const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 4096;
-export const MAX_THEMES = 40;
 const MAX_INCLUDE_DEPTH = 8;
 /** Asked of Open VSX; icon themes and closed licences are filtered out below. */
 const SEARCH_SIZE = 16;
 export const MAX_LISTINGS = 10;
 /** Labels are kept as variant identities, so a runaway one is cut. */
 const MAX_LABEL_LENGTH = 128;
-
-export const OPEN_LICENSES: ReadonlySet<string> = new Set([
-  "0BSD",
-  "Apache-2.0",
-  "BSD-2-Clause",
-  "BSD-3-Clause",
-  "CC0-1.0",
-  "ISC",
-  "MIT",
-  "MPL-2.0",
-  "Unlicense",
-]);
 
 export type ThemeSort = "relevance" | "downloadCount" | "rating" | "timestamp";
 

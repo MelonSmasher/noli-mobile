@@ -10,7 +10,7 @@ import {
 } from "@noli/shared/themePalettes";
 
 import type { ThemeVariant } from "./core";
-import { ANSI_KEYS, luminance, parseColor, type Rgba } from "./palette";
+import { ANSI_KEYS, isDark, luminance, parseColor, type Rgba } from "./palette";
 
 interface Rgb {
   readonly r: number;
@@ -61,8 +61,6 @@ function contrast(a: Rgb, b: Rgb): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 }
-
-const isDark = (color: Rgb) => luminance(color) < 0.179;
 
 function toLinear(channel: number): number {
   const c = channel / 255;
@@ -355,9 +353,23 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     return readableColorOn(base, canvas, 4.5);
   };
   const surfaceRaised = raisedCandidate ?? rgbOf(derived.surfaceRaised);
+  const textMuted = readableOn(
+    canvas,
+    derived.textMuted,
+    "descriptionForeground",
+    "disabledForeground",
+  );
+  // The action is the switch's on-track, so it must also stand apart from the off-track's muted
+  // ink; when the theme's button and accent both fail, the stock accent, then black or white.
   const button = strong(canvas, "button.background");
   const action =
-    button && standsApart(button, canvas) && standsApart(button, surfaceRaised) ? button : accent;
+    [button, accent, rgbOf(standard.accent), WHITE, BLACK].find(
+      (color): color is Rgb =>
+        color !== null &&
+        standsApart(color, canvas) &&
+        standsApart(color, surfaceRaised) &&
+        standsApart(color, rgbOf(textMuted)),
+    ) ?? accent;
   const inputApart = (color: Rgb) => standsApart(color, canvas) && standsApart(color, action);
   const input =
     ["input.background", "input.border"]
@@ -372,12 +384,6 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   const searchMatchActive =
     solid(canvas, "editor.findMatchBackground") ?? rgbOf(derived.searchMatchActiveBackground);
   const text = readableOn(canvas, derived.text, "editor.foreground", "foreground");
-  const textMuted = readableOn(
-    canvas,
-    derived.textMuted,
-    "descriptionForeground",
-    "disabledForeground",
-  );
   const error = status(derived.error, "editorError.foreground", "errorForeground");
   const warning = status(derived.warning, "editorWarning.foreground");
   const errorFamily = statusFamily(canvas, error, error);
@@ -388,6 +394,16 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   const pick = (base: Rgb, fallback: string, ...keys: string[]) => {
     const color = solid(base, ...keys);
     return color ? hex(color) : fallback;
+  };
+  // A border that does not stand apart from what it edges (a transparent one, say) hides outlines
+  // and separators, so the derived one takes its place.
+  // The derived border is made for the canvas, so on a side bar of the theme's own it may vanish
+  // too; then the base itself, a fifth of the way to white or black, stands in.
+  const pickApart = (base: Rgb, fallback: string, ...keys: string[]) => {
+    const color = [...keys.map((key) => solid(base, key)), rgbOf(fallback)].find(
+      (candidate): candidate is Rgb => candidate !== null && standsApart(candidate, base),
+    );
+    return hex(color ?? mix(base, isDark(base) ? WHITE : BLACK, 0.2));
   };
 
   const colors: ThemeColors = {
@@ -409,7 +425,13 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
       "quickInput.background",
       "dropdown.background",
     ),
-    border: pick(canvas, derived.border, "panel.border", "editorGroup.border", "contrastBorder"),
+    border: pickApart(
+      canvas,
+      derived.border,
+      "panel.border",
+      "editorGroup.border",
+      "contrastBorder",
+    ),
     input: hex(input),
     placeholder: readableOn(surfaceRaised, derived.placeholder, "input.placeholderForeground"),
     error: errorFamily.color,
@@ -444,7 +466,7 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     ),
     sidebar: hex(sidebar),
     sidebarForeground: readableOn(sidebar, derived.sidebarForeground, "sideBar.foreground"),
-    sidebarBorder: pick(sidebar, derived.sidebarBorder, "sideBar.border"),
+    sidebarBorder: pickApart(sidebar, derived.sidebarBorder, "sideBar.border"),
     sidebarRowHover: pick(sidebar, derived.sidebarRowHover, "list.hoverBackground"),
     sidebarRowActive: pick(
       sidebar,

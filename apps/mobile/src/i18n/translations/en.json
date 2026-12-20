@@ -12852,6 +12852,8 @@
   "a5b21783a5e3946b": "Theme storage is full (256 KB). Remove a theme to install another.",
   "26eb5e83e935a62b": "That theme could not be installed.",
   "9762cbaa0b29aea6": "Open VSX search failed.",
+  "55ba0f9fef903202": "Color scheme set to Light to show this theme.",
+  "365f1bfbe50321f7": "Color scheme set to Dark to show this theme.",
   "16f6b88e3730bacf": "Light",
   "72fcf8a60ce58eb4": "Dark",
   "04d963cfa6e6a125": ["Remove ", ["theme"]],

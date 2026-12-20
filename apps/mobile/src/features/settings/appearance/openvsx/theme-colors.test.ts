@@ -121,6 +121,85 @@ describe("an installed variant's colour roles", () => {
     expect(installedPalette(pane!).colors.canvas).toBe("#000000");
   });
 
+  it("keeps borders and the switch's on-track visible when a theme's own would vanish", () => {
+    const colors = installedPalette({
+      label: "Borderless",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        "sideBar.background": "#252526",
+        // Transparent, then the canvas itself, then the side bar itself.
+        "panel.border": "#00000000",
+        "editorGroup.border": "#1e1e1e",
+        "sideBar.border": "#252526",
+        // A button as grey as the muted ink the switch's off-track is drawn in.
+        descriptionForeground: "#9d9d9d",
+        "button.background": "#9d9d9d",
+        focusBorder: "#0e639c",
+      },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    expect(apart(colors.border, colors.canvas)).toBe(true);
+    expect(apart(colors.sidebarBorder, colors.sidebar)).toBe(true);
+    expect(colors.messageAction).toBe("#0e639c");
+    expect(apart(colors.messageAction, colors.iconMuted)).toBe(true);
+  });
+
+  it("keeps the switch's on-track apart from its off-track when the theme's accent is the muted ink", () => {
+    const colors = installedPalette({
+      label: "Grey",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        descriptionForeground: "#9d9d9d",
+        "button.background": "#9d9d9d",
+      },
+    }).colors;
+    expect(themeColorContrastRatio(colors.messageAction, colors.iconMuted)).toBeGreaterThanOrEqual(
+      1.1,
+    );
+  });
+
+  it("keeps the side bar's border visible on a side bar of the theme's own", () => {
+    // A side bar the very colour of the border derived for the canvas.
+    const derivedBorder = installedPalette({
+      label: "Plain",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e" },
+    }).colors.sidebarBorder;
+    const colors = installedPalette({
+      label: "Two-tone",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e", "sideBar.background": derivedBorder },
+    }).colors;
+    expect(colors.sidebar).toBe(derivedBorder);
+    expect(themeColorContrastRatio(colors.sidebarBorder, colors.sidebar)).toBeGreaterThanOrEqual(
+      1.1,
+    );
+  });
+
+  it("keeps a theme's own border when it shows", () => {
+    const colors = installedPalette({
+      label: "Bordered",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e", "panel.border": "#80808059" },
+    }).colors;
+    // #808080 at 35% over #1e1e1e.
+    expect(colors.border).toBe("#404040");
+  });
+
+  it("keeps derived borders visible on a pure black canvas", () => {
+    const colors = installedPalette({
+      label: "Black",
+      appearance: "dark",
+      colors: { "editor.background": "#000000" },
+    }).colors;
+    expect(themeColorContrastRatio(colors.border, colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(themeColorContrastRatio(colors.sidebarBorder, colors.sidebar)).toBeGreaterThanOrEqual(
+      1.1,
+    );
+  });
+
   it("works a variant out once", () => {
     const [dracula] = DRACULA.variants;
     expect(installedPalette(dracula!)).toBe(installedPalette(dracula!));
