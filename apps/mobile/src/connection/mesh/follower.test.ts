@@ -2503,6 +2503,43 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("finishes a Forget a kill cut short at the foreground, never in a background", () => {
+    let starts = 0;
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({
+        cleaned,
+        start: async () => {
+          starts += 1;
+          return { forwardedDial: true };
+        },
+        lifecycle: async () => ({ phase: "background", epoch: "1", listeners: [] }),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true, forgetting: true },
+        ],
+        retired: [],
+      },
+      ({ follower, driver, changes, saves }) =>
+        Effect.gen(function* () {
+          // The background is handled: listed as unfinished, and nothing opened or forgotten.
+          yield* until(changes, `suspend ${envA}`);
+          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envA]));
+          expect(starts).toBe(0);
+          expect(driver.calls).not.toContain("forget a");
+          driver.emitLifecycle({ phase: "foreground", epoch: "2", listeners: [] });
+          let saved = yield* Queue.take(saves);
+          while (saved.machines.length > 0 || saved.forgetting !== undefined) {
+            saved = yield* Queue.take(saves);
+          }
+          expect(starts).toBe(1);
+          expect(driver.calls).toContain("forget a");
+          expect(cleaned.has(envA)).toBe(true);
+        }),
+    );
+  });
+
   it.effect("stops forwarding when a new token's descriptor cannot be read", () => {
     let descriptorsRead = 0;
     return run(
@@ -3393,6 +3430,44 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("shows a Forget Mesh Core refused as unfinished, and finishes it when asked", () => {
+    let refusing = true;
+    let refused: () => void = () => undefined;
+    const refusal = new Promise<void>((resolve) => (refused = resolve));
+    const cleaned = new Set<EnvironmentId>();
+    return run(
+      fake({
+        cleaned,
+        session: () => new Promise(() => undefined),
+        forget: () => {
+          if (!refusing) return Promise.resolve();
+          refused();
+          return Promise.reject(nativeFailure("locked"));
+        },
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true, forgetting: true },
+        ],
+        retired: [],
+      },
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          // The launch's try is refused: the machine stays marked, unfollowed, and listed.
+          yield* Effect.promise(() => refusal);
+          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envA]));
+          refusing = false;
+          expect(yield* follower.forgetRetired({ instanceId: A, environmentId: envA })).toBe(
+            "forgotten",
+          );
+          expect(current()).toEqual({ machines: [], retired: [] });
+          expect(cleaned.has(envA)).toBe(true);
+          expect(driver.calls).not.toContain("session a");
+          expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set());
+        }),
+    );
+  });
+
   it.effect(
     "forgets nothing when the machine the user was shown no longer holds the environment",
     () => {
@@ -3415,6 +3490,8 @@ describe("the Mesh route follower", () => {
             expect(yield* follower.forget(envB, A)).toBe("takenOver");
             // Shown A's row with envA: A moved to envC meanwhile.
             expect(yield* follower.forget(envA, A)).toBe("moved");
+            // Shown a machine no longer stored with envA: A's earlier binding there is not its own.
+            expect(yield* follower.forget(envA, "d".repeat(64))).toBe("changed");
             expect(current()).toEqual(before);
             expect(cleaned.size).toBe(0);
             expect(driver.calls.filter((call) => call.startsWith("forget"))).toEqual([]);
@@ -3558,6 +3635,44 @@ describe("the Mesh route follower", () => {
 
   /** What a hand-over's registry cleared: a hand-over keeps the data, so nothing. */
   const handedCleaned = new Set<EnvironmentId>();
+
+  it.effect("hands over a record whose Forget did not finish without that Forget", () =>
+    run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        // The launch cannot finish A's Forget: Mesh Core refuses it.
+        forget: () => Promise.reject(nativeFailure("locked")),
+        waitReady: (instanceId) =>
+          instanceId === A ? Promise.reject(nativeFailure("unavailable")) : Promise.resolve(),
+        descriptor: (instanceId) =>
+          instanceId === A
+            ? Promise.reject(nativeFailure("unavailable"))
+            : Promise.resolve(descriptor(envA, "Studio")),
+      }),
+      {
+        machines: [
+          { instanceId: A, environmentId: envA, label: "Studio", enabled: true, forgetting: true },
+        ],
+        retired: [],
+      },
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "studio" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.paired === false);
+          yield* follower.handOver({ instanceId: B, holderInstanceId: A, environmentId: envA });
+          // B keeps the record and its data, and is followed: A's Forget is not B's.
+          expect(current().machines).toEqual([
+            { instanceId: B, environmentId: envA, label: "Studio", enabled: true },
+          ]);
+          do yield* until(changes, `resume ${envA}`);
+          while (!driver.forwarding.has(B));
+        }),
+    ),
+  );
 
   it.effect("hands an environment over to a machine paired again under a new identity", () =>
     run(
@@ -4997,6 +5112,13 @@ describe("the Mesh route follower", () => {
           Effect.gen(function* () {
             let saved = yield* Queue.take(saves);
             while (saved.resetting !== undefined) saved = yield* Queue.take(saves);
+            // The intent goes in the save that lists the binding as being forgotten.
+            expect(saved).toEqual({
+              machines: [],
+              retired: [],
+              forgetting: [{ instanceId: A, environmentId: envA, label: "Studio" }],
+            });
+            while (saved.forgetting !== undefined) saved = yield* Queue.take(saves);
             expect(saved).toEqual({ machines: [], retired: [] });
             expect(cleaned.has(envA)).toBe(true);
           }),
@@ -5016,6 +5138,43 @@ describe("the Mesh route follower", () => {
       );
     });
   });
+
+  it.effect("keeps at launch a binding whose machine was paired again since the reset", () => {
+    const cleaned = new Set<EnvironmentId>();
+    const intent = { identity: "phone", bindings: [{ instanceId: A, environmentId: envA }] };
+    return run(
+      // Committed, and Mesh Core pairs A again: the user paired it after the reset.
+      fake({
+        cleaned,
+        identity: "phone-reset",
+        pairedNow: [A],
+        session: () => new Promise(() => undefined),
+      }),
+      { ...stored(), resetting: intent },
+      ({ saves }) =>
+        Effect.gen(function* () {
+          let saved = yield* Queue.take(saves);
+          while (saved.resetting !== undefined) saved = yield* Queue.take(saves);
+          expect(saved).toEqual(stored());
+          expect(cleaned.size).toBe(0);
+        }),
+    );
+  });
+
+  it.effect("resets with nothing to delete though nothing can be saved", () =>
+    run(
+      fake({
+        session: () => new Promise(() => undefined),
+        beforeSave: () => Promise.reject(new Error("locked")),
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          expect(yield* follower.resetIdentity([])).toBe("done");
+          expect(driver.calls).toContain("reset");
+        }),
+    ),
+  );
 
   it.effect("keeps an answer that comes back after the turn that asked it was ended", () => {
     let sessionsOfA = 0;

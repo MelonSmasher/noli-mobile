@@ -108,7 +108,9 @@ function MachineRow(props: {
                   ? gt`Another machine took that environment back meanwhile, so nothing was deleted.`
                   : outcome === "moved"
                     ? gt`${{ machine: row.name }} moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes.`
-                    : gt`${{ machine: row.name }} was forgotten.`,
+                    : outcome === "changed"
+                      ? gt`That environment changed meanwhile, so nothing was deleted.`
+                      : gt`${{ machine: row.name }} was forgotten.`,
               );
             }),
         ),
