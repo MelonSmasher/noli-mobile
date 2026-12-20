@@ -26,7 +26,9 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
   EXPO_NO_TELEMETRY: "1"
   EXPO_NO_GIT_STATUS: "1"
-  # "true" only for a pushed v* tag: the one run that gets credentials and publishes.
+  # "true" only for a pushed v* tag: the one run that gets credentials and publishes. Steps that
+  # read it after project code has run set it again in their own env, which GITHUB_ENV can't
+  # override; every secret and every credentialed step tests the event itself.
   RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 jobs:
   # The tag names the version app.config.ts carries (the Android versionName and iOS version,
@@ -57,7 +59,7 @@ jobs:
       # publish's own checks, made here too, before the builds take a store build number: a store
       # never takes the same number twice, so a tag publish would refuse must not upload.
       - name: The tag can be published
-        if: env.RELEASE == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -65,7 +67,10 @@ jobs:
           test -z "$existing" || { echo "$GITHUB_REF_NAME already has a release: $existing" >&2; exit 1; }
           tag="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')"
           test -n "$tag" || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes" >&2; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" --jq .message | .github/scripts/release-notes.sh > /dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
+          target="$(jq -r '.object.type + " " + .object.sha' "$RUNNER_TEMP/tag.json")"
+          test "$target" = "commit $GITHUB_SHA" || { echo "$GITHUB_REF_NAME points at $target, not commit $GITHUB_SHA" >&2; exit 1; }
+          jq -r .message "$RUNNER_TEMP/tag.json" | .github/scripts/release-notes.sh > /dev/null
 
   # A dry run's call gets empty secrets: its Android builds sign with a throwaway key.
   ci:
@@ -134,7 +139,7 @@ jobs:
           persist-credentials: false
           submodules: true
       - name: App Store Connect secrets are set
-        if: env.RELEASE == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
           APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
@@ -168,6 +173,7 @@ jobs:
       - name: Archive
         working-directory: apps/mobile
         env:
+          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
           APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
           APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
@@ -229,7 +235,7 @@ jobs:
           EOF
           plutil -lint "$RUNNER_TEMP/app-store-connect/ExportOptions.plist"
       - name: Export and upload to App Store Connect
-        if: env.RELEASE == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         working-directory: apps/mobile
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}

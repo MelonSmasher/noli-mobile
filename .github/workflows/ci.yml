@@ -78,10 +78,6 @@ jobs:
         variant: [development, preview, production]
     env:
       APP_VARIANT: ${{ matrix.variant }}
-      # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
-      # `push` and the ref the tag) signs with the project key. Every other run signs with a
-      # throwaway key and names its files so; they can't update a project-key install.
-      PROJECT_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,13 +119,18 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
+      # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
+      # `push` and the ref the tag) signs with the project key. Every other run signs with a
+      # throwaway key and names its files so; they can't update a project-key install. The gate is
+      # set per step from the event, which no earlier step can change through GITHUB_ENV.
       # Production also builds the App Bundle release.yml uploads to Play: the project key is its
       # upload key (Play App Signing), so only a project-key bundle is ever uploaded.
       - name: Release build
         env:
-          NOLI_ANDROID_RELEASE_KEYSTORE: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
-          NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
-          NOLI_ANDROID_KEY_PASSWORD: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
+          PROJECT_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          NOLI_ANDROID_RELEASE_KEYSTORE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
+          NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
+          NOLI_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
         run: |
           mkdir -p dist
           umask 077
@@ -164,6 +165,8 @@ jobs:
       # wrong keystore secret fails here, and the throwaway key's otherwise. A throwaway-key build
       # must not produce a project-key file name.
       - name: APK and bundle signatures
+        env:
+          PROJECT_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
           shopt -s nullglob
           for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk"; done
