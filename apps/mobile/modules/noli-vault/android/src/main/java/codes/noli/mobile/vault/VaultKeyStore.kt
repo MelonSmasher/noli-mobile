@@ -221,13 +221,13 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
  */
 internal fun keyNeverLoads(error: Throwable): Boolean {
     val chain = generateSequence(error) { it.cause }.toList()
-    if (chain.any { it is IOException }) return false
+    if (chain.none { it is UnrecoverableKeyException } || chain.any { it is IOException }) return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let {
             return !it.isTransientFailure && !it.requiresUserAuthentication()
         }
     }
-    return chain.any { it is UnrecoverableKeyException }
+    return true
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

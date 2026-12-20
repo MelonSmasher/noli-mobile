@@ -63,5 +63,8 @@ class KeystoreFailureTest {
         assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "io", java.io.IOException("read"))))
         assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "busy", IllegalStateException("keystore busy"))))
         assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "no cause")))
+        // A Keystore failure that isn't getKey refusing the key (say, a cipher's init): no reset.
+        val init = java.security.InvalidKeyException("init failed")
+        assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "init", init)))
     }
 }
