@@ -45,15 +45,15 @@ const accountsListOverdue = Atom.family((_environmentId: EnvironmentId) =>
 
 /**
  * A machine's harness accounts; null on a server without accounts, which keeps its providers'
- * own instances.
+ * own instances. `overdue`: the list has not answered for a while (an older or unusual server,
+ * or a slow one), which is said rather than shown as loading on.
  */
 export function useHarnessAccounts(
   environmentId: EnvironmentId,
-): ReadonlyArray<AccountRecord> | null | "loading" {
+): ReadonlyArray<AccountRecord> | null | "loading" | "overdue" {
   const result = useAtomValue(accounts.list({ environmentId, input: {} }));
   const overdue = AsyncResult.isSuccess(useAtomValue(accountsListOverdue(environmentId)));
-  // A server whose list never answers is taken as one without accounts, rather than loading on.
-  if (AsyncResult.isInitial(result)) return overdue ? null : "loading";
+  if (AsyncResult.isInitial(result)) return overdue ? "overdue" : "loading";
   const view = AsyncResult.getOrElse(result, () => null);
   if (view === null) return null;
   return view.accounts.filter((account) => accountDriverKind(account.kind) !== undefined);

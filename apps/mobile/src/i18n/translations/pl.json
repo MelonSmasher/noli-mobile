@@ -14247,5 +14247,6 @@
   "344c7ad13ef628cf": "Ustawienia tej maszyny jeszcze się nie wczytały. Spróbuj ponownie za chwilę.",
   "8f4f712b92aee812": "Nie zapisano nazwy wyświetlanej",
   "ca4b49827e3a3dd5": "Nazwa wyświetlana nie może być pusta.",
-  "438378baa8a40970": ["Nazwa wyświetlana może mieć najwyżej ", ["max"], " znaków."]
+  "438378baa8a40970": ["Nazwa wyświetlana może mieć najwyżej ", ["max"], " znaków."],
+  "0f8cff52db49541b": "Ta maszyna nie wysłała jeszcze swoich kont."
 }

@@ -13146,5 +13146,6 @@
   "344c7ad13ef628cf": "Los ajustes de esta máquina aún no se han cargado. Inténtalo de nuevo en un momento.",
   "8f4f712b92aee812": "Nombre visible no guardado",
   "ca4b49827e3a3dd5": "Un nombre visible no puede estar vacío.",
-  "438378baa8a40970": ["Un nombre visible puede tener como máximo ", ["max"], " caracteres."]
+  "438378baa8a40970": ["Un nombre visible puede tener como máximo ", ["max"], " caracteres."],
+  "0f8cff52db49541b": "Esta máquina aún no ha enviado sus cuentas."
 }

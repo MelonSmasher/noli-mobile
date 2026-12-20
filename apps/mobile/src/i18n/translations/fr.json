@@ -13176,5 +13176,6 @@
   "344c7ad13ef628cf": "Les paramètres de cette machine ne sont pas encore chargés. Réessayez dans un instant.",
   "8f4f712b92aee812": "Nom affiché non enregistré",
   "ca4b49827e3a3dd5": "Un nom affiché ne peut pas être vide.",
-  "438378baa8a40970": ["Un nom affiché peut contenir au plus ", ["max"], " caractères."]
+  "438378baa8a40970": ["Un nom affiché peut contenir au plus ", ["max"], " caractères."],
+  "0f8cff52db49541b": "Cette machine n’a pas encore envoyé ses comptes."
 }

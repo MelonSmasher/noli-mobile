@@ -184,11 +184,13 @@ export function SettingsPrewalkModelRouteScreen({
   const { write } = useRoutingPolicyWriter(environmentId);
   const selection = config?.settings.accountRouting.prewalk[side] ?? null;
   // A pick made before the machine's settings load has nothing to change yet: the user is told.
-  const setSelection = (pick: (current: ModelSelection | null) => ModelSelection) => {
-    const saved = write((current) => ({
-      ...current,
-      prewalk: withPrewalkSide(current.prewalk, side, pick(current.prewalk[side] ?? null)),
-    }));
+  const setSelection = (pick: (current: ModelSelection | null) => ModelSelection | null) => {
+    const saved = write((current) => {
+      const next = pick(current.prewalk[side] ?? null);
+      return next === null
+        ? current
+        : { ...current, prewalk: withPrewalkSide(current.prewalk, side, next) };
+    });
     if (!saved) {
       Dialog.alert(
         gt`Could not save settings`,
@@ -230,11 +232,10 @@ export function SettingsPrewalkModelRouteScreen({
         ? {
             accountChoice: {
               choice: accountChoice,
-              onPick: (instanceId: ProviderInstanceId) => {
-                if (selection === null) return;
-                const next = selectionOnAccount(config, selection, instanceId);
-                if (next !== null) setSelection(() => next);
-              },
+              onPick: (instanceId: ProviderInstanceId) =>
+                setSelection((current) =>
+                  current === null ? null : selectionOnAccount(config, current, instanceId),
+                ),
             },
           }
         : {})}

@@ -64,7 +64,7 @@ export function RoutingSection(props: { readonly environment: SettingsTarget }) 
   const accounts = useHarnessAccounts(environment.environmentId);
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
-  if (accounts === null || accounts === "loading") return null;
+  if (accounts === null || accounts === "loading" || accounts === "overdue") return null;
   // Each harness with accounts gets its schedule; the API-key fallback shows on any server with
   // accounts, as on the desktop.
   const managedPolicy = environment.serverConfig.managedPolicy;
