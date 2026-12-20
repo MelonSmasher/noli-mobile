@@ -44,6 +44,7 @@ import {
   machineDescription,
   type MeshMachineRow,
   meshMachines,
+  ownEntry,
   type RetiredRow,
 } from "./machine-list";
 import { ServerUpdate } from "./ServerUpdate";
@@ -373,13 +374,11 @@ export function MachinesSection(props: {
             key={row.instanceId}
             row={row}
             summary={
-              row.state.kind === "registered" ? summaries.get(row.state.environmentId) : undefined
-            }
-            skew={
-              row.state.kind === "registered"
-                ? catalog.entries.get(row.state.environmentId)?.versionSkew
+              row.state.kind === "registered" && ownEntry(catalog.entries, row) !== undefined
+                ? summaries.get(row.state.environmentId)
                 : undefined
             }
+            skew={ownEntry(catalog.entries, row)?.versionSkew}
             online={online}
             commands={props.commands}
             showDetails={props.showDetails ?? true}

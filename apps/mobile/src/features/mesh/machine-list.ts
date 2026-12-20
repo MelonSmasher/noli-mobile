@@ -66,6 +66,21 @@ export interface MeshMachines {
 const connectionIdOf = (entry: ConnectionCatalogEntry) =>
   entry.target._tag === "BearerConnectionTarget" ? entry.target.connectionId : null;
 
+/**
+ * A registered row's own registration in the catalog, or nothing: the entry its environment holds
+ * may still be a retired binding or the machine it took over from, whose status is not its own.
+ */
+export function ownEntry(
+  entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>,
+  row: MeshMachineRow,
+): ConnectionCatalogEntry | undefined {
+  if (row.state.kind !== "registered") return undefined;
+  const entry = entries.get(row.state.environmentId);
+  return entry !== undefined && connectionIdOf(entry) === `${MESH}${row.instanceId}`
+    ? entry
+    : undefined;
+}
+
 /** The machine of a `mesh-retired:<instance>:<environment>` connection id. */
 function retiredInstance(connectionId: string, environmentId: EnvironmentId): string | null {
   if (!connectionId.startsWith(RETIRED)) return null;
@@ -97,11 +112,15 @@ export function meshMachines(input: {
   const retired: RetiredRow[] = [];
   const deleting = new Set<string>();
   const environmentIds: EnvironmentId[] = [];
+  const held = new Set(input.stored.map((machine) => machine.environmentId));
   for (const [environmentId, entry] of input.entries) {
     const connectionId = connectionIdOf(entry);
     if (connectionId === null) continue;
     const old = retiredInstance(connectionId, environmentId);
     if (old !== null) {
+      // A stored machine holds this environment, so the follower has no retired binding here: the
+      // catalog's retired entry is stale, and the stored machine's own row speaks for it.
+      if (held.has(environmentId)) continue;
       environmentIds.push(environmentId);
       retired.push({
         instanceId: old,
@@ -128,8 +147,8 @@ export function meshMachines(input: {
     if (!environmentIds.includes(environmentId)) environmentIds.push(environmentId);
     // Its Forget has not finished: listed once as that deletion, installed in the registry or not.
     if (machine.forgetting === true || input.forgetting?.has(environmentId) === true) {
-      if (retired.some((row) => row.environmentId === environmentId)) continue;
       deleting.add(instanceId);
+      if (retired.some((row) => row.environmentId === environmentId)) continue;
       retired.push({
         instanceId,
         environmentId,

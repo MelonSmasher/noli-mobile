@@ -2037,6 +2037,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   });
 
+  const switchedOn = (environmentId: EnvironmentId) => (current: MeshMachinesDocument) => ({
+    ...current,
+    machines: current.machines.map((other) =>
+      other.environmentId === environmentId ? { ...other, enabled: true } : other,
+    ),
+  });
+
   const setEnabled: MeshFollower["setEnabled"] = Effect.fn("mobile.mesh.setEnabled")(
     function* (environmentId, enabled) {
       yield* requireSeeded;
@@ -2077,6 +2084,19 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           ),
         );
       }
+      if (!(yield* installed(machine))) {
+        // Its registration never went in, so the registry has no switch to refuse: the choice is
+        // saved, and the loop, which installs it, follows it.
+        yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            pendingOff.delete(environmentId);
+            if (!machine.enabled) yield* saveDocument(switchedOn(environmentId));
+          }),
+        );
+        // Installed meanwhile, and switched off as it went in: on now, as saved.
+        if (yield* installed(machine)) yield* registry.setEnabled(environmentId, true);
+        return yield* startLoop(machine.instanceId, machine.label, "retry");
+      }
       // On: the registry first, so a switch it refuses is never saved as on; a save that fails
       // puts the registry back.
       // Once the registry took it, the save follows in a step an interruption cannot split.
@@ -2085,12 +2105,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           yield* registry.setEnabled(environmentId, true);
           pendingOff.delete(environmentId);
           if (!machine.enabled) {
-            yield* saveDocument((current) => ({
-              ...current,
-              machines: current.machines.map((other) =>
-                other.environmentId === environmentId ? { ...other, enabled: true } : other,
-              ),
-            })).pipe(
+            yield* saveDocument(switchedOn(environmentId)).pipe(
               Effect.tapError(() => registry.setEnabled(environmentId, false).pipe(Effect.ignore)),
             );
           }

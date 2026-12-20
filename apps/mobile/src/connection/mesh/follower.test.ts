@@ -1095,6 +1095,23 @@ describe("the Mesh route follower", () => {
       ),
   );
 
+  it.effect("switches on a machine that is off and was never installed, then installs it", () => {
+    let skipping = true;
+    return run(
+      fake({ skipsInstall: (environmentId) => skipping && environmentId === envA }),
+      stored(false),
+      ({ follower, changes, stored: current }) =>
+        Effect.gen(function* () {
+          // The registry has nothing to switch: the choice is saved all the same.
+          yield* follower.setEnabled(envA, true);
+          expect(current().machines.map((machine) => machine.enabled)).toEqual([true]);
+          skipping = false;
+          yield* follower.retry(envA);
+          yield* until(changes, `resume ${envA}`);
+        }),
+    );
+  });
+
   it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
     run(
       fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),

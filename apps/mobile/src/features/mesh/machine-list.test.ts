@@ -9,7 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
 import type { StoredMachine } from "../../connection/mesh/machines-document";
-import { canHandOver, machineDescription, meshMachines } from "./machine-list";
+import { canHandOver, machineDescription, meshMachines, ownEntry } from "./machine-list";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -272,6 +272,8 @@ describe("the Noli Mesh machines in Settings", () => {
         },
       ]);
       expect(list.environmentIds).toEqual([envA]);
+      // The retired entry is stale: no "was reset" row beside the machine that holds the environment.
+      expect(list.retired).toEqual([]);
     }
     const on = meshMachines({
       status: status({ servers }),
@@ -282,6 +284,25 @@ describe("the Noli Mesh machines in Settings", () => {
     // Switched on, it says it is setting up until the registry has a status line for it.
     expect(machineDescription(on.machines[0]!, null)).toBe("Setting up the connection.");
     expect(machineDescription(on.machines[0]!, "Connected")).toBe("Connected");
+  });
+
+  it("shows a machine only its own registration's status, not one still holding its environment", () => {
+    const own = entry(envA, `mesh:${A}`, "Studio");
+    for (const [held, expected] of [
+      [own, own],
+      [entry(envA, `mesh-retired:${B}:${envA}`, "Older studio"), undefined],
+      // Taken over: the stored record names A, while the registry still holds B's.
+      [entry(envA, `mesh:${B}`, "Laptop"), undefined],
+    ] as const) {
+      const entries = new Map([[envA, held]]);
+      const [row] = meshMachines({
+        status: null,
+        entries,
+        stored: [stored(A, envA, "Studio")],
+        pending: NO_PENDING,
+      }).machines;
+      expect(ownEntry(entries, row!)).toBe(expected);
+    }
   });
 
   it("follows the stored machine, not a registration the catalog still holds", () => {
@@ -299,17 +320,23 @@ describe("the Noli Mesh machines in Settings", () => {
   });
 
   it("lists a Forget not finished once, whether or not the registry installed the machine", () => {
-    const list = meshMachines({
-      // Mesh Core still pairs it, and the registry never installed it.
-      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
-      entries: new Map(),
-      stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
-      pending: NO_PENDING,
-      forgetting: new Set([envA]),
-    });
-    expect(list.machines).toEqual([]);
-    expect(list.retired).toEqual([
-      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
-    ]);
+    for (const entries of [
+      new Map<EnvironmentId, ConnectionCatalogEntry>(),
+      // A stale retired entry for the same environment names neither the row nor its retry.
+      new Map([[envA, entry(envA, `mesh-retired:${B}:${envA}`, "Older studio")]]),
+    ]) {
+      const list = meshMachines({
+        // Mesh Core still pairs it, and the registry never installed it.
+        status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+        entries,
+        stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
+        pending: NO_PENDING,
+        forgetting: new Set([envA]),
+      });
+      expect(list.machines).toEqual([]);
+      expect(list.retired).toEqual([
+        { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+      ]);
+    }
   });
 });
