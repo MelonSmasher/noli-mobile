@@ -81,6 +81,20 @@ describe("the merged manifest", () => {
       'provider name="com.google.android.datatransport.runtime.Provider"',
     ]);
     expect(assessManifest("not a dump")).toEqual(["the manifest dump has no manifest element"]);
+    expect(
+      assessManifest(
+        [
+          "  E: manifest (line=2)",
+          "    E: uses-permission-fake (line=3)",
+          `      A: ${ANDROID}:name(0x01010003)="android.permission.INTERNET"`,
+          "    E: uses-permission-fake (line=4)",
+          `      A: ${ANDROID}:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE"`,
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
+      "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
+    ]);
     expect(assessManifest("  E: manifest (line=2)")).toEqual([
       "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
       "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
@@ -318,10 +332,14 @@ describe("Swift packages", () => {
       "Swift package ../GoogleUtilities",
       "Swift package FirebaseAnalytics",
     ]);
+    // A comment is read past; a key inside a longer name neither counts nor reads.
     expect(
       assessSwiftPackages(
-        '// !$*UTF8*$!\n\trepositoryURL = "https://github.com/firebase/firebase-ios-sdk" /* x */;',
+        '// !$*UTF8*$!\n\trepositoryURL = "https://github.com/firebase/firebase-ios-sdk" /* mirror */;\n\tmyproductName = Safe;',
       ),
+    ).toEqual(["Swift package https://github.com/firebase/firebase-ios-sdk"]);
+    expect(
+      assessSwiftPackages('// !$*UTF8*$!\n\trepositoryURL = "https://example.com/x" "y";'),
     ).toEqual(["a Swift package entry this gate can't read"]);
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });

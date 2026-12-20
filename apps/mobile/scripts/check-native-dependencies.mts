@@ -40,6 +40,9 @@ const RECEIVER_PERMISSION =
 
 const VPN_NAMES = new Set(["android.net.VpnService", "android.permission.BIND_VPN_SERVICE"]);
 
+/** The elements the system reads a permission request from. */
+const PERMISSION_ELEMENTS = new Set(["uses-permission", "uses-permission-sdk-23"]);
+
 /** What Mesh Core needs: a build that loses one (a blocked permission, say) fails. */
 const REQUIRED_PERMISSIONS = [
   "android.permission.INTERNET",
@@ -156,7 +159,7 @@ export function assessManifest(xmltree: string): string[] {
     (permission) =>
       !elements.some(
         (node) =>
-          node.element.startsWith("uses-permission") && androidValue(node, "name") === permission,
+          PERMISSION_ELEMENTS.has(node.element) && androidValue(node, "name") === permission,
       ),
   ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
@@ -226,11 +229,13 @@ const DENIED_SWIFT_PACKAGE =
 /** Each denied Swift package, remote or local, an Xcode project names; a Podfile.lock never lists them. */
 export function assessSwiftPackages(pbxproj: string): string[] {
   if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
-  // A remote package's URL, a local one's path, or a product's name, its key quoted or not.
-  const keys = [...pbxproj.matchAll(/\b(?:repositoryURL|relativePath|productName)\b/g)].length;
+  // A remote package's URL, a local one's path, or a product's name, its key quoted or not;
+  // comments go first, and every key must be read as a whole assignment.
+  const project = pbxproj.replace(/\/\*[\s\S]*?\*\//g, "");
+  const keys = [...project.matchAll(/\b(?:repositoryURL|relativePath|productName)\b/g)].length;
   const values = [
-    ...pbxproj.matchAll(
-      /"?(?:repositoryURL|relativePath|productName)"?\s*=\s*(?:"([^"]*)"|([^";\s]+))\s*;/g,
+    ...project.matchAll(
+      /(?<![\w"])"?\b(?:repositoryURL|relativePath|productName)\b"?\s*=\s*(?:"([^"]*)"|([^";\s]+))\s*;/g,
     ),
   ].map((match) => match[1] ?? match[2]!);
   if (values.length !== keys) return ["a Swift package entry this gate can't read"];
