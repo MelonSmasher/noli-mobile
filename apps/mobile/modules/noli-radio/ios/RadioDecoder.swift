@@ -63,6 +63,10 @@ final class RadioDecoder: RadioDecoding {
     private var compressed: AVAudioCompressedBuffer?
     /// Packets that begin a new stream (an Ogg chain's next link): the converter resets there.
     private var restarts: [Int] = []
+    /// Per restart, the frames its stream's output starts with that are dropped (Opus pre-skip).
+    private var restartSkips: [AVAudioFrameCount] = []
+    /// Frames still to drop from the start of the current stream's output.
+    private var skipping: AVAudioFrameCount = 0
     /// The converter has given out all of the stream before the next restart.
     private var drained = false
     private var linear: AVAudioPCMBuffer?
@@ -146,8 +150,19 @@ final class RadioDecoder: RadioDecoding {
 
     /// The packets appended next begin a new stream, decoded from a fresh converter state: a
     /// codec that carries state (Opus) would otherwise blend the two streams into a loud click.
-    func restartStream() {
-        if restarts.last != packets.count { restarts.append(packets.count) }
+    /// The new stream's first `skipping` decoded frames are its decoder's warm-up, and dropped.
+    func restartStream(skipping frames: AVAudioFrameCount = 0) {
+        if restarts.last == packets.count {
+            restartSkips[restartSkips.count - 1] = frames
+        } else {
+            restarts.append(packets.count)
+            restartSkips.append(frames)
+        }
+    }
+
+    /// The first stream's first `frames` decoded frames are its decoder's warm-up, and dropped.
+    func skipLeading(_ frames: AVAudioFrameCount) {
+        skipping = frames
     }
 
     /// One packet found by a container's reader, `frames` long, waiting for `decode`.
@@ -176,9 +191,12 @@ final class RadioDecoder: RadioDecoding {
         guard let converter else { return 0 }
         // At a new stream's first packet the old stream ends: the converter drains what it holds of
         // it, and the next pass starts the new stream from a reset converter.
-        for _ in 0..<2 {
+        // Passes repeat while they make progress without output: a pass whose frames were all
+        // warm-up to drop (a pre-skip may be 65,535 frames), or a link drained at a restart.
+        while true {
             if drained, restarts.first == consumedPackets {
                 restarts.removeFirst()
+                skipping = restartSkips.removeFirst()
                 converter.reset()
                 drained = false
             }
@@ -197,7 +215,11 @@ final class RadioDecoder: RadioDecoding {
                 throw DecoderFailure.decode(failure?.localizedDescription ?? "unknown error")
             }
             if status == .endOfStream { drained = true }
-            if buffer.frameLength > 0 || !drained { break }
+            let dropped = dropLeading(from: buffer)
+            if buffer.frameLength > 0 { break }
+            if dropped > 0 { continue }
+            if drained, restarts.first == consumedPackets { continue }
+            break
         }
         compact()
         return buffer.frameLength
@@ -343,6 +365,19 @@ final class RadioDecoder: RadioDecoding {
         list[0].mDataByteSize = UInt32(frames * frameBytes)
         consume(packets: frames, through: packets[consumedPackets + frames - 1])
         return buffer
+    }
+
+    /// Drops what remains of the current stream's warm-up from the start of `buffer`; the frames dropped.
+    private func dropLeading(from buffer: AVAudioPCMBuffer) -> AVAudioFrameCount {
+        let drop = min(skipping, buffer.frameLength)
+        guard drop > 0, let channels = buffer.floatChannelData else { return 0 }
+        let kept = Int(buffer.frameLength - drop)
+        for channel in 0..<Int(buffer.format.channelCount) {
+            channels[channel].update(from: channels[channel].advanced(by: Int(drop)), count: kept)
+        }
+        buffer.frameLength -= drop
+        skipping -= drop
+        return drop
     }
 
     private func consume(packets count: Int, through last: AudioStreamPacketDescription) {
