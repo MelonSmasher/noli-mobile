@@ -15,22 +15,23 @@ export interface PairingStatusSource {
 /**
  * Settles once a confirmed pairing is no longer `approved` (stored, failed or gone), the node
  * closes, or `limitMs` passes. `noli_mesh_pair_confirm` returns once the confirmation is queued;
- * Mesh Core stores the pairing only when the server acknowledges it. Never fails.
+ * Mesh Core stores the pairing only when the server acknowledges it. Never fails; gives the
+ * machine's instance id when the pairing was stored, else null.
  */
 export function untilPairingSettles(
   requestId: string,
   status: PairingStatusSource,
   limitMs: number = PAIRING_SETTLE_LIMIT_MS,
-): Promise<void> {
+): Promise<string | null> {
   return new Promise((resolve) => {
     let done = false;
     let unsubscribe: (() => void) | undefined;
-    const finish = () => {
+    const finish = (paired: string | null = null) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       unsubscribe?.();
-      resolve();
+      resolve(paired);
     };
     const timer = setTimeout(finish, limitMs);
     unsubscribe = status.subscribe(
@@ -39,7 +40,8 @@ export function untilPairingSettles(
           (candidate) => candidate.request_id === requestId,
         );
         // Still pending can only be a snapshot from before the confirm, which needs `approved`.
-        if (pairing?.state !== "approved" && pairing?.state !== "pending") finish();
+        if (pairing?.state === "complete") finish(pairing.instance_id);
+        else if (pairing?.state !== "approved" && pairing?.state !== "pending") finish();
       },
       (error) => {
         // A closed node stores nothing more; any other failure is retried by the stream.

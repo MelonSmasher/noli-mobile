@@ -60,7 +60,7 @@ interface Fake {
   forget: (instanceId: string) => Promise<void>;
   pairConfirm: (requestId: string) => Promise<void>;
   /** Settles once the confirmed pairing is stored; at once unless a test holds it. */
-  pairingSettled?: (requestId: string) => Promise<void>;
+  pairingSettled?: (requestId: string) => Promise<string | null>;
   setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
   ports: Map<string, number>;
   /** How many reads of the stored machines fail first (a locked phone). */
@@ -167,7 +167,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push(`confirm ${requestId}`);
       return fake.pairConfirm(requestId);
     },
-    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(),
+    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(null),
     onPairedMachines: (listener, onClosed) => {
       pairedListener = listener;
       closedListener = onClosed;
@@ -1196,6 +1196,42 @@ describe("the Mesh route follower", () => {
             yield* follower.retryMachine(A);
             yield* until(changes, `resume ${envA}`);
             expect((yield* SubscriptionRef.get(follower.denied)).has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "asks a refused machine again once its pairing again is stored, sheet or no sheet",
+    () => {
+      let denying = true;
+      let store: (paired: string) => void = () => undefined;
+      const stored_ = new Promise<string | null>((resolve) => (store = resolve));
+      return run(
+        fake({
+          descriptor: () =>
+            denying
+              ? Promise.reject(nativeFailure("denied"))
+              : Promise.resolve(descriptor(envA, "Studio")),
+          pairingSettled: () => stored_,
+        }),
+        stored(),
+        ({ follower, changes }) =>
+          Effect.gen(function* () {
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(A)),
+              Stream.runHead,
+            );
+            // Paired again: the confirm answers, and the machine's owner has let this phone in.
+            yield* follower.confirmPairing("request-1");
+            denying = false;
+            store(A);
+            // Nothing asked by hand: the follower asks it again once the pairing is stored.
+            yield* until(changes, `resume ${envA}`);
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => !all.has(A)),
+              Stream.runHead,
+            );
           }),
       );
     },
@@ -4245,7 +4281,7 @@ describe("the Mesh route follower", () => {
 
   it.effect("acknowledges a state reset only once a confirmed pairing is stored", () => {
     let store: () => void = () => undefined;
-    const stored_ = new Promise<void>((resolve) => (store = resolve));
+    const stored_ = new Promise<string | null>((resolve) => (store = () => resolve(null)));
     return run(
       // The confirm returns at once; Mesh Core stores the pairing when the server acknowledges.
       fake({ pairingSettled: () => stored_ }),

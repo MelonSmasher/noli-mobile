@@ -5,9 +5,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import type { Pairing } from "../../../modules/noli-mesh";
-import { retryPairedMachine } from "../../connection/mesh/machines";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { PairingFlow } from "./PairingFlow";
 
 /**
@@ -21,12 +18,9 @@ export function MeshPairingRouteScreen({
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const retryPaired = useAtomCommand(retryPairedMachine, "mesh retry paired machine");
   const again = route.params?.again;
-  const done = (pairing: Pairing) => {
-    // Paired again: asked again now, not at the next foreground, so its refusal goes. Only the
-    // machine the row named: the user may have paired another one instead.
-    if (again !== undefined && pairing.instance_id === again) void retryPaired(again);
+  // A machine paired again is asked again by the follower once the pairing is stored.
+  const done = () => {
     if (navigation.canGoBack()) navigation.goBack();
   };
 

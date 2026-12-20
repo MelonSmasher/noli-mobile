@@ -54,7 +54,7 @@ export interface MeshNative {
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
   /** Settles once a confirmed pairing is stored or has failed (`untilPairingSettles`). */
-  readonly pairingSettled: (requestId: string) => Promise<void>;
+  readonly pairingSettled: (requestId: string) => Promise<string | null>;
   /**
    * Each status snapshot's paired machines, and `onClosed` when the status stream finds the node
    * not running (it closed, or lost its handle); returns the unsubscribe.
@@ -2845,7 +2845,22 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               ),
             ).pipe(
               Effect.andThen(
-                Effect.promise(() => native.pairingSettled(requestId)).pipe(Effect.ignoreCause),
+                Effect.promise(() => native.pairingSettled(requestId)).pipe(
+                  // Paired again after refusing this phone: asked again now, whether or not
+                  // the pairing sheet is still there to ask.
+                  Effect.flatMap((paired) =>
+                    paired === null
+                      ? Effect.void
+                      : Ref.get(routes).pipe(
+                          Effect.flatMap((all) =>
+                            all.get(paired)?.verdict?._tag === "denied"
+                              ? retryMachine(paired)
+                              : Effect.void,
+                          ),
+                        ),
+                  ),
+                  Effect.ignoreCause,
+                ),
               ),
               Effect.ignore,
             ),
