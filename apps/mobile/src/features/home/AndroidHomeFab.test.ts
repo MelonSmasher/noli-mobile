@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { androidHomeFabActive } from "./AndroidHomeFab.shared";
+import { androidHomeFabActive, androidSettingsHidesFab } from "./AndroidHomeFab.shared";
 
 const shown = {
   active: true,
@@ -10,6 +10,21 @@ const shown = {
   floatingTabs: false,
   hasConnections: true,
 };
+
+describe("compact Settings and the New thread FAB", () => {
+  it("hides it under bottom navigation, where it covered the pages' own controls", () => {
+    expect(androidSettingsHidesFab({ compactSettings: true, floatingTabs: false })).toBe(true);
+  });
+
+  it("keeps it in floating navigation, whose row it belongs to and whose insets clear it", () => {
+    expect(androidSettingsHidesFab({ compactSettings: true, floatingTabs: true })).toBe(false);
+  });
+
+  it("leaves every other page alone", () => {
+    expect(androidSettingsHidesFab({ compactSettings: false, floatingTabs: false })).toBe(false);
+    expect(androidSettingsHidesFab({ compactSettings: false, floatingTabs: true })).toBe(false);
+  });
+});
 
 describe("the Android New thread FAB", () => {
   it("shows over an active pane with a connection", () => {

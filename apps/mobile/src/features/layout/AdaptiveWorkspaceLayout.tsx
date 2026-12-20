@@ -1,5 +1,6 @@
 import { useGT } from "gt-react-native";
 import { AndroidHomeFabLayout } from "../home/AndroidHomeFab";
+import { androidSettingsHidesFab } from "../home/AndroidHomeFab.shared";
 import {
   WorkspaceColumnsRendererContext,
   WorkspacePresentationHostContext,
@@ -1136,10 +1137,12 @@ function AdaptiveWorkspaceLayoutContent(
                     : safeAreaInsets
                 }
               >
-                {/* No FAB over compact Settings: its pages hold their own actions, which it covered. */}
                 <AndroidHomeFabLayout
                   disabled={!(compactAndroidSettings || (layout.usesSplitView && workspacePage))}
-                  fabHidden={compactAndroidSettings}
+                  fabHidden={androidSettingsHidesFab({
+                    compactSettings: compactAndroidSettings,
+                    floatingTabs: floatingTabsEnabled,
+                  })}
                   sidebar={layout.usesSplitView}
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
                   reserveSafeAreaBottom={
