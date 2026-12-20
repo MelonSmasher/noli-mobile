@@ -1,3 +1,5 @@
+import { DEVELOPMENT_BUILD } from "../../lib/developmentBuild";
+import { rootNavigationRef } from "../../lib/rootNavigation";
 import { overflowNavigationTabs } from "../layout/workspace/navigation-tab-order";
 import {
   NAVIGATION_TAB_ICONS,
@@ -261,6 +263,24 @@ function useSettingsIndexSections(): SettingsListSection[] {
         ),
       ],
     },
+    // Development builds only: the component catalog, which the Maestro flows open.
+    ...(DEVELOPMENT_BUILD
+      ? [
+          {
+            // oxlint-disable-next-line noli/no-untranslated-copy -- development builds only, in English as the catalog is
+            title: "Development",
+            rows: [
+              {
+                id: "ComponentCatalog",
+                icon: "hammer",
+                // oxlint-disable-next-line noli/no-untranslated-copy -- the catalog's own title, which is English only
+                label: "UI components",
+                onPress: () => rootNavigationRef.navigate("ComponentCatalog"),
+              } satisfies SettingsListRow,
+            ],
+          },
+        ]
+      : []),
   ];
 }
 

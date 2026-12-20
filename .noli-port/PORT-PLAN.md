@@ -846,9 +846,10 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
     - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);
     - the built identity check (`check-identity --built`), after those prebuilds, over a Metro export (`expo export --platform all --no-bytecode`) and the prebuilt projects. The licence list credits the vendored react-native-screens fork with its upstream URL; the mobile table names that list (`BUILT_LICENCE_RECORDS`), and Noli #328 exempts only its exact records;
-    - Vitest (the `unit` and `react` projects).
+    - Vitest (the `unit` and `react` projects);
+    - the Maestro flows (`apps/mobile/e2e/maestro`, `maestro-android`): deterministic, with no server, in English and German and at Android's largest text size, over the first run to the Tailscale step, Settings, the component catalog and the share draft, on an emulator with the development build.
   - **Manual until automated.** Each promotion run lists these in its summary (`manual-gates`):
-    - **Maestro:** flows for 0.2's first run (`mesh-needs-login` rewritten), the Android emulator (KVM, as 0.1.x's hosted smoke used) and an iOS Simulator. The simulator app is the `ios-simulator` artifact. The flows aren't written yet.
+    - **Maestro on the iOS Simulator** (`apps/mobile/e2e/maestro/ios.mts`): the English and German passes on a development build for the simulator, as the production `ios-simulator` artifact has no component catalog; the runner makes and deletes its own simulator. The share draft and large text are checked by hand there.
     - **XCUITest:** the Mesh UI test target (`NoliMeshUITests.swift` and a `withIosUiTests` port) and an iOS Simulator. The target isn't ported yet.
     - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
     - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with PKTAP (`apps/mobile/e2e/ios-outbound`), through a scoped root wrapper there. It also needs `.noli-port/outbound-allowed.json`.

@@ -1,0 +1,13 @@
+# A fresh install's first launch: Welcome, in English (the app starts in English until a
+# language is chosen in Settings).
+appId: ${APP_ID}
+---
+- runScript: ../strings.js
+- launchApp:
+    clearState: true
+    # iOS keeps the keychain across an uninstall: Mesh's key would outlive its cleared state.
+    clearKeychain: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: ${output.en.welcome}
+    timeout: 60000
