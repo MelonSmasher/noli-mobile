@@ -51,6 +51,8 @@ export function assessApk(
   const problems: string[] = [];
   const byAbi = new Map<string, BinaryCount[]>();
   for (const count of counts) {
+    // A bundle's metadata (the libraries' debug symbols) goes to Play, never to a device.
+    if (count.name.startsWith("BUNDLE-METADATA/")) continue;
     // An Android App Bundle keeps the base module's libraries under base/lib/<abi>/.
     const match = /^(?:base\/)?lib\/([^/]+)\/([^/]+)$/.exec(count.name);
     if (match === null) {
@@ -311,7 +313,9 @@ export function main(argv: ReadonlyArray<string>): number {
       console.error(`FAIL ${target}: ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    const carriers = counts.filter((count) => count.goRuntimes > 0).map((count) => count.name);
+    const carriers = counts
+      .filter((count) => count.goRuntimes > 0 && !count.name.startsWith("BUNDLE-METADATA/"))
+      .map((count) => count.name);
     if (problems.length === 0) {
       console.log(`PASS ${target}: one Go runtime per image (${carriers.join(", ")})`);
     } else {

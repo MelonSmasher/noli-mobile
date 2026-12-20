@@ -8,8 +8,7 @@ on:
   pull_request:
     branches: [staging, master]
   workflow_dispatch:
-  # release.yml still calls this workflow with these inputs; it is rewritten for the new layout
-  # before the cut-over (section 10.5).
+  # release.yml calls it with `full`, and with the project key's secrets only for a pushed v* tag.
   workflow_call:
     inputs:
       full:
@@ -64,17 +63,21 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
 
-  # A promotion gate (section 10.5): a native build, so it runs for a promotion into master, a
+  # Promotion gates (section 10.5): native builds, so they run for a promotion into master, a
   # manual run and a release, never for a pull request into staging.
-  android-go-runtime:
-    name: Android release build, one Go runtime
+  build-android:
+    name: Android ${{ matrix.variant }} release build
     if: >-
       github.event_name == 'workflow_dispatch' || inputs.full == true ||
       (github.event_name == 'pull_request' && github.base_ref == 'master')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [development, preview, production]
     env:
-      APP_VARIANT: production
+      APP_VARIANT: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,6 +109,7 @@ jobs:
           tools="$(sed -n 's/^buildTools = "\(.*\)"$/\1/p' "$versions")"
           test -n "$ndk" && test -n "$tools"
           .github/scripts/sdk-install.sh "ndk;$ndk" "build-tools;$tools"
+          echo "APKSIGNER=$ANDROID_HOME/build-tools/$tools/apksigner" >> "$GITHUB_ENV"
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ${{ runner.temp }}/mesh-core-cache
@@ -115,10 +119,91 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
-      # Signed with the debug key the prebuilt project sets for release: this build is only checked.
-      - name: Release build
+      # Gradle's plugin portal now and then refuses a runner with no Gradle cache (a branch's first
+      # run), which failed whole builds; the build's plugins are resolved first, with retries.
+      - name: Resolve Gradle's plugins
         working-directory: apps/mobile/android
-        run: ./gradlew --no-daemon --stacktrace --max-workers=4 assembleRelease
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --quiet help; then exit 0; fi
+            echo "Gradle could not resolve the build's plugins (attempt $attempt of 3)."
+            sleep $((attempt * 30))
+          done
+          exit 1
+      # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
+      # `push` and the ref the tag) signs with the project key. Every other run signs with a
+      # throwaway key and names its files so; they can't update a project-key install. The gate is
+      # set per step from the event, which no earlier step can change through GITHUB_ENV.
+      # Production also builds the App Bundle release.yml uploads to Play: the project key is its
+      # upload key (Play App Signing), so only a project-key bundle is ever uploaded.
+      - name: Release build
+        env:
+          PROJECT_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          NOLI_ANDROID_RELEASE_KEYSTORE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
+          NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
+          NOLI_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          mkdir -p dist
+          umask 077
+          if [ "$PROJECT_KEY" = true ]; then
+            for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
+              test -n "${!name}" || { echo "$name is not set; $GITHUB_REF builds sign with the project key."; exit 1; }
+            done
+            # The secret holds the base64 of the PKCS12 keystore; the alias names the key in it.
+            export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            export NOLI_ANDROID_KEY_ALIAS=noli
+            trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
+            printf '%s' "$NOLI_ANDROID_RELEASE_KEYSTORE" | base64 -d > "$NOLI_ANDROID_KEYSTORE"
+            suffix=release
+          else
+            echo "NOTICE: $GITHUB_EVENT_NAME runs on $GITHUB_REF are signed with a throwaway key, not the project key."
+            exports="$(.github/scripts/throwaway-keystore.sh)"
+            eval "$exports"
+            trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
+            # The throwaway certificate's SHA-256, so the signer check runs here as on a release.
+            certificate="$(keytool -exportcert -keystore "$NOLI_ANDROID_KEYSTORE" -storepass "$NOLI_ANDROID_KEYSTORE_PASSWORD" -alias "$NOLI_ANDROID_KEY_ALIAS" | sha256sum)"
+            echo "EXPECTED_SIGNER_SHA256=${certificate%% *}" >> "$GITHUB_ENV"
+            suffix=release-throwaway-key
+          fi
+          tasks=(assembleRelease)
+          if [ "$APP_VARIANT" = production ]; then tasks+=(bundleRelease); fi
+          (cd apps/mobile/android && ./gradlew --no-daemon --stacktrace --max-workers=4 "${tasks[@]}")
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist/noli-$APP_VARIANT-$suffix.apk"
+          if [ "$APP_VARIANT" = production ]; then
+            cp apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "dist/noli-production-$suffix.aab"
+          fi
+      # Every file must carry its key's certificate alone: the project key's on a release, so a
+      # wrong keystore secret fails here, and the throwaway key's otherwise. A throwaway-key build
+      # must not produce a project-key file name.
+      - name: APK and bundle signatures
+        env:
+          PROJECT_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          shopt -s nullglob
+          for apk in dist/*.apk; do "$APKSIGNER" verify --print-certs "$apk"; done
+          if [ "$PROJECT_KEY" != true ]; then
+            if [ -e "dist/noli-$APP_VARIANT-release.apk" ] || [ -e dist/noli-production-release.aab ]; then
+              echo "a throwaway-key build produced a project-key file name"
+              exit 1
+            fi
+          fi
+          .github/scripts/verify-release-signer.sh dist/*.apk dist/*.aab
       # Mesh Core's link rule: one Go runtime, libnolimesh.so, in each of Mesh Core's ABIs.
       - name: One Go runtime
-        run: node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts --abis arm64-v8a,x86_64 apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+        run: |
+          shopt -s nullglob
+          node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts --abis arm64-v8a,x86_64 dist/*.apk dist/*.aab
+      - name: Checksums
+        working-directory: dist
+        run: |
+          shopt -s nullglob
+          for file in *.apk *.aab; do
+            sha256sum "$file" > "$file.sha256"
+          done
+          cat ./*.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-${{ matrix.variant }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error

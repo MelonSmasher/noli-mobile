@@ -12,8 +12,11 @@
 # every entry's digest, then keytool lists the signers' certificates.
 set -euo pipefail
 
-# SHA-256 of the project release key's certificate, as apksigner prints it.
-EXPECTED=137dcb3d4ce6e85cafffcb166f73b73125089d6e4b71d7e3e5422ddc9d33a72c
+# SHA-256 of the project release key's certificate, as apksigner prints it. A dry run checks its
+# throwaway key's instead, by setting EXPECTED_SIGNER_SHA256.
+PROJECT=137dcb3d4ce6e85cafffcb166f73b73125089d6e4b71d7e3e5422ddc9d33a72c
+EXPECTED="${EXPECTED_SIGNER_SHA256:-$PROJECT}"
+if [ "$EXPECTED" = "$PROJECT" ]; then KEY="the project release key"; else KEY="the expected key"; fi
 
 [ "$#" -gt 0 ] || { echo "usage: APKSIGNER=<apksigner> verify-release-signer.sh <apk|aab>..." >&2; exit 2; }
 
@@ -21,8 +24,8 @@ apk_digests() {
   local certs
   certs="$("${APKSIGNER:?APKSIGNER must name apksigner to verify an APK}" verify --print-certs "$1")"
   # apksigner prints "Signer #1 certificate SHA-256 digest: …" or, from
-  # build-tools 37, "V2 Signer: certificate SHA-256 digest: …" per scheme.
-  printf '%s\n' "$certs" | sed -n -E 's/^(Signer #[0-9]+|V[0-9]+ Signer:) certificate SHA-256 digest: //p' | sort -u
+  # build-tools 37, "V2 Signer: …" or "V3.0 Signer: certificate SHA-256 digest: …" per scheme.
+  printf '%s\n' "$certs" | sed -n -E 's/^(Signer #[0-9]+|V[0-9.]+ Signer:) certificate SHA-256 digest: //p' | sort -u
 }
 
 aab_digests() {
@@ -54,8 +57,8 @@ for file in "$@"; do
     *) echo "verify-release-signer.sh: $file is neither an APK nor an AAB" >&2; exit 2 ;;
   esac
   if [ "$digests" != "$EXPECTED" ]; then
-    echo "$file is not signed by the project release key alone (expected $EXPECTED, found: ${digests:-none})." >&2
+    echo "$file is not signed by $KEY alone (expected $EXPECTED, found: ${digests:-none})." >&2
     exit 1
   fi
-  echo "$file: signed by the project release key ($EXPECTED)."
+  echo "$file: signed by $KEY ($EXPECTED)."
 done

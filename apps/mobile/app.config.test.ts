@@ -2,6 +2,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
+import * as NodeZlib from "node:zlib";
 import { EVERGRUV_THEME } from "@noli/shared/themePalettes";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
@@ -130,6 +131,47 @@ it("names Android font resources in the native styles as expo-font registers the
     expect(used.length, plugin).toBeGreaterThan(0);
     for (const name of used) expect(registered, `${plugin}: ${name}`).toContain(name);
   }
+});
+
+/** One file of a gzipped tarball, such as Expo's prebuild template. */
+function fileInTarball(tarball: Uint8Array, name: string): string {
+  const tar = NodeZlib.gunzipSync(tarball);
+  const text = (start: number, length: number) =>
+    tar
+      .subarray(start, start + length)
+      .toString("utf8")
+      .replace(/\0.*$/s, "");
+  for (let offset = 0; offset + 512 <= tar.length;) {
+    const path = [text(offset + 345, 155), text(offset, 100)].filter(Boolean).join("/");
+    if (path === "") break;
+    const size = Number.parseInt(text(offset + 124, 12).trim() || "0", 8);
+    if (path.endsWith(name)) return text(offset + 512, size);
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  throw new Error(`${name} is not in the tarball`);
+}
+
+it("signs Android release builds with the project keystore, never the debug key", async () => {
+  const config = await loadConfig(undefined);
+  expect(config.plugins).toContain("./plugins/withAndroidReleaseSigning.cjs");
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  const { withReleaseSigning } = require("./plugins/withAndroidReleaseSigning.cjs") as {
+    withReleaseSigning: (gradle: string) => string;
+  };
+  // The template prebuild starts from, so an Expo upgrade that changes it fails here first.
+  const template = fileInTarball(
+    NodeFS.readFileSync(require.resolve("expo/template.tgz")),
+    "android/app/build.gradle",
+  );
+  const signed = withReleaseSigning(template);
+  const release = signed.slice(signed.indexOf("buildTypes {"));
+  expect(release).toMatch(/release \{\n\s+signingConfig signingConfigs\.release/);
+  expect(signed).toContain('System.getenv("NOLI_ANDROID_KEYSTORE")');
+  expect(signed).toContain('tasks.matching { it.name == "preReleaseBuild" }');
+  expect(withReleaseSigning(signed)).toBe(signed);
+  expect(() => withReleaseSigning(template.replace("signingConfigs {", "signing {"))).toThrow(
+    "no longer matches the Expo template",
+  );
 });
 
 it("blocks the Android permissions only libraries ask for", async () => {
