@@ -1,4 +1,4 @@
-import { THEME_COLOR_ROLES } from "@noli/shared/themePalettes";
+import { NOLI_CODE_DARK_THEME_COLORS, THEME_COLOR_ROLES } from "@noli/shared/themePalettes";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createMobileThemeVariables, themeColorContrastRatio } from "../../../../lib/mobileTheme";
@@ -158,6 +158,94 @@ describe("an installed variant's colour roles", () => {
     expect(themeColorContrastRatio(colors.messageAction, colors.iconMuted)).toBeGreaterThanOrEqual(
       1.1,
     );
+  });
+
+  it("keeps the canvas border apart from the cards it also edges", () => {
+    const colors = installedPalette({
+      label: "Card-coloured border",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        "editorWidget.background": "#3c3c3c",
+        // Apart from the canvas, but the cards' own colour.
+        "panel.border": "#3c3c3c",
+      },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    expect(colors.surface).toBe("#3c3c3c");
+    expect(apart(colors.border, colors.canvas)).toBe(true);
+    expect(apart(colors.border, colors.surface)).toBe(true);
+  });
+
+  it("keeps the canvas border apart from grouped and raised cards too (Dark Modern)", () => {
+    const colors = installedPalette({
+      label: "Dark Modern",
+      appearance: "dark",
+      colors: { "editor.background": "#1f1f1f", "panel.border": "#2b2b2b" },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    for (const card of [colors.canvas, colors.surface, colors.muted, colors.surfaceRaised])
+      expect(apart(colors.border, card), card).toBe(true);
+  });
+
+  it("judges the switch's on-track as shipped, in rounded hex", () => {
+    // A translucent button that stands apart composited, but not rounded.
+    const colors = installedPalette({
+      label: "Rounding action",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#252525",
+        "button.background": "#58585880",
+      },
+    }).colors;
+    for (const surface of [colors.canvas, colors.surfaceRaised, colors.iconMuted])
+      expect(
+        themeColorContrastRatio(colors.messageAction, surface),
+        surface,
+      ).toBeGreaterThanOrEqual(1.1);
+  });
+
+  it("judges a border as shipped, in rounded hex", () => {
+    // Composited, this border stands apart from the cards by a hair; rounded, it would not.
+    const colors = installedPalette({
+      label: "Rounding",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#252525",
+        "panel.border": "#f5f5f52e",
+      },
+    }).colors;
+    expect(themeColorContrastRatio(colors.border, colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(themeColorContrastRatio(colors.border, colors.surface)).toBeGreaterThanOrEqual(1.1);
+  });
+
+  it("gives the switch's on-track the best contrast left when nothing stands apart from everything", () => {
+    // A black canvas, white raised surfaces, and the stock accent as the muted ink and the button:
+    // no candidate stands apart from all three.
+    const accent = NOLI_CODE_DARK_THEME_COLORS.accent;
+    const colors = installedPalette({
+      label: "Contrived",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#ffffff",
+        "dropdown.background": "#ffffff",
+        descriptionForeground: accent,
+        "button.background": accent,
+        focusBorder: accent,
+      },
+    }).colors;
+    const worst = (color: string) =>
+      Math.min(
+        ...[colors.canvas, colors.surfaceRaised, colors.iconMuted].map((surface) =>
+          themeColorContrastRatio(color, surface),
+        ),
+      );
+    expect(worst(colors.messageAction)).toBeGreaterThan(worst(accent));
+    for (const candidate of ["#ffffff", "#000000", "#808080", accent])
+      expect(worst(colors.messageAction)).toBeGreaterThanOrEqual(worst(candidate));
   });
 
   it("keeps the side bar's border visible on a side bar of the theme's own", () => {

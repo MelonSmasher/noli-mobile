@@ -78,7 +78,8 @@ interface AppearancePreferencesContextValue {
     value: MobileThemeId,
   ) => void;
   readonly setThemeIdForBothAppearances: (value: MobileThemeId) => void;
-  readonly setThemeMode: (value: MobileThemeMode) => void;
+  /** Resolves to whether the mode was saved; a failed save rolls it back. */
+  readonly setThemeMode: (value: MobileThemeMode) => Promise<boolean>;
   readonly setBaseFontSize: (value: number) => void;
   readonly fontId: MobileFontId;
   readonly fontFamilies: MobileFontFamilies;
@@ -261,9 +262,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     });
   };
 
-  const updateThemePreferences = (patch: Partial<Preferences>) => {
-    void savePreferences(patch);
-  };
+  const updateThemePreferences = (patch: Partial<Preferences>) =>
+    savePreferences(patch).then(AsyncResult.isSuccess);
 
   const setThemeIdForAppearance = (appearance: MobileThemeAppearance, value: MobileThemeId) => {
     // Read at call time: a second pick before the next render must build on
@@ -303,7 +303,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     } else {
       applyThemeRuntime(next);
     }
-    updateThemePreferences({ themeMode: value });
+    return updateThemePreferences({ themeMode: value });
   };
 
   const setAndroidNavigationStyle = (value: AndroidNavigationStyle) =>
