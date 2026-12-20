@@ -60,7 +60,7 @@ On earlier iOS versions and on Android, the phone has no recognizer of its own, 
 
 **Links and web content.**
 
-- A link opens in your browser only when you choose to open it.
+- A link opens, in your browser or the app it belongs to, only when you choose to open it.
 - Images in replies, pull requests, issues and Markdown previews are loaded only from your paired machines. An image from anywhere else shows as its link, because loading it would tell that host you read the page.
 - Pull requests and issues show initials, not avatars from the forge.
 - Web pages, file previews and MCP apps that an agent or a machine shows you load what their content asks for, as they do in the desktop app.
