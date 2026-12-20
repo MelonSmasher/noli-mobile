@@ -19,10 +19,12 @@ import {
 import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
 import { useFormattingLocale } from "../../../../i18n/formattingLocale";
 import type { MessageResolver } from "../../../../i18n/messages";
+import { DEFAULT_BASE_FONT_SIZE } from "../../../../lib/appearancePreferences";
 import { cn } from "../../../../lib/cn";
 import { useSystem24HourClock } from "../../../../lib/systemClock";
 import { useAppearancePreferences, useDaylightEstimate } from "../AppearancePreferencesProvider";
 import { formatDaylightClock, type DaylightReading } from "../dayNight";
+import { MODE_CARD_GAP, modeCardColumns } from "./modeCardColumns";
 
 const THEME_NAMES: Readonly<Record<string, string | Msg>> = {
   grove: msg({ context: "color theme name" })`Grove`,
@@ -282,16 +284,6 @@ function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds:
   );
 }
 
-/** A mode card's least width at text scale 1: its 56pt preview, padding and border, and a label. */
-const MODE_CARD_MIN_WIDTH = 80;
-const MODE_CARD_GAP = 8;
-
-/** Four mode cards across when each gets its least width at the text scale, else two by two. */
-function modeCardColumns(rowWidth: number, fontScale: number): 2 | 4 {
-  const across = (rowWidth - 3 * MODE_CARD_GAP) / 4;
-  return across >= MODE_CARD_MIN_WIDTH * Math.max(1, fontScale) ? 4 : 2;
-}
-
 function ModeCard(props: {
   /** A card's width two by two; four across share the row. */
   readonly width: number | undefined;
@@ -337,7 +329,13 @@ function ModeCard(props: {
 }
 
 /** Today's estimate as a readout, then what it follows (the desktop's copy). */
-function DaylightEstimate(props: { readonly daylight: DaylightReading }) {
+function DaylightEstimate() {
+  // Read here, not by the section: a new day's times at midnight re-render only this readout.
+  const daylight = useDaylightEstimate();
+  return daylight === null ? null : <DaylightReadout daylight={daylight} />;
+}
+
+function DaylightReadout(props: { readonly daylight: DaylightReading }) {
   const gt = useGT();
   const locale = useFormattingLocale();
   const { polar, basis, sunrise, sunset, timeZone } = props.daylight;
@@ -369,8 +367,8 @@ function SectionLabel({ children }: { readonly children: string }) {
 export function ThemeAppearanceSection() {
   const gt = useGT();
   const m = useMessages();
-  const daylight = useDaylightEstimate();
   const {
+    appearance: { baseFontSize },
     isReady,
     setThemeIdForAppearance,
     setThemeIdForBothAppearances,
@@ -379,9 +377,14 @@ export function ThemeAppearanceSection() {
     themeMode,
   } = useAppearancePreferences();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  // The settings page's side padding stands in until the row reports its own width.
+  // Until the row reports its width, the window less the Appearance page's px-5 padding
+  // (SettingsAppearanceRouteScreen) stands in; a narrower pane corrects it on the first layout.
   const [modeRowWidth, setModeRowWidth] = useState(windowWidth - 40);
-  const modeColumns = modeCardColumns(modeRowWidth, fontScale);
+  // The labels are body text, scaled by the app's text size and the OS's font scale.
+  const modeColumns = modeCardColumns(
+    modeRowWidth,
+    (baseFontSize / DEFAULT_BASE_FONT_SIZE) * fontScale,
+  );
   const modeCardWidth =
     modeColumns === 4 ? undefined : Math.floor((modeRowWidth - MODE_CARD_GAP) / 2);
 
@@ -407,9 +410,7 @@ export function ThemeAppearanceSection() {
             />
           ))}
         </View>
-        {themeMode === "day-night" && daylight !== null ? (
-          <DaylightEstimate daylight={daylight} />
-        ) : null}
+        {themeMode === "day-night" ? <DaylightEstimate /> : null}
       </View>
 
       <View className="gap-3">

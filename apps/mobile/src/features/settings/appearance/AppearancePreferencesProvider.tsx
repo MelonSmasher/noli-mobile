@@ -53,6 +53,7 @@ import { readInstalledThemes, type InstalledThemes } from "./openvsx/store";
 import {
   DEVICE_DAYLIGHT_CLOCK,
   makeDaylightAtom,
+  makeDaylightDarkAtom,
   readDaylight,
   type DaylightReading,
 } from "./dayNight";
@@ -121,16 +122,8 @@ const daylightAtom = makeDaylightAtom({
   subscribeForeground: subscribeAppActive,
 });
 
-/** Only whether it is dark: the appearance changes at sunrise and sunset, not at midnight. */
-const daylightDarkAtom = Atom.make((get) => {
-  const daylight = get(daylightAtom);
-  return daylight === null ? null : { dark: daylight.dark };
-}).pipe(
-  Atom.withEquality(
-    (left: { readonly dark: boolean } | null, right: { readonly dark: boolean } | null) =>
-      left?.dark === right?.dark,
-  ),
-);
+/** The appearance changes at sunrise and sunset, not when a new day's times arrive at midnight. */
+const daylightDarkAtom = makeDaylightDarkAtom(daylightAtom);
 
 /** Day and night's estimate while that mode is on, else null; only its readout needs it. */
 export function useDaylightEstimate(): DaylightReading | null {
@@ -241,8 +234,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     process.env.EXPO_PUBLIC_NOLI_FLOATING_TABS === "1",
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
-  const daylight = useAtomValue(daylightDarkAtom);
-  const themeAppearance = resolveMobileThemeAppearance(themeMode, systemColorScheme, daylight);
+  const daylightDark = useAtomValue(daylightDarkAtom);
+  const themeAppearance = resolveMobileThemeAppearance(themeMode, systemColorScheme, daylightDark);
   const resolvedThemeIds = resolveMobileThemeIds(
     storedPreferences ?? {},
     readInstalledThemes(storedPreferences?.themes),

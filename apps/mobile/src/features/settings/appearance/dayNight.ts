@@ -136,3 +136,18 @@ export function makeDaylightAtom(options: {
   });
   return Atom.make((get) => (get(options.mode) === "day-night" ? get(watched) : null));
 }
+
+/** Only whether it is dark, which flips at sunrise and sunset; a new day's times change nothing. */
+export function makeDaylightDarkAtom(
+  daylight: Atom.Atom<DaylightReading | null>,
+): Atom.Atom<{ readonly dark: boolean } | null> {
+  return Atom.make((get) => {
+    const reading = get(daylight);
+    return reading === null ? null : { dark: reading.dark };
+  }).pipe(
+    Atom.withEquality(
+      (left: { readonly dark: boolean } | null, right: { readonly dark: boolean } | null) =>
+        left?.dark === right?.dark,
+    ),
+  );
+}

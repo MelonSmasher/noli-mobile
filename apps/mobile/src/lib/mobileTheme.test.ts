@@ -238,6 +238,14 @@ describe("appearance modes", () => {
       ),
     ).toBe(false);
     expect(nativeSchemeChanges({ themeMode: "system", themeAppearance: "light" }, day)).toBe(true);
+    // Leaving Day and night for System hands the scheme back to the OS.
+    expect(nativeSchemeChanges(night, { themeMode: "system", themeAppearance: "dark" })).toBe(true);
+    expect(
+      nativeSchemeChanges(
+        { themeMode: "light", themeAppearance: "light" },
+        { themeMode: "dark", themeAppearance: "dark" },
+      ),
+    ).toBe(true);
     expect(nativeSchemeChanges(null, day)).toBe(true);
   });
 });
