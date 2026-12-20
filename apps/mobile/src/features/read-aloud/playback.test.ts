@@ -343,8 +343,10 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
     if (readAloudController.getSnapshot().status === "playing") speaking.resolve();
   });
   const releases: boolean[] = [];
-  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+  const watched: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus, watchFocus) => {
     if (!ducked) releases.push(yieldFocus);
+    else watched.push(watchFocus);
   });
   try {
     void readAloudController.start("system", "One two three.", {
@@ -352,6 +354,8 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
       provider: "system",
     });
     await speaking.promise;
+    // The system voice takes no focus: once it reads, the held radio watches for other apps.
+    expect(watched.at(-1)).toBe(true);
     const spoken = vi.mocked(Speech.speak).mock.calls.length;
     const text = vi.mocked(Speech.speak).mock.calls.at(-1)![0];
     boundaries.at(-1)!(4);
@@ -376,7 +380,10 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
 });
 
 /** Starts a generated reading on a fake player, resolving once it plays, with its status listener. */
-async function generatedReading(overrides: { readonly backgroundPlayback?: boolean } = {}) {
+async function generatedReading(
+  overrides: { readonly backgroundPlayback?: boolean } = {},
+  text = "reply",
+) {
   let emit: (status: Partial<AudioStatus>) => void = () => {};
   const player = {
     play: vi.fn(),
@@ -401,7 +408,7 @@ async function generatedReading(overrides: { readonly backgroundPlayback?: boole
   const unsubscribe = readAloudController.subscribe(() => {
     if (readAloudController.getSnapshot().status === "playing") playing.resolve();
   });
-  void readAloudController.start("cloud", "reply", {
+  void readAloudController.start("cloud", text, {
     ...DEFAULT_READ_ALOUD_SETTINGS,
     provider: "xai",
     environmentId: EnvironmentId.make("host"),
@@ -492,6 +499,27 @@ it("does not yield the radio when expo-audio pauses a reading for leaving the ap
     expect(releases).toEqual([false]);
   } finally {
     state.mockRestore();
+    unsubscribeDuck();
+    readAloudController.stop();
+  }
+});
+
+it("lets the held radio watch between a generated reading's parts", async () => {
+  const watched: boolean[] = [];
+  const second = Promise.withResolvers<void>();
+  const unsubscribeDuck = subscribeRadioDuck((ducked, _yieldFocus, watchFocus) => {
+    if (!ducked) return;
+    watched.push(watchFocus);
+    if (watched.length >= 4) second.resolve();
+  });
+  try {
+    // Longer than one part of generated speech (32,000 characters).
+    const reading = await generatedReading({}, "Word. ".repeat(6000));
+    reading.emit({ isLoaded: true, didJustFinish: true, playing: false });
+    await second.promise;
+    // Loading watched, the first part's player playing, watched between parts, the second playing.
+    expect(watched.slice(0, 4)).toEqual([true, false, true, false]);
+  } finally {
     unsubscribeDuck();
     readAloudController.stop();
   }
