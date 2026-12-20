@@ -182,12 +182,17 @@ describe("playback", () => {
       url: `https://radio.example/${index}`,
     });
     const favorites = Array.from({ length: MAX_FAVORITES }, (_, index) => station(index));
-    const { radio, engine } = setup({ settings: { enabled: true, favorites } });
+    const { radio, engine, file } = setup({ settings: { enabled: true, favorites } });
+    // A refusal at the limit writes nothing and leaves the native queue alone.
+    const saved = file.read();
+    const queue = engine.queue;
     expect(radio.favorite(station(MAX_FAVORITES))).toBe("full");
     expect(radio.getSnapshot().settings.favorites).toHaveLength(MAX_FAVORITES);
-    expect(engine.queue.map((item) => item.id)).not.toContain(`station-${MAX_FAVORITES}`);
+    expect(file.read()).toBe(saved);
+    expect(engine.queue).toBe(queue);
     expect(radio.favorite(station(0))).toBe("removed");
     expect(radio.favorite(station(MAX_FAVORITES))).toBe("added");
+    expect(engine.queue.map((item) => item.id)).toContain(`station-${MAX_FAVORITES}`);
   });
 
   it("says a favourite the saved settings refused did not stick", () => {
