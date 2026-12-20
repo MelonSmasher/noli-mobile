@@ -1,4 +1,5 @@
 import type { DockerApprovalAnswer, DockerApprovalDetail } from "@noli/contracts";
+import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
 import { msg, type Msg } from "gt-react-native";
 
 const ANSWER_ORDER = ["decline", "allowProject", "allowOnce", "allowThread"] as const;
@@ -32,3 +33,21 @@ export function dockerApprovalAnswers(
 
 /** The approval's title, as the desktop's row names it. */
 export const DOCKER_APPROVAL_LABEL = msg("Docker approval");
+
+const APPROVAL_LABELS = {
+  command: msg("Command approval"),
+  "file-change": msg("File change approval"),
+  "file-read": msg("File read approval"),
+  permission: msg("App permission approval"),
+  "mcp-elicitation": msg("App access approval"),
+  docker: DOCKER_APPROVAL_LABEL,
+} satisfies Record<PendingApproval["requestKind"], string>;
+
+// A kind a newer server adds is still named as an approval, never by its raw value.
+const APPROVAL_FALLBACK = msg({ context: "thread status, waiting for approval" })`Approval`;
+
+/** What an approval asks, as desktop's approval row names it: never the raw request kind. */
+export function approvalLabel(requestKind: PendingApproval["requestKind"]): string | Msg {
+  const labels: Readonly<Partial<Record<string, string>>> = APPROVAL_LABELS;
+  return labels[requestKind] ?? APPROVAL_FALLBACK;
+}

@@ -9,7 +9,7 @@ import {
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffectEvent, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
@@ -61,6 +61,7 @@ export function ThreadRowLayoutLanes(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { fontScale } = useWindowDimensions();
   const { layout, edit } = props;
   const lineLabels: Record<SidebarRowLine, string> = {
     top: gt({ context: "thread row line" })`Top`,
@@ -200,6 +201,9 @@ export function ThreadRowLayoutLanes(props: {
     };
   })();
 
+  // At large text a line's name sits above its items: beside them it would break mid-word.
+  // Android's 130% step arrives as 1.2999…, a 32-bit float.
+  const stacked = fontScale >= 1.29;
   return (
     <View ref={container}>
       {LINES.map((line, lineIndex) => {
@@ -214,13 +218,17 @@ export function ThreadRowLayoutLanes(props: {
               else lanes.current.delete(line);
             }}
             className={cn(
-              "flex-row gap-2.5 py-3 pl-4 pr-3.5",
+              stacked ? "gap-1.5" : "flex-row gap-2.5",
+              "py-3 pl-4 pr-3.5",
               lineIndex > 0 && "border-t border-border-subtle",
               target && "bg-primary/10",
               refusesDrag && "opacity-50",
             )}
           >
-            <Text className="w-[58px] pt-1.5 text-sm text-foreground-muted">
+            <Text
+              className={cn("text-sm text-foreground-muted", !stacked && "w-[58px] pt-1.5")}
+              android_hyphenationFrequency="normal"
+            >
               {lineLabels[line]}
             </Text>
             <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">

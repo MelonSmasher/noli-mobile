@@ -20,7 +20,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
 import { DockerApprovalActions, DockerCodexQuestion } from "./DockerApproval";
-import { DOCKER_APPROVAL_LABEL } from "./docker-approval";
+import { approvalLabel } from "./docker-approval";
 
 export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;
@@ -69,12 +69,13 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
         <T>Approval needed</T>
       </Text>
       <Text className="font-noli-bold text-lg text-foreground">
-        {props.approval.requestKind === "docker"
-          ? m(DOCKER_APPROVAL_LABEL)
-          : pushHooks
-            ? m(PUSH_HOOKS_APPROVAL_QUESTION)
-            : (props.approval.appName ?? props.approval.requestKind)}
+        {props.approval.requestKind !== "docker" && pushHooks
+          ? m(PUSH_HOOKS_APPROVAL_QUESTION)
+          : m(approvalLabel(props.approval.requestKind))}
       </Text>
+      {props.approval.appName && !pushHooks ? (
+        <Text className="font-sans text-sm text-foreground-muted">{props.approval.appName}</Text>
+      ) : null}
       {docker?.source === "codex" ? (
         <DockerCodexQuestion operation={docker.operation} />
       ) : pushHooks ? (
