@@ -130,6 +130,13 @@ describe("mobile connection storage", () => {
     });
   });
 
+  it("starts a first install from the defaults", async () => {
+    await expect(loadPreferences()).resolves.toEqual({});
+    await expect(savePreferencesPatch({ firstRunCompleted: true })).resolves.toEqual({
+      firstRunCompleted: true,
+    });
+  });
+
   it("falls back to secure storage when SQLite can read but cannot save preferences", async () => {
     mocks.setDatabaseFailures(false, true);
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({ baseFontSize: 19 });

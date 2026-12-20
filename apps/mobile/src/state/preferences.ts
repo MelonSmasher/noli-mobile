@@ -60,7 +60,8 @@ export function createMobilePreferencesState(
     console.warn("[mobile-preferences] could not read the stored preferences", stored.cause);
     if (!reported && failedReads >= retry.reportAfter) {
       reported = true;
-      retry.report();
+      // Outside this computation: an alert that throws must not fail every preferences reader.
+      queueMicrotask(() => retry.report());
     }
     const read = () => get.refresh(storedPreferencesAtom);
     const timer = setTimeout(read, retry.delayMs(failedReads));

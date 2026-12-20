@@ -164,6 +164,10 @@ describe("mobile preferences that can't be read", () => {
       let readable = false;
       let writes = 0;
       let reports = 0;
+      let reportShown!: () => void;
+      const firstReport = new Promise<void>((resolve) => {
+        reportShown = resolve;
+      });
       let readOnReturn: (() => void) | null = null;
       const service = MobilePreferences.MobilePreferencesStore.of({
         load: Effect.suspend(() =>
@@ -195,6 +199,7 @@ describe("mobile preferences that can't be read", () => {
         reportAfter: 1,
         report: () => {
           reports += 1;
+          reportShown();
         },
       });
       const registry = AtomRegistry.make();
@@ -206,6 +211,7 @@ describe("mobile preferences that can't be read", () => {
       // Unreadable: a failure, never empty defaults that would read as a fresh install.
       expect(Exit.isFailure(yield* Effect.exit(settled))).toBe(true);
       expect(AsyncResult.isFailure(registry.get(state.preferencesAtom))).toBe(true);
+      yield* Effect.promise(() => firstReport);
       expect(reports).toBe(1);
 
       // A save meanwhile is refused and never reaches the store.
