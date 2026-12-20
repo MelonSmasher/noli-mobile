@@ -50,7 +50,6 @@ describe("surfaces", () => {
   const SURFACES = [
     "--color-sheet",
     "--color-sheet-solid",
-    "--color-card-translucent",
     "--color-composer-panel",
     "--color-composer-surface",
     "--color-glass-surface",

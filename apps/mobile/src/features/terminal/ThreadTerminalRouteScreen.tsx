@@ -1132,8 +1132,6 @@ function ThreadTerminal(props: {
                   <GlassSurface
                     chrome="none"
                     fallbackColor={terminalTheme.background}
-                    glassEffectStyle="regular"
-                    tintColor="transparent"
                     style={{
                       alignItems: "center",
                       borderRadius: NOLI_RADIUS.floating,

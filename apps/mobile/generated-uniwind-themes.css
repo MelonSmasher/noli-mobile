@@ -8,7 +8,6 @@
       --color-card: #fbfbfa;
       --color-grouped-card: #ebebe4;
       --color-card-alt: #fbfbfa;
-      --color-card-translucent: #fbfbfa;
       --color-thread-canvas: #f5f5f2;
       --color-thread-selected: #dadddc;
       --color-thread-selected-foreground: #56636b;
@@ -178,7 +177,6 @@
       --color-card: #2a2c2a;
       --color-grouped-card: #2a2c2a;
       --color-card-alt: #30312e;
-      --color-card-translucent: #2a2c2a;
       --color-thread-canvas: #1d2021;
       --color-thread-selected: #363632;
       --color-thread-selected-foreground: #ddc7a1;
@@ -348,7 +346,6 @@
       --color-card: #fbfbfa;
       --color-grouped-card: #ebebe4;
       --color-card-alt: #fbfbfa;
-      --color-card-translucent: #fbfbfa;
       --color-thread-canvas: #f5f5f2;
       --color-thread-selected: #dadddc;
       --color-thread-selected-foreground: #56636b;
@@ -518,7 +515,6 @@
       --color-card: #2a2c2a;
       --color-grouped-card: #2a2c2a;
       --color-card-alt: #30312e;
-      --color-card-translucent: #2a2c2a;
       --color-thread-canvas: #1d2021;
       --color-thread-selected: #363632;
       --color-thread-selected-foreground: #ddc7a1;
@@ -688,7 +684,6 @@
       --color-card: #faf3fb;
       --color-grouped-card: #f3e6f5;
       --color-card-alt: #fdfafd;
-      --color-card-translucent: #faf3fb;
       --color-thread-canvas: #fdf7fd;
       --color-thread-selected: #f8f8f7;
       --color-thread-selected-foreground: #454554;
@@ -858,7 +853,6 @@
       --color-card: #29232d;
       --color-grouped-card: #29232d;
       --color-card-alt: #2c2631;
-      --color-card-translucent: #29232d;
       --color-thread-canvas: #1f1a24;
       --color-thread-selected: #261922;
       --color-thread-selected-foreground: #f4f4f5;
@@ -1028,7 +1022,6 @@
       --color-card: #f3f7f4;
       --color-grouped-card: #e6f0ea;
       --color-card-alt: #ecefed;
-      --color-card-translucent: #f3f7f4;
       --color-thread-canvas: #f3f7f4;
       --color-thread-selected: #bad7c9;
       --color-thread-selected-foreground: #241523;
@@ -1198,7 +1191,6 @@
       --color-card: #1b2821;
       --color-grouped-card: #253e31;
       --color-card-alt: #36413c;
-      --color-card-translucent: #1b2821;
       --color-thread-canvas: #1b2821;
       --color-thread-selected: #2f5641;
       --color-thread-selected-foreground: #fffaff;
@@ -1368,7 +1360,6 @@
       --color-card: #f5f7f8;
       --color-grouped-card: #e8eff4;
       --color-card-alt: #edeff1;
-      --color-card-translucent: #f5f7f8;
       --color-thread-canvas: #f5f7f8;
       --color-thread-selected: #bed4e5;
       --color-thread-selected-foreground: #241523;
@@ -1538,7 +1529,6 @@
       --color-card: #17212b;
       --color-grouped-card: #233544;
       --color-card-alt: #333b45;
-      --color-card-translucent: #17212b;
       --color-thread-canvas: #17212b;
       --color-thread-selected: #2f495f;
       --color-thread-selected-foreground: #fffaff;
@@ -1708,7 +1698,6 @@
       --color-card: #f9f7f5;
       --color-grouped-card: #f4ede9;
       --color-card-alt: #f1efee;
-      --color-card-translucent: #f9f7f5;
       --color-thread-canvas: #f9f7f5;
       --color-thread-selected: #e5ccc0;
       --color-thread-selected-foreground: #241523;
@@ -1878,7 +1867,6 @@
       --color-card: #291e1a;
       --color-grouped-card: #432e23;
       --color-card-alt: #433835;
-      --color-card-translucent: #291e1a;
       --color-thread-canvas: #291e1a;
       --color-thread-selected: #5d3f2d;
       --color-thread-selected-foreground: #fffaff;
@@ -2048,7 +2036,6 @@
       --color-card: #f8f7f9;
       --color-grouped-card: #f0edf6;
       --color-card-alt: #f0eff2;
-      --color-card-translucent: #f8f7f9;
       --color-thread-canvas: #f8f7f9;
       --color-thread-selected: #d4cce8;
       --color-thread-selected-foreground: #241523;
@@ -2218,7 +2205,6 @@
       --color-card: #1d1929;
       --color-grouped-card: #2d2643;
       --color-card-alt: #383443;
-      --color-card-translucent: #1d1929;
       --color-thread-canvas: #1d1929;
       --color-thread-selected: #3f345e;
       --color-thread-selected-foreground: #fffaff;

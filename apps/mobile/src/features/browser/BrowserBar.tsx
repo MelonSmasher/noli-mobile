@@ -1,4 +1,3 @@
-import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { useNavigation } from "@react-navigation/native";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -11,7 +10,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGT } from "gt-react-native";
-import { withUniwind } from "uniwind";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -22,7 +20,6 @@ import { WorkspaceColumnMetricsContext } from "../../native/v5-workspace-context
 import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 
 type BrowserBarProps = {
   readonly url: string;
@@ -327,8 +324,6 @@ function useBrowserBarLayout(inPane: boolean) {
 
 type Ink = "light" | "dark";
 
-const StyledGlassView = withUniwind(GlassView, { style: { fromClassName: "className" } });
-
 function BarButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
@@ -348,24 +343,12 @@ function BarButton(props: {
   );
 }
 
-/** Liquid glass where iOS has it, matched to the page's lightness rather than the app's. */
+/** A tint matched to the page's lightness rather than the app's; app-drawn surfaces are never glass. */
 function Glass(props: {
   readonly ink: Ink;
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  if (APP_DRAWN_LIQUID_GLASS && isGlassEffectAPIAvailable()) {
-    return (
-      <StyledGlassView
-        glassEffectStyle="regular"
-        colorScheme={props.ink === "light" ? "dark" : "light"}
-        isInteractive
-        className={props.className}
-      >
-        {props.children}
-      </StyledGlassView>
-    );
-  }
   return (
     <View
       className={props.className}

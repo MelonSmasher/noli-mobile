@@ -712,7 +712,6 @@ export function createMobileThemeVariables(
     "--color-card": c.surface,
     "--color-grouped-card": groupedCard,
     "--color-card-alt": c.surfaceRaised,
-    "--color-card-translucent": c.surface,
     "--color-thread-canvas": c.canvas,
     "--color-thread-selected": c.sidebarRowActive,
     "--color-thread-selected-foreground": themeColorWithContrast(

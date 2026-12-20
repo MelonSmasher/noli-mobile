@@ -61,7 +61,6 @@ import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilt
 import { issueListFiltersAtom, issueProjectFilterAtom, issueSearchQuery } from "./issueListFilters";
 import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 const DEFAULT_ISSUE_LIST_INPUT = { state: "open", involvement: "all", limit: 50 } as const;
 const STATES = {
@@ -146,7 +145,6 @@ export function IssuesScreen(
   const [project, setProject] = useAtom(issueProjectFilterAtom);
   const navigation = useNavigation();
   const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
-  const { themeAppearance } = useAppearancePreferences();
   const [sort, setSort] = useState<IssueListSort>("updated");
   const listInput: IssueListInput = {
     ...DEFAULT_ISSUE_LIST_INPUT,
@@ -531,8 +529,6 @@ export function IssuesScreen(
                 }
                 selected={labels.length > 0}
                 trailingIcon="chevron.down"
-                glass
-                colorScheme={themeAppearance}
                 accessibilityLabel={gt`Filter by label`}
                 onPress={() =>
                   navigation.navigate("IssueFilterSearch", { kind: "labels", scopes: filterScopes })
@@ -542,8 +538,6 @@ export function IssuesScreen(
                 label={assignee === null ? gt`Assignee` : (assignee.name ?? assignee.login)}
                 selected={assignee !== null}
                 trailingIcon="chevron.down"
-                glass
-                colorScheme={themeAppearance}
                 accessibilityLabel={gt`Filter by assignee`}
                 onPress={() =>
                   navigation.navigate("IssueFilterSearch", {
