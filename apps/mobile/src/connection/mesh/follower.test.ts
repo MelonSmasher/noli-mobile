@@ -83,6 +83,8 @@ interface Fake {
   resetFails?: "key_locked" | "reset_incomplete";
   /** This device's identity before any reset; a reset that commits replaces it. */
   identity?: string;
+  /** Whether the node is open when asked its identity; closed answers `not_started`. */
+  nodeOpen?: () => boolean;
   /** What the node itself reports as paired, whatever status was emitted. */
   pairedNow?: ReadonlyArray<string>;
   /** Disconnecting the node fails. */
@@ -140,6 +142,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   let pairedListener:
     | ((machines: ReadonlyArray<{ instanceId: string; name: string }>) => void)
     | undefined;
+  let closedListener: (() => void) | undefined;
   let subscribed: () => void = () => undefined;
   /** Settles once the follower listens to status, so a test's announcement is not lost. */
   const pairedReady = new Promise<void>((resolve) => (subscribed = resolve));
@@ -160,10 +163,14 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push(`confirm ${requestId}`);
       return fake.pairConfirm(requestId);
     },
-    onPairedMachines: (listener) => {
+    onPairedMachines: (listener, onClosed) => {
       pairedListener = listener;
+      closedListener = onClosed;
       subscribed();
-      return () => (pairedListener = undefined);
+      return () => {
+        pairedListener = undefined;
+        closedListener = undefined;
+      };
     },
     bind: async (instanceId) => {
       failed.delete(instanceId);
@@ -241,7 +248,10 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     acknowledgeStateReset: async () => {
       calls.push("acknowledge");
     },
-    identity: async () => identity,
+    identity: async () => {
+      if (fake.nodeOpen?.() === false) throw nativeFailure("not_started");
+      return identity;
+    },
     // The node's own view: what was last emitted, unless the test says otherwise.
     presence: async () => ({
       paired:
@@ -267,6 +277,8 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       if (event.reason === "unbound") failed.add(event.instanceId);
       machine?.(event);
     },
+    /** The status stream finds the node not running. */
+    emitClosed: () => closedListener?.(),
     emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>) => {
       paired = new Set(machines.map((machine) => machine.instanceId));
       for (const instanceId of [...grants, ...forwarding]) {
@@ -1342,6 +1354,87 @@ describe("the Mesh route follower", () => {
           expect(starts).toBe(3);
         }),
       quickBackoff,
+    );
+  });
+
+  it.live("opens a node that closed again, with no machine's loop running", () => {
+    let starts = 0;
+    let reopened: () => void = () => undefined;
+    const reopen = new Promise<void>((resolve) => (reopened = resolve));
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          if (starts === 2) reopened();
+          return { forwardedDial: true };
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          yield* follower.start;
+          expect(starts).toBe(1);
+          // Nothing follows a machine; only the status stream sees the node close.
+          driver.emitClosed();
+          yield* Effect.promise(() => reopen);
+          expect(starts).toBe(2);
+        }),
+      quickBackoff,
+    );
+  });
+
+  it.effect("Start asks the node whether it is open, and opens one that closed", () => {
+    let starts = 0;
+    let open = true;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          open = true;
+          return { forwardedDial: true };
+        },
+        nodeOpen: () => open,
+      }),
+      { machines: [], retired: [] },
+      ({ follower }) =>
+        Effect.gen(function* () {
+          yield* follower.start;
+          expect(starts).toBe(1);
+          // Closed with nothing that noticed: Start still opens it.
+          open = false;
+          yield* follower.start;
+          expect(starts).toBe(2);
+        }),
+    );
+  });
+
+  it.effect("Forget opens a node it finds closed and asks again", () => {
+    let starts = 0;
+    let forgets = 0;
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          return { forwardedDial: true };
+        },
+        forget: async () => {
+          forgets += 1;
+          if (forgets === 1) throw nativeFailure("handle");
+        },
+        session: () => new Promise(() => undefined),
+      }),
+      stored(),
+      ({ follower, driver, stored: current }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          yield* follower.start;
+          const before = starts;
+          expect(yield* follower.forget(envA, A)).toBe("forgotten");
+          expect(starts).toBe(before + 1);
+          expect(forgets).toBe(2);
+          expect(current().machines).toEqual([]);
+        }),
     );
   });
 

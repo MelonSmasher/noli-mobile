@@ -51,9 +51,13 @@ export interface MeshNative {
   readonly start: () => Promise<{ readonly forwardedDial: boolean }>;
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
-  /** Each status snapshot's paired machines; returns the unsubscribe. */
+  /**
+   * Each status snapshot's paired machines, and `onClosed` when the status stream finds the node
+   * not running (it closed, or lost its handle); returns the unsubscribe.
+   */
   readonly onPairedMachines: (
     listener: (machines: ReadonlyArray<PairedMachine>) => void,
+    onClosed: () => void,
   ) => () => void;
   readonly bind: (instanceId: string) => Promise<{ readonly port: number }>;
   readonly setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
@@ -1016,6 +1020,31 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     return { _tag: "idle" } satisfies Step as Step;
   });
 
+  /**
+   * A node that was open and has closed (a crash, a lost handle), as the status stream finds it:
+   * opened again with backoff in the foreground, whether or not a machine's loop is running.
+   */
+  const onNodeClosed = Effect.gen(function* () {
+    if (forwardedDial === undefined) return;
+    forwardedDial = undefined;
+    if (yield* Ref.get(foreground)) yield* keepStarting;
+  });
+
+  const NODE_CLOSED = new Set(["not_started", "handle"]);
+  const isNodeClosed = (error: MeshNativeCallError) => NODE_CLOSED.has(error.code);
+
+  /** A call that needs the node: one that finds it closed opens it again and asks once more. */
+  const callOpen = <A>(run: () => Promise<A>) =>
+    call(run).pipe(
+      Effect.catchIf(isNodeClosed, () =>
+        Effect.gen(function* () {
+          forwardedDial = undefined;
+          yield* ensureStarted;
+          return yield* call(run);
+        }),
+      ),
+    );
+
   const IDLE = new Set(["not_paired", "not_started", "state"]);
 
   const waitReady = (instanceId: string, now: bigint) => {
@@ -1593,7 +1622,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   type Event =
     | { readonly _tag: "lifecycle"; readonly event: MeshLifecycle }
     | { readonly _tag: "machine"; readonly event: MachineEvent }
-    | { readonly _tag: "paired"; readonly machines: ReadonlyArray<PairedMachine> };
+    | { readonly _tag: "paired"; readonly machines: ReadonlyArray<PairedMachine> }
+    | { readonly _tag: "closed" };
 
   // Subscribed before the current lifecycle is read, and read into the same queue: no transition
   // falls between the two, and a stale report is dropped by its epoch.
@@ -1613,7 +1643,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             if (event.reason === "denied") noteAnswer(event.instanceId);
             offer({ _tag: "machine", event });
           }),
-          native.onPairedMachines((machines) => offer({ _tag: "paired", machines })),
+          native.onPairedMachines(
+            (machines) => offer({ _tag: "paired", machines }),
+            () => offer({ _tag: "closed" }),
+          ),
         ]),
         (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
       );
@@ -1636,6 +1669,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         return onMachineChanged(event.event);
       case "paired":
         return onPairedMachines(event.machines);
+      case "closed":
+        return onNodeClosed;
     }
   };
 
@@ -1816,7 +1851,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // One it no longer pairs (`not_paired`) is forgotten here all the same. Its node is opened
       // for it, if it is not yet.
       if (forwardedDial === undefined) yield* ensureStarted;
-      yield* call(() => native.forget(machine.instanceId)).pipe(
+      yield* callOpen(() => native.forget(machine.instanceId)).pipe(
         Effect.catchIf(
           (error) => error.code === "not_paired",
           () => Effect.void,
@@ -2124,7 +2159,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           // environment may hold data, so nothing is done here without the user's say.
           if ((yield* machineFor(instanceId)) !== undefined) return "nowRegistered" as const;
           if (forwardedDial === undefined) yield* ensureStarted;
-          yield* call(() => native.forget(instanceId)).pipe(
+          yield* callOpen(() => native.forget(instanceId)).pipe(
             Effect.catchIf(
               (error) => error.code === "not_paired",
               () => Effect.void,
@@ -2663,6 +2698,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       .pipe(Effect.withSpan("mobile.mesh.confirmPairing"));
 
   const start: MeshFollower["start"] = Effect.gen(function* () {
+    // Asked of the node, not taken from what this process last saw: it may have closed since.
+    if (forwardedDial !== undefined) {
+      const closed = yield* call(() => native.identity()).pipe(
+        Effect.as(false),
+        Effect.catch((error) => Effect.succeed(isNodeClosed(error))),
+      );
+      if (closed) forwardedDial = undefined;
+    }
     if ((yield* ensureStarted) === undefined) {
       return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });
     }
