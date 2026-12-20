@@ -129,6 +129,9 @@ class MeshTransport(
     get() = synchronized(lock) { beforeClosing }
     set(value) = synchronized(lock) { beforeClosing = value }
 
+  /** Tests only: runs on a connection's lane just before its forwarded dial is checked and made. */
+  @Volatile internal var beforeForwardedDialForTests: (() -> Unit)? = null
+
   /** Tests only: runs after each listener a foreground rebound, outside the transport's lock. */
   private var afterRebind: ((String) -> Unit)? = null
 
@@ -687,6 +690,7 @@ class MeshTransport(
     generation: Long
   ) {
     val dialer = dialerRef.get() ?: return forwarder.close()
+    beforeForwardedDialForTests?.invoke()
     // Nothing is dialled for a connection that closed while it waited for a lane, or once its
     // grant is gone (a background, a refusing listener, a forget or a denial): the stream would
     // only be closed again.

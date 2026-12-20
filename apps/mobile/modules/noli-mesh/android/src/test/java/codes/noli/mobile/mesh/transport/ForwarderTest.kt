@@ -460,6 +460,50 @@ class ForwarderTest {
     machine.close()
   }
 
+  @Test fun aCloseWhoseStreamShutdownFailsStillFinishes() {
+    val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+    val client = connectLoopback(server.localPort)
+    val accepted = server.accept()
+    server.close()
+    val closed = CountDownLatch(1)
+    val readsEnd = CountDownLatch(1)
+    val forwarder = MeshForwarder(accepted) { closed.countDown() }
+    forwarder.attach(
+      object : MeshStream {
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+          readsEnd.await(5, TimeUnit.SECONDS)
+          return -1
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) = Unit
+
+        override fun shutdown() = throw IllegalStateException("the descriptor is gone")
+
+        override fun close() = Unit
+      }
+    )
+    try {
+      // Shutting the stream down throws: the close still finishes, the transport hears of it,
+      // and the client's connection is closed.
+      runCatching { forwarder.close() }
+      assertTrue(closed.await(5, TimeUnit.SECONDS))
+      assertTrue("the client's connection is closed", accepted.isClosed)
+      // A second close returns at once rather than waiting on one that never finished.
+      val second = Thread { forwarder.close() }.apply {
+        isDaemon = true
+        start()
+      }
+      second.join(5_000)
+      assertFalse(second.isAlive)
+    } finally {
+      // Its read is waiting: let go.
+      readsEnd.countDown()
+      accepted.close()
+      client.close()
+    }
+    assertTrue(eventually { forwarder.streamClosed })
+  }
+
   private fun openDescriptors(): Int = File("/proc/self/fd").list()?.size ?: 0
 
   /** Writes non-blocking until the machine's end stays unwritable for a second. */

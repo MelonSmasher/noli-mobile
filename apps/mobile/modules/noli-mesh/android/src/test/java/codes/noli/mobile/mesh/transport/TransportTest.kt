@@ -402,6 +402,37 @@ class TransportTest {
     )
   }
 
+  @Test fun aConnectionOnItsLaneIsNotDialledOnceItsGrantIsGone() {
+    val dialer = FakeDialer()
+    val transport = track(forwardingTransport(dialer))
+    val revoked = CountDownLatch(1)
+    val resume = CountDownLatch(1)
+    // The listener stops forwarding as the connection's lane starts, and its connections are not
+    // closed yet: the grant is gone while the connection itself is still open.
+    // Held well past the checks below, which must see the lane's own close, not this one's.
+    transport.beforeClosingForTests = {
+      revoked.countDown()
+      resume.await(30, TimeUnit.SECONDS)
+    }
+    transport.beforeForwardedDialForTests = {
+      Thread { transport.setForwarding(MACHINE_A, false) }.apply { isDaemon = true }.start()
+      revoked.await(5, TimeUnit.SECONDS)
+    }
+    try {
+      connectLoopback(transport.listeners().first().port).use { client ->
+        assertTrue(revoked.await(5, TimeUnit.SECONDS))
+        assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
+        assertEquals("never dialled", 0, dialer.dials.count { it.forwarded })
+        // Closed by its own lane, before the paused revocation would have closed it.
+        assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
+      }
+    } finally {
+      resume.countDown()
+      transport.beforeForwardedDialForTests = null
+      transport.beforeClosingForTests = null
+    }
+  }
+
   @Test fun otherAppsFillingAPortNeverStarveTheFollower() {
     // Forwarded dials have lanes of their own: connections that fill them never
     // block the session refresh that would notice a lost guard.
@@ -1082,6 +1113,34 @@ class TransportTest {
       requestedAt = transport.currentEpoch
     )!!
     assertNull("a move is reported once", after.first().previousPort)
+  }
+
+  @Test fun aListenerMovedTwiceBeforeAForegroundCommitsReportsItsFirstPort() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val port = transport.bind(MACHINE_A).port
+    // Each port it leaves stays taken through the end: none can come back to it.
+    val held = ArrayList<java.net.ServerSocket>()
+    try {
+      repeat(2) {
+        transport.enterBackground()
+        // Whatever port it is on now is taken as it is closed, and a background comes meanwhile.
+        val current = transport.listenerForTests(MACHINE_A)!!.lastBoundPort
+        transport.listenerForTests(MACHINE_A)!!.cancel()
+        held += takePort(current)
+        transport.afterRebindForTests = { transport.enterBackground() }
+        assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
+      }
+      transport.afterRebindForTests = null
+      val (_, listeners) = transport.enterForeground(
+        rebind = true,
+        requestedAt = transport.currentEpoch
+      )!!
+      assertNotEquals(port, listeners.first().port)
+      assertEquals("the port JavaScript knows, not the one between", port, listeners.first().previousPort)
+    } finally {
+      transport.afterRebindForTests = null
+      held.forEach { it.close() }
+    }
   }
 
   @Test fun aBindAfterAnUnreportedMoveClearsIt() {
