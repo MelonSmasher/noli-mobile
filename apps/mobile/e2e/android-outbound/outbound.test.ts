@@ -61,6 +61,9 @@ const allowlist: OutboundAllowlist = {
   ],
   browser: [{ phase: "firstrun", name: "login.tailscale.com", why: "sign-in page" }],
   gateway: [{ phase: "firstrun", port: 5351, opcodes: [0, 1], why: "port mapping" }],
+  reviewed: [
+    { name: "digitalassetlinks.googleapis.com", why: "Android's own", reviewed: "2026-12-20" },
+  ],
 };
 
 const GUEST = "10.0.2.15";
@@ -595,6 +598,26 @@ describe("round three: what the gate still let through", () => {
     expect(judge({ packets, unreadable: 0 }, lenient).failures).toEqual([
       "browse: the app kept using de9.api.radio-browser.info / stream.nightride.fm (tcp/443, 51.81.80.99), opened in radio: 1 packet(s) of data out, 500 bytes in",
     ]);
+  });
+
+  it("reports reviewed lookups as Android's own, but still fails the app reaching them", () => {
+    const reviewed = lookup("digitalassetlinks.googleapis.com", 250, ["142.250.0.9"]);
+    const verdict = run([...passing, ...reviewed]);
+    expect(verdict.failures).toEqual([]);
+    expect(verdict.review).toEqual([]);
+    expect(verdict.phases[2]!.reviewed).toEqual(["digitalassetlinks.googleapis.com"]);
+    const report = formatReport(verdict);
+    expect(report).toContain("reviewed, not the app's: digitalassetlinks.googleapis.com");
+    expect(report).toContain("**Passed**:");
+    expect(run([...passing, ...reviewed, ...connect(251, "142.250.0.9")]).failures).toEqual([
+      "radio: the app reached digitalassetlinks.googleapis.com (tcp/443, 142.250.0.9), not listed for radio",
+    ]);
+    expect(
+      run([
+        ...passing,
+        ...lookup("digitalassetlinks.googleapis.com", 250, ["142.250.0.9"], APP_DSCP),
+      ]).failures,
+    ).toEqual(["radio: the app looked up digitalassetlinks.googleapis.com, not listed for radio"]);
   });
 
   it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {
