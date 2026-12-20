@@ -119,6 +119,17 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
+      # Gradle's plugin portal now and then refuses a runner with no Gradle cache (a branch's first
+      # run), which failed whole builds; the build's plugins are resolved first, with retries.
+      - name: Resolve Gradle's plugins
+        working-directory: apps/mobile/android
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --quiet help; then exit 0; fi
+            echo "Gradle could not resolve the build's plugins (attempt $attempt of 3)."
+            sleep $((attempt * 30))
+          done
+          exit 1
       # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
       # `push` and the ref the tag) signs with the project key. Every other run signs with a
       # throwaway key and names its files so; they can't update a project-key install. The gate is
