@@ -33,6 +33,8 @@ const queueFor = (environmentId: EnvironmentId) => {
       // The settings object, which the config keeps while only providers or other parts change.
       revision: () =>
         appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings,
+      watch: (onChange) =>
+        appAtomRegistry.subscribe(serverEnvironment.configValueAtom(environmentId), onChange),
       now: Date.now,
       onPending: (count) => {
         const next = new Map(appAtomRegistry.get(routingWritesAtom));

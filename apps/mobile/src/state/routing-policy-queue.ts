@@ -46,6 +46,8 @@ export function makeRoutingWriteQueue(machine: {
   readonly read: () => RoutingPolicy | undefined;
   /** The machine's settings as last sent: a new one only when their content changes. */
   readonly revision: () => unknown;
+  /** Calls `onChange` whenever the machine sends its settings; returns the unsubscribe. */
+  readonly watch: (onChange: () => void) => () => void;
   readonly onPending: (count: number) => void;
   readonly now: () => number;
 }) {
@@ -53,8 +55,24 @@ export function makeRoutingWriteQueue(machine: {
   let pending = 0;
   /** The last reply's stored policy, which the machine has not shown yet. */
   let replied:
-    | { readonly policy: RoutingPolicy; readonly key: string; readonly at: number }
+    | {
+        readonly policy: RoutingPolicy;
+        readonly key: string;
+        readonly at: number;
+        readonly unwatch: () => void;
+      }
     | undefined;
+  const forgetReply = () => {
+    replied?.unwatch();
+    replied = undefined;
+  };
+  /** Watched as the machine's settings arrive, not only at a write's turn: what shows after it is newer. */
+  const seen = () => {
+    const shown = machine.read();
+    if (replied !== undefined && shown !== undefined && routingPolicyKey(shown) === replied.key) {
+      forgetReply();
+    }
+  };
   let unconfirmed:
     | { readonly revision: unknown; readonly sent: string; readonly at: number }
     | undefined;
@@ -75,12 +93,8 @@ export function makeRoutingWriteQueue(machine: {
       unconfirmed = undefined;
     }
     if (unconfirmed !== undefined) return undefined;
-    if (
-      replied !== undefined &&
-      (routingPolicyKey(shown) === replied.key || machine.now() - replied.at >= REPLIED_MS)
-    ) {
-      replied = undefined;
-    }
+    seen();
+    if (replied !== undefined && machine.now() - replied.at >= REPLIED_MS) forgetReply();
     return replied?.policy ?? shown;
   };
   /** False, with nothing queued, while the machine's policy has not loaded. */
@@ -97,12 +111,14 @@ export function makeRoutingWriteQueue(machine: {
         if (outcome._tag === "taken") {
           // The machine sends its settings in order: until this phone has them up to this write,
           // what it shows is older than what it stored.
-          const key = routingPolicyKey(outcome.stored);
-          const shown = machine.read();
-          replied =
-            shown !== undefined && routingPolicyKey(shown) === key
-              ? undefined
-              : { policy: outcome.stored, key, at: machine.now() };
+          forgetReply();
+          replied = {
+            policy: outcome.stored,
+            key: routingPolicyKey(outcome.stored),
+            at: machine.now(),
+            unwatch: machine.watch(seen),
+          };
+          seen();
         } else if (outcome._tag === "unknown") {
           unconfirmed = {
             revision: machine.revision(),

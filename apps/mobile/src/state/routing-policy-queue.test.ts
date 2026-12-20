@@ -40,6 +40,7 @@ function machine(
   let unconfirmed = 0;
   const sent: RoutingPolicy[] = [];
   const sends: Array<{ count: number; resolve: () => void }> = [];
+  const watchers = new Set<() => void>();
   const show = (policy: RoutingPolicy | undefined) => {
     const changed =
       policy === undefined || shown === undefined
@@ -47,10 +48,15 @@ function machine(
         : routingPolicyKey(policy) !== routingPolicyKey(shown);
     if (changed) revision += 1;
     shown = policy;
+    for (const watcher of watchers) watcher();
   };
   const queue = makeRoutingWriteQueue({
     read: () => shown,
     revision: () => revision,
+    watch: (onChange) => {
+      watchers.add(onChange);
+      return () => watchers.delete(onChange);
+    },
     now: () => clock,
     onPending: () => undefined,
   });
@@ -140,13 +146,20 @@ describe("routing policy writes", () => {
     const m = machine({ lagging: true });
     m.write(setFallback(fallbackOn.apiKeyFallback));
     await m.settled();
-    // This write's settings arrive, then another device's later write.
+    // This write's settings arrive, then another device's later write, both before the next edit.
     m.echo();
     const elsewhere = withAuto(fallbackOn, "suggest");
     m.elsewhere(elsewhere);
-    m.write(setAuto("on"));
+    m.write((current) => ({
+      ...current,
+      autoModel: { ...current.autoModel, forNewThreads: true },
+    }));
     await m.sentCount(2);
-    expect(m.sent[1]).toEqual(withAuto(elsewhere, "on"));
+    // The other device's change survives.
+    expect(m.sent[1]).toEqual({
+      ...elsewhere,
+      autoModel: { ...initial.autoModel, forNewThreads: true },
+    });
   });
 
   it("take the settings shown as they are when a write's own never arrive for a while", async () => {
