@@ -22,6 +22,22 @@ class TransportTest {
 
   private fun track(transport: MeshTransport) = transport.also { transports += it }
 
+  /**
+   * Takes a port a listener just closed. The port can stay held for a moment after the close
+   * returns (its accept thread lets the socket go), so the bind is tried again for up to a second.
+   */
+  private fun takePort(port: Int): java.net.ServerSocket {
+    val loopback = java.net.InetAddress.getByName("127.0.0.1")
+    repeat(100) {
+      try {
+        return java.net.ServerSocket(port, 50, loopback)
+      } catch (held: java.net.BindException) {
+        Thread.sleep(10)
+      }
+    }
+    return java.net.ServerSocket(port, 50, loopback)
+  }
+
   @After fun tearDown() = transports.forEach { it.shutdown() }
 
   @Test fun aListenerStartsRefusingAndNeverDials() {
@@ -979,7 +995,7 @@ class TransportTest {
     assertNull(same.first().previousPort)
     // Something else takes the port in the moment the listener is closed.
     transport.listenerForTests(MACHINE_A)!!.cancel()
-    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+    takePort(port).use {
       transport.enterBackground()
       val (_, moved) = transport.enterForeground(
         rebind = true,
@@ -995,7 +1011,7 @@ class TransportTest {
     val port = transport.bind(MACHINE_A).port
     transport.enterBackground()
     transport.listenerForTests(MACHINE_A)!!.cancel()
-    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+    takePort(port).use {
       // A background comes while the listener is being moved: that foreground does not commit.
       transport.afterRebindForTests = { transport.enterBackground() }
       assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
@@ -1024,7 +1040,7 @@ class TransportTest {
     val port = transport.bind(MACHINE_A).port
     transport.enterBackground()
     transport.listenerForTests(MACHINE_A)!!.cancel()
-    java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1")).use {
+    takePort(port).use {
       transport.afterRebindForTests = { transport.enterBackground() }
       assertNull(transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch))
       transport.afterRebindForTests = null
