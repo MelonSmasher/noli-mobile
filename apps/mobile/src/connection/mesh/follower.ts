@@ -2940,14 +2940,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                     paired === null
                       ? Effect.void
                       : Effect.gen(function* () {
-                          const refused = (yield* routeOf(paired)).verdict?._tag === "denied";
-                          // Not refused, with its loop running: nothing to ask. A Retry that
-                          // cleared the refusal just before leaves no loop, and is asked too.
-                          if (!refused && (yield* FiberMap.has(loops, paired))) return;
+                          // Not refused: followed if no loop runs (a Retry that cleared the
+                          // refusal just before leaves none), checked under the loop lock.
+                          if ((yield* routeOf(paired)).verdict?._tag !== "denied") {
+                            return yield* startLoop(paired, yield* nameOf(paired), "missing");
+                          }
                           // Unsettled first: in the background the retry waits for the next
                           // foreground, which keeps a settled refusal otherwise.
                           yield* toggle(settled, paired, false);
-                          if (refused) recheck.add(paired);
+                          recheck.add(paired);
                           yield* retryMachine(paired);
                         }),
                   ),

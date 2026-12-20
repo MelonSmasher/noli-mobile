@@ -366,6 +366,36 @@ describe("the pairings every flow owns", () => {
     expect(second.owned()).toEqual(new Set());
   });
 
+  it("keeps a leftover two flows take at once with the first, and the other never cancels it", () => {
+    const owners = pairingOwners();
+    const firstCancelled: string[] = [];
+    const secondCancelled: string[] = [];
+    const first = pairingOwnership((requestId) => firstCancelled.push(requestId), owners);
+    const second = pairingOwnership((requestId) => secondCancelled.push(requestId), owners);
+    // Both saw it as left over before either took it.
+    expect(first.started("r9")).toBe(true);
+    expect(second.started("r9")).toBe(false);
+    second.leave();
+    expect(owners.all()).toEqual(new Set(["r9"]));
+    expect(secondCancelled).toEqual([]);
+    first.leave();
+    expect(firstCancelled).toEqual(["r9"]);
+  });
+
+  it("lets go of a pairing whose confirm is out when it goes, without cancelling it", () => {
+    const owners = pairingOwners();
+    const cancelled: string[] = [];
+    const flow = pairingOwnership((requestId) => cancelled.push(requestId), owners);
+    flow.started("r1");
+    flow.confirming("r1", true);
+    flow.leave();
+    expect(owners.all()).toEqual(new Set());
+    expect(cancelled).toEqual([]);
+    // Its confirm failed after the flow went: cancelled then.
+    flow.confirming("r1", false);
+    expect(cancelled).toEqual(["r1"]);
+  });
+
   it("counts a pairing a flow took over as its own until it goes, telling every reader", () => {
     const owners = pairingOwners();
     let changes = 0;

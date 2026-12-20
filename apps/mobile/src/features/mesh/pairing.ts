@@ -229,8 +229,10 @@ export function leftoverOf(step: PairingStep, owned: ReadonlySet<string>): strin
 export interface PairingOwners {
   readonly all: () => ReadonlySet<string>;
   readonly ownedBy: (owner: object) => ReadonlySet<string>;
-  readonly claim: (requestId: string, owner: object) => void;
-  readonly release: (requestId: string) => void;
+  /** Owns [requestId] if no other flow does; says whether [owner] owns it now. */
+  readonly claim: (requestId: string, owner: object) => boolean;
+  /** Lets go of [requestId] if [owner] owns it. */
+  readonly release: (requestId: string, owner: object) => void;
   readonly version: () => number;
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -248,12 +250,16 @@ export function pairingOwners(): PairingOwners {
     ownedBy: (owner) =>
       new Set([...owners].filter(([, held]) => held === owner).map(([requestId]) => requestId)),
     claim: (requestId, owner) => {
-      if (owners.get(requestId) === owner) return;
+      const held = owners.get(requestId);
+      if (held !== undefined) return held === owner;
       owners.set(requestId, owner);
       changed();
+      return true;
     },
-    release: (requestId) => {
-      if (owners.delete(requestId)) changed();
+    release: (requestId, owner) => {
+      if (owners.get(requestId) !== owner) return;
+      owners.delete(requestId);
+      changed();
     },
     version: () => version,
     subscribe: (listener) => {
@@ -287,7 +293,8 @@ export function flowStepOf(step: PairingStep): PairingFlowStep {
 export interface PairingOwnership {
   /**
    * Keeps a pairing this flow started, and says whether it was kept. One that started after the
-   * flow went is cancelled at once: nobody is left to compare it.
+   * flow went is cancelled at once: nobody is left to compare it. One another flow owns already
+   * (two flows took the same leftover) is not kept, and not cancelled.
    */
   readonly started: (requestId: string) => boolean;
   /**
@@ -320,8 +327,8 @@ export function pairingOwnership(
         cancel(requestId);
         return false;
       }
+      if (!owners.claim(requestId, self)) return false;
       requests.add(requestId);
-      owners.claim(requestId, self);
       return true;
     },
     confirming: (requestId, sent) => {
@@ -335,9 +342,11 @@ export function pairingOwnership(
     leave: () => {
       gone = true;
       for (const requestId of requests) {
+        // Let go of in the registry either way; the one whose confirm is out is not cancelled
+        // (it is approved, so no flow takes it as left over), but kept for its confirm's failure.
+        owners.release(requestId, self);
         if (requestId === confirmed) continue;
         requests.delete(requestId);
-        owners.release(requestId);
         cancel(requestId);
       }
     },

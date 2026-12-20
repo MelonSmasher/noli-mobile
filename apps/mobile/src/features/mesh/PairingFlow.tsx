@@ -145,13 +145,14 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
 
   // A scan replaces the machine list until its code picked a machine, which is then paired.
   const [scanState, setScan] = useState<ScanState>({ kind: "off" });
-  // A scanned pairing status reports (on screen to compare, or ended) is the scan's end.
-  const scan: ScanState =
-    scanState.kind === "pairing" &&
-    scanState.requestId !== null &&
-    outcomes.some((outcome) => outcome.pairing.request_id === scanState.requestId)
-      ? { kind: "off" }
-      : scanState;
+  // A scanned pairing status reports (on screen to compare, or ended) is the scan's end, for good:
+  // ended while rendering, so a dismissed ending or a dropped request never brings it back.
+  const scannedRequest = scanState.kind === "pairing" ? scanState.requestId : null;
+  const scanReported =
+    scannedRequest !== null &&
+    outcomes.some((outcome) => outcome.pairing.request_id === scannedRequest);
+  if (scanReported) setScan({ kind: "off" });
+  const scan: ScanState = scanReported ? { kind: "off" } : scanState;
   const discover = () => void commands.run("discover", () => NoliMesh.discover());
   const scanned = (text: string) => {
     const code = readPairingCode(text, Date.now());
@@ -187,7 +188,15 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     void pair(
       peerId,
       () => setScan({ kind: "pairing", requestId: null }),
-      (requestId) => setScan(requestId === null ? { kind: "off" } : { kind: "pairing", requestId }),
+      // Only the scan still waiting for this start: Back or a newer scan meanwhile stays.
+      (requestId) =>
+        setScan((current) =>
+          current.kind !== "pairing" || current.requestId !== null
+            ? current
+            : requestId === null
+              ? { kind: "off" }
+              : { kind: "pairing", requestId },
+        ),
     );
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a scanned code named once discovery reports it
