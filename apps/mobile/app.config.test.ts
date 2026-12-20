@@ -1,3 +1,4 @@
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeURL from "node:url";
@@ -159,4 +160,21 @@ it("drops the dev launcher's Bonjour service from store builds only", async () =
     withoutDevLauncherService({ ...description, NSBonjourServices: ["_expo._tcp", "_other._tcp"] }),
   ).toEqual({ ...description, NSBonjourServices: ["_other._tcp"] });
   expect(withoutDevLauncherService(description)).toEqual(description);
+  // The Info.plist prebuild writes, after every plugin's mods, as Expo's CLI resolves it.
+  const resolvedServices = (variant: string) => {
+    const output = NodeChildProcess.execFileSync(
+      process.execPath,
+      [require.resolve("expo/bin/cli"), "config", "--type", "introspect", "--json"],
+      {
+        cwd: NodeURL.fileURLToPath(new URL(".", import.meta.url)),
+        env: { ...process.env, APP_VARIANT: variant },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    return (JSON.parse(output) as { ios: { infoPlist: Record<string, unknown> } }).ios.infoPlist
+      .NSBonjourServices;
+  };
+  expect(resolvedServices("production")).toBeUndefined();
+  expect(resolvedServices("development")).toEqual(["_expo._tcp"]);
 });
