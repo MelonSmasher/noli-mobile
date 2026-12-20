@@ -54,26 +54,28 @@ describe("the Android New thread FAB", () => {
 
 describe("how the Android workspace frames a page", () => {
   const page = { compactSettings: false, splitView: false, workspacePage: false };
+  // Open Settings is a workspace page; compact means no split view.
+  const compactSettings = { compactSettings: true, splitView: false, workspacePage: true };
 
   it("frames compact Settings under bottom navigation: no FAB, no bottom inset", () => {
-    expect(androidWorkspaceChrome({ ...page, compactSettings: true, floatingTabs: false })).toEqual(
-      {
-        fabLayout: true,
-        fabHidden: true,
-        reserveSafeAreaBottom: true,
-        contentBottomInset: "none",
-        navigation: "bottom",
-      },
-    );
+    expect(androidWorkspaceChrome({ ...compactSettings, floatingTabs: false })).toEqual({
+      fabLayout: true,
+      fabHidden: true,
+      reserveSafeAreaBottom: true,
+      contentBottomInset: "none",
+      navigation: "bottom",
+      navigationFillsWidth: true,
+    });
   });
 
   it("frames compact Settings under floating navigation: the FAB, and the safe-area inset", () => {
-    expect(androidWorkspaceChrome({ ...page, compactSettings: true, floatingTabs: true })).toEqual({
+    expect(androidWorkspaceChrome({ ...compactSettings, floatingTabs: true })).toEqual({
       fabLayout: true,
       fabHidden: false,
       reserveSafeAreaBottom: true,
       contentBottomInset: "safe-area",
       navigation: "floating",
+      navigationFillsWidth: true,
     });
   });
 
@@ -86,6 +88,7 @@ describe("how the Android workspace frames a page", () => {
         reserveSafeAreaBottom: true,
         contentBottomInset: "safe-area",
         navigation: floatingTabs ? "floating" : null,
+        navigationFillsWidth: false,
       });
     }
   });
@@ -99,6 +102,7 @@ describe("how the Android workspace frames a page", () => {
           reserveSafeAreaBottom: false,
           contentBottomInset: "safe-area",
           navigation: null,
+          navigationFillsWidth: false,
         });
       }
     }

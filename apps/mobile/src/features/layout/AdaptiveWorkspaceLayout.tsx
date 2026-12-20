@@ -1160,7 +1160,7 @@ function AdaptiveWorkspaceLayoutContent(
               {androidChrome.navigation === "floating" ? (
                 <FloatingWorkspaceTabs
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
-                  fillWidth={compactAndroidSettings}
+                  fillWidth={androidChrome.navigationFillsWidth}
                   onNewThread={handleStartNewTask}
                 />
               ) : androidChrome.navigation === "bottom" ? (
