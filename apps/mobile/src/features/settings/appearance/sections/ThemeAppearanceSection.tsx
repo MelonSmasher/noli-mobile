@@ -17,9 +17,11 @@ import {
   type MobileThemeMode,
 } from "../../../../lib/mobileTheme";
 import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
+import { useFormattingLocale } from "../../../../i18n/formattingLocale";
 import type { MessageResolver } from "../../../../i18n/messages";
 import { cn } from "../../../../lib/cn";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
+import { formatDaylightClock, type DaylightReading } from "../dayNight";
 
 const THEME_NAMES: Readonly<Record<string, string | Msg>> = {
   grove: msg({ context: "color theme name" })`Grove`,
@@ -41,6 +43,7 @@ const APPEARANCE_MODES: ReadonlyArray<{
   readonly label: string | Msg;
 }> = [
   { id: "system", label: msg({ context: "appearance follows the system" })`System` },
+  { id: "day-night", label: msg`Day and night` },
   { id: "light", label: msg({ context: "light appearance" })`Light` },
   { id: "dark", label: msg({ context: "dark appearance" })`Dark` },
 ];
@@ -200,7 +203,7 @@ function ThemeCard(props: {
   );
 }
 
-function PreviewPane(props: { readonly compact?: boolean }) {
+function PreviewPane(props: { readonly compact?: boolean; readonly mark?: "sun.max" | "moon" }) {
   return (
     <View className="flex-1 overflow-hidden bg-screen">
       <View
@@ -225,24 +228,37 @@ function PreviewPane(props: { readonly compact?: boolean }) {
           <View className="h-1 w-[38%] rounded-full bg-foreground-muted" />
         </View>
       </View>
+      {props.mark ? (
+        <View className="absolute inset-0 items-center justify-center" pointerEvents="none">
+          <SymbolView
+            name={props.mark}
+            size={12}
+            tintColorClassName="accent-icon"
+            type="monochrome"
+            weight="medium"
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds: MobileThemeIds }) {
   const { themeVariablesByAppearance } = useAppearancePreferences();
-  if (props.mode === "system") {
+  if (props.mode === "system" || props.mode === "day-night") {
+    // Both follow light and dark; Day and night marks its halves with the sun and the moon.
+    const dayNight = props.mode === "day-night";
     return (
       <View className="h-24 w-14 self-center rounded-xl border-[1.5px] border-border bg-drawer p-[3px]">
         <View className="flex-1 flex-row overflow-hidden rounded-xl">
           <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds.light, "light")}>
             <ScopedVariables variables={themeVariablesByAppearance.light}>
-              <PreviewPane compact />
+              <PreviewPane compact mark={dayNight ? "sun.max" : undefined} />
             </ScopedVariables>
           </ScopedTheme>
           <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds.dark, "dark")}>
             <ScopedVariables variables={themeVariablesByAppearance.dark}>
-              <PreviewPane compact />
+              <PreviewPane compact mark={dayNight ? "moon" : undefined} />
             </ScopedVariables>
           </ScopedTheme>
         </View>
@@ -277,6 +293,9 @@ function ModeCard(props: {
   return (
     <Pressable
       accessibilityLabel={gt`${{ mode: props.label }} appearance`}
+      {...(props.mode === "day-night"
+        ? { accessibilityHint: gt`Follows daylight estimated from your time zone.` }
+        : {})}
       accessibilityRole="radio"
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}
       className={cn(
@@ -302,6 +321,31 @@ function ModeCard(props: {
   );
 }
 
+/** Today's estimate as a readout, then what it follows (the desktop's copy). */
+function DaylightEstimate(props: { readonly daylight: DaylightReading }) {
+  const gt = useGT();
+  const locale = useFormattingLocale();
+  const { polar, basis, sunrise, sunset, timeZone } = props.daylight;
+  const from = formatDaylightClock(sunrise, locale);
+  const to = formatDaylightClock(sunset, locale);
+  const estimate =
+    polar === "day"
+      ? gt`Daylight all day, ${{ timeZone }}`
+      : polar === "night"
+        ? gt`Dark all day, ${{ timeZone }}`
+        : basis === "fallback"
+          ? gt`Estimated daylight ${{ from }} to ${{ to }}`
+          : gt`Approximate daylight ${{ from }} to ${{ to }}, ${{ timeZone }}`;
+  return (
+    <View className="gap-1 px-2">
+      <Text className="font-chrome text-chrome-sm text-foreground-muted">{estimate}</Text>
+      <Text className="text-sm text-foreground-muted">
+        {gt`Follows daylight estimated from your time zone.`}
+      </Text>
+    </View>
+  );
+}
+
 function SectionLabel({ children }: { readonly children: string }) {
   return <Text className="px-2 text-sm font-noli-medium text-foreground-muted">{children}</Text>;
 }
@@ -310,6 +354,7 @@ export function ThemeAppearanceSection() {
   const gt = useGT();
   const m = useMessages();
   const {
+    daylight,
     isReady,
     setThemeIdForAppearance,
     setThemeIdForBothAppearances,
@@ -335,6 +380,9 @@ export function ThemeAppearanceSection() {
             />
           ))}
         </View>
+        {themeMode === "day-night" && daylight !== null ? (
+          <DaylightEstimate daylight={daylight} />
+        ) : null}
       </View>
 
       <View className="gap-3">

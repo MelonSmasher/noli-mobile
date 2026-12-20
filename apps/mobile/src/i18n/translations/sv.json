@@ -12533,5 +12533,22 @@
   "9573c89ced78b9e0": "död",
   "fed6ae5d55c7ba7a": "En Docker-begäran väntar på ditt svar i tråden.",
   "fa94240acdc13887": "Nekad",
-  "106257ae43a893f4": "Starta"
+  "106257ae43a893f4": "Starta",
+  "1f66f418409de1d5": "Dag och natt",
+  "6cbf80c6af91e148": ["Ljust hela dagen, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Mörkt hela dagen, ", ["timeZone"]],
+  "d3ed24a765874133": ["Uppskattat dagsljus ", ["from"], " till ", ["to"]],
+  "d62c9d476544b035": ["Ungefärligt dagsljus ", ["from"], " till ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Följer dagsljus som uppskattas utifrån din tidszon.",
+  "3ff3442f7f39ee15": [
+    "Öppna Noli › Inställningar › Miljöer › Noli Mesh på ",
+    ["machine"],
+    " och godkänn ",
+    ["phone"],
+    ". Där får du välja om den här telefonen får Full kontroll eller Endast chatt."
+  ],
+  "daf81eb83d3cd3db": "Öppna Inställningar › Miljöer › Noli Mesh på datorn och välj Visa koden under Parkoppla en telefon. Koden väljer bara datorn: du jämför fortfarande emojin, och datorn godkänner den här telefonen.",
+  "e1e5d6850e7c8e98": "Det är ingen parkopplingskod för Noli. Öppna Inställningar › Miljöer › Noli Mesh på datorn och visa koden under Parkoppla en telefon.",
+  "b33b6ee36f00a7b7": "Inga datorer hittades. En dator visas här bara medan Noli körs på den och Noli Mesh är på i Inställningar › Miljöer › Noli Mesh. Kontrollera också att ditt tailnet låter den här telefonen nå den.",
+  "c691e323bc18d000": "Har du tappat bort telefonen? Återkalla den på varje dator i Noli › Inställningar › Miljöer › Noli Mesh och ta sedan bort den i Tailscales administratörskonsol. En telefon som är offline kan inte raderas härifrån."
 }

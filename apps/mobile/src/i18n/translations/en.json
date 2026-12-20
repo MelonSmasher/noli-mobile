@@ -12480,5 +12480,22 @@
   "9573c89ced78b9e0": "dead",
   "fed6ae5d55c7ba7a": "A Docker request waits for your answer in the thread.",
   "fa94240acdc13887": "Refused",
-  "106257ae43a893f4": "Start"
+  "106257ae43a893f4": "Start",
+  "1f66f418409de1d5": "Day and night",
+  "6cbf80c6af91e148": ["Daylight all day, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Dark all day, ", ["timeZone"]],
+  "d3ed24a765874133": ["Estimated daylight ", ["from"], " to ", ["to"]],
+  "d62c9d476544b035": ["Approximate daylight ", ["from"], " to ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Follows daylight estimated from your time zone.",
+  "3ff3442f7f39ee15": [
+    "On ",
+    ["machine"],
+    ", open Noli › Settings › Environments › Noli Mesh and approve ",
+    ["phone"],
+    ". It asks whether this phone gets Full control or Chat only."
+  ],
+  "daf81eb83d3cd3db": "On the machine, open Settings › Environments › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this phone.",
+  "e1e5d6850e7c8e98": "That isn't a Noli pairing code. On the machine, open Settings › Environments › Noli Mesh and show the code under Pair a phone.",
+  "b33b6ee36f00a7b7": "None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Environments › Noli Mesh. Check too that your tailnet lets this phone reach it.",
+  "c691e323bc18d000": "Lost this phone? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here."
 }

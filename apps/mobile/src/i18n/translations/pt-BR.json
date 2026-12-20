@@ -12633,5 +12633,22 @@
   "9573c89ced78b9e0": "morto",
   "fed6ae5d55c7ba7a": "Uma solicitação do Docker aguarda sua resposta no thread.",
   "fa94240acdc13887": "Recusado",
-  "106257ae43a893f4": "Iniciar"
+  "106257ae43a893f4": "Iniciar",
+  "1f66f418409de1d5": "Dia e noite",
+  "6cbf80c6af91e148": ["Claro o dia todo, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Escuro o dia todo, ", ["timeZone"]],
+  "d3ed24a765874133": ["Luz do dia estimada das ", ["from"], " às ", ["to"]],
+  "d62c9d476544b035": ["Luz do dia aproximada das ", ["from"], " às ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Segue a luz do dia estimada pelo seu fuso horário.",
+  "3ff3442f7f39ee15": [
+    "Em ",
+    ["machine"],
+    ", abra Noli › Configurações › Ambientes › Noli Mesh e aprove ",
+    ["phone"],
+    ". Ele pergunta se este celular terá Controle total ou Apenas chat."
+  ],
+  "daf81eb83d3cd3db": "Na máquina, abra Configurações › Ambientes › Noli Mesh e escolha Mostrar código em Parear um celular. O código só escolhe a máquina: você ainda compara os emoji, e a máquina aprova este celular.",
+  "e1e5d6850e7c8e98": "Esse não é um código de pareamento do Noli. Na máquina, abra Configurações › Ambientes › Noli Mesh e mostre o código em Parear um celular.",
+  "b33b6ee36f00a7b7": "Nenhuma máquina encontrada. Uma máquina só aparece aqui enquanto o Noli está em execução nela, com o Noli Mesh ativado em Configurações › Ambientes › Noli Mesh. Verifique também se a sua tailnet permite que este celular a alcance.",
+  "c691e323bc18d000": "Perdeu este celular? Em cada máquina, revogue-o em Noli › Configurações › Ambientes › Noli Mesh e depois remova-o no console de administração do Tailscale. Um celular offline não pode ser apagado daqui."
 }

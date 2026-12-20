@@ -63,7 +63,7 @@ export function MachinePicker(props: {
         title={gt`Noli machines on your tailnet`}
         footer={
           searched && !searching && list.discovered.length === 0
-            ? gt`None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Connections › Noli Mesh. Check too that your tailnet lets this phone reach it.`
+            ? gt`None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Environments › Noli Mesh. Check too that your tailnet lets this phone reach it.`
             : gt`Each machine approves this phone in its own Noli app. Pairing one grants nothing on the others.`
         }
       >
