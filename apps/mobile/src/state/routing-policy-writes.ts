@@ -113,16 +113,12 @@ async function sendPolicy(
   update: (call: {
     readonly signal: AbortSignal;
   }) => Promise<AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>>,
-  onChanged: () => void,
 ): Promise<RoutingSendOutcome> {
   // A write not sent by then never is.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), REPLY_WAIT_MS);
   try {
-    const reply = routingReply(await update({ signal: abort.signal }), abort.signal.aborted);
-    if (reply._tag !== "changed") return reply;
-    onChanged();
-    return { _tag: "refused" };
+    return routingReply(await update({ signal: abort.signal }), abort.signal.aborted);
   } catch {
     return { _tag: "unknown" };
   } finally {
@@ -152,16 +148,14 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
       gt`This machine's routing settings changed since this device read them, so your change was not saved. Check them and change them again.`,
     );
   const send = (accountRouting: RoutingPolicy, basedOn: RoutingPolicy) =>
-    sendPolicy(
-      (call) =>
-        updateSettings(
-          {
-            environmentId,
-            input: { patch: routingPatch(accountRouting, basedOn, comparesRouting(environmentId)) },
-          },
-          call,
-        ),
-      changed,
+    sendPolicy((call) =>
+      updateSettings(
+        {
+          environmentId,
+          input: { patch: routingPatch(accountRouting, basedOn, comparesRouting(environmentId)) },
+        },
+        call,
+      ),
     );
   const unconfirmed = () =>
     Dialog.alert(
@@ -174,6 +168,6 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
       gt`This machine has not confirmed an earlier routing change, so this one was not sent. Check the routing settings and try again.`,
     );
   const write = (change: (current: RoutingPolicy) => RoutingPolicy) =>
-    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped });
+    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped, changed });
   return { saving, write };
 }

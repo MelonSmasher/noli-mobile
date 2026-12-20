@@ -20,10 +20,14 @@ const canonical = (value: unknown): unknown =>
 export const routingPolicyKey = (policy: RoutingPolicy): string =>
   JSON.stringify(canonical(policy));
 
-/** `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have. */
+/**
+ * `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have.
+ * `changed`: the machine's policy changed since the write was built, so it saved nothing of it.
+ */
 export type RoutingSendOutcome =
   | { readonly _tag: "taken"; readonly stored: RoutingPolicy }
   | { readonly _tag: "refused" }
+  | { readonly _tag: "changed" }
   | { readonly _tag: "unknown" };
 
 /**
@@ -44,14 +48,11 @@ const isRoutingChanged = (failure: unknown): boolean =>
   "operation" in failure &&
   failure.operation === "routing-changed";
 
-/**
- * What a write's reply means. `changed`: the machine's policy changed since the write was built,
- * so it saved nothing of it. Cut off, or the connection lost before a reply: it may have taken it.
- */
+/** What a write's reply means. Cut off, or the connection lost before a reply: it may have taken it. */
 export function routingReply(
   result: AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>,
   cutOff: boolean,
-): RoutingSendOutcome | { readonly _tag: "changed" } {
+): RoutingSendOutcome {
   if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
   if (isRoutingChanged(squashAtomCommandFailure(result))) return { _tag: "changed" };
   return cutOff || isAtomCommandOutcomeUnknown(result) ? { _tag: "unknown" } : { _tag: "refused" };
@@ -65,6 +66,8 @@ export interface RoutingWrite {
   readonly unconfirmed: () => void;
   /** This write was not sent: an earlier one is still unconfirmed. */
   readonly dropped: () => void;
+  /** This write was not saved: the machine's policy changed since this device read it. */
+  readonly changed: () => void;
 }
 
 /**
@@ -87,11 +90,20 @@ export function makeRoutingWriteQueue(machine: {
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  /** Set while edits are refused after an unconfirmed write: the watch that ends it. */
-  let unconfirmed: { readonly unwatch: () => void; told: boolean } | undefined;
+  /**
+   * Set while edits are refused until the machine sends its settings again: after a write it did
+   * not confirm, or one it refused as built on a policy this device still shows (`changed`).
+   */
+  let unconfirmed:
+    | { readonly unwatch: () => void; readonly changed: boolean; told: boolean }
+    | undefined;
   const confirm = () => {
     unconfirmed?.unwatch();
     unconfirmed = undefined;
+  };
+  const hold = (changed: boolean) => {
+    confirm();
+    unconfirmed = { unwatch: machine.watch(confirm), changed, told: changed };
   };
   const settle = (change: 1 | -1) => {
     pending += change;
@@ -111,20 +123,28 @@ export function makeRoutingWriteQueue(machine: {
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
         if (unconfirmed !== undefined) {
           // Said once while edits are refused, not once per tap.
-          if (!unconfirmed.told) write.dropped();
+          if (!unconfirmed.told) (unconfirmed.changed ? write.changed : write.dropped)();
           unconfirmed.told = true;
           return;
         }
         const outcome = await write.send(next, current);
         if (outcome._tag === "refused") return;
+        if (outcome._tag === "changed") {
+          write.changed();
+          // Refused as built on what this device still shows: its copy is behind, so later
+          // edits wait for a fresh one rather than each being refused on the same base.
+          if (routingPolicyKey(machine.read() ?? current) === routingPolicyKey(current)) {
+            hold(true);
+          }
+          return;
+        }
         const confirmed =
           outcome._tag === "taken"
             ? await machine.shows(routingPolicyKey(outcome.stored))
             : // No reply, but the machine already shows it: it took the write.
               routingPolicyKey(machine.read() ?? current) === routingPolicyKey(next);
         if (!confirmed) {
-          confirm();
-          unconfirmed = { unwatch: machine.watch(confirm), told: false };
+          hold(false);
           write.unconfirmed();
         }
       })

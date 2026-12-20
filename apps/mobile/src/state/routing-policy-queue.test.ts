@@ -30,12 +30,14 @@ const forNewThreads = (current: RoutingPolicy) => ({
 /**
  * A machine that stores what it is sent and shows it at once, unless `lagging` holds its settings
  * back until `echo`. `expire` ends a wait for a policy it has not shown, as the real wait's
- * timeout does; a delivery is its settings changing in content, or `reconnect`.
+ * timeout does; a delivery is its settings changing in content, or `reconnect`. One that `compares`
+ * refuses a write built on anything but what it stores.
  */
 function machine(
   options: {
     readonly answer?: (policy: RoutingPolicy) => "taken" | "refused" | "unknown";
     readonly lagging?: boolean;
+    readonly compares?: boolean;
   } = {},
 ) {
   let stored: RoutingPolicy | undefined = initial;
@@ -46,6 +48,7 @@ function machine(
   };
   let dropped = 0;
   let unconfirmed = 0;
+  let changed = 0;
   let pending = 0;
   const sent: RoutingPolicy[] = [];
   /** What each write was built on, as the machine showed it. */
@@ -90,6 +93,13 @@ function machine(
       if (sent.length >= wait.count) wait.resolve();
       else sends.push(wait);
     }
+    if (
+      options.compares === true &&
+      stored !== undefined &&
+      routingPolicyKey(base) !== routingPolicyKey(stored)
+    ) {
+      return { _tag: "changed" as const };
+    }
     const answer = options.answer?.(policy) ?? "taken";
     if (answer === "refused") return { _tag: "refused" as const };
     if (answer === "unknown") return { _tag: "unknown" as const };
@@ -104,6 +114,7 @@ function machine(
         send,
         unconfirmed: () => (unconfirmed += 1),
         dropped: () => (dropped += 1),
+        changed: () => (changed += 1),
       }),
     sent,
     basedOn,
@@ -111,12 +122,17 @@ function machine(
     pending: () => pending,
     dropped: () => dropped,
     unconfirmed: () => unconfirmed,
+    changed: () => changed,
     /** The machine sends the settings it stores. */
     echo: () => show(stored),
     /** Another device's write, which the machine sends at once. */
     elsewhere: (policy: RoutingPolicy | undefined) => {
       stored = policy;
       show(policy);
+    },
+    /** Another device's write that this device never hears of, until `echo` or `reconnect`. */
+    unseen: (policy: RoutingPolicy) => {
+      stored = policy;
     },
     reconnect: deliver,
     /** How many watches for a fresh account of the settings are open. */
@@ -217,6 +233,35 @@ describe("routing policy writes", () => {
     m.write(setAuto("on"));
     await m.sentCount(2);
     expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
+  it("hold edits after one refused as built on a policy another device replaced unseen", async () => {
+    const m = machine({ compares: true });
+    const elsewhere = withAuto(initial, "suggest");
+    m.unseen(elsewhere);
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.settled();
+    // Said once: the second was never sent on the same stale copy.
+    expect(m.sent).toHaveLength(1);
+    expect(m.changed()).toBe(1);
+    expect(m.dropped()).toBe(0);
+    expect(m.pending()).toBe(0);
+    // A later burst is told the same, once.
+    m.write(setAuto("off"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.sent).toHaveLength(1);
+    expect(m.changed()).toBe(2);
+    expect(m.watching()).toBe(1);
+    // Once the machine sends its settings, edits build on them and are taken.
+    m.echo();
+    expect(m.watching()).toBe(0);
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.sent[1]).toEqual(forNewThreads(elsewhere));
+    expect(m.basedOn[1]).toEqual(elsewhere);
+    expect(m.changed()).toBe(2);
   });
 
   it("refuse, and say so, edits after a write the machine never shows, until it connects again", async () => {
