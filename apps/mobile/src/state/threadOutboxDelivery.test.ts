@@ -601,9 +601,15 @@ describe("thread outbox reference grants", () => {
   it.effect("reuses grants for a copy whose keys came back in another order", () =>
     Effect.gen(function* () {
       const fake = machines();
+      const record = {
+        kind: "thread",
+        contextId: "ctx-1",
+        label: "Elsewhere",
+        threadId: "thread-2",
+      };
       const message: QueuedThreadMessage = {
         ...referring("message-reordered"),
-        context: { version: 1, records: [], note: "kept" } as never,
+        context: { version: 1, records: [record], note: "kept" } as never,
       };
       yield* grantReferencesFor(message, () => true, fake);
       const reordered = {
@@ -611,7 +617,14 @@ describe("thread outbox reference grants", () => {
         threadReferences: [
           { title: source.title, threadId: source.threadId, environmentId: source.environmentId },
         ],
-        context: { note: "kept", records: [], version: 1 } as never,
+        // Nested too: a record read back with its keys in another order.
+        context: {
+          note: "kept",
+          records: [
+            { threadId: "thread-2", label: "Elsewhere", contextId: "ctx-1", kind: "thread" },
+          ],
+          version: 1,
+        } as never,
       };
       yield* grantReferencesFor(reordered, () => true, fake);
       expect(fake.issued).toHaveLength(1);

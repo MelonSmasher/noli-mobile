@@ -1001,6 +1001,8 @@ export function createThreadOutboxDelivery(): {
     queuedMessage: QueuedThreadMessage,
     message: string,
   ) {
+    // Refused: if it is sent again (once a draft frees up, say), its grants are asked for afresh.
+    keptReferenceGrants.delete(queuedMessage.messageId);
     const result = yield* restoreRejectedQueuedMessage(queuedMessage, message);
     if (result === "retry") return yield* retryDelivery;
     if (result !== "blocked" || disposed || blockedRecoveries.has(queuedMessage.messageId)) {
