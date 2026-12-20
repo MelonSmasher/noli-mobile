@@ -100,6 +100,8 @@ final class OggReader {
         // A continuation is only whole after the page before it: a gap or a lost start drops it.
         let held = partial.removeValue(forKey: serial)
         var dropping = continued && (held == nil || nextSequence[serial] != page.sequence)
+        // A first packet that spanned pages and is lost with its continuation began nothing.
+        if held != nil, dropping || !continued { opening.remove(serial) }
         var packet = continued && !dropping ? held ?? [] : []
         nextSequence[serial] = page.sequence &+ 1
         var packets: [OggPacket] = []
@@ -193,6 +195,8 @@ final class OggDecoder: RadioDecoding {
     private var serial: UInt32?
     /// After a chained stream in the same format: its header packets are skipped.
     private var skippingHeaders = false
+    /// The Opus link's pre-skip (RFC 7845 §5.1): the decoder's warm-up at 48 kHz, dropped from its start.
+    private var preSkip: AVAudioFrameCount = 0
 
     var output: AVAudioFormat? { inner?.output }
     var isReady: Bool { inner?.isReady ?? false }
@@ -247,6 +251,7 @@ final class OggDecoder: RadioDecoding {
             guard bytes[18] == 0, (1...2).contains(channels) else {
                 throw DecoderFailure.unsupported("multichannel Opus")
             }
+            preSkip = AVAudioFrameCount(bytes[10]) | AVAudioFrameCount(bytes[11]) << 8
             next = .opus(channels: channels)
         } else if bytes.count >= 7, bytes[0] == 0x01, Array(bytes[1..<7]) == Array("vorbis".utf8) {
             throw DecoderFailure.unsupported("Ogg Vorbis")
@@ -259,7 +264,7 @@ final class OggDecoder: RadioDecoding {
         if let codec {
             guard codec == next else { throw DecoderFailure.decode("the stream changed format") }
             skippingHeaders = true
-            if case .opus = next { inner?.restartStream() }
+            if case .opus = next { inner?.restartStream(skipping: preSkip) }
             return
         }
         codec = next
@@ -270,7 +275,9 @@ final class OggDecoder: RadioDecoding {
             try decoder.feed(Data(bytes[9...]))
             inner = decoder
         case .opus(let channels):
-            inner = try RadioDecoder(packetFormat: Self.opusFormat(channels: channels))
+            let decoder = try RadioDecoder(packetFormat: Self.opusFormat(channels: channels))
+            decoder.skipLeading(preSkip)
+            inner = decoder
         }
     }
 
@@ -280,7 +287,9 @@ final class OggDecoder: RadioDecoding {
     static func opusFormat(channels: Int) -> AudioStreamBasicDescription {
         AudioStreamBasicDescription(
             mSampleRate: 48_000, mFormatID: kAudioFormatOpus, mFormatFlags: 0, mBytesPerPacket: 0,
-            mFramesPerPacket: 960, mBytesPerFrame: 0, mChannelsPerFrame: UInt32(channels),
+            // 0: packets vary (2.5 to 120 ms), each described by its own frame count. A fixed 960
+            // makes the decoder refuse any packet that is not 20 ms.
+            mFramesPerPacket: 0, mBytesPerFrame: 0, mChannelsPerFrame: UInt32(channels),
             mBitsPerChannel: 0, mReserved: 0
         )
     }

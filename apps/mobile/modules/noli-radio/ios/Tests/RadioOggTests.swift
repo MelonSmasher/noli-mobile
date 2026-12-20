@@ -6,8 +6,9 @@ import XCTest
 /// Ogg streams and playlists, read by the radio itself so their requests stay on its cookie-free
 /// session. The fixtures are 2 s of a 0.5-amplitude 1 kHz stereo sine, made with ffmpeg:
 /// `tone-1khz-flac.ogg` (44.1 kHz, `-c:a flac -f ogg`), `tone-1khz.opus` (48 kHz,
-/// `-c:a libopus -b:a 96k`) and `tone-vorbis.ogg` (0.5 s mono, `-c:a libvorbis`), each with
-/// `-map_metadata -1 -fflags +bitexact`.
+/// `-c:a libopus -b:a 96k`, 20 ms packets), `tone-1khz-10ms.opus` and `tone-1khz-60ms.opus` (the
+/// same with `-frame_duration 10` or `60`) and `tone-vorbis.ogg` (0.5 s mono, `-c:a libvorbis`),
+/// each with `-map_metadata -1 -fflags +bitexact`.
 final class RadioOggTests: XCTestCase {
     private func fixture(_ name: String, _ ext: String) throws -> Data {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext))
@@ -84,6 +85,78 @@ final class RadioOggTests: XCTestCase {
         let (left, format) = try decode(once + once, with: OggDecoder(), chunk: 2 * once.count)
         XCTAssertGreaterThanOrEqual(left.count, 2 * single.count - 960, "no link's tail is lost")
         assertTone(left, rate: format.sampleRate)
+    }
+
+    func testOpusAt10And60MsDecodesToTheTone() throws {
+        for name in ["tone-1khz-10ms", "tone-1khz-60ms"] {
+            let (left, format) = try decode(try fixture(name, "opus"), with: OggDecoder())
+            XCTAssertEqual(format.sampleRate, 48_000, name)
+            XCTAssertGreaterThan(left.count, 90_000, "\(name): about 2 s decoded")
+            assertTone(left, rate: format.sampleRate)
+        }
+    }
+
+    /// One page per packet, laced in 255-byte segments, so packets of any size can be re-paged.
+    private func pages(serial: UInt32, packets: [[UInt8]]) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for (index, packet) in packets.enumerated() {
+            var segments = stride(from: 0, to: packet.count, by: 255).map { Array(packet[$0..<min(packet.count, $0 + 255)]) }
+            if packet.count % 255 == 0 { segments.append([]) }
+            bytes += page(serial: serial, sequence: UInt32(index), flags: index == 0 ? 0x02 : 0, segments: segments)
+        }
+        return bytes
+    }
+
+    func testAnOpusStreamWhosePacketsChangeDurationDecodes() throws {
+        // 10 ms packets for the first second, 60 ms ones for the next, in one logical stream.
+        let short = try OggReader().push(try fixture("tone-1khz-10ms", "opus")).map(\.data)
+        let long = try OggReader().push(try fixture("tone-1khz-60ms", "opus")).map(\.data)
+        let packets = Array(short.prefix(2 + 100)) + Array(long.dropFirst(2 + 17))
+        XCTAssertEqual(Set(packets.dropFirst(2).compactMap(OggDecoder.opusFrames)), [480, 2880])
+        let (left, format) = try decode(Data(pages(serial: 1, packets: packets)), with: OggDecoder())
+        XCTAssertGreaterThan(left.count, 90_000, "about 2 s decoded")
+        assertTone(left, rate: format.sampleRate)
+    }
+
+    /// `bytes` with its first OpusHead's pre-skip set to `frames`, its page's checksum redone.
+    private func settingPreSkip(_ frames: UInt16, in bytes: Data) throws -> (Data, UInt16) {
+        var bytes = [UInt8](bytes)
+        let head = try XCTUnwrap(bytes.indices.first { Array(bytes[$0..<min(bytes.count, $0 + 8)]) == Array("OpusHead".utf8) })
+        let original = UInt16(bytes[head + 10]) | UInt16(bytes[head + 11]) << 8
+        bytes[head + 10] = UInt8(frames & 0xFF)
+        bytes[head + 11] = UInt8(frames >> 8)
+        let segments = Int(bytes[26])
+        let length = 27 + segments + bytes[27..<(27 + segments)].reduce(0) { $0 + Int($1) }
+        let crc = OggReader.crc(of: bytes[0..<length])
+        bytes.replaceSubrange(22..<26, with: (0..<4).map { UInt8((crc >> (8 * $0)) & 0xFF) })
+        return (Data(bytes), original)
+    }
+
+    func testEachOpusLinkDropsItsPreSkip() throws {
+        let once = try fixture("tone-1khz", "opus")
+        let (raw, preSkip) = try settingPreSkip(0, in: once)
+        XCTAssertGreaterThan(preSkip, 0, "the encoder wrote a pre-skip")
+        let packetFrames = try OggReader().push(once).dropFirst(2).compactMap { OggDecoder.opusFrames($0.data) }
+        let (untrimmed, _) = try decode(raw, with: OggDecoder())
+        // The converter holds a little of an unfinished stream back (its own latency), never a link's warm-up.
+        XCTAssertLessThan(Int(packetFrames.reduce(0, +)) - untrimmed.count, Int(preSkip))
+        let (trimmed, _) = try decode(once, with: OggDecoder())
+        XCTAssertEqual(untrimmed.count - trimmed.count, Int(preSkip))
+        // A chained link drops its own.
+        let (untrimmedChain, _) = try decode(raw + raw, with: OggDecoder())
+        let (trimmedChain, format) = try decode(once + once, with: OggDecoder())
+        XCTAssertEqual(untrimmedChain.count - trimmedChain.count, 2 * Int(preSkip))
+        assertTone(trimmedChain, rate: format.sampleRate)
+    }
+
+    func testAPreSkipLongerThanManyBuffersIsDroppedWhole() throws {
+        // OpusHead allows 65,535 frames; all the audio arrives at once, as at the end of a stream.
+        let once = try fixture("tone-1khz", "opus")
+        let (raw, _) = try settingPreSkip(0, in: once)
+        let (long, _) = try settingPreSkip(32_768, in: once)
+        let (untrimmed, _) = try decode(raw, with: OggDecoder(), chunk: once.count)
+        let (trimmed, _) = try decode(long, with: OggDecoder(), chunk: once.count)
+        XCTAssertEqual(untrimmed.count - trimmed.count, 32_768)
     }
 
     func testAnotherStreamBeforeTheAudioIsIgnored() throws {
@@ -196,6 +269,16 @@ final class RadioOggTests: XCTestCase {
         let packets = try reader.push(Data(page(serial: 5, sequence: 1, flags: 0x01, segments: [[1], [2]])))
         XCTAssertEqual(packets.map(\.beginsStream), [true, false])
         XCTAssertEqual(packets.first?.data.count, 256)
+    }
+
+    func testAFirstPacketLostWithItsContinuationBeginsNothing() throws {
+        let reader = OggReader()
+        let start = [UInt8](repeating: 9, count: 255)
+        XCTAssertTrue(try reader.push(Data(page(serial: 5, sequence: 0, flags: 0x02, segments: [start]))).isEmpty)
+        // A gap in the page numbers: the first packet is lost, and the next whole one is not a start.
+        let packets = try reader.push(Data(page(serial: 5, sequence: 2, flags: 0x01, segments: [[1], [2]])))
+        XCTAssertEqual(packets.map(\.data), [[2]])
+        XCTAssertEqual(packets.map(\.beginsStream), [false])
     }
 
     func testOpusPacketDurationsComeFromTheTOC() {

@@ -126,8 +126,8 @@ class NoliRadioModule : Module() {
                 encode(RadioEngine.state)
             }
 
-            Function("setDictationHold") { active: Boolean ->
-                onMain { RadioEngine.setDictationHold(token, active) }
+            Function("setDictationHold") { active: Boolean, yieldFocus: Boolean?, watchFocus: Boolean? ->
+                onMain { RadioEngine.setDictationHold(token, active, yieldFocus == true, watchFocus == true) }
             }
 
             Function("setDiagnostics") { heartbeat: Boolean, failTap: Boolean ->

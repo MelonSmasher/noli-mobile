@@ -20,7 +20,11 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { duckRadioWhileReading } from "../radio/duck-signal";
+import {
+  duckRadioWhileReading,
+  setReadAloudTakesFocus,
+  yieldRadioToOtherAudio,
+} from "../radio/duck-signal";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
@@ -85,11 +89,12 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
           if (current === generation) done();
         },
         // Stopped by something else (another app's speech, the system), not by Noli, which moves
-        // the generation on first: pause, so the reading resumes from where it was and the radio
-        // comes back up rather than waiting on a part that will not finish.
+        // the generation on first: pause, so the reading resumes from where it was, and the radio
+        // yields to that audio rather than waiting on a part that will not finish.
         onStopped: () => {
           if (current !== generation) return;
           started = false;
+          yieldRadioToOtherAudio();
           readAloudController.pause();
         },
         onError: (error) => {
@@ -115,14 +120,19 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   const session = createAudioPlaybackSession(
     player,
     false,
-    (requested) => {
-      if (!requested) readAloudController.pause();
+    (requested, reason) => {
+      if (requested) return;
+      // Another Noli player took the session: the radio yields to it, as to another app.
+      if (reason === "focus-loss") yieldRadioToOtherAudio();
+      readAloudController.pause();
     },
     settings.backgroundPlayback,
   );
   return {
     play: async () => {
       if (pauseInBackground(settings)) return;
+      // The system voice takes no audio focus: the held radio watches for another app's instead.
+      setReadAloudTakesFocus(false);
       if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
     },
     pause: () => session.pause(),
@@ -215,6 +225,8 @@ export const readAloudController = createReadAloudController(
       (requested, reason) => {
         if (!requested) {
           if (reason !== "pause") player.setActiveForLockScreen(false);
+          // Another Noli player took the session: the radio yields to it, as to another app.
+          if (reason === "focus-loss") yieldRadioToOtherAudio();
           readAloudController.pause();
         }
       },
@@ -258,13 +270,21 @@ export const readAloudController = createReadAloudController(
           !status.isBuffering &&
           status.timeControlStatus === "paused" &&
           readAloudController.getSnapshot().status === "playing"
-        )
+        ) {
+          // Paused outside Noli: another app's audio took focus (or the lock screen or a headset
+          // paused it). The radio, held through the reading, yields rather than taking focus back.
+          // expo-audio's own pause on leaving the app, without background playback, is not that.
+          if (settings.backgroundPlayback || AppState.currentState === "active")
+            yieldRadioToOtherAudio();
           readAloudController.pause();
+        }
       });
     });
     return {
       play: async () => {
         if (pauseInBackground(settings)) return;
+        // This player takes focus: its own pause tells the radio when another app's audio took over.
+        setReadAloudTakesFocus(true);
         if (settings.backgroundPlayback)
           player.setActiveForLockScreen(true, { title: "Noli", artist: "Read aloud" });
         if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
@@ -275,6 +295,8 @@ export const readAloudController = createReadAloudController(
         stopWatching();
         session.stop();
         disposeAudioPlayer(player);
+        // Nothing of Noli's holds focus until the next part's player plays: the held radio watches.
+        setReadAloudTakesFocus(false);
         done();
       },
       finished,
@@ -306,8 +328,8 @@ export const readAloudController = createReadAloudController(
 );
 
 // The radio ducks while read aloud reads, as it does for dictation, and comes back once it pauses,
-// stops or fails; it is never paused. A hot reload replaces this module and its controller, so
-// the old one stops reading and lets the radio go.
+// stops or fails; paused by other audio, it yields to that audio instead. A hot reload replaces this
+// module and its controller, so the old one stops reading and lets the radio go.
 const releaseRadio = duckRadioWhileReading(readAloudController);
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   releaseRadio();

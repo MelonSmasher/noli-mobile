@@ -30,6 +30,8 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
     private var task: URLSessionDataTask?
     private var decoder: RadioDecoding?
     private let makeDecoder: (StreamFormat) throws -> RadioDecoding
+    /// URL protocols tried before the system's: nil but in tests, which answer requests themselves.
+    private let protocolClasses: [AnyClass]?
     /// A playlist's text while it arrives, and how many playlists led here.
     private var playlist: [UInt8]?
     private var playlistHops = 0
@@ -59,16 +61,18 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
     private var rate: Double = 0
     private var configurationObserver: NSObjectProtocol?
 
-    /// `makeDecoder` and `startEngine` are the real ones but for tests of the failure paths.
+    /// `makeDecoder`, `startEngine` and `protocolClasses` are the real ones but in tests.
     init(
         url: URL, volume: Float, sampling: Bool, samples: RadioSamples,
         makeDecoder: @escaping (StreamFormat) throws -> RadioDecoding = RadioStream.decoder(for:),
         startEngine: @escaping (AVAudioEngine) throws -> Void = { try $0.start() },
+        protocolClasses: [AnyClass]? = nil,
         events: @escaping (OutputEvent) -> Void
     ) {
         self.url = url
         self.samples = samples
         self.makeDecoder = makeDecoder
+        self.protocolClasses = protocolClasses
         self.startEngine = startEngine
         self.events = events
         super.init()
@@ -93,6 +97,7 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpCookieStorage = nil
+        if let protocolClasses { configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? []) }
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
         delegateQueue.maxConcurrentOperationCount = 1
@@ -312,6 +317,11 @@ extension RadioStream {
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
+        // A response already queued when the stream closed reports nothing.
+        guard !closed else {
+            completionHandler(.cancel)
+            return
+        }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             completionHandler(.cancel)
             finish("The station answered HTTP \(http.statusCode).")
