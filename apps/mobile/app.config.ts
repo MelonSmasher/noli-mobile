@@ -83,7 +83,7 @@ const RELEASE_ASSETS = {
   androidMonochromeIcon: "./assets/android-icon-mark.png",
 } as const;
 
-const VARIANT_CONFIG = {
+export const VARIANT_CONFIG = {
   development: {
     appName: "Noli Dev",
     scheme: "noli-dev",
@@ -414,6 +414,8 @@ const config: ExpoConfig = {
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withoutCameraDocumentScanner.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
+    // Release builds sign with NOLI_ANDROID_KEYSTORE*, never the debug key (section 10.3 of the plan).
+    "./plugins/withAndroidReleaseSigning.cjs",
     "./plugins/withAndroidInputBackground.cjs",
     "./plugins/withAndroidModernPopupMenu.cjs",
     "./plugins/withAndroidModernAlertDialog.cjs",

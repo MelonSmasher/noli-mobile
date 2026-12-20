@@ -51,6 +51,8 @@ export function assessApk(
   const problems: string[] = [];
   const byAbi = new Map<string, BinaryCount[]>();
   for (const count of counts) {
+    // A bundle's metadata (the libraries' debug symbols) goes to Play, never to a device.
+    if (count.name.startsWith("BUNDLE-METADATA/")) continue;
     // An Android App Bundle keeps the base module's libraries under base/lib/<abi>/.
     const match = /^(?:base\/)?lib\/([^/]+)\/([^/]+)$/.exec(count.name);
     if (match === null) {
