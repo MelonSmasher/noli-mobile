@@ -12650,5 +12650,15 @@
   "daf81eb83d3cd3db": "Na máquina, abra Configurações › Ambientes › Noli Mesh e escolha Mostrar código em Parear um celular. O código só escolhe a máquina: você ainda compara os emoji, e a máquina aprova este celular.",
   "e1e5d6850e7c8e98": "Esse não é um código de pareamento do Noli. Na máquina, abra Configurações › Ambientes › Noli Mesh e mostre o código em Parear um celular.",
   "b33b6ee36f00a7b7": "Nenhuma máquina encontrada. Uma máquina só aparece aqui enquanto o Noli está em execução nela, com o Noli Mesh ativado em Configurações › Ambientes › Noli Mesh. Verifique também se a sua tailnet permite que este celular a alcance.",
-  "c691e323bc18d000": "Perdeu este celular? Em cada máquina, revogue-o em Noli › Configurações › Ambientes › Noli Mesh e depois remova-o no console de administração do Tailscale. Um celular offline não pode ser apagado daqui."
+  "c691e323bc18d000": "Perdeu este celular? Em cada máquina, revogue-o em Noli › Configurações › Ambientes › Noli Mesh e depois remova-o no console de administração do Tailscale. Um celular offline não pode ser apagado daqui.",
+  "177f6aed9d1a6e1f": "Planejar primeiro não foi confirmado, então este turno continua em execução. O plano ainda pode estar na fila.",
+  "1da1a979da47466f": "Planejar primeiro está na fila, mas não foi possível parar este turno. O plano será executado depois dele.",
+  "915007daf5e77657": "seleção automática",
+  "c58deb995721a707": "esforço automático",
+  "802a40081ee472f3": "esforço automático máximo",
+  "4ab9ec65cb0a19f1": "auto para novas threads",
+  "51db79fc9b7da78f": "prewalk automático",
+  "da111477a25b7396": "planejar primeiro",
+  "a3ea4b616efe92a7": "planejar com",
+  "b5a143f0e5c3bd45": "implementar com"
 }

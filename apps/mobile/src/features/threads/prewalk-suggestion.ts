@@ -1,4 +1,9 @@
 import type { ThreadStructure } from "@noli/client-runtime/state/models";
+import {
+  isAtomCommandOutcomeUnknown,
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@noli/client-runtime/state/runtime";
 import type {
   ChatAttachment,
   MessageId,
@@ -80,4 +85,28 @@ export function prewalkRestartInputs(suggestion: PrewalkSuggestion, messageId: M
     },
     interrupt: { threadId: suggestion.threadId, runId: suggestion.runId },
   };
+}
+
+/**
+ * What a Plan first restart leaves to tell, from its two replies (`stopped` only when the plan
+ * queued): its plan may or may not be queued when the reply to it was lost, as the socket closed or
+ * the press was cancelled; a refused one changed nothing; a refused stop leaves the turn running
+ * with the plan queued after it. A lost stop's reply needs no word: the thread shows the turn.
+ */
+export function prewalkRestartProblem(
+  started: AtomCommandResult<unknown, unknown>,
+  stopped: AtomCommandResult<unknown, unknown> | undefined,
+):
+  | { readonly kind: "unconfirmed" }
+  | { readonly kind: "refused"; readonly error: unknown }
+  | { readonly kind: "not-stopped" }
+  | null {
+  if (started._tag === "Failure") {
+    return isAtomCommandOutcomeUnknown(started)
+      ? { kind: "unconfirmed" }
+      : { kind: "refused", error: squashAtomCommandFailure(started) };
+  }
+  return stopped?._tag === "Failure" && !isAtomCommandOutcomeUnknown(stopped)
+    ? { kind: "not-stopped" }
+    : null;
 }

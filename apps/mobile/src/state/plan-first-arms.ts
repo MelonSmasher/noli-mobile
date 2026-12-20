@@ -87,6 +87,20 @@ export function canSendPlanFirstOn(
 }
 
 /**
+ * Whether the machine's config rules out a held arm, as the desktop's composer decides it: its
+ * providers are known and the planner can't plan. The arm then ends, so it can't come back by
+ * itself when a planner does. Before the providers load, it waits.
+ */
+export function planFirstRuledOut(
+  threadInstanceId: ProviderInstanceId,
+  config: Pick<ServerConfig, "settings" | "providers"> | null | undefined,
+): boolean {
+  return (
+    config != null && config.providers.length > 0 && !canSendPlanFirstOn(threadInstanceId, config)
+  );
+}
+
+/**
  * Whether the composer offers Plan first at all, as on the desktop: some enabled provider can
  * plan, even when the thread's model cannot (the control then shows, switched off and disabled).
  */

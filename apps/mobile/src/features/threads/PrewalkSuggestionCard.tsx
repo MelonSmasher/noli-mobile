@@ -1,9 +1,5 @@
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@noli/client-runtime/state/runtime";
-import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   type RunId,
@@ -24,7 +20,11 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useComposerDraftSettings } from "../../state/use-composer-drafts";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
-import { prewalkRestartInputs, prewalkSuggestionFor } from "./prewalk-suggestion";
+import {
+  prewalkRestartInputs,
+  prewalkRestartProblem,
+  prewalkSuggestionFor,
+} from "./prewalk-suggestion";
 
 /**
  * Automatic prewalk's offer to restart the running turn as Plan first, as on the desktop: one
@@ -64,16 +64,19 @@ export function PrewalkSuggestionCard(props: {
         interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       },
     });
-    if (AsyncResult.isFailure(started)) {
-      if (isAtomCommandInterrupted(started)) return;
-      setThreadComposerError(
-        threadKey,
-        errorDisplayMessage(squashAtomCommandFailure(started), resolve) ??
-          gt`Could not plan first.`,
-      );
-      return;
-    }
-    await interruptTurn({ environmentId: props.threadRef.environmentId, input: interrupt });
+    const stopped = AsyncResult.isFailure(started)
+      ? undefined
+      : await interruptTurn({ environmentId: props.threadRef.environmentId, input: interrupt });
+    const problem = prewalkRestartProblem(started, stopped);
+    if (problem === null) return;
+    setThreadComposerError(
+      threadKey,
+      problem.kind === "unconfirmed"
+        ? gt`Plan first wasn't confirmed, so this turn keeps running. The plan may still be queued.`
+        : problem.kind === "not-stopped"
+          ? gt`Plan first is queued, but this turn couldn't be stopped. The plan runs after it.`
+          : (errorDisplayMessage(problem.error, resolve) ?? gt`Could not plan first.`),
+    );
   };
 
   return (

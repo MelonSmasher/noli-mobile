@@ -528,11 +528,30 @@ export function NewTaskFlowProvider(
     storedStickyModelSelection,
     selectedProject?.id ?? null,
   );
+  const selectNewThreadModel = (defaultSelection: ModelSelection | null) =>
+    resolveNewThreadModelSelection({
+      defaultSelection,
+      explicitSelection:
+        draftModelSelection ?? (projectDefaultModelSelection ? null : stickyModelSelection),
+      fallbackSelection: selectedEnvironmentServerConfig?.settings.fallbackModelSelection ?? null,
+      providers: selectedEnvironmentServerConfig?.providers ?? [],
+      ...(selectedEnvironmentServerConfig
+        ? { settings: selectedEnvironmentServerConfig.settings }
+        : {}),
+      projectId: selectedProject?.id ?? null,
+      now: modelSelectionNow,
+    }).selection;
+  const pickedModelSelection =
+    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection;
+  // The usage fallback can move the task to another account: list it too, so it keeps its controls.
+  const fallbackInstanceId = selectNewThreadModel(pickedModelSelection)?.instanceId;
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
-    draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
+    pickedModelSelection,
     undefined,
     selectedProject?.id ?? null,
+    false,
+    fallbackInstanceId === pickedModelSelection?.instanceId ? undefined : fallbackInstanceId,
   );
 
   const selectedDefaultModel = resolveNewTaskModelSelection({
@@ -541,18 +560,7 @@ export function NewTaskFlowProvider(
     stickySelection: stickyModelSelection,
     modelOptions,
   });
-  const selectedModel = resolveNewThreadModelSelection({
-    defaultSelection: selectedDefaultModel,
-    explicitSelection:
-      draftModelSelection ?? (projectDefaultModelSelection ? null : stickyModelSelection),
-    fallbackSelection: selectedEnvironmentServerConfig?.settings.fallbackModelSelection ?? null,
-    providers: selectedEnvironmentServerConfig?.providers ?? [],
-    ...(selectedEnvironmentServerConfig
-      ? { settings: selectedEnvironmentServerConfig.settings }
-      : {}),
-    projectId: selectedProject?.id ?? null,
-    now: modelSelectionNow,
-  }).selection;
+  const selectedModel = selectNewThreadModel(selectedDefaultModel);
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;

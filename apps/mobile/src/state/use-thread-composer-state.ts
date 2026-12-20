@@ -89,6 +89,7 @@ import {
   armPlanFirst,
   canSendPlanFirstOn,
   disarmPlanFirst,
+  planFirstRuledOut,
   readPlanFirstArm,
 } from "./plan-first-arms";
 import { appAtomRegistry } from "./atom-registry";
@@ -914,9 +915,15 @@ export function useThreadComposerState(input: {
       canSendPlanFirstOn(modelSelection.instanceId, serverConfig)
         ? arm
         : undefined;
-    // An arm the machine rules out ends here, as on the desktop. Before its config loads, the arm
-    // waits for a later message, as the chip shows it off meanwhile.
-    if (arm !== undefined && planFirstArm === undefined && serverConfig != null)
+    // An arm the machine rules out ends here, as on the desktop. Before its config and providers
+    // load, the arm waits for a later message, as the chip shows it off meanwhile.
+    if (
+      arm !== undefined &&
+      planFirstArm === undefined &&
+      serverConfig != null &&
+      (isAutoModelSelection(modelSelection) ||
+        planFirstRuledOut(modelSelection.instanceId, serverConfig))
+    )
       disarmPlanFirst(threadKey, arm);
     const metadata = makeQueuedMessageMetadata();
     // A fresh session drops the context a compaction would summarize. Only a send the notice

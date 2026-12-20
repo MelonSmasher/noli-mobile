@@ -582,6 +582,47 @@ describe("compaction before a queued send", () => {
   });
 });
 
+describe("a follow-up queued while Auto chose the thread's model", () => {
+  it("goes on the model Auto settled on while its attachments uploaded", async () => {
+    setOperateGrant("secondary", true);
+    const auto = { instanceId: ProviderInstanceId.make("auto"), model: "auto" };
+    const chosen = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: auto }]);
+    state.prepare.mockImplementationOnce(({ attachments }) =>
+      Effect.sync(() => {
+        appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: chosen }]);
+        return {
+          status: "ready",
+          attachments: [],
+          draftAttachments: attachments,
+          pendingAttachmentIds: [],
+        };
+      }),
+    );
+    await state.manager.enqueue(message({ modelSelection: auto }));
+    await runDrain();
+    expect(state.start.mock.calls.map(([call]) => call.input.modelSelection)).toEqual([chosen]);
+    expect(remaining()).toEqual([]);
+  });
+
+  it("goes on the model Auto settled on while its compaction queued", async () => {
+    setOperateGrant("secondary", true);
+    const auto = { instanceId: ProviderInstanceId.make("auto"), model: "auto" };
+    const chosen = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: auto }]);
+    state.start.mockImplementationOnce(async () => {
+      appAtomRegistry.set(state.threadShells, [{ ...state.thread, modelSelection: chosen }]);
+      return AsyncResult.success({});
+    });
+    await state.manager.enqueue(message({ modelSelection: auto, compactBeforeSend: true }));
+    await runDrain();
+    expect(state.start.mock.calls.map(([call]) => call.input.modelSelection)).toEqual([
+      auto,
+      chosen,
+    ]);
+  });
+});
+
 describe("queued delivery timing", () => {
   /** Runs `change`, then resolves once the delivery it starts has settled. */
   async function deliveryAfter(change: () => void): Promise<void> {

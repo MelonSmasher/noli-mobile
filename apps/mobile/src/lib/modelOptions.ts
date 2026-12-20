@@ -383,12 +383,17 @@ export function withStoredThreadModelOptions(
 // settings each rebuild options for every model it offers, hundreds with some providers.
 const modelOptionsCache = new WeakMap<NoliServerConfig, Map<string, ReadonlyArray<ModelOption>>>();
 
+/**
+ * `alsoPicked` is an account to list beside the selection's own: one a new task's usage fallback
+ * moved the selection to, so it keeps its controls.
+ */
 export function buildModelOptions(
   config: NoliServerConfig | null | undefined,
   fallbackModelSelection: ModelSelection | null,
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden = false,
+  alsoPicked?: ModelSelection["instanceId"],
 ): ReadonlyArray<ModelOption> {
   if (!config) {
     return computeModelOptions(
@@ -397,6 +402,7 @@ export function buildModelOptions(
       providerInstanceId,
       projectId,
       includeHidden,
+      alsoPicked,
     );
   }
   let byArguments = modelOptionsCache.get(config);
@@ -409,6 +415,7 @@ export function buildModelOptions(
     providerInstanceId ?? null,
     projectId,
     includeHidden,
+    alsoPicked ?? null,
   ]);
   let options = byArguments.get(key);
   if (!options) {
@@ -418,6 +425,7 @@ export function buildModelOptions(
       providerInstanceId,
       projectId,
       includeHidden,
+      alsoPicked,
     );
     byArguments.set(key, options);
   }
@@ -492,6 +500,7 @@ function computeModelOptions(
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden: boolean,
+  alsoPicked: ModelSelection["instanceId"] | undefined,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
   const isOffered = offeredProvider(config, providerInstanceId, projectId);
@@ -546,7 +555,10 @@ function computeModelOptions(
   // A routed harness is offered once, as on the desktop; an account shows only when it is picked.
   const offered = pickerProviders(
     config?.providers ?? [],
-    fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
+    [
+      ...(fallbackModelSelection ? [fallbackModelSelection.instanceId] : []),
+      ...(alsoPicked ? [alsoPicked] : []),
+    ],
     (provider) => isOffered(provider) && provider.models.length > 0,
   );
   for (const provider of offered) {

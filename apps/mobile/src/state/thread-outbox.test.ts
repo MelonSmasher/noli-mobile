@@ -209,6 +209,27 @@ describe("thread outbox", () => {
     ).toEqual(fastOn);
   });
 
+  it("sends a follow-up queued under Auto on the model Auto chose, and keeps a new task's Auto", () => {
+    const chosen = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    const auto = { instanceId: ProviderInstanceId.make("auto"), model: "auto" };
+    const thread = {
+      modelSelection: chosen,
+      runtimeMode: "full-access" as const,
+      interactionMode: "default" as const,
+    };
+    const followUp = {
+      ...queuedMessage({ messageId: "m-auto", createdAt: "2026-12-20T00:00:00.000Z" }),
+      modelSelection: auto,
+    };
+    expect(resolveQueuedThreadSettings(followUp, thread).modelSelection).toEqual(chosen);
+    // Still choosing: Auto stays, and the server answers it.
+    expect(
+      resolveQueuedThreadSettings(followUp, { ...thread, modelSelection: auto }).modelSelection,
+    ).toEqual(auto);
+    const creation = { ...followUp, creation: {} as NonNullable<QueuedThreadMessage["creation"]> };
+    expect(resolveQueuedThreadSettings(creation, thread).modelSelection).toEqual(auto);
+  });
+
   it("keeps atom state aligned with durable writes and removals", async () => {
     const registry = AtomRegistry.make();
     const stored = new Map<MessageId, QueuedThreadMessage>();
