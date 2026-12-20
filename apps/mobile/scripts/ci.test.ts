@@ -14,6 +14,15 @@ function gradleProject(module: string): string {
   return name.replace(/^@/, "").replace(/\W+/g, "-");
 }
 
+/** The promotion's manual gate whose label starts with `label`. */
+function manualGate(label: string): string {
+  const line = NodeFS.readFileSync(CI, "utf8")
+    .split("\n")
+    .find((candidate) => candidate.includes(`- [ ] **${label}`));
+  expect(line).toBeDefined();
+  return line!;
+}
+
 /** The development build's native test step, up to the next step, with its comments dropped. */
 function nativeTestStep(): string {
   const workflow = NodeFS.readFileSync(CI, "utf8");
@@ -44,5 +53,34 @@ it("runs every native module's JVM tests in CI", () => {
     NodeFS.existsSync(NodePath.join(APP, "modules", name, "tests/run-android.sh")),
   )) {
     expect(step).toContain(`../modules/${module}/tests/run-android.sh`);
+  }
+});
+
+it("lists every native test suite nothing runs as a manual gate", () => {
+  const modules = NodeFS.readdirSync(NodePath.join(APP, "modules"));
+  const exists = (module: string, path: string) =>
+    NodeFS.existsSync(NodePath.join(APP, "modules", module, path));
+
+  const instrumented = manualGate("Android instrumented module tests");
+  const projects = [...instrumented.matchAll(/:([\w-]+):connectedDebugAndroidTest/g)].map(
+    (match) => match[1],
+  );
+  expect(projects.toSorted()).toEqual(
+    modules
+      .filter((module) => exists(module, "android/src/androidTest"))
+      .map(gradleProject)
+      .toSorted(),
+  );
+
+  const ios = manualGate("Native module tests on iOS");
+  for (const module of modules) {
+    for (const script of ["scripts/ios-tests.sh", "tests/run-ios.sh"]) {
+      if (exists(module, script)) expect(ios).toContain(`modules/${module}/${script}`);
+    }
+    for (const podspec of NodeFS.readdirSync(NodePath.join(APP, "modules", module))) {
+      if (!podspec.endsWith(".podspec")) continue;
+      const spec = NodeFS.readFileSync(NodePath.join(APP, "modules", module, podspec), "utf8");
+      if (spec.includes("test_spec")) expect(ios).toContain(podspec.replace(/\.podspec$/, ""));
+    }
   }
 });

@@ -31,7 +31,7 @@ class TransportTest {
     repeat(100) {
       try {
         return java.net.ServerSocket(port, 50, loopback)
-      } catch (held: java.net.BindException) {
+      } catch (ignored: java.net.BindException) {
         Thread.sleep(10)
       }
     }

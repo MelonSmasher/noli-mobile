@@ -138,7 +138,9 @@ jobs:
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('apps/mobile/modules/*/android/build.gradle', 'apps/mobile/modules/*/tests/android/build.gradle') }}
+          # Saved by every run, so an SDK a test newly asks for is kept too.
+          key: robolectric-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ runner.os }}-
       # The native modules' own JVM tests (Robolectric where they need Android), once per run: every
       # module with android/src/test, and review diff's own test project. ci.test.ts keeps it whole.
       - name: Native module unit tests
@@ -152,7 +154,7 @@ jobs:
             :noli-mobile-terminal-native:testDebugUnitTest \
             :noli-storage:testDebugUnitTest \
             :noli-voice-transcription:testDebugUnitTest
-          GRADLE="$PWD/gradlew" ../modules/noli-review-diff/tests/run-android.sh --no-daemon
+          GRADLE="$PWD/gradlew" bash ../modules/noli-review-diff/tests/run-android.sh --no-daemon
       # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
       # `push` and the ref the tag) signs with the project key. Every other run signs with a
       # throwaway key and names its files so; they can't update a project-key install. The gate is
@@ -416,6 +418,6 @@ jobs:
           - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
           - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator (pf or `nettop`, as root on the Mac), compared with `.noli-port/outbound-allowed.json`.
           - [ ] **Signed iOS archive** with the share extension, on the paid team (the App Store Connect key).
-          - [ ] **Native module tests on iOS**: the Mesh module's and storage's Swift tests (`scripts/ios-tests.sh` in each, on a simulator), review diff's (`tests/run-ios.sh`), and the vault's and radio's hosted unit tests. The modules' JVM tests run in the development build above.
+          - [ ] **Native module tests on iOS**, on a simulator: `modules/noli-mesh/scripts/ios-tests.sh`, `modules/noli-storage/scripts/ios-tests.sh`, `modules/noli-composer-editor/tests/run-ios.sh` and `modules/noli-review-diff/tests/run-ios.sh`, and the hosted unit tests of `NoliVault`, `NoliRadio` and `NoliQrScanner`. The modules' JVM tests run in the development build above.
           - [ ] **Android instrumented module tests** on an emulator, among them the Mesh module's fd tests against the real library: in `apps/mobile/android`, `./gradlew :noli-mobile-mesh-native:connectedDebugAndroidTest :noli-storage:connectedDebugAndroidTest :noli-vault:connectedDebugAndroidTest :noli-mobile-radio-native:connectedDebugAndroidTest :noli-mobile-qr-scanner-native:connectedDebugAndroidTest`.
           EOF
