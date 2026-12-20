@@ -13678,5 +13678,28 @@
   "dc384c441b973a26": "Kolejność konta",
   "28c0b99ec0058cd3": "Waga konta",
   "12b8e144d5c412b7": "Automatycznie",
-  "2257cf88c274374d": "Konto"
+  "2257cf88c274374d": "Konto",
+  "857948805979d810": "drugi komputer",
+  "9010093e0e6232f6": "Ten komputer odmówił dostępu do tego wątku.",
+  "3243babe23142af5": "Komputer lub jego połączenie Mesh nie odpowiedziało.",
+  "6d6c381c271d8fc2": "Zaktualizuj Noli na obu komputerach i włącz Noli Mesh.",
+  "ba8fdcde9674efc4": "Trwa zbyt wiele odwołań na żywo. Spróbuj ponownie za chwilę.",
+  "1055a662e6794235": "Rozmowa zmieniła się, zanim przyznano dostęp.",
+  "fd77a7999d7223fb": ["Nie udało się autoryzować ", ["title"], " na ", ["machine"]],
+  "bbaa4ae4c035716d": "Dostęp na żywo czeka na wysłanie tej wiadomości",
+  "f76b05311e82fd3e": "Dostęp do odczytu na żywo jest dostępny",
+  "f41e5497844092b6": "Dostęp na żywo został cofnięty",
+  "fcc0bbf9778eff42": "Dostęp na żywo wygasł",
+  "e76b32ba7c1949a0": "Dostęp na żywo jest niedostępny",
+  "77197d669e96cf98": "Dostęp na żywo",
+  "20bccd2f2ce30845": "Cofnij dostęp na żywo",
+  "ba0b22698dcfc325": ["Zaktualizuj ", ["machine"], ", aby odwoływać się do jego wątków"],
+  "730c223883093527": "Załączony wątek jest na innym komputerze",
+  "c23bff417172c50d": [
+    "Agent tego komputera nie może odczytać \\\"",
+    ["title"],
+    "\\\". Usuń go albo przełącz z powrotem na ",
+    ["owner"],
+    ", aby wysłać."
+  ]
 }

@@ -81,6 +81,10 @@ import {
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
+import { messageThreadReferences } from "../lib/thread-references";
+import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
+import { useLinkedEnvironments } from "./peerLinks";
+import { readServesThreadReferences, threadReferenceMachineLabel } from "./thread-references";
 import {
   armPlanFirst,
   canSendPlanFirstOn,
@@ -639,6 +643,8 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
+  // Threads this one can read without a grant: its own machine's, and its linked machines'.
+  const linkedEnvironments = useLinkedEnvironments(selectedThreadShell?.environmentId ?? null);
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
     beforeDispatch?: (
@@ -722,6 +728,15 @@ export function useThreadComposerState(input: {
 
     // A redirect's text answers its approval, so `/side` there is that text, not the command.
     const sideChatCommand = beforeDispatch === undefined ? parseSideChatCommand(text) : null;
+    const strandedSideThread =
+      sideChatCommand === null
+        ? undefined
+        : threadContextsOutsideEnvironment({
+            text: sideChatCommand.prompt,
+            records: draft.context?.records ?? [],
+            environmentId: thread.environmentId,
+            linkedEnvironments,
+          })[0];
     if (sideChatCommand) {
       if (sideChatUnavailableReason !== null) {
         Dialog.alert(m(msg("Side chat not started")), sideChatUnavailableReason);
@@ -736,6 +751,17 @@ export function useThreadComposerState(input: {
         );
       } else if (modelUnavailable) {
         alertModelUnavailable();
+      } else if (strandedSideThread !== undefined) {
+        // A side chat sends no live access, so its agent can't read a thread on another machine,
+        // as on the desktop.
+        const stranded = strandedSideThread;
+        const owner = threadReferenceMachineLabel(stranded.environmentId);
+        Dialog.alert(
+          m(msg("Attached thread is on another machine")),
+          m(
+            msg`This machine's agent can't read "${{ title: stranded.title }}". Remove it, or switch back to ${{ owner }} to send.`,
+          ),
+        );
       } else {
         startingSideChatRef.current = true;
         // Cleared at send, like a queued message, so nothing in it can vanish mid-start. The
@@ -814,6 +840,24 @@ export function useThreadComposerState(input: {
 
     if (modelUnavailable) {
       alertModelUnavailable();
+      return null;
+    }
+    // Threads on machines this thread can't read go with live grants, issued at the send; one on
+    // a machine that can't grant them stops the send, as on the desktop.
+    const references = messageThreadReferences({
+      environmentId: thread.environmentId,
+      text,
+      records: draft.context?.records ?? [],
+      linkedEnvironments,
+      serves: readServesThreadReferences,
+    });
+    if (references.blocked !== null) {
+      const machine = threadReferenceMachineLabel(
+        readServesThreadReferences(thread.environmentId)
+          ? references.blocked.environmentId
+          : thread.environmentId,
+      );
+      Dialog.alert(m(msg`Update ${{ machine }} to reference its threads`));
       return null;
     }
     if (beforeDispatch !== undefined) {
@@ -904,6 +948,7 @@ export function useThreadComposerState(input: {
           : { dispatchMode: followUpDispatchMode }),
       ...(freshContext ? { freshContext: true } : {}),
       ...(planFirstArm === undefined ? {} : { planFirst: true as const }),
+      ...(references.sources.length > 0 ? { threadReferences: references.sources } : {}),
       createdAt: metadata.createdAt,
     });
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });

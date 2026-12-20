@@ -12594,5 +12594,28 @@
   "dc384c441b973a26": "Orden de la cuenta",
   "28c0b99ec0058cd3": "Peso de la cuenta",
   "12b8e144d5c412b7": "Automática",
-  "2257cf88c274374d": "Cuenta"
+  "2257cf88c274374d": "Cuenta",
+  "857948805979d810": "la otra máquina",
+  "9010093e0e6232f6": "Esa máquina denegó el acceso a este hilo.",
+  "3243babe23142af5": "La máquina o su conexión de Mesh no respondió.",
+  "6d6c381c271d8fc2": "Actualiza Noli en ambas máquinas y activa Noli Mesh.",
+  "ba8fdcde9674efc4": "Hay demasiadas referencias en vivo en curso. Vuelve a intentarlo en breve.",
+  "1055a662e6794235": "La conversación cambió antes de que se concediera el acceso.",
+  "fd77a7999d7223fb": ["No se pudo autorizar ", ["title"], " en ", ["machine"]],
+  "bbaa4ae4c035716d": "El acceso en vivo queda pendiente hasta que se envíe este mensaje",
+  "f76b05311e82fd3e": "El acceso de lectura en vivo está disponible",
+  "f41e5497844092b6": "Se revocó el acceso en vivo",
+  "fcc0bbf9778eff42": "El acceso en vivo caducó",
+  "e76b32ba7c1949a0": "El acceso en vivo no está disponible",
+  "77197d669e96cf98": "Acceso en vivo",
+  "20bccd2f2ce30845": "Revocar el acceso en vivo",
+  "ba0b22698dcfc325": ["Actualiza ", ["machine"], " para hacer referencia a sus hilos"],
+  "730c223883093527": "El hilo adjunto está en otra máquina",
+  "c23bff417172c50d": [
+    "El agente de esta máquina no puede leer \"",
+    ["title"],
+    "\". Quítalo o vuelve a ",
+    ["owner"],
+    " para enviar."
+  ]
 }

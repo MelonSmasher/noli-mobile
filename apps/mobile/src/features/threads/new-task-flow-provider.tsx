@@ -26,7 +26,8 @@ import {
   repositoryGroupingKeyOf,
   ThreadId,
 } from "@noli/contracts";
-import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
+import { messageThreadReferences } from "../../lib/thread-references";
+import { readServesThreadReferences } from "../../state/thread-references";
 import { isTriagePrompt, replaceTriagePlaybookLink } from "@noli/shared/triagePrompt";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
@@ -944,14 +945,16 @@ export function NewTaskFlowProvider(
     if ((text.length === 0 && draft.attachments.length === 0) || !draftModelSelection) {
       return null;
     }
-    if (
-      threadContextsOutsideEnvironment({
-        text: draft.text,
-        records: draft.context?.records ?? [],
-        environmentId: selectedProject.environmentId,
-        linkedEnvironments,
-      }).length > 0
-    ) {
+    // Threads on machines the new thread can't read go with live grants issued at its send; one
+    // on a machine that can't grant them holds the task.
+    const references = messageThreadReferences({
+      environmentId: selectedProject.environmentId,
+      text: draft.text,
+      records: draft.context?.records ?? [],
+      linkedEnvironments,
+      serves: readServesThreadReferences,
+    });
+    if (references.blocked !== null) {
       return null;
     }
     const workspaceSelection = resolveWorkspaceSelection(draft.workspaceSelection);
@@ -977,6 +980,7 @@ export function NewTaskFlowProvider(
       ),
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       ...(planFirst ? { planFirst: true as const } : {}),
+      ...(references.sources.length > 0 ? { threadReferences: references.sources } : {}),
       creation: {
         projectId: selectedProject.id,
         projectTitle: selectedProject.title,

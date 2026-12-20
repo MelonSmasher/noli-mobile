@@ -12622,5 +12622,28 @@
   "dc384c441b973a26": "Ordre du compte",
   "28c0b99ec0058cd3": "Poids du compte",
   "12b8e144d5c412b7": "Automatique",
-  "2257cf88c274374d": "Compte"
+  "2257cf88c274374d": "Compte",
+  "857948805979d810": "l’autre machine",
+  "9010093e0e6232f6": "Cette machine a refusé l’accès à ce fil.",
+  "3243babe23142af5": "La machine ou sa connexion Mesh n’a pas répondu.",
+  "6d6c381c271d8fc2": "Mettez à jour Noli sur les deux machines et activez Noli Mesh.",
+  "ba8fdcde9674efc4": "Trop de références en direct sont en cours. Réessayez dans un instant.",
+  "1055a662e6794235": "La conversation a changé avant que l’accès soit accordé.",
+  "fd77a7999d7223fb": ["Impossible d’autoriser ", ["title"], " sur ", ["machine"]],
+  "bbaa4ae4c035716d": "L’accès en direct est en attente jusqu’à l’envoi de ce message",
+  "f76b05311e82fd3e": "L’accès en lecture en direct est disponible",
+  "f41e5497844092b6": "L’accès en direct a été révoqué",
+  "fcc0bbf9778eff42": "L’accès en direct a expiré",
+  "e76b32ba7c1949a0": "L’accès en direct n’est pas disponible",
+  "77197d669e96cf98": "Accès en direct",
+  "20bccd2f2ce30845": "Révoquer l’accès en direct",
+  "ba0b22698dcfc325": ["Mettez à jour ", ["machine"], " pour référencer ses fils"],
+  "730c223883093527": "Le fil joint se trouve sur une autre machine",
+  "c23bff417172c50d": [
+    "L’agent de cette machine ne peut pas lire « ",
+    ["title"],
+    " ». Retirez-le, ou revenez à ",
+    ["owner"],
+    " pour envoyer."
+  ]
 }

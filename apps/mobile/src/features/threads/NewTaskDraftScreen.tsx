@@ -57,7 +57,11 @@ import {
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
+import { messageThreadReferences } from "../../lib/thread-references";
+import {
+  readServesThreadReferences,
+  threadReferenceMachineLabel,
+} from "../../state/thread-references";
 
 import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 
@@ -689,22 +693,22 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(gt`Too much context`, contextBlockReason);
       return null;
     }
-    const strandedThread = threadContextsOutsideEnvironment({
+    // A thread on another machine goes with a live grant where both machines serve references.
+    const strandedThread = messageThreadReferences({
+      environmentId: selectedProject.environmentId,
       text: draft.text,
       records: draft.context?.records ?? [],
-      environmentId: selectedProject.environmentId,
       linkedEnvironments: flow.linkedEnvironments,
-    })[0];
+      serves: readServesThreadReferences,
+    }).blocked;
     if (strandedThread) {
-      const owner = flow.environments.find(
-        (environment) => environment.environmentId === strandedThread.environmentId,
-      )?.environmentLabel;
-      Dialog.alert(
-        gt`Attached thread unavailable`,
-        owner === undefined
-          ? gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to its machine or remove it from the draft.`
-          : gt`"${{ title: strandedThread.title }}" is on another machine. Switch back to ${{ owner }} or remove it from the draft.`,
+      // As on the desktop and an existing thread: name the machine that can't grant access.
+      const machine = threadReferenceMachineLabel(
+        readServesThreadReferences(selectedProject.environmentId)
+          ? strandedThread.environmentId
+          : selectedProject.environmentId,
       );
+      Dialog.alert(gt`Update ${{ machine }} to reference its threads`);
       return null;
     }
 
