@@ -94,8 +94,10 @@ export interface DiscoveredEntry {
   readonly instanceId: string;
   readonly peerId: string;
   readonly name: string;
-  /** A paired machine answering now under this name or tailnet device with this new key. */
-  readonly replaces: string | null;
+  /** A paired machine with this name or tailnet device: this one answers with another key. */
+  readonly matches: string | null;
+  /** That paired machine answers now too, so this is another machine, not it after a reset. */
+  readonly matchOnline: boolean;
 }
 
 export interface PickerList {
@@ -103,47 +105,40 @@ export interface PickerList {
   readonly discovered: readonly DiscoveredEntry[];
 }
 
-/**
- * Another key answering now under a paired machine's tailnet device or name. An offline peer proves
- * nothing about the key in use, so only an online one counts.
- */
-function successorOf(peers: readonly MeshPeer[], server: NodeStatus["servers"][number]) {
-  if (peers.some((peer) => peer.instance_id === server.instance_id && peer.online)) return null;
-  return (
-    peers.find(
-      (peer) =>
-        peer.online &&
-        peer.instance_id !== "" &&
-        peer.instance_id !== server.instance_id &&
-        (peer.peer_id === server.peer_id || peer.name === server.name),
-    ) ?? null
-  );
-}
-
 /** Paired machines, then the Noli machines discovery found, each by name. Keyed by instance id. */
 export function pickerList(status: NodeStatus): PickerList {
   const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
     a.name.localeCompare(b.name);
   const pinned = new Set(status.servers.map((server) => server.instance_id));
-  const replaced = new Map<string, string>();
   const paired = [...status.servers].sort(byName).map((server): PairedEntry => {
-    const successor = successorOf(status.peers, server);
-    if (successor !== null) replaced.set(successor.instance_id, server.name);
     const peer = status.peers.find((candidate) => candidate.instance_id === server.instance_id);
     return { instanceId: server.instance_id, name: server.name, online: peer?.online ?? null };
   });
+  // Each candidate on its own: whether the paired key still answers proves nothing about it. The
+  // same tailnet device is the stronger match, so it is looked for first.
+  const matchOf = (peer: MeshPeer) =>
+    (peer.peer_id === ""
+      ? undefined
+      : status.servers.find((server) => server.peer_id === peer.peer_id)) ??
+    (peer.name === "" ? undefined : status.servers.find((server) => server.name === peer.name));
   const discovered = status.peers
     .filter(
       (peer) =>
         peer.online && !peer.paired && peer.instance_id !== "" && !pinned.has(peer.instance_id),
     )
     .sort(byName)
-    .map((peer): DiscoveredEntry => ({
-      instanceId: peer.instance_id,
-      peerId: peer.peer_id,
-      name: peer.name,
-      replaces: replaced.get(peer.instance_id) ?? null,
-    }));
+    .map((peer): DiscoveredEntry => {
+      const match = matchOf(peer);
+      return {
+        instanceId: peer.instance_id,
+        peerId: peer.peer_id,
+        name: peer.name,
+        matches: match?.name ?? null,
+        matchOnline:
+          match !== undefined &&
+          status.peers.some((other) => other.instance_id === match.instance_id && other.online),
+      };
+    });
   return { paired, discovered };
 }
 

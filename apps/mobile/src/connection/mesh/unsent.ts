@@ -9,7 +9,6 @@ import { mobileThreadTriageOutboxStore } from "../../state/thread-triage-outbox-
 import {
   type ComposerDraft,
   composerDraftsAtom,
-  isComposerDraftEmpty,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 
@@ -31,7 +30,8 @@ const PENDING_TASK_DRAFT = "pending-task:";
 
 /**
  * Counts what `EnvironmentOwnedDataCleanup` would delete for these environments: the drafts it
- * matches as `removeComposerDraftsForEnvironment` does, when they hold anything, and both outboxes.
+ * matches as `removeComposerDraftsForEnvironment` does, when they hold words or attachments, and
+ * both outboxes. A draft holding only a model or mode choice is no unsent message.
  */
 export function countUnsent(
   sources: UnsentSources,
@@ -43,7 +43,7 @@ export function countUnsent(
   const drafts = Object.entries(sources.drafts).filter(
     ([key, draft]) =>
       !key.startsWith(PENDING_TASK_DRAFT) &&
-      !isComposerDraftEmpty(draft) &&
+      (draft.text.length > 0 || draft.attachments.length > 0) &&
       (prefixes.some((prefix) => key.startsWith(prefix)) ||
         (draft.project !== undefined && ids.has(draft.project.environmentId))),
   ).length;

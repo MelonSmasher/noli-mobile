@@ -7495,6 +7495,11 @@
   "40c22a888a8d427a": "Machines Noli sur votre tailnet",
   "61c217ec482bf580": "Aucune machine trouvée. Une machine n’apparaît ici que tant que Noli y tourne, avec Noli Mesh activé dans Paramètres › Environnements › Noli Mesh. Vérifiez aussi que votre tailnet permet à cet appareil de la joindre.",
   "88584769f9d71043": "Chaque machine approuve cet appareil dans sa propre app Noli. En appairer une n’accorde rien sur les autres.",
+  "4ffbce4531323ff5": [
+    "Même nom ou même appareil du tailnet que ",
+    ["machine"],
+    " appairée, qui répond aussi : c’est donc une autre machine."
+  ],
   "b4b61e98c362ee99": [
     "Même nom ou même appareil du tailnet que ",
     ["machine"],
@@ -7513,20 +7518,24 @@
   ],
   "e17cd3ba698ee307": "Utiliser les données de l’ancien enregistrement",
   "0dc6bc1ddbb98c3a": ["Se connecter à ", ["machine"]],
+  "75e14d341dcf4c88": "Suppressions inachevées",
   "b109d886a5f7bffd": "Machines réinitialisées",
+  "ac47e36da18d37a2": "Une suppression que vous avez confirmée n’est pas encore terminée. Touchez-la pour réessayer.",
   "fafa03cfb7f1e4ab": "Cet appareil conserve ce qu’il a mis en cache de l’environnement précédent d’une machine jusqu’à ce que vous le libériez.",
-  "37e6f16500490065": [["machine"], " a été réinitialisée"],
-  "b85cdece97ff7a05": "Supprimer ce que cet appareil conservait d’avant",
   "0933921f56d8faee": [
     ["machine"],
     " a repris cet environnement entre-temps, donc rien n’a été supprimé."
   ],
   "d3cdac60ca9e579f": "Cet environnement a changé entre-temps, donc rien n’a été supprimé.",
+  "ad6e430ad308e6f3": ["Ce que cet appareil a gardé de ", ["machine"], " est supprimé."],
   "28901dae7243fe26": [
     "Ce que cet appareil conservait d’avant la réinitialisation de ",
     ["machine"],
     " est supprimé."
   ],
+  "61e75b555840008b": ["Suppression en cours de ce que cet appareil a gardé de ", ["machine"]],
+  "37e6f16500490065": [["machine"], " a été réinitialisée"],
+  "b85cdece97ff7a05": "Supprimer ce que cet appareil conservait d’avant",
   "3b565e6005a3950f": "Machines appairées",
   "2f2559ee9cfe992f": "Aucune machine n’est encore appairée avec cet appareil.",
   "c05f968f830feac9": "Chaque machine a approuvé cet appareil dans sa propre app Noli. Oubliez-en une pour ne plus lui faire confiance ici.",

@@ -8418,6 +8418,11 @@
   "40c22a888a8d427a": "Komputery Noli w Twoim tailnecie",
   "61c217ec482bf580": "Nie znaleziono komputerów. Komputer pojawia się tu tylko wtedy, gdy działa na nim Noli, a Noli Mesh jest włączony w sekcji Ustawienia › Środowiska › Noli Mesh. Sprawdź też, czy Twój tailnet pozwala temu urządzeniu się z nim połączyć.",
   "88584769f9d71043": "Każdy komputer zatwierdza to urządzenie we własnej aplikacji Noli. Sparowanie jednego nie daje nic na pozostałych.",
+  "4ffbce4531323ff5": [
+    "Ta sama nazwa lub urządzenie w tailnecie co sparowany komputer ",
+    ["machine"],
+    ", który też odpowiada, więc to inny komputer."
+  ],
   "b4b61e98c362ee99": [
     "Ta sama nazwa lub urządzenie w tailnecie co sparowany komputer ",
     ["machine"],
@@ -8437,21 +8442,25 @@
   ],
   "e17cd3ba698ee307": "Użyj danych starszego rekordu",
   "0dc6bc1ddbb98c3a": ["Połącz z ", ["machine"]],
+  "75e14d341dcf4c88": "Niedokończone usuwanie",
   "b109d886a5f7bffd": "Zresetowane komputery",
+  "ac47e36da18d37a2": "Potwierdzone usuwanie jeszcze się nie zakończyło. Dotknij, aby spróbować ponownie.",
   "fafa03cfb7f1e4ab": "To urządzenie przechowuje to, co zapisało w pamięci podręcznej z wcześniejszego środowiska komputera, dopóki tego nie porzucisz.",
-  "37e6f16500490065": ["Komputer ", ["machine"], " został zresetowany"],
-  "b85cdece97ff7a05": "Usuń to, co to urządzenie przechowywało wcześniej",
   "0933921f56d8faee": [
     "Komputer ",
     ["machine"],
     " w międzyczasie przejął to środowisko z powrotem, więc nic nie zostało usunięte."
   ],
   "d3cdac60ca9e579f": "To środowisko w międzyczasie się zmieniło, więc nic nie zostało usunięte.",
+  "ad6e430ad308e6f3": ["To, co to urządzenie zachowało z ", ["machine"], ", zostało usunięte."],
   "28901dae7243fe26": [
     "To, co to urządzenie przechowywało, zanim komputer ",
     ["machine"],
     " został zresetowany, zostało usunięte."
   ],
+  "61e75b555840008b": ["Trwa usuwanie tego, co to urządzenie zachowało z ", ["machine"]],
+  "37e6f16500490065": ["Komputer ", ["machine"], " został zresetowany"],
+  "b85cdece97ff7a05": "Usuń to, co to urządzenie przechowywało wcześniej",
   "3b565e6005a3950f": "Sparowane komputery",
   "2f2559ee9cfe992f": "Żaden komputer nie jest jeszcze sparowany z tym urządzeniem.",
   "c05f968f830feac9": "Każdy komputer zatwierdził to urządzenie we własnej aplikacji Noli. Zapomnij jeden, aby przestać mu tutaj ufać.",
