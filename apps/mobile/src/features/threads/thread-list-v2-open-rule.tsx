@@ -3,7 +3,7 @@ import { View } from "react-native";
 /**
  * The open thread's lit rule on its leading edge (Noli's design language), left or right in RTL.
  * Drawn as a view rather than an inset shadow, so it shows on every Android version the app
- * supports; the row's clipped corners round it.
+ * supports. Its ends stay square; the row clips them to its rounded corners.
  */
 export function OpenRowRule(props: { readonly color: string }) {
   return (

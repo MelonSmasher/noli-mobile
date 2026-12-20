@@ -52,7 +52,6 @@ describe("surfaces", () => {
     "--color-sheet-solid",
     "--color-composer-panel",
     "--color-composer-surface",
-    "--color-glass-surface",
     "--color-glass-fallback",
     "--color-header",
   ] as const;
