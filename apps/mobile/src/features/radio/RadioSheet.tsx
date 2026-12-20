@@ -191,6 +191,8 @@ function Stations(props: { readonly snapshot: RadioSnapshot; readonly radio: Rad
     <View className="gap-3">
       <SearchField
         inputRef={inputRef}
+        // Most visits play or pause; the keyboard waits until the field is tapped.
+        autoFocus={false}
         value={query}
         onChangeText={setQuery}
         placeholder={gt`Find a station`}

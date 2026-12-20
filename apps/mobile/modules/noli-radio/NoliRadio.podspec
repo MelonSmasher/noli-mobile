@@ -40,7 +40,7 @@ Pod::Spec.new do |s|
 
   s.test_spec 'Tests' do |test|
     test.source_files = 'ios/Tests/*.swift'
-    test.resources = 'ios/Tests/*.mp3'
+    test.resources = ['ios/Tests/*.mp3', 'ios/Tests/*.ogg', 'ios/Tests/*.opus']
     test.requires_app_host = true
     test.app_host_name = 'NoliRadio/TestHost'
     test.dependency 'NoliRadio/TestHost'

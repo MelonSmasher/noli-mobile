@@ -86,8 +86,8 @@ extension RadioPlayer {
         update(.interruption) { $0.status = .paused }
     }
 
-    /// A stream the radio's decoder cannot read (Ogg, playlists) fails: AVPlayer would send the
-    /// app's shared cookies, which the radio promises never to send. Restoring them is #119.
+    /// A stream the radio cannot read (Ogg Vorbis, HLS, other containers) fails. AVPlayer is no
+    /// fallback: it would send the app's shared cookies, which the radio promises never to send.
     func fallBack(_ reason: String, generation loading: Int) {
         radioLog.info("stream format unsupported: \(reason, privacy: .public)")
         fail("This station's stream format is not supported.", reason: .failure, generation: loading)

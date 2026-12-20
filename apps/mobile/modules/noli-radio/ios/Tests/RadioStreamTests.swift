@@ -46,7 +46,7 @@ final class RadioStreamTests: XCTestCase {
     /// Plays the tone file through a stream built with `makeDecoder` and
     /// `startEngine`, returning every event until the first `finished`.
     private func events(
-        makeDecoder: @escaping (AudioFileTypeID) throws -> RadioDecoding = { try RadioDecoder(typeHint: $0) },
+        makeDecoder: @escaping (StreamFormat) throws -> RadioDecoding = RadioStream.decoder(for:),
         startEngine: @escaping (AVAudioEngine) throws -> Void = { try $0.start() }
     ) throws -> [OutputEvent] {
         var seen: [OutputEvent] = []
