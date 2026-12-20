@@ -55,7 +55,7 @@ The judgement is Android's ([`../android-outbound/outbound.mts`](../android-outb
 **What differs from Android:**
 
 - **No lookup review.** Lookups go through `mDNSResponder`, which carries no PID of the app's. On the Mac they mix with all of the Mac's own lookups, so lookups nothing reached say nothing about the app and are not listed. Connections are still named by their TLS server name, HTTP Host, or the lookups whose answers held their address.
-- **Servers' idle closes land inside the phase.** A server closes an idle HTTP/2 connection after about 30 s, and URLSession answers with a GOAWAY and a close_notify: two records, where the gate allows one. So `radio` and `openvsx` wait 35 s after their last request. A failure of exactly that shape (two small records, the server's first, then FIN) is that, late.
+- **The app is stopped at each phase's end.** URLSession answers a server's close of an idle HTTP/2 connection with a GOAWAY and a close_notify: two records, where the gate allows one, at whatever moment the server picks. So the session stops the app inside each phase and launches it again in the next. Nothing pooled crosses a phase, the kernel closes the sockets with no record at all, and each phase starts the app cold. Android's check on connections kept across phases has nothing to catch here, by construction.
 - **The network is the Mac's.** If the Mac runs a VPN, the app's traffic goes through it, and is still judged by process. Its port mapping requests go to the Mac's default gateway.
 
 ## Limits

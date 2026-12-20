@@ -1,9 +1,18 @@
 # Theme and color scheme picks, Settings pages, and the new-chat flow's project search: nothing to reach.
 appId: codes.noli.mobile
 ---
+# Each phase starts the app cold, and until a machine is paired the first run opens at every
+# launch: leave it for now.
+- tapOn: "Not now"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Appearance"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Appearance"
 - scrollUntilVisible:
     element: "Ocean theme"
-    direction: UP
+    direction: DOWN
     timeout: 30000
 - tapOn: "Ocean theme"
 - tapOn: "Dark appearance"

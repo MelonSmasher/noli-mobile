@@ -1,6 +1,9 @@
 # Noli Mesh back on.
 appId: codes.noli.mobile
 ---
+# Each phase starts the app cold, and until a machine is paired the first run opens at every
+# launch: leave it for now.
+- tapOn: "Not now"
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Noli Mesh.*"

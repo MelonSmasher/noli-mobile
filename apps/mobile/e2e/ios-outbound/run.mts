@@ -50,9 +50,6 @@ const FLOWS = NodePath.join(import.meta.dirname, "flows");
 const SAFARI = "com.apple.mobilesafari";
 // The wrapper stops by itself after an hour; the session takes about fifteen minutes.
 const CAPTURE_LIMIT_MS = 45 * 60_000;
-// Servers close an idle HTTP/2 connection after about 30 s, and URLSession answers with a GOAWAY
-// and a close_notify: two records, more than a goodbye. The phases that open them wait it out.
-const IDLE_CLOSE_MS = 35_000;
 NodeFS.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -126,17 +123,33 @@ function host(): Host {
 const processes = new Map<number, Process[]>();
 const current = (pid: number) => processes.get(pid)?.at(-1);
 let simLaunchd: number | null = null;
+let sweeps = 0;
+// ps's elapsed time, [[dd-]hh:]mm:ss, in seconds.
+const seconds = (elapsed: string) => {
+  const [days, clock] = elapsed.includes("-") ? elapsed.split("-") : ["0", elapsed];
+  return (
+    Number(days) * 86_400 + clock!.split(":").reduce((total, part) => total * 60 + Number(part), 0)
+  );
+};
 async function watchProcesses(): Promise<void> {
   const exec = NodeUtil.promisify(NodeChildProcess.execFile);
   for (let owned = udid; owned !== null; owned = udid) {
     try {
       const now = Date.now() / 1000;
-      const { stdout } = await exec("ps", ["-axo", "pid=,ppid=,comm="], { maxBuffer: 1 << 24 });
+      const { stdout } = await exec("ps", ["-axo", "pid=,ppid=,etime=,comm="], {
+        maxBuffer: 1 << 24,
+      });
       const rows = stdout
         .split("\n")
-        .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+        .map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
         .filter((match) => match !== null)
-        .map((match) => ({ pid: Number(match[1]), ppid: Number(match[2]), path: match[3]! }));
+        .map((match) => ({
+          pid: Number(match[1]),
+          ppid: Number(match[2]),
+          // When it started, not when this look first saw it.
+          started: now - seconds(match[3]!),
+          path: match[4]!,
+        }));
       if (simLaunchd === null) {
         const { stdout: commands } = await exec("ps", ["-axo", "pid=,command="]);
         const line = commands
@@ -151,27 +164,35 @@ async function watchProcesses(): Promise<void> {
         (row) =>
           row.ppid === simLaunchd || (row.path.includes(home) && row.path.includes("/Noli.app/")),
       );
-      // Hosts first, so a WebKit process seen in the same sweep finds its app.
-      children.sort((a, b) => Number(isHost(b.path)) - Number(isHost(a.path)));
+      const fresh: typeof children = [];
       for (const child of children) {
         const known = current(child.pid);
         // ps names an exiting process in parentheses: still the same one.
         const exiting = /^\(.*\)$/.test(child.path);
-        if (known !== undefined && (known.path === child.path || exiting)) {
-          known.to = now;
-          continue;
-        }
-        processes.set(child.pid, [
-          ...(processes.get(child.pid) ?? []),
-          {
-            pid: child.pid,
-            path: child.path,
-            party: await partyOf(child.pid, child.path),
-            from: now,
-            to: now,
-          },
-        ]);
+        if (known !== undefined && (known.path === child.path || exiting)) known.to = now;
+        else fresh.push(child);
       }
+      // Hosts are named before the services that may run for them, a few lookups at a time.
+      for (const batch of [
+        fresh.filter((c) => isHost(c.path)),
+        fresh.filter((c) => !isHost(c.path)),
+      ]) {
+        for (let at = 0; at < batch.length; at += 8) {
+          const named = await Promise.all(
+            batch.slice(at, at + 8).map(async (child) => ({
+              child,
+              party: await partyOf(child.pid, child.path),
+            })),
+          );
+          for (const { child, party } of named) {
+            processes.set(child.pid, [
+              ...(processes.get(child.pid) ?? []),
+              { pid: child.pid, path: child.path, party, from: child.started, to: now },
+            ]);
+          }
+        }
+      }
+      sweeps += 1;
     } catch {
       // A sweep that fails is followed by the next.
     }
@@ -183,6 +204,9 @@ const isHost = (path: string) =>
 async function partyOf(pid: number, path: string): Promise<Process["party"]> {
   if (path.includes("/Noli.app/")) return "app";
   if (path.includes("/MobileSafari.app/")) return "browser";
+  // Only an extension or an XPC service runs in another app's domain (a web view's WebKit
+  // networking, say); daemons are the simulator's own.
+  if (!/\.(appex|xpc)\/|com\.apple\.WebKit\./.test(path)) return "system";
   try {
     const exec = NodeUtil.promisify(NodeChildProcess.execFile);
     const { stdout } = await exec("xcrun", [
@@ -241,13 +265,29 @@ function screenshot(name: string): void {
   simctl("io", udid!, "screenshot", NodePath.join(OUT, `${name}.png`));
 }
 
+/**
+ * The app is stopped at each phase's end, inside it, and launched again in the next: URLSession
+ * answers a server's idle close with two records, at the server's moment, so nothing pooled may
+ * cross a phase. Stopped, the app leaves the kernel to close its sockets, with no record at all.
+ */
+async function endPhase(): Promise<void> {
+  simctl("terminate", udid!, BUNDLE);
+  await sleep(5_000);
+}
+async function launch(): Promise<void> {
+  simctl("launch", udid!, BUNDLE);
+  await sleep(3_000);
+}
+
 async function session(resolver: string): Promise<void> {
   await phase("launch", resolver);
-  simctl("launch", udid!, BUNDLE);
+  await launch();
   await sleep(120_000);
   screenshot("1-launch");
+  await endPhase();
 
   await phase("firstrun", resolver);
+  await launch();
   flow("firstrun-open");
   await sleep(15_000);
   screenshot("2-sign-in");
@@ -255,33 +295,38 @@ async function session(resolver: string): Promise<void> {
   // Later phases judge any browser connection: nothing after this one should open it.
   simctl("terminate", udid!, SAFARI);
   flow("firstrun-done");
+  await endPhase();
 
   await phase("radio", resolver);
+  await launch();
   flow("radio-play");
   await sleep(40_000);
   screenshot("3-radio");
   flow("radio-search");
   await sleep(10_000);
   flow("radio-stop");
-  await sleep(IDLE_CLOSE_MS);
+  await endPhase();
 
   await phase("openvsx", resolver);
+  await launch();
   flow("openvsx");
-  await sleep(IDLE_CLOSE_MS);
+  await sleep(10_000);
   screenshot("4-openvsx");
+  await endPhase();
 
   await phase("browse", resolver);
+  await launch();
   flow("browse");
   await sleep(20_000);
   screenshot("5-browse");
+  await endPhase();
 
   await phase("mesh", resolver);
+  await launch();
   flow("mesh");
   await sleep(60_000);
   screenshot("6-mesh");
-  // Stopped inside the phase, so nothing of the app's is left running past its end.
-  simctl("terminate", udid!, BUNDLE);
-  await sleep(3_000);
+  await endPhase();
   if (Date.now() - started > CAPTURE_LIMIT_MS) throw new Error("the session outran its capture");
   control();
   await phase(END_PHASE, resolver);
@@ -331,11 +376,19 @@ try {
   run("xcrun", ["simctl", "bootstatus", udid, "-b"], 300_000);
   simctl("install", udid, APP);
   watcher = watchProcesses();
+  // The simulator's processes are all known before anything is judged.
+  for (let wait = 0; sweeps < 2; wait += 1) {
+    if (wait > 600) throw new Error("the process watcher never finished a look");
+    await sleep(500);
+  }
   run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
   capturing = true;
-  await sleep(3_000);
-  control();
-  await sleep(2_000);
+  // tcpdump takes a moment to open PKTAP: the control's pings go out more than once.
+  await sleep(5_000);
+  for (let ping = 0; ping < 3; ping += 1) {
+    control();
+    await sleep(1_000);
+  }
   await session(network.resolvers[0]!);
   await sleep(2_000);
 } catch (error) {
