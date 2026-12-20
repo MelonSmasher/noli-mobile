@@ -41,13 +41,16 @@ import {
   type RetiredBinding,
   type StoredMachine,
   forgettingOf,
+  type ResetIntent,
   withForgetting,
+  withResetting,
 } from "./machines-document";
 
 /** The native module's surface the follower uses (`apps/mobile/modules/noli-mesh`). */
 export interface MeshNative {
   readonly start: () => Promise<{ readonly forwardedDial: boolean }>;
   readonly forget: (instanceId: string) => Promise<void>;
+  readonly pairConfirm: (requestId: string) => Promise<void>;
   /** Each status snapshot's paired machines; returns the unsubscribe. */
   readonly onPairedMachines: (
     listener: (machines: ReadonlyArray<PairedMachine>) => void,
@@ -63,6 +66,8 @@ export interface MeshNative {
   readonly enable: () => Promise<void>;
   readonly disconnect: () => Promise<void>;
   readonly reset: () => Promise<void>;
+  /** This device's own instance id, read from the node: a reset replaces it. */
+  readonly identity: () => Promise<string>;
   readonly acknowledgeStateReset: () => Promise<void>;
   /**
    * Read from the node, not the status stream: the instances Mesh Core pairs, and those its last
@@ -152,6 +157,9 @@ export class MeshNativeCallError extends Schema.TaggedError<MeshNativeCallError>
 
 const isNativeCallError = Schema.is(MeshNativeCallError);
 
+/** More pairing confirms than can be in flight at once: the acknowledgement takes them all. */
+const PAIRING_CONFIRMS = 64;
+
 const call = <A>(run: () => Promise<A>): Effect.Effect<A, MeshNativeCallError> =>
   Effect.tryPromise({
     try: run,
@@ -187,13 +195,16 @@ const START_FINAL = new Set([
 
 export interface MeshFollower {
   /**
-   * Forget: the machine's registration and its cached data, drafts and outbox go. `takenOver`: a
-   * retired environment a machine took back meanwhile, and nothing was deleted.
+   * Forget: the machine's registration and its cached data, drafts and outbox go. Given the
+   * machine the user was shown (`instanceId`), nothing is deleted when another machine holds the
+   * environment now (`takenOver`, also a retired environment a machine took back) or that machine
+   * moved to another environment meanwhile (`moved`).
    */
   readonly forget: (
     environmentId: EnvironmentId,
+    instanceId?: string,
   ) => Effect.Effect<
-    "forgotten" | "takenOver",
+    "forgotten" | "takenOver" | "moved",
     | MeshNativeCallError
     | MeshMachineStoreError
     | EnvironmentNotRegisteredError
@@ -285,6 +296,11 @@ export interface MeshFollower {
   >;
   /** Opens the node, as the first foreground does; fails with why it would not start. */
   readonly start: Effect.Effect<void, MeshNativeCallError>;
+  /**
+   * Confirms a pairing the user compared. Never while a state-reset acknowledgement deletes, which
+   * waits for one in flight: a pairing confirmed then would lose the binding it just made.
+   */
+  readonly confirmPairing: (requestId: string) => Effect.Effect<void, MeshNativeCallError>;
   readonly pending: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, PendingMachine>>;
   /** Environments the stored record lists as being forgotten: a removal not finished yet. */
   readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
@@ -436,6 +452,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
+  /** Pairing confirms take one permit each; a state-reset acknowledgement's deletion takes all. */
+  const pairingGate = yield* Semaphore.make(PAIRING_CONFIRMS);
   const scope = yield* Effect.scope;
   // The follower going away leaves no listener forwarding behind it: its loops end, the forwards
   // they had asked land, then every listener it knows of is told to refuse.
@@ -1238,8 +1256,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   ) {
     if (!seeded || !(yield* Ref.get(foreground)) || (yield* Ref.get(off))) return;
     if ((yield* Ref.get(held)).has(instanceId)) return;
-    // A machine the user switched off is left alone: no sessions, and its listener refuses.
-    if ((yield* machineFor(instanceId))?.enabled === false) return;
+    // A machine the user switched off is left alone: no sessions, and its listener refuses. One
+    // being forgotten is never followed again.
+    const stored = yield* machineFor(instanceId);
+    if (stored?.enabled === false || stored?.forgetting === true) return;
     // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on)
     // or an update the phone saw end retries it. A foreground asks a version skew again.
     if (how === "retry") {
@@ -1259,7 +1279,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const mayFollow = Effect.fnUntraced(function* (instanceId: string) {
     if (!seeded || !(yield* Ref.get(foreground)) || (yield* Ref.get(off))) return false;
     if ((yield* Ref.get(held)).has(instanceId)) return false;
-    return (yield* machineFor(instanceId))?.enabled !== false;
+    const stored = yield* machineFor(instanceId);
+    return stored?.enabled !== false && stored?.forgetting !== true;
   });
 
   /** Holds a machine for a command: under the loop lock, so no loop starts between the two. */
@@ -1309,6 +1330,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     seeded = true;
     // Whatever read them first (a command, a status), every machine is followed from now.
     yield* followAll;
+    // An identity reset a kill or a failed save left unsettled. Apart: it opens the node.
+    if (stored.resetting !== undefined) {
+      yield* Effect.forkIn(
+        settleReset(stored.resetting).pipe(
+          Effect.catch((error) => warnRarely("Could not settle a Mesh identity reset", error)),
+        ),
+        scope,
+      );
+    }
+    // A Forget a kill cut short before Mesh Core was told, or before the machine left the record,
+    // is finished now. Apart: it opens the node.
+    for (const machine of stored.machines) {
+      if (machine.forgetting !== true) continue;
+      yield* Effect.forkIn(
+        forget(machine.environmentId, machine.instanceId).pipe(
+          Effect.catch((error) => warnRarely("Could not finish a Mesh Forget", error)),
+        ),
+        scope,
+      );
+    }
   });
   const seed = (attempts: number) => seedLock.withPermits(1)(seedStored(attempts));
 
@@ -1726,6 +1767,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const forgetHeld = Effect.fn("mobile.mesh.forgetHeld")(function* (
     environmentId: EnvironmentId,
     holding: Set<string>,
+    expected?: string,
   ) {
     let holder = yield* holderOf(environmentId);
     while (holder !== undefined && !holding.has(holder.instanceId)) {
@@ -1734,9 +1776,30 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       holder = yield* holderOf(environmentId);
     }
     const machine = holder;
+    // The machine the user was shown, checked once holding: another one holding the environment
+    // now keeps it, and one that moved elsewhere meanwhile keeps its new one.
+    if (expected !== undefined && machine !== undefined && machine.instanceId !== expected) {
+      return "takenOver" as const;
+    }
+    if (expected !== undefined && machine === undefined) {
+      const moved = yield* machineFor(expected);
+      if (moved !== undefined && moved.environmentId !== environmentId) return "moved" as const;
+    }
     if (machine !== undefined) {
       // Suspended and refusing first: whatever Mesh Core does, the entry connects nothing.
       yield* stopForwarding(machine);
+      // The intent is saved first, so a kill before the rest finishes leaves a mark the next launch
+      // finishes; the machine is not followed meanwhile.
+      if (machine.forgetting !== true) {
+        yield* saveDocument((latest) => ({
+          ...latest,
+          machines: latest.machines.map((other) =>
+            other.instanceId === machine.instanceId && other.environmentId === environmentId
+              ? { ...other, forgetting: true as const }
+              : other,
+          ),
+        }));
+      }
       // Mesh Core forgets it first: a pairing left there would come back with the next status.
       // One it no longer pairs (`not_paired`) is forgotten here all the same. Its node is opened
       // for it, if it is not yet.
@@ -1858,23 +1921,25 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     },
   );
 
-  const forget: MeshFollower["forget"] = Effect.fn("mobile.mesh.forget")(function* (environmentId) {
-    yield* requireSeeded;
-    const holding = new Set<string>();
-    return yield* forgetHeld(environmentId, holding).pipe(
-      Effect.ensuring(
-        Effect.gen(function* () {
-          for (const instanceId of holding) yield* toggle(held, instanceId, false);
-          // A machine still stored (it moved away, or Mesh Core kept it) follows again.
-          for (const instanceId of holding) {
-            if ((yield* machineFor(instanceId)) !== undefined) {
-              yield* startLoop(instanceId, yield* nameOf(instanceId));
+  const forget: MeshFollower["forget"] = Effect.fn("mobile.mesh.forget")(
+    function* (environmentId, instanceId) {
+      yield* requireSeeded;
+      const holding = new Set<string>();
+      return yield* forgetHeld(environmentId, holding, instanceId).pipe(
+        Effect.ensuring(
+          Effect.gen(function* () {
+            for (const instanceId of holding) yield* toggle(held, instanceId, false);
+            // A machine still stored (it moved away, or Mesh Core kept it) follows again.
+            for (const instanceId of holding) {
+              if ((yield* machineFor(instanceId)) !== undefined) {
+                yield* startLoop(instanceId, yield* nameOf(instanceId));
+              }
             }
-          }
-        }),
-      ),
-    );
-  });
+          }),
+        ),
+      );
+    },
+  );
 
   /**
    * Off, held throughout (no status or event starts a loop meanwhile): its loop ends, then the
@@ -2307,6 +2372,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             yield* stopForwarding(machine);
           }
           if (forwardedDial === undefined) yield* ensureStarted;
+          // The intent first, with this device's identity now: a kill or a failed save after the
+          // reset commits leaves it for the next launch, which finishes it if the identity changed.
+          const identity = yield* call(() => native.identity());
+          const bindings = (yield* storedBindings).filter(confirmedIn(expected)).map(toTarget);
+          yield* saveDocument((latest) => withResetting(latest, { identity, bindings }));
           // Nothing changes if the reset fails before it commits (a locked key): every machine
           // follows again. One that fails after (`reset_incomplete`) has dropped every pairing,
           // so the bindings go all the same; the next start finishes the reset.
@@ -2319,6 +2389,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                   Effect.as(false),
                 ),
             ),
+            Effect.tapError(() => clearResetIntent),
           );
           // A new identity starts with Mesh on, as the node does.
           yield* Ref.set(off, false);
@@ -2326,11 +2397,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           // finish stays listed and is tried again; a save that fails leaves the old bindings,
           // shown as no longer paired, and says so (`leftover`) for the user to forget them.
           return yield* forgetBindings(confirmedIn(expected)).pipe(
+            Effect.andThen(clearResetIntent),
             // Committed, with the old key still to delete: the next start finishes it.
             Effect.as(finished ? ("done" as const) : ("incomplete" as const)),
             Effect.catchTags({
               PlatformEnvironmentRemovalError: (error) =>
                 warnRarely("A Mesh removal after the reset did not finish yet", error).pipe(
+                  Effect.andThen(clearResetIntent),
                   Effect.as(finished ? ("done" as const) : ("incomplete" as const)),
                 ),
               MeshMachineStoreError: (error) =>
@@ -2343,6 +2416,34 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       );
     },
   );
+
+  /** The reset intent, gone once its reset is settled; a save that fails leaves it to launch. */
+  const clearResetIntent = saveDocument((latest) => withResetting(latest, undefined)).pipe(
+    Effect.asVoid,
+    Effect.catch((error) => warnRarely("Could not clear a settled Mesh reset", error)),
+  );
+
+  /**
+   * A reset a kill or a failed save left unsettled: if the node's identity changed, it committed,
+   * so the bindings the user agreed to delete go; if not, nothing happened, and they stay.
+   */
+  const settleReset = Effect.fnUntraced(function* (intent: ResetIntent) {
+    if (forwardedDial === undefined) yield* ensureStarted;
+    const identity = yield* call(() => native.identity());
+    if (identity !== intent.identity) {
+      const chosen = (binding: MeshBinding) => intent.bindings.some(sameBinding(binding));
+      yield* holdingAll(
+        (yield* Ref.get(document)).machines.filter(chosen).map((machine) => machine.instanceId),
+        forgetBindings(chosen).pipe(
+          Effect.catchTags({
+            PlatformEnvironmentRemovalError: (error) =>
+              warnRarely("A Mesh removal after the reset did not finish yet", error),
+          }),
+        ),
+      );
+    }
+    yield* clearResetIntent;
+  });
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
@@ -2361,33 +2462,41 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* requireSeeded;
     const instances = (yield* Ref.get(document)).machines.map((machine) => machine.instanceId);
     // Forgotten first: if the removal does not finish, the reset is still there to acknowledge.
-    // A machine paired since the reset keeps its binding and its data.
-    yield* holdingAll(
-      instances,
-      Effect.gen(function* () {
-        const gone = yield* unpairedBindings;
-        yield* within(gone, expected);
-        for (const machine of (yield* Ref.get(document)).machines) {
-          if (gone.some(sameBinding(machine))) yield* stopForwarding(machine);
-        }
-        // Asked of the node again once they are stopped: a machine paired again meanwhile (its
-        // pairing confirmed while this ran) keeps its binding and its data.
-        const stillGone = yield* unpairedBindings;
-        const chosen = (binding: MeshBinding) =>
-          gone.some(sameBinding(binding)) &&
-          stillGone.some(sameBinding(binding)) &&
-          confirmedIn(expected)(binding);
-        // A removal still to finish stays listed and is tried again: the reset is acknowledged.
-        yield* forgetBindings(chosen).pipe(
-          Effect.catchTags({
-            PlatformEnvironmentRemovalError: (error) =>
-              warnRarely("A Mesh removal after the state reset did not finish yet", error),
-          }),
-        );
-      }),
+    // A machine paired since the reset keeps its binding and its data: no pairing is confirmed
+    // while this runs, and one in flight finishes first.
+    yield* pairingGate.withPermits(PAIRING_CONFIRMS)(
+      holdingAll(
+        instances,
+        Effect.gen(function* () {
+          const gone = yield* unpairedBindings;
+          yield* within(gone, expected);
+          for (const machine of (yield* Ref.get(document)).machines) {
+            if (gone.some(sameBinding(machine))) yield* stopForwarding(machine);
+          }
+          // Asked of the node again once they are stopped: a machine paired again meanwhile (its
+          // pairing confirmed while this ran) keeps its binding and its data.
+          const stillGone = yield* unpairedBindings;
+          const chosen = (binding: MeshBinding) =>
+            gone.some(sameBinding(binding)) &&
+            stillGone.some(sameBinding(binding)) &&
+            confirmedIn(expected)(binding);
+          // A removal still to finish stays listed and is tried again: the reset is acknowledged.
+          yield* forgetBindings(chosen).pipe(
+            Effect.catchTags({
+              PlatformEnvironmentRemovalError: (error) =>
+                warnRarely("A Mesh removal after the state reset did not finish yet", error),
+            }),
+          );
+        }),
+      ),
     );
     yield* call(() => native.acknowledgeStateReset());
   });
+
+  const confirmPairing: MeshFollower["confirmPairing"] = (requestId) =>
+    pairingGate
+      .withPermits(1)(call(() => native.pairConfirm(requestId)))
+      .pipe(Effect.withSpan("mobile.mesh.confirmPairing"));
 
   const start: MeshFollower["start"] = Effect.gen(function* () {
     if ((yield* ensureStarted) === undefined) {
@@ -2418,6 +2527,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     resetIdentity,
     stateResetTargets,
     acknowledgeStateReset,
+    confirmPairing,
     start,
     pending,
     forgetting,

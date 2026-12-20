@@ -100,11 +100,15 @@ function MachineRow(props: {
           { environmentId: state.environmentId, label: row.name },
           () =>
             void commands.run("forget", async () => {
-              const outcome = await settled(forget(state.environmentId));
+              const outcome = await settled(
+                forget({ instanceId: row.instanceId, environmentId: state.environmentId }),
+              );
               props.onForgotten(
                 outcome === "takenOver"
                   ? gt`Another machine took that environment back meanwhile, so nothing was deleted.`
-                  : gt`${{ machine: row.name }} was forgotten.`,
+                  : outcome === "moved"
+                    ? gt`${{ machine: row.name }} moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes.`
+                    : gt`${{ machine: row.name }} was forgotten.`,
               );
             }),
         ),

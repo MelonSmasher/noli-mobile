@@ -5971,6 +5971,8 @@
   "4a9289e77a1b2b26": "Abriendo la hoja para compartir…",
   "02a856cd05be1a3a": "Compartir",
   "cb565eccaa34e3e7": "Guardar o compartir",
+  "e338b141f19842b4": "Noli no puede leer sus ajustes",
+  "f8436270d9dbef9f": "Tus ajustes se conservan, pero Noli no puede leerlos ahora, así que muestra los valores predeterminados y no guardará cambios en los ajustes. Cierra Noli y vuelve a abrirlo.",
   "e08b80d1dd34d864": "No se pudieron cargar las refs.",
   "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
   "24d9cbd49d4a3685": "La conexión se cortó antes de que esto terminara.",
@@ -7495,6 +7497,10 @@
   "993d96318c292ca4": "Buscar máquinas de nuevo",
   "8484400932cb345a": "Escanear un código de emparejamiento",
   "24f6f40b2809480b": "Entretanto otra máquina recuperó ese entorno, así que no se eliminó nada.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
+  ],
   "7d0e93b5b08f488f": ["Se olvidó ", ["machine"], "."],
   "4d0ebecd4b8cc39c": [
     "Entretanto ",
@@ -13128,7 +13134,5 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "e338b141f19842b4": "Noli no puede leer sus ajustes",
-  "f8436270d9dbef9f": "Tus ajustes se conservan, pero Noli no puede leerlos ahora, así que muestra los valores predeterminados y no guardará cambios en los ajustes. Cierra Noli y vuelve a abrirlo."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

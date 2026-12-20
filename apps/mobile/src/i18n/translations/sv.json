@@ -5932,6 +5932,8 @@
   "4a9289e77a1b2b26": "Öppnar delningsbladet…",
   "02a856cd05be1a3a": "Dela",
   "cb565eccaa34e3e7": "Spara eller dela",
+  "e338b141f19842b4": "Noli kan inte läsa sina inställningar",
+  "f8436270d9dbef9f": "Dina inställningar finns kvar, men Noli kan inte läsa dem just nu, så appen visar standardvärden och sparar inte ändringar av inställningarna. Stäng Noli och öppna det igen.",
   "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
   "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
   "24d9cbd49d4a3685": "Anslutningen bröts innan det här blev klart.",
@@ -7436,6 +7438,10 @@
   "993d96318c292ca4": "Leta efter datorer igen",
   "8484400932cb345a": "Skanna en parkopplingskod",
   "24f6f40b2809480b": "En annan dator tog tillbaka den miljön under tiden, så ingenting raderades.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " har flyttat till en annan miljö under tiden, så inget togs bort. Glöm den igen för att se vad som tas bort."
+  ],
   "7d0e93b5b08f488f": [["machine"], " glömdes."],
   "4d0ebecd4b8cc39c": [
     ["machine"],
@@ -13022,7 +13028,5 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "e338b141f19842b4": "Noli kan inte läsa sina inställningar",
-  "f8436270d9dbef9f": "Dina inställningar finns kvar, men Noli kan inte läsa dem just nu, så appen visar standardvärden och sparar inte ändringar av inställningarna. Stäng Noli och öppna det igen."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

@@ -5971,6 +5971,8 @@
   "4a9289e77a1b2b26": "Abrindo menu de compartilhamento…",
   "02a856cd05be1a3a": "Compartilhar",
   "cb565eccaa34e3e7": "Salvar ou compartilhar",
+  "e338b141f19842b4": "O Noli não consegue ler as configurações",
+  "f8436270d9dbef9f": "Suas configurações estão mantidas, mas o Noli não consegue lê-las agora, então mostra os padrões e não salvará alterações nas configurações. Feche o Noli e abra-o novamente.",
   "e08b80d1dd34d864": "Falha ao carregar as refs.",
   "ee22957b5fbb641a": "Esta conexão não pode pesquisar arquivos do host.",
   "24d9cbd49d4a3685": "A conexão caiu antes de isto terminar.",
@@ -7489,6 +7491,10 @@
   "993d96318c292ca4": "Procurar máquinas de novo",
   "8484400932cb345a": "Escanear um código de pareamento",
   "24f6f40b2809480b": "Outra máquina assumiu esse ambiente nesse meio-tempo, então nada foi excluído.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " mudou para outro ambiente nesse meio-tempo, então nada foi excluído. Esqueça-a de novo para ver o que será excluído."
+  ],
   "7d0e93b5b08f488f": [["machine"], " foi esquecida."],
   "4d0ebecd4b8cc39c": [
     ["machine"],
@@ -13123,7 +13129,5 @@
   "729aee320c60dae6": "Ocultar todas",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
-  "e338b141f19842b4": "O Noli não consegue ler as configurações",
-  "f8436270d9dbef9f": "Suas configurações estão mantidas, mas o Noli não consegue lê-las agora, então mostra os padrões e não salvará alterações nas configurações. Feche o Noli e abra-o novamente."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
 }

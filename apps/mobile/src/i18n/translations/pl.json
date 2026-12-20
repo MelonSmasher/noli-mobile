@@ -6620,6 +6620,8 @@
   "4a9289e77a1b2b26": "Otwieranie arkusza udostępniania…",
   "02a856cd05be1a3a": "Udostępnij",
   "cb565eccaa34e3e7": "Zapisz lub udostępnij",
+  "e338b141f19842b4": "Noli nie może odczytać swoich ustawień",
+  "f8436270d9dbef9f": "Twoje ustawienia są zachowane, ale Noli nie może ich teraz odczytać, więc pokazuje wartości domyślne i nie zapisze zmian w ustawieniach. Zamknij Noli i otwórz je ponownie.",
   "e08b80d1dd34d864": "Nie udało się wczytać refów.",
   "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
   "24d9cbd49d4a3685": "Połączenie zerwało się, zanim to się zakończyło.",
@@ -8434,6 +8436,10 @@
   "993d96318c292ca4": "Szukaj komputerów ponownie",
   "8484400932cb345a": "Zeskanuj kod parowania",
   "24f6f40b2809480b": "Inny komputer w międzyczasie przejął to środowisko z powrotem, więc nic nie zostało usunięte.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " w międzyczasie przeszedł do innego środowiska, więc nic nie usunięto. Zapomnij go ponownie, aby zobaczyć, co zostanie usunięte."
+  ],
   "7d0e93b5b08f488f": ["Komputer ", ["machine"], " został zapomniany."],
   "4d0ebecd4b8cc39c": [
     "Komputer ",
@@ -14229,7 +14235,5 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "e338b141f19842b4": "Noli nie może odczytać swoich ustawień",
-  "f8436270d9dbef9f": "Twoje ustawienia są zachowane, ale Noli nie może ich teraz odczytać, więc pokazuje wartości domyślne i nie zapisze zmian w ustawieniach. Zamknij Noli i otwórz je ponownie."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

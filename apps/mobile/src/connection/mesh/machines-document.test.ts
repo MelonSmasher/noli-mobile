@@ -30,6 +30,23 @@ describe("the stored Mesh machines", () => {
     });
   });
 
+  it("keeps a reset under way, and a machine being forgotten, through a record that partly reads", () => {
+    const forgetting = { ...machine("a", "environment-a", true), forgetting: true };
+    const resetting = {
+      identity: "phone",
+      bindings: [{ instanceId: "a", environmentId: "environment-a" }],
+    };
+    const raw = JSON.stringify({
+      machines: [forgetting, { instanceId: 3 }],
+      retired: [],
+      resetting,
+    });
+    expect(readMachinesDocument(raw)).toEqual({
+      document: { machines: [forgetting], retired: [], resetting },
+      whole: false,
+    });
+  });
+
   it("keeps every environment of a record with a machine or an environment twice", () => {
     const first = machine("a", "environment-a", true);
     const again = machine("a", "environment-b", false);

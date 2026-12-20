@@ -4,12 +4,14 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { NoliMesh, type Pairing } from "../../../modules/noli-mesh";
+import { confirmMeshPairing } from "../../connection/mesh/machines";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ListSection } from "../../components/ui/ListSection";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Notice } from "../../components/ui/Notice";
-import { type MeshCommands, useNow } from "./hooks";
+import { type MeshCommands, settled, useNow } from "./hooks";
 import { countdown, type PairingOutcome } from "./pairing";
 
 /** The 11 emoji in rows, each named, so they still compare without a colour emoji font. */
@@ -58,6 +60,7 @@ export function ComparePanel(props: {
 }) {
   const gt = useGT();
   const { pairing, commands } = props;
+  const confirmPairing = useAtomCommand(confirmMeshPairing, "mesh pairing confirm");
   const [compared, setCompared] = useState(false);
   const [confirmedHere, setConfirmedHere] = useState(false);
   const now = useNow();
@@ -140,7 +143,8 @@ export function ComparePanel(props: {
               void commands
                 .run("confirm", () => {
                   props.onConfirming(pairing.request_id, true);
-                  return NoliMesh.pairConfirm(pairing.request_id);
+                  // Through the follower, which holds it while a state-reset acknowledgement deletes.
+                  return settled(confirmPairing(pairing.request_id));
                 })
                 .then((ok) => {
                   if (!ok) return props.onConfirming(pairing.request_id, false);

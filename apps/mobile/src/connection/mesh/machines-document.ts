@@ -15,6 +15,11 @@ export const StoredMachine = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,
   enabled: Schema.Boolean,
+  /**
+   * A Forget began: saved before Mesh Core is told, so a kill in between leaves a mark the next
+   * launch finishes, and the machine is never followed meanwhile.
+   */
+  forgetting: Schema.optionalKey(Schema.Literal(true)),
 });
 export type StoredMachine = typeof StoredMachine.Type;
 
@@ -28,6 +33,18 @@ export const RetiredBinding = Schema.Struct({
 });
 export type RetiredBinding = typeof RetiredBinding.Type;
 
+/**
+ * An identity reset under way: saved before the node resets, with this device's identity then
+ * and the bindings the user agreed to delete. Launch finishes it only if the identity changed.
+ */
+export const ResetIntent = Schema.Struct({
+  identity: Schema.String,
+  bindings: Schema.Array(
+    Schema.Struct({ instanceId: Schema.String, environmentId: EnvironmentId }),
+  ),
+});
+export type ResetIntent = typeof ResetIntent.Type;
+
 export const MeshMachinesDocument = Schema.Struct({
   machines: Schema.Array(StoredMachine),
   retired: Schema.Array(RetiredBinding),
@@ -36,11 +53,21 @@ export const MeshMachinesDocument = Schema.Struct({
    * does not leave their cached data, drafts and outbox for a machine paired again to inherit.
    */
   forgetting: Schema.optionalKey(Schema.Array(RetiredBinding)),
+  resetting: Schema.optionalKey(ResetIntent),
 });
 export type MeshMachinesDocument = typeof MeshMachinesDocument.Type;
 
 export const forgettingOf = (document: MeshMachinesDocument): ReadonlyArray<RetiredBinding> =>
   document.forgetting ?? [];
+
+/** The document with `resetting` set, or left out. */
+export const withResetting = (
+  document: MeshMachinesDocument,
+  resetting: ResetIntent | undefined,
+): MeshMachinesDocument => {
+  const { resetting: _dropped, ...rest } = document;
+  return resetting === undefined ? rest : { ...rest, resetting };
+};
 
 /** The document with `forgetting` set; an empty list leaves the key out. */
 export const withForgetting = (
@@ -57,6 +84,7 @@ const decodeDocument = Schema.decodeUnknownOption(Schema.fromJsonString(MeshMach
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 const decodeMachine = Schema.decodeUnknownOption(StoredMachine);
 const decodeRetired = Schema.decodeUnknownOption(RetiredBinding);
+const decodeReset = Schema.decodeUnknownOption(ResetIntent);
 
 const entries = <A>(value: unknown, key: string, decode: (entry: unknown) => Option.Option<A>) => {
   const list = typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
@@ -79,13 +107,21 @@ export function readMachinesDocument(raw: string): {
   }
   const value = Option.getOrUndefined(decodeJson(raw));
   const forgetting = entries(value, "forgetting", decodeRetired);
+  const resetting = Option.getOrUndefined(
+    decodeReset(
+      typeof value === "object" && value !== null ? Reflect.get(value, "resetting") : null,
+    ),
+  );
   const { document } = consistent(
-    withForgetting(
-      {
-        machines: entries(value, "machines", decodeMachine),
-        retired: entries(value, "retired", decodeRetired),
-      },
-      forgetting,
+    withResetting(
+      withForgetting(
+        {
+          machines: entries(value, "machines", decodeMachine),
+          retired: entries(value, "retired", decodeRetired),
+        },
+        forgetting,
+      ),
+      resetting,
     ),
   );
   return { document, whole: false };
@@ -135,7 +171,10 @@ function consistent(document: MeshMachinesDocument): {
     }
   }
   if (!changed) return { document, changed };
-  return { document: withForgetting({ machines, retired }, forgetting), changed };
+  return {
+    document: withResetting(withForgetting({ machines, retired }, forgetting), document.resetting),
+    changed,
+  };
 }
 
 export class MeshMachineStoreError extends Schema.TaggedError<MeshMachineStoreError>()(
