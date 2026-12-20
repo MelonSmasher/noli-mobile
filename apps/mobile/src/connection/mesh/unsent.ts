@@ -90,24 +90,45 @@ export function unsentSummary(counts: UnsentCounts | null, resolve: MessageResol
     );
   }
   const { drafts, outbox } = counts;
-  const draftsPart = plural(
-    { drafts },
-    {
-      one: part`${{ drafts }} unsent draft`,
-      other: part`${{ drafts }} unsent drafts`,
-    },
-  );
-  const outboxPart = plural(
-    { outbox },
-    {
-      one: part`${{ outbox }} outbox item`,
-      other: part`${{ outbox }} outbox items`,
-    },
-  );
+  // Each message spells its plurals out, so the catalog's extractor reads them without types.
   if (drafts > 0 && outbox > 0) {
-    return resolve(msg`This deletes ${draftsPart} and ${outboxPart}.`);
+    return resolve(
+      msg`This deletes ${plural(
+        { drafts },
+        {
+          one: part`${{ drafts }} unsent draft`,
+          other: part`${{ drafts }} unsent drafts`,
+        },
+      )} and ${plural(
+        { outbox },
+        {
+          one: part`${{ outbox }} outbox item`,
+          other: part`${{ outbox }} outbox items`,
+        },
+      )}.`,
+    );
   }
-  if (drafts > 0) return resolve(msg`This deletes ${draftsPart}.`);
-  if (outbox > 0) return resolve(msg`This deletes ${outboxPart}.`);
+  if (drafts > 0) {
+    return resolve(
+      msg`This deletes ${plural(
+        { drafts },
+        {
+          one: part`${{ drafts }} unsent draft`,
+          other: part`${{ drafts }} unsent drafts`,
+        },
+      )}.`,
+    );
+  }
+  if (outbox > 0) {
+    return resolve(
+      msg`This deletes ${plural(
+        { outbox },
+        {
+          one: part`${{ outbox }} outbox item`,
+          other: part`${{ outbox }} outbox items`,
+        },
+      )}.`,
+    );
+  }
   return resolve(msg("No unsent drafts or outbox items are deleted."));
 }
