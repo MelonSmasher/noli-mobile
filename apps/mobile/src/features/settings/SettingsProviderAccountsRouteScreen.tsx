@@ -167,9 +167,11 @@ function EnvironmentProviders({
         </View>
       ) : harnessAccounts === "overdue" ? (
         // Its accounts, and what changes them, show once the list answers.
-        <Text className="p-4 text-sm text-foreground-muted">
-          {gt`This machine has not sent its accounts yet.`}
-        </Text>
+        <View className={others.length > 0 ? "border-t border-border-subtle" : undefined}>
+          <Text className="p-4 text-sm text-foreground-muted">
+            {gt`This machine has not sent its accounts yet.`}
+          </Text>
+        </View>
       ) : (
         <View
           className={rows.length + others.length > 0 ? "border-t border-border-subtle" : undefined}

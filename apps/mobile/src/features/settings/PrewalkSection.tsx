@@ -25,8 +25,10 @@ import {
   groupByProvider,
   selectionOnAccount,
 } from "../../lib/modelOptions";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useRoutingPolicyWriter } from "../../state/routing-policy-writes";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { SettingsSection } from "./components/SettingsSection";
@@ -232,12 +234,20 @@ export function SettingsPrewalkModelRouteScreen({
         ? {
             accountChoice: {
               choice: accountChoice,
-              // The queue drops a pick that changes nothing against the machine's latest policy.
-              repeatPicks: true,
-              onPick: (instanceId: ProviderInstanceId) =>
+              // One pick per opening, as a model pick: the row that opens the picker stays disabled
+              // until the machine shows it, so no later pick is made from a picker gone stale.
+              onPick: (instanceId: ProviderInstanceId) => {
                 setSelection((current) =>
-                  current === null ? null : selectionOnAccount(config, current, instanceId),
-                ),
+                  current === null || current.instanceId === instanceId
+                    ? null
+                    : selectionOnAccount(
+                        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId)),
+                        current,
+                        instanceId,
+                      ),
+                );
+                navigation.goBack();
+              },
             },
           }
         : {})}

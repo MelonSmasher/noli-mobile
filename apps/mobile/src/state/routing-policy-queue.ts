@@ -51,7 +51,7 @@ export function makeRoutingWriteQueue(machine: {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
   /** Set while edits are refused after an unconfirmed write: the watch that ends it. */
-  let unconfirmed: { readonly unwatch: () => void } | undefined;
+  let unconfirmed: { readonly unwatch: () => void; told: boolean } | undefined;
   const confirm = () => {
     unconfirmed?.unwatch();
     unconfirmed = undefined;
@@ -67,17 +67,25 @@ export function makeRoutingWriteQueue(machine: {
     tail = tail
       .then(async () => {
         const current = machine.read();
-        if (current === undefined || unconfirmed !== undefined) return write.dropped();
+        if (current === undefined) return write.dropped();
         const next = write.change(current);
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
+        if (unconfirmed !== undefined) {
+          // Said once while edits are refused, not once per tap.
+          if (!unconfirmed.told) write.dropped();
+          unconfirmed.told = true;
+          return;
+        }
         const outcome = await write.send(next);
         if (outcome._tag === "refused") return;
-        if (
-          outcome._tag === "unknown" ||
-          !(await machine.shows(routingPolicyKey(outcome.stored)))
-        ) {
+        const confirmed =
+          outcome._tag === "taken"
+            ? await machine.shows(routingPolicyKey(outcome.stored))
+            : // No reply, but the machine already shows it: it took the write.
+              routingPolicyKey(machine.read() ?? current) === routingPolicyKey(next);
+        if (!confirmed) {
           confirm();
-          unconfirmed = { unwatch: machine.watch(confirm) };
+          unconfirmed = { unwatch: machine.watch(confirm), told: false };
           write.unconfirmed();
         }
       })

@@ -60,21 +60,19 @@ const machineShows = (environmentId: EnvironmentId, key: string) =>
  * config keeps the settings object while only other parts change), or the machine connecting again.
  */
 const watchDeliveries = (environmentId: EnvironmentId, onDelivery: () => void) => {
-  let settings = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings;
+  let settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
   const unwatchSettings = appAtomRegistry.subscribe(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => {
-      if (config?.settings === settings) return;
-      settings = config?.settings;
+    serverEnvironment.settingsValueAtom(environmentId),
+    (next) => {
+      if (next === settings) return;
+      settings = next;
       onDelivery();
     },
   );
-  let phase = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId))
-    ?.connection.phase;
+  let phase = appAtomRegistry.get(environmentPresentations.connectionPhaseAtom(environmentId));
   const unwatchConnection = appAtomRegistry.subscribe(
-    environmentPresentations.presentationAtom(environmentId),
-    (shown) => {
-      const next = shown?.connection.phase;
+    environmentPresentations.connectionPhaseAtom(environmentId),
+    (next) => {
       if (next === "connected" && phase !== "connected") onDelivery();
       phase = next;
     },

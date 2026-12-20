@@ -39,6 +39,7 @@ function machine(
   };
   let dropped = 0;
   let unconfirmed = 0;
+  let pending = 0;
   const sent: RoutingPolicy[] = [];
   const sends: Array<{ count: number; resolve: () => void }> = [];
   const waiting: Array<{ key: string; resolve: (shown: boolean) => void }> = [];
@@ -69,7 +70,9 @@ function machine(
             waiting.push({ key, resolve });
             for (const notify of onWait.splice(0)) notify();
           }),
-    onPending: () => undefined,
+    onPending: (count) => {
+      pending = count;
+    },
   });
   const send = async (policy: RoutingPolicy) => {
     sent.push(policy);
@@ -93,6 +96,8 @@ function machine(
         dropped: () => (dropped += 1),
       }),
     sent,
+    /** Writes still queued or in flight, as `saving` reads them. */
+    pending: () => pending,
     dropped: () => dropped,
     unconfirmed: () => unconfirmed,
     /** The machine sends the settings it stores. */
@@ -176,10 +181,12 @@ describe("routing policy writes", () => {
     expect(m.sent).toHaveLength(1);
     expect(m.unconfirmed()).toBe(1);
     expect(m.dropped()).toBe(1);
-    // A later edit is refused too: the policy shown may lack the first write.
-    m.write(setAuto("on"));
+    // A later edit is refused too, without a second alert: the policy shown may lack the first.
+    m.write(setAuto("suggest"));
     await m.settled();
-    expect(m.dropped()).toBe(2);
+    expect(m.sent).toHaveLength(1);
+    expect(m.dropped()).toBe(1);
+    expect(m.pending()).toBe(0);
     expect(m.watching()).toBe(1);
     // Once the machine connects again, edits start from what it shows, and the watch ends.
     m.reconnect();
@@ -218,5 +225,22 @@ describe("routing policy writes", () => {
   it("read one policy as one, whatever order its keys came in", () => {
     const reordered = Object.fromEntries(Object.entries(initial).reverse()) as RoutingPolicy;
     expect(routingPolicyKey(reordered)).toBe(routingPolicyKey(initial));
+  });
+
+  it("take a write with no reply as confirmed when the machine already shows it", async () => {
+    const m = machine({
+      answer: (policy) => (policy.apiKeyFallback !== initial.apiKeyFallback ? "unknown" : "taken"),
+    });
+    // The machine shows the write before the reply is lost.
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.sentCount(1);
+    m.elsewhere(fallbackOn);
+    await m.settled();
+    expect(m.unconfirmed()).toBe(0);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(fallbackOn, "on"));
+    await m.settled();
+    expect(m.pending()).toBe(0);
   });
 });

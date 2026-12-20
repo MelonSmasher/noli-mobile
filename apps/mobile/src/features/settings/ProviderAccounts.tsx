@@ -3,6 +3,7 @@ import {
   accountDriverKind,
   AuthSettingsWriteScope,
   isAccountApiKeyKind,
+  isManagedSettingPath,
   isManagedDriverAllowed,
   PROVIDER_DISPLAY_NAMES,
   signInKindForDriver,
@@ -148,13 +149,18 @@ export function useAccountActions(
       const enabled = !account.enabled;
       void update({ environmentId, input: { id: account.id, enabled } }).then((result) => {
         if (result._tag === "Failure") return;
-        // As the desktop does, and only for a session that may write settings.
-        if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
+        // As the desktop does, and only for a session that may write settings, not one a policy locks.
+        const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+        if (
+          !readEnvironmentScope(environmentId, AuthSettingsWriteScope) ||
+          isManagedSettingPath(config?.managedPolicy, "textGenerationModelSelection")
+        ) {
+          return;
+        }
         const textGenerationModelSelection = textGenerationAfterAccountOff({
           account,
           enabled,
-          selection: appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings
-            .textGenerationModelSelection,
+          selection: config?.settings.textGenerationModelSelection,
         });
         if (textGenerationModelSelection !== undefined) {
           void updateSettings({
