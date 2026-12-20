@@ -152,7 +152,9 @@ export function SegmentedControl<Value extends string | number>(
                 ...(wraps
                   ? {
                       flexGrow: 1,
+                      flexShrink: 1,
                       minWidth: Math.min(measuredWidths?.[index] ?? 0, innerWidth),
+                      maxWidth: innerWidth,
                       ...(selected ? { backgroundColor: selectedColor } : undefined),
                     }
                   : undefined),

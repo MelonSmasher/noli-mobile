@@ -63,4 +63,8 @@ describe("segmentsWrap", () => {
     expect(segmentsWrap(300, null)).toBe(false);
     expect(segmentsWrap(0, [500, 500])).toBe(false);
   });
+
+  it("never wraps a lone segment", () => {
+    expect(segmentsWrap(300, [900])).toBe(false);
+  });
 });

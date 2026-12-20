@@ -51,7 +51,8 @@ export function segmentsWrap(
   innerWidth: number,
   measuredWidths: ReadonlyArray<number> | null,
 ): boolean {
-  if (!measuredWidths || measuredWidths.length === 0 || innerWidth <= 0) return false;
+  // A lone segment already has the row; there is nothing to wrap.
+  if (!measuredWidths || measuredWidths.length <= 1 || innerWidth <= 0) return false;
   const padding = SEGMENT_PADDING * measuredWidths.length;
   const naturalText = measuredWidths.reduce((sum, width) => sum + width, 0) - padding;
   if (naturalText <= 0) return false;
