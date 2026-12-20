@@ -184,6 +184,18 @@ describe("the merged manifest", () => {
       "uses-permission gives name twice, which would hide one of them",
       "service permission is a reference, not text: @0x7f120002",
     ]);
+    // Only resource attributes may hold a reference; an authority can't.
+    expect(
+      assessManifest(
+        dump(
+          element(1, "application"),
+          attribute(1, "icon", "@0x7f0d0000"),
+          element(2, "provider"),
+          named(2, "com.example.Provider"),
+          attribute(2, "authorities", "@0x7f120003"),
+        ),
+      ),
+    ).toEqual(["provider authorities is a reference, not text: @0x7f120003"]);
   });
 
   it("reads a namespaced element by its local name, and fails a line it can't read", () => {
@@ -306,6 +318,7 @@ describe("the Podfile.lock", () => {
       '  - "GoogleUtilities/Environment (8.0.0)"',
       "  - 'GoogleMLKit/BarcodeScanning (7.0.0)'",
       "  - AppCheckCore (11.0.0)",
+      '  - "\\u0046irebaseInstallations (11.0.0)"',
       "",
       "DEPENDENCIES:",
       "  - FirebaseNotListedHere",
@@ -313,6 +326,7 @@ describe("the Podfile.lock", () => {
     expect(assessPodfileLock(lock)).toEqual([
       "pod AppCheckCore",
       "pod FirebaseCore",
+      "pod FirebaseInstallations",
       "pod GoogleMLKit",
       "pod GoogleUtilities",
     ]);

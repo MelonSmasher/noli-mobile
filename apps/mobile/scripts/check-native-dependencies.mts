@@ -40,6 +40,21 @@ const RECEIVER_PERMISSION =
 
 const VPN_NAMES = new Set(["android.net.VpnService", "android.permission.BIND_VPN_SERVICE"]);
 
+/** Attributes that name a resource (a drawable, a theme, an XML file) rather than a class or id. */
+const REFERENCE_ATTRIBUTES = new Set([
+  "icon",
+  "roundIcon",
+  "logo",
+  "banner",
+  "label",
+  "description",
+  "theme",
+  "resource",
+  "dataExtractionRules",
+  "fullBackupContent",
+  "networkSecurityConfig",
+]);
+
 /** The elements the system reads a permission request from. */
 const PERMISSION_ELEMENTS = new Set(["uses-permission", "uses-permission-sdk-23"]);
 
@@ -161,8 +176,10 @@ export function assessManifest(xmltree: string): string[] {
         (node) =>
           PERMISSION_ELEMENTS.has(node.element) &&
           androidValue(node, "name") === permission &&
-          // A permission capped at an old SDK isn't requested on today's phones.
-          androidValue(node, "maxSdkVersion") === undefined,
+          // A permission capped at an old SDK, or tied to a device feature, isn't on every phone.
+          androidValue(node, "maxSdkVersion") === undefined &&
+          androidValue(node, "requiredFeature") === undefined &&
+          androidValue(node, "requiredNotFeature") === undefined,
       ),
   ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
@@ -170,10 +187,12 @@ export function assessManifest(xmltree: string): string[] {
     for (const repeated of node.repeated) {
       problems.push(`${node.element} gives ${repeated} twice, which would hide one of them`);
     }
-    // A name or permission given by reference is resolved only on the phone: refuse it unread.
-    for (const attribute of ["name", "permission"]) {
-      const value = node.attributes.get(attribute);
-      if (value !== undefined && !value.quoted && !node.element.startsWith("uses-permission")) {
+    // A reference is resolved only on the phone, so the gate can't read what it names: only the
+    // attributes that hold resources (icons, themes, XML) may give one.
+    for (const [attribute, value] of node.attributes) {
+      if (value.quoted || !value.text.startsWith("@")) continue;
+      if (node.element.startsWith("uses-permission") && attribute === "name") continue;
+      if (!REFERENCE_ATTRIBUTES.has(attribute)) {
         problems.push(`${node.element} ${attribute} is a reference, not text: ${value.text}`);
       }
     }
@@ -308,7 +327,13 @@ export function assessSwiftPackages(pbxproj: string): string[] {
 
 /** Each denied pod in a Podfile.lock's PODS section. */
 export function assessPodfileLock(lock: string): string[] {
-  const pods = lock.split(/^DEPENDENCIES:/m)[0] ?? "";
+  // YAML escapes in a double-quoted name, decoded as YAML reads them.
+  const decoded = lock.replace(
+    /\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2}))/g,
+    (_, u4: string | undefined, u8: string | undefined, x2: string | undefined) =>
+      String.fromCodePoint(Number.parseInt(u4 ?? u8 ?? x2!, 16)),
+  );
+  const pods = decoded.split(/^DEPENDENCIES:/m)[0] ?? "";
   if (!pods.startsWith("PODS:")) return ["not a Podfile.lock"];
   const names = new Set(
     [...pods.matchAll(/^ {2,4}- ["']?([\w+/-]+)/gm)].map((match) => match[1]!.split("/")[0]!),
