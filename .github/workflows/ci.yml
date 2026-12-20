@@ -100,12 +100,17 @@ jobs:
             21
           cache: gradle
           cache-dependency-path: pnpm-lock.yaml
-      - name: Gradle's JDKs
+      - name: Gradle's settings
         run: |
           mkdir -p ~/.gradle
           {
             echo "org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
             echo "org.gradle.java.installations.auto-download=false"
+            # Gradle drops a repository for the rest of the build after three tries in three seconds,
+            # and one blip from Maven Central failed a cold build; six tries span a minute. (Internal
+            # properties, as Gradle 9.4 names them.)
+            echo "systemProp.org.gradle.internal.repository.max.tentatives=6"
+            echo "systemProp.org.gradle.internal.repository.initial.backoff=2000"
           } >> ~/.gradle/gradle.properties
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -152,8 +157,12 @@ jobs:
       - name: Resolve Gradle's plugins
         working-directory: apps/mobile/android
         run: |
+          log="$RUNNER_TEMP/gradle-plugins.log"
           for attempt in 1 2 3; do
-            if ./gradlew --no-daemon --quiet help; then exit 0; fi
+            if ./gradlew --no-daemon --debug help > "$log" 2>&1; then exit 0; fi
+            # Gradle's "plugin not found" leaves out what the repository answered; its debug log has it.
+            grep -E "What went wrong|before next retry|disabled for this build|Caused by: |Resource missing" "$log" |
+              cut -c1-300 | head -40 || true
             echo "Gradle could not resolve the build's plugins (attempt $attempt of 3)."
             sleep $((attempt * 30))
           done
