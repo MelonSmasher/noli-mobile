@@ -637,6 +637,7 @@ export function judge(
     const inside = (time: number) => time >= marker.time && time < until;
     const opened = flows.filter((flow) => inside(flow.opened));
     const reached = new Set(opened.flatMap((flow) => flow.names));
+    const unreached = unreachedIn(inside, reached);
     return {
       phase: marker.name,
       seconds: until - marker.time,
@@ -658,8 +659,8 @@ export function judge(
           ])
           .filter(([, count]) => count !== 0),
       ),
-      unreached: unreachedIn(inside, reached).filter((name) => !reviewedNames.has(name)),
-      reviewed: unreachedIn(inside, reached).filter((name) => reviewedNames.has(name)),
+      unreached: unreached.filter((name) => !reviewedNames.has(name)),
+      reviewed: unreached.filter((name) => reviewedNames.has(name)),
     };
   });
   for (const phase of allowlist.phases) {

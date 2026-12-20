@@ -46,8 +46,9 @@ export interface GatewayRequest {
 
 /**
  * A lookup nothing reached that a person has reviewed and found to be Android's own, not the app's.
- * It reports as reviewed rather than pending. Any app connection to it, or app lookup of it, still
- * fails, since no phase lists it.
+ * It reports as reviewed rather than pending. No phase lists it, so any app connection to it, or a
+ * lookup of it the app marks (its own DNS client), still fails. A lookup through Android's resolver
+ * can't be told apart, which is what the review settled.
  */
 export interface ReviewedLookup {
   readonly name: string;
@@ -108,6 +109,15 @@ const GATEWAY_POLICY = ["firstrun", "mesh"].map((phase) => `${phase} 5351 0,1`);
 // Lookups a person reviewed and found to be Android's own (the allowlist gives why and when).
 const REVIEWED_POLICY = ["digitalassetlinks.googleapis.com", "geomobileservices-pa.googleapis.com"];
 
+// A real calendar date (YYYY-MM-DD).
+const isCalendarDate = (value: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (match === null) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && day >= 1 && day <= days;
+};
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";
 const isCount = (value: unknown): value is number =>
@@ -180,7 +190,7 @@ export function readAllowlist(text: string): {
       isText(lookup.name) &&
       isText(lookup.why) &&
       typeof lookup.reviewed === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(lookup.reviewed);
+      isCalendarDate(lookup.reviewed);
     if (!valid)
       problems.push(`reviewed lookup ${index}: needs name, why and reviewed (YYYY-MM-DD)`);
     return valid;
