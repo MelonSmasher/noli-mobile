@@ -227,21 +227,75 @@ const DENIED_SWIFT_PACKAGE =
   /firebase|GoogleUtilities|GoogleAppMeasurement|GoogleDataTransport|app-?check|mlkit|recaptcha/i;
 
 /** Each denied Swift package, remote or local, an Xcode project names; a Podfile.lock never lists them. */
+/** An OpenStep plist's tokens: strings (unescaped), bare words, and punctuation. */
+export function openStepTokens(
+  text: string,
+): Array<{ readonly kind: "string" | "word" | "mark"; readonly text: string }> | null {
+  const tokens: Array<{ kind: "string" | "word" | "mark"; text: string }> = [];
+  for (let at = 0; at < text.length;) {
+    const rest = text.slice(at);
+    const skip = /^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)/.exec(rest);
+    if (skip) {
+      at += skip[0].length;
+      continue;
+    }
+    if (rest[0] === '"') {
+      let value = "";
+      let index = 1;
+      for (; index < rest.length && rest[index] !== '"'; index += 1) {
+        if (rest[index] !== "\\") {
+          value += rest[index];
+          continue;
+        }
+        const escape = /^\\(?:U([0-9a-fA-F]{4})|([0-7]{1,3})|(.))/s.exec(rest.slice(index));
+        if (!escape) return null;
+        value += escape[1]
+          ? String.fromCharCode(Number.parseInt(escape[1], 16))
+          : escape[2]
+            ? String.fromCharCode(Number.parseInt(escape[2], 8))
+            : (({ n: "\n", t: "\t", r: "\r" } as Record<string, string>)[escape[3]!] ?? escape[3]!);
+        index += escape[0].length - 1;
+      }
+      if (index >= rest.length) return null;
+      tokens.push({ kind: "string", text: value });
+      at += index + 1;
+      continue;
+    }
+    const word = /^[\w$./:-]+/.exec(rest);
+    if (word) {
+      tokens.push({ kind: "word", text: word[0] });
+      at += word[0].length;
+      continue;
+    }
+    if (!"={}();,".includes(rest[0]!)) return null;
+    tokens.push({ kind: "mark", text: rest[0]! });
+    at += 1;
+  }
+  return tokens;
+}
+
+const SWIFT_PACKAGE_KEYS = new Set(["repositoryURL", "relativePath", "productName"]);
+
+/**
+ * Each denied Swift package, remote or local, or package product an Xcode project names; a
+ * Podfile.lock never lists them. The project is read as the OpenStep plist it is, so a key in a
+ * string, a comment or a longer name isn't one, and every real key must have a string value.
+ */
 export function assessSwiftPackages(pbxproj: string): string[] {
   if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
-  // A remote package's URL, a local one's path, or a product's name, its key quoted or not;
-  // comments go first, and every key must be read as a whole assignment.
-  const project = pbxproj.replace(/\/\*[\s\S]*?\*\//g, "");
-  const keys = [...project.matchAll(/\b(?:repositoryURL|relativePath|productName)\b/g)].length;
-  const values = [
-    ...project.matchAll(
-      /(?<![\w"])"?\b(?:repositoryURL|relativePath|productName)\b"?\s*=\s*(?:"([^"]*)"|([^";\s]+))\s*;/g,
-    ),
-  ].map((match) => match[1] ?? match[2]!);
-  if (values.length !== keys) return ["a Swift package entry this gate can't read"];
-  return values
-    .filter((value) => DENIED_SWIFT_PACKAGE.test(value))
-    .map((value) => `Swift package ${value}`);
+  const tokens = openStepTokens(pbxproj);
+  if (tokens === null) return ["an Xcode project this gate can't read"];
+  const problems: string[] = [];
+  tokens.forEach((token, index) => {
+    if (!SWIFT_PACKAGE_KEYS.has(token.text) || tokens[index + 1]?.text !== "=") return;
+    const value = tokens[index + 2];
+    if (value === undefined || value.kind === "mark" || tokens[index + 3]?.text !== ";") {
+      problems.push(`a ${token.text} this gate can't read`);
+    } else if (DENIED_SWIFT_PACKAGE.test(value.text)) {
+      problems.push(`Swift package ${value.text}`);
+    }
+  });
+  return problems;
 }
 
 /** Each denied pod in a Podfile.lock's PODS section. */

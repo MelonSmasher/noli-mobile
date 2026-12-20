@@ -340,7 +340,20 @@ describe("Swift packages", () => {
     ).toEqual(["Swift package https://github.com/firebase/firebase-ios-sdk"]);
     expect(
       assessSwiftPackages('// !$*UTF8*$!\n\trepositoryURL = "https://example.com/x" "y";'),
-    ).toEqual(["a Swift package entry this gate can't read"]);
+    ).toEqual(["a repositoryURL this gate can't read"]);
+    // A key inside a string is no key; an escaped key or value is read as Xcode reads it.
+    expect(
+      assessSwiftPackages(
+        [
+          "// !$*UTF8*$!",
+          '\tshellScript = "echo productName = FirebaseAnalytics;\\n";',
+          '\t"repositor\\U0079URL" = "https://github.com/Fire\\U0062ase/x";',
+        ].join("\n"),
+      ),
+    ).toEqual(["Swift package https://github.com/Firebase/x"]);
+    expect(assessSwiftPackages('// !$*UTF8*$!\n\tname = "unterminated;')).toEqual([
+      "an Xcode project this gate can't read",
+    ]);
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });
 });
