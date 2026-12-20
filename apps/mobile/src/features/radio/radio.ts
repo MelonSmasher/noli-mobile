@@ -46,6 +46,19 @@ function preferenceFile(saved: string | null): TextFile {
 
 let instance: RadioController | null = null;
 
+const instanceListeners = new Set<() => void>();
+
+/** The process's radio if it has been made, without making it. */
+export function peekRadio(): RadioController | null {
+  return instance;
+}
+
+/** Calls `listener` once the process's radio is made. */
+export function subscribeRadioInstance(listener: () => void): () => void {
+  instanceListeners.add(listener);
+  return () => instanceListeners.delete(listener);
+}
+
 /**
  * The process's radio, made the first time it is asked for, from the saved `radio` preference.
  * Playback lives in the native engine, which is only loaded once the radio is enabled.
@@ -70,5 +83,6 @@ export function getRadio(saved: string | null): RadioController {
     const status = radio.getSnapshot().status;
     return status === "live" || status === "connecting";
   });
+  for (const listener of Array.from(instanceListeners)) listener();
   return radio;
 }

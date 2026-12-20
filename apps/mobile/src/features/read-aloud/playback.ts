@@ -20,6 +20,7 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
+import { readAloudDucks, setReadAloudReading } from "../radio/recording-signal";
 import { systemVoiceFor } from "./systemVoices";
 
 /**
@@ -288,4 +289,10 @@ export const readAloudController = createReadAloudController(
   },
   m,
   prepareReadAloudMath,
+);
+
+// The radio ducks while read aloud reads, as it does for dictation, and comes back once it pauses,
+// stops or fails; it is never paused.
+readAloudController.subscribe(() =>
+  setReadAloudReading(readAloudDucks(readAloudController.getSnapshot().status)),
 );

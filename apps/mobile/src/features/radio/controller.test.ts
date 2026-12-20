@@ -7,7 +7,7 @@ import { ArtistCache } from "./artists";
 import { RadioController } from "./controller";
 import { DUCK_RECOVERY_MS } from "./ducking";
 import { NOW_PLAYING_POLL_MS } from "./now-playing";
-import { setDictationRecording } from "./recording-signal";
+import { readAloudDucks, setDictationRecording, setReadAloudReading } from "./recording-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
 
@@ -49,6 +49,7 @@ function setup(
 beforeEach(() => vi.useFakeTimers({ now: 10_000_000 }));
 afterEach(() => {
   setDictationRecording(false);
+  setReadAloudReading(false);
   vi.useRealTimers();
 });
 
@@ -245,6 +246,49 @@ describe("playback", () => {
     radio.mute();
     expect(radio.getSnapshot().settings.volume).toBe(70);
     expect(engine.gains.at(-1)).toBe(0.7);
+  });
+});
+
+describe("read aloud ducking", () => {
+  it("ducks while read aloud fetches or speaks, and not once it pauses, stops or fails", () => {
+    expect(
+      (["idle", "loading", "playing", "paused", "error"] as const).map(readAloudDucks),
+    ).toEqual([false, true, true, false, false]);
+  });
+
+  it("ducks and holds like dictation, and fades back once read aloud is done", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    const calls = [...engine.calls];
+
+    setReadAloudReading(true);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.1);
+    expect(engine.holds.at(-1)).toBe(true);
+    expect(radio.getSnapshot()).toMatchObject({ ducked: true, status: "live" });
+
+    setReadAloudReading(false);
+    expect(engine.holds.at(-1)).toBe(false);
+    vi.advanceTimersByTime(DUCK_RECOVERY_MS);
+    expect(engine.gains.at(-1)).toBe(0.8);
+    // Never paused or restarted: only the gain and the hold moved.
+    expect(engine.calls).toEqual(calls);
+  });
+
+  it("stays ducked until both dictation and read aloud are done", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setDictationRecording(true);
+    setReadAloudReading(true);
+    setDictationRecording(false);
+    vi.advanceTimersByTime(DUCK_RECOVERY_MS);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.1);
+    expect(radio.getSnapshot().ducked).toBe(true);
+    setReadAloudReading(false);
+    vi.advanceTimersByTime(DUCK_RECOVERY_MS);
+    expect(engine.gains.at(-1)).toBe(0.8);
+    expect(radio.getSnapshot().ducked).toBe(false);
   });
 });
 

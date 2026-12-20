@@ -10,7 +10,7 @@ import type {
 import { artistHost, artistLink, type ArtistCache } from "./artists";
 import { GainFader, outputGain, type FadeClock } from "./ducking";
 import { fetchTrack, NO_CREDIT, NOW_PLAYING_POLL_MS, type TrackCredit } from "./now-playing";
-import { isDictationRecording, subscribeDictationRecording } from "./recording-signal";
+import { isRadioDucked, subscribeRadioDuck } from "./recording-signal";
 import type { RadioSettings, SettingsStore } from "./settings";
 import {
   cleanStation,
@@ -110,7 +110,7 @@ export class RadioController {
 
   constructor(private readonly deps: RadioDependencies) {
     const settings = deps.settings.get();
-    const ducked = isDictationRecording();
+    const ducked = isRadioDucked();
     this.snapshot = {
       settings,
       status: "stopped",
@@ -128,9 +128,7 @@ export class RadioController {
       (gain) => this.engineInstance?.setGain(gain),
       deps.clock,
     );
-    this.unsubscribeRecording = subscribeDictationRecording((recording) =>
-      this.setDucked(recording),
-    );
+    this.unsubscribeRecording = subscribeRadioDuck((ducked) => this.setDucked(ducked));
     if (settings.enabled) this.attach();
   }
 
@@ -321,11 +319,15 @@ export class RadioController {
     else if (state.status !== "connecting") this.stopMetadata();
   }
 
-  private setDucked(recording: boolean): void {
-    this.set({ ducked: recording });
-    this.engineInstance?.setDictationHold(recording);
+  /**
+   * Dictation or read aloud started or ended. The hold keeps Android's player from pausing when
+   * their audio takes focus, so the radio plays on underneath at the ducked gain.
+   */
+  private setDucked(ducked: boolean): void {
+    this.set({ ducked });
+    this.engineInstance?.setDictationHold(ducked);
     // Ducking drops at once; recovery fades back over 3 s. The stream is untouched.
-    this.fader.set(outputGain(this.snapshot.settings.volume, recording), !recording);
+    this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked);
   }
 
   private startMetadata(restart: boolean): void {
