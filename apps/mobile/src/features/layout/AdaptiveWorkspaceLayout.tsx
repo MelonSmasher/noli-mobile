@@ -1,6 +1,6 @@
 import { useGT } from "gt-react-native";
 import { AndroidHomeFabLayout } from "../home/AndroidHomeFab";
-import { androidSettingsHidesFab } from "../home/AndroidHomeFab.shared";
+import { androidWorkspaceChrome } from "../home/AndroidHomeFab.shared";
 import {
   WorkspaceColumnsRendererContext,
   WorkspacePresentationHostContext,
@@ -631,6 +631,12 @@ function AdaptiveWorkspaceLayoutContent(
   const projects = useProjects();
   const compactAndroidSettings =
     Platform.OS === "android" && androidSettingsOpen && !layout.usesSplitView;
+  const androidChrome = androidWorkspaceChrome({
+    compactSettings: compactAndroidSettings,
+    splitView: layout.usesSplitView,
+    workspacePage,
+    floatingTabs: floatingTabsEnabled,
+  });
   // Reads the open page when pressed, so the layout context doesn't change on every navigation.
   const handleStartNewTask = () => {
     const state = rootStackState(navigation);
@@ -1129,25 +1135,19 @@ function AdaptiveWorkspaceLayoutContent(
             <WorkspaceSettledContentWidthContext
               value={Platform.OS === "android" && layout.usesSplitView ? contentTargetWidth : null}
             >
-              {/* Compact Settings keeps the bottom navigation under all of its pages. */}
               <SafeAreaInsetsContext
                 value={
-                  compactAndroidSettings && !floatingTabsEnabled
+                  androidChrome.contentBottomInset === "none"
                     ? { ...safeAreaInsets, bottom: 0 }
                     : safeAreaInsets
                 }
               >
                 <AndroidHomeFabLayout
-                  disabled={!(compactAndroidSettings || (layout.usesSplitView && workspacePage))}
-                  fabHidden={androidSettingsHidesFab({
-                    compactSettings: compactAndroidSettings,
-                    floatingTabs: floatingTabsEnabled,
-                  })}
+                  disabled={!androidChrome.fabLayout}
+                  fabHidden={androidChrome.fabHidden}
                   sidebar={layout.usesSplitView}
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
-                  reserveSafeAreaBottom={
-                    compactAndroidSettings || (layout.usesSplitView && workspacePage)
-                  }
+                  reserveSafeAreaBottom={androidChrome.reserveSafeAreaBottom}
                   onStartNewTask={handleStartNewTask}
                 >
                   <View className="flex-1">
@@ -1157,14 +1157,13 @@ function AdaptiveWorkspaceLayoutContent(
                   </View>
                 </AndroidHomeFabLayout>
               </SafeAreaInsetsContext>
-              {floatingTabsEnabled &&
-              (compactAndroidSettings || (layout.usesSplitView && workspacePage)) ? (
+              {androidChrome.navigation === "floating" ? (
                 <FloatingWorkspaceTabs
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
-                  fillWidth={compactAndroidSettings}
+                  fillWidth={androidChrome.navigationFillsWidth}
                   onNewThread={handleStartNewTask}
                 />
-              ) : compactAndroidSettings ? (
+              ) : androidChrome.navigation === "bottom" ? (
                 <AndroidWorkspaceNavigation onNewThread={handleStartNewTask} />
               ) : null}
             </WorkspaceSettledContentWidthContext>
