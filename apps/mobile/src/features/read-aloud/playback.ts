@@ -85,8 +85,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
           if (current === generation) done();
         },
         // Stopped by something else (another app's speech, the system), not by Noli, which moves
-        // the generation on first: pause, so the reading resumes from where it was and the radio
-        // comes back up rather than waiting on a part that will not finish.
+        // the generation on first: pause, so the reading resumes from where it was, and the radio
+        // yields to that audio rather than waiting on a part that will not finish.
         onStopped: () => {
           if (current !== generation) return;
           started = false;
@@ -316,8 +316,8 @@ export const readAloudController = createReadAloudController(
 );
 
 // The radio ducks while read aloud reads, as it does for dictation, and comes back once it pauses,
-// stops or fails; it is never paused. A hot reload replaces this module and its controller, so
-// the old one stops reading and lets the radio go.
+// stops or fails; paused by other audio, it yields to that audio instead. A hot reload replaces this
+// module and its controller, so the old one stops reading and lets the radio go.
 const releaseRadio = duckRadioWhileReading(readAloudController);
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
   releaseRadio();

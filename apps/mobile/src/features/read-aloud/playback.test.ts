@@ -5,7 +5,7 @@ import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from "expo-audio";
 import { acquireAudioSession, releaseAudioSession } from "../../lib/audioSession";
-import { isRadioDucked, subscribeRadioDuck } from "../radio/duck-signal";
+import { isRadioDucked, setDictationRecording, subscribeRadioDuck } from "../radio/duck-signal";
 import { readAloudController } from "./playback";
 
 vi.mock("react-native", () => ({
@@ -372,5 +372,91 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
     unsubscribe();
     unsubscribeDuck();
     readAloudController.stop();
+  }
+});
+
+/** Starts a generated reading on a fake player, resolving once it plays, with its status listener. */
+async function generatedReading() {
+  let emit: (status: Partial<AudioStatus>) => void = () => {};
+  const player = {
+    play: vi.fn(),
+    pause: vi.fn(),
+    release: vi.fn(),
+    remove: vi.fn(),
+    replace: vi.fn(),
+    setPlaybackRate: vi.fn(),
+    setActiveForLockScreen: vi.fn(),
+    currentTime: 1,
+    playbackRate: 1,
+    playing: true,
+    addListener: vi.fn((_event: string, listener: (status: Partial<AudioStatus>) => void) => {
+      emit = listener;
+      return { remove: () => {} };
+    }),
+  };
+  vi.mocked(createAudioPlayer).mockReturnValue(
+    player as unknown as ReturnType<typeof createAudioPlayer>,
+  );
+  const playing = Promise.withResolvers<void>();
+  const unsubscribe = readAloudController.subscribe(() => {
+    if (readAloudController.getSnapshot().status === "playing") playing.resolve();
+  });
+  void readAloudController.start("cloud", "reply", {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "xai",
+    environmentId: EnvironmentId.make("host"),
+  });
+  await playing.promise;
+  unsubscribe();
+  return { emit: (status: Partial<AudioStatus>) => emit(status) };
+}
+
+it("yields the radio when another app's audio pauses a generated reading", async () => {
+  const releases: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+    if (!ducked) releases.push(yieldFocus);
+  });
+  try {
+    const reading = await generatedReading();
+    // The player stopped on its own, ready and not buffering, while the reading still plays.
+    reading.emit({
+      isLoaded: true,
+      playing: false,
+      isBuffering: false,
+      timeControlStatus: "paused",
+      playbackState: "ready",
+      duration: 10,
+      currentTime: 1,
+      didJustFinish: false,
+    });
+    expect(readAloudController.getSnapshot().status).toBe("paused");
+    await Promise.resolve();
+    expect(releases).toEqual([true]);
+  } finally {
+    unsubscribeDuck();
+    readAloudController.stop();
+  }
+});
+
+it("does not yield the radio when dictation takes the session from a reading", async () => {
+  const releases: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+    if (!ducked) releases.push(yieldFocus);
+  });
+  let recorder: ReturnType<typeof acquireAudioSession> | null = null;
+  try {
+    await generatedReading();
+    // What VoiceInputProvider does: take the recording session, then duck for dictation, in one stack.
+    recorder = acquireAudioSession("recording");
+    setDictationRecording(true);
+    expect(readAloudController.getSnapshot().status).toBe("paused");
+    await Promise.resolve();
+    expect(releases).toEqual([]);
+    expect(isRadioDucked()).toBe(true);
+  } finally {
+    setDictationRecording(false);
+    unsubscribeDuck();
+    readAloudController.stop();
+    if (recorder) await releaseAudioSession(recorder);
   }
 });
