@@ -198,9 +198,15 @@ describe("playback", () => {
       description: "D".repeat(200),
       homepage: `https://radio.example/${"h".repeat(900)}/${index}`,
     });
-    const { radio } = setup({ settings: { enabled: true } });
+    const { radio, engine } = setup({ settings: { enabled: true } });
     let index = 0;
-    while (radio.favorite(big(index)) === "added") index += 1;
+    let result = radio.favorite(big(index));
+    while (result === "added") {
+      index += 1;
+      result = radio.favorite(big(index));
+    }
+    expect(result).toBe("full");
+    expect(engine.queue.map((item) => item.id)).not.toContain(`station-${index}`);
     expect(index).toBeGreaterThan(0);
     expect(index).toBeLessThan(MAX_FAVORITES);
     expect(radio.getSnapshot().settings.favorites).toHaveLength(index);

@@ -14,6 +14,7 @@ import { isDictationRecording, subscribeDictationRecording } from "./recording-s
 import type { RadioSettings, SettingsStore } from "./settings";
 import {
   cleanStation,
+  MAX_FAVORITES,
   nextStation,
   sameStation,
   stationQueue,
@@ -216,6 +217,8 @@ export class RadioController {
     const clean = cleanStation(station);
     if (!clean) return null;
     const was = this.snapshot.settings.favorites.some((item) => sameStation(item, clean));
+    // At the limit an addition changes nothing, so nothing is rewritten.
+    if (!was && this.snapshot.settings.favorites.length >= MAX_FAVORITES) return "full";
     const { favorites } = this.updateSettings({
       favorites: toggleFavorite(this.snapshot.settings.favorites, clean),
     });
