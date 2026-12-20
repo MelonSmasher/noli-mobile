@@ -4817,7 +4817,8 @@ describe("the Mesh route follower", () => {
           closed = true;
           yield* TestClock.adjust("20 seconds");
           yield* until(changes, `suspend ${envA}`);
-          yield* TestClock.adjust("1 second");
+          // Open for less than its stable time: reopened after the backoff's second step.
+          yield* TestClock.adjust("2 seconds");
           yield* until(changes, `resume ${envA}`);
           expect(starts).toBe(2);
         }),
