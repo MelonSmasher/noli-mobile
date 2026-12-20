@@ -13131,13 +13131,13 @@
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
   "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
   "e338b141f19842b4": "Noli kann seine Einstellungen nicht lesen",
-  "4945b1f3457502d7": "Deine Einstellungen bleiben erhalten, aber Noli kann sie gerade nicht lesen. Es zeigt daher die Standardwerte und speichert keine Änderungen an den Einstellungen. Schließe Noli und öffne es erneut. Wenn das weiterhin passiert, setze die Einstellungen zurück.",
-  "56e0afa0cf738054": "Einstellungen zurücksetzen…",
   "6e0ff2b561b15cda": "Einstellungen zurücksetzen?",
-  "e41b20542eb14b0c": "Alle Einstellungen von Noli werden auf die Standardwerte zurückgesetzt, darunter Darstellung und installierte Themes, Radio-Favoriten, gespeicherte Ansichten und Lieblingsmodelle. Threads, Entwürfe und gekoppelte Rechner sind nicht betroffen.",
-  "cd0dd98431c3293d": "Einstellungen zurücksetzen",
   "a9e85e5a312ecfcf": "Noli konnte seine Einstellungen nicht zurücksetzen",
   "4bcb631a2eec7e00": "Schließe Noli, öffne es erneut und versuche es noch einmal.",
-  "c6ac3d93c95f2914": "Bis dahin zeigt Noli die Standardwerte und speichert keine Änderungen an den Einstellungen. Beim Zurücksetzen werden die gespeicherten Einstellungen durch die Standardwerte ersetzt.",
-  "b99db00e74b877f3": "Einstellungen zurücksetzen…"
+  "b99db00e74b877f3": "Einstellungen zurücksetzen…",
+  "1a63769ad63d7607": "Deine Einstellungen auf diesem Gerät bleiben erhalten, aber Noli kann sie gerade nicht lesen. Es zeigt daher ihre Standardwerte und speichert keine Änderungen daran. Schließe Noli und öffne es erneut. Wenn das weiterhin passiert, setze sie zurück.",
+  "c4b39aed1fe7f179": "Nolis Einstellungen auf diesem Gerät werden auf die Standardwerte zurückgesetzt, darunter Sprache, Darstellung und installierte Themes, Radio-Favoriten, gespeicherte Ansichten und Lieblingsmodelle. Threads, Entwürfe, gekoppelte Rechner und die Einstellungen auf diesen Rechnern sind nicht betroffen.",
+  "248948441f622486": "Einstellungen zurücksetzen",
+  "eea716f49f6172d5": "Noli kann seine Einstellungen wieder lesen, daher wurde nichts zurückgesetzt.",
+  "d835d8e550e1b335": "Bis dahin zeigt Noli die Standardwerte für seine Einstellungen auf diesem Gerät und speichert keine Änderungen daran. Beim Zurücksetzen werden sie durch die Standardwerte ersetzt."
 }

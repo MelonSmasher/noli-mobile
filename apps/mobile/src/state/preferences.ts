@@ -1,10 +1,18 @@
-import { createRuntimeCommand, runAtomCommand } from "@noli/client-runtime/state/runtime";
+import {
+  createRuntimeCommand,
+  runAtomCommand,
+  type AtomCommandResult,
+} from "@noli/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { Alert } from "react-native";
 
-import { reportUnreadableSettings } from "../features/settings/resetSettings";
+import {
+  reportUnreadableSettings,
+  type ResetOutcome,
+  type ResetSettings,
+} from "../features/settings/resetSettings";
 import { subscribeAppReturn } from "../lib/appState";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 import * as Runtime from "../lib/runtime";
@@ -30,10 +38,10 @@ export interface PreferencesReadRetry {
   readonly onReturn: (retry: () => void) => () => void;
   /**
    * After this many failed reads in a row, `report` is called, once per launch. `reset` replaces
-   * the stored preferences with the defaults and resolves whether it did; only the user calls it.
+   * an unreadable stored copy with the defaults; only the user's confirmation calls it.
    */
   readonly reportAfter: number;
-  readonly report: (reset: () => Promise<boolean>) => void;
+  readonly report: (reset: ResetSettings) => void;
 }
 
 /**
@@ -95,7 +103,7 @@ export function createMobilePreferencesState(
       queueMicrotask(() => {
         try {
           retry.report(() =>
-            runAtomCommand(registry, resetPreferences, undefined).then(AsyncResult.isSuccess),
+            runAtomCommand(registry, resetPreferences, undefined).then(resetOutcome),
           );
         } catch (error) {
           console.warn("[mobile-preferences] could not report unreadable preferences", error);
@@ -192,6 +200,14 @@ export function createMobilePreferencesState(
   });
 
   return { preferencesAtom, save, savePreferences, resetPreferences } as const;
+}
+
+/** What a reset command's result tells the user: reset, kept because it reads again, or failed. */
+export function resetOutcome(
+  result: AtomCommandResult<MobilePreferences.PreferencesReset, unknown>,
+): ResetOutcome {
+  if (!AsyncResult.isSuccess(result)) return "failed";
+  return result.value.reset ? "reset" : "readable";
 }
 
 const defaultReadRetry: PreferencesReadRetry = {

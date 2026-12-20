@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { AlertButton } from "react-native";
 
-import { confirmResetSettings, reportUnreadableSettings, type ShowAlert } from "./resetSettings";
+import {
+  confirmResetSettings,
+  reportUnreadableSettings,
+  runConfirmedReset,
+  type ResetOutcome,
+  type ShowAlert,
+} from "./resetSettings";
 
 function recordAlerts() {
   const shown: Array<{ readonly title: string; readonly buttons: readonly AlertButton[] }> = [];
@@ -22,40 +28,41 @@ describe("resetting settings that can't be read", () => {
     let resets = 0;
     const reset = () => {
       resets += 1;
-      return Promise.resolve(true);
+      return Promise.resolve<ResetOutcome>("reset");
     };
 
     reportUnreadableSettings(alert, reset);
     press("Not now");
     expect(resets).toBe(0);
 
-    press("Reset Settings…");
+    press("Reset settings…");
     expect(shown.at(-1)?.title).toBe("Reset settings?");
-    expect(shown.at(-1)?.buttons.find((button) => button.text === "Reset Settings")?.style).toBe(
+    expect(shown.at(-1)?.buttons.find((button) => button.text === "Reset settings")?.style).toBe(
       "destructive",
     );
     press("Cancel");
     expect(resets).toBe(0);
 
     confirmResetSettings(alert, reset);
-    press("Reset Settings");
+    press("Reset settings");
     expect(resets).toBe(1);
-    await Promise.resolve();
-    expect(shown.at(-1)?.title).toBe("Reset settings?");
   });
 
-  it("says so when the reset fails", async () => {
-    const { alert, shown, press } = recordAlerts();
-    let settled!: () => void;
-    const failed = new Promise<boolean>((resolve) => {
-      settled = () => resolve(false);
-    });
+  it.each([
+    ["reset", null],
+    ["readable", "Noli can read its settings again, so nothing was reset."],
+    ["failed", "Noli couldn’t reset its settings"],
+  ] as const)("tells the user only what didn't go as asked: %s", async (outcome, title) => {
+    const { alert, shown } = recordAlerts();
 
-    confirmResetSettings(alert, () => failed);
-    press("Reset Settings");
-    settled();
-    await failed;
-    await Promise.resolve();
+    await runConfirmedReset(alert, () => Promise.resolve<ResetOutcome>(outcome));
+    expect(shown.at(-1)?.title ?? null).toBe(title);
+  });
+
+  it("counts a reset that throws as failed", async () => {
+    const { alert, shown } = recordAlerts();
+
+    await runConfirmedReset(alert, () => Promise.reject(new Error("keychain unavailable")));
     expect(shown.at(-1)?.title).toBe("Noli couldn’t reset its settings");
   });
 });

@@ -27,6 +27,7 @@ vi.mock("../lib/runtime", async () => {
   };
 });
 
+import type { ResetSettings } from "../features/settings/resetSettings";
 import { createMobilePreferencesState } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
@@ -191,7 +192,7 @@ describe("mobile preferences that can't be read", () => {
           }),
         reset: Effect.sync(() => {
           resets += 1;
-          return {};
+          return { reset: true, preferences: {} };
         }),
       });
       const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
@@ -252,8 +253,8 @@ describe("mobile preferences that can't be read", () => {
       let resets = 0;
       let writes = 0;
       let readOnReturn: (() => void) | null = null;
-      let reportShown!: (reset: () => Promise<boolean>) => void;
-      const reported = new Promise<() => Promise<boolean>>((resolve) => {
+      let reportShown!: (reset: ResetSettings) => void;
+      const reported = new Promise<ResetSettings>((resolve) => {
         reportShown = resolve;
       });
       const service = MobilePreferences.MobilePreferencesStore.of({
@@ -277,7 +278,7 @@ describe("mobile preferences that can't be read", () => {
         reset: Effect.sync(() => {
           resets += 1;
           stored = { firstRunCompleted: true };
-          return stored;
+          return { reset: true, preferences: stored };
         }),
       });
       const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
@@ -304,7 +305,7 @@ describe("mobile preferences that can't be read", () => {
       expect(Exit.isFailure(yield* Effect.exit(settled()))).toBe(true);
       expect(resets).toBe(0);
 
-      expect(yield* Effect.promise(reset)).toBe(true);
+      expect(yield* Effect.promise(reset)).toBe("reset");
       expect(resets).toBe(1);
       // The defaults, with the first run still completed, so Welcome doesn't open again.
       expect(yield* settled()).toEqual({ firstRunCompleted: true });

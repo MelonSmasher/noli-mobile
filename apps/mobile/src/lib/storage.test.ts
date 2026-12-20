@@ -199,34 +199,66 @@ describe("mobile connection storage", () => {
     await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 23 });
   });
 
+  const resetToDefaults = { reset: true, preferences: { firstRunCompleted: true } };
+
   it("resets preferences it can't read to the defaults, and saves again after", async () => {
     mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
     await mocks.setItemAsync("noli.preferences.fallback", "corrupt");
     mocks.setSecureStoreReadFailure("noli.preferences.fallback");
     await expect(loadPreferences()).rejects.toBeDefined();
 
-    await expect(resetPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
     // Both copies replaced: the database's row, and the fallback that kept every read failing.
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
     expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
       firstRunCompleted: true,
       baseFontSize: 19,
     });
   });
 
+  it("resets when SQLite writes but never reads, and saves keep a copy that reads", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
+    mocks.setDatabaseFailures(true, false);
+    await expect(loadPreferences()).rejects.toBeDefined();
+
+    await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
+    await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
+      firstRunCompleted: true,
+      baseFontSize: 19,
+    });
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 19 });
+
+    mocks.setDatabaseFailures(false, false);
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 19 });
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+  });
+
   it("resets into the fallback when SQLite can't be written, which wins once it can", async () => {
     mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
     mocks.setDatabaseFailures(true, true);
+    await mocks.setItemAsync("noli.preferences.fallback", "corrupt");
+    mocks.setSecureStoreReadFailure("noli.preferences.fallback");
     await expect(loadPreferences()).rejects.toBeDefined();
 
-    await expect(resetPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
     await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
 
     mocks.setDatabaseFailures(false, false);
     await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
     expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+  });
+
+  it("keeps preferences that read again by the time a reset is confirmed", async () => {
+    const stored = JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 });
+    mocks.setPreferencesJson(stored, 10);
+
+    await expect(resetPreferences()).resolves.toEqual({
+      reset: false,
+      preferences: { firstRunCompleted: true, baseFontSize: 17 },
+    });
+    expect(mocks.getPreferencesJson()).toBe(stored);
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
   });
 

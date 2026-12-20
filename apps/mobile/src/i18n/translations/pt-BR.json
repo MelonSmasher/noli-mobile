@@ -13116,13 +13116,13 @@
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
   "e338b141f19842b4": "O Noli não consegue ler as configurações",
-  "4945b1f3457502d7": "Suas configurações estão mantidas, mas o Noli não consegue lê-las agora, então mostra os padrões e não salvará alterações nas configurações. Feche o Noli e abra-o novamente. Se isso continuar acontecendo, redefina as configurações.",
-  "56e0afa0cf738054": "Redefinir configurações…",
   "6e0ff2b561b15cda": "Redefinir as configurações?",
-  "e41b20542eb14b0c": "Todas as configurações do Noli voltam aos padrões, incluindo aparência e temas instalados, favoritos do Radio, visualizações salvas e modelos favoritos. Threads, rascunhos e máquinas pareadas não são afetados.",
-  "cd0dd98431c3293d": "Redefinir configurações",
   "a9e85e5a312ecfcf": "O Noli não conseguiu redefinir as configurações",
   "4bcb631a2eec7e00": "Feche o Noli, abra-o novamente e tente de novo.",
-  "c6ac3d93c95f2914": "Até lá, o Noli mostra os padrões e não salvará alterações nas configurações. Redefinir substitui as configurações salvas pelos padrões.",
-  "b99db00e74b877f3": "Redefinir configurações…"
+  "b99db00e74b877f3": "Redefinir configurações…",
+  "1a63769ad63d7607": "Suas configurações neste dispositivo estão mantidas, mas o Noli não consegue lê-las agora, então mostra os padrões delas e não salvará alterações nelas. Feche o Noli e abra-o novamente. Se isso continuar acontecendo, redefina-as.",
+  "c4b39aed1fe7f179": "As configurações do Noli neste dispositivo voltam aos padrões, incluindo idioma, aparência e temas instalados, favoritos do Rádio, visualizações salvas e modelos favoritos. Threads, rascunhos, máquinas pareadas e as configurações dessas máquinas não são afetados.",
+  "248948441f622486": "Redefinir configurações",
+  "eea716f49f6172d5": "O Noli voltou a conseguir ler as configurações, então nada foi redefinido.",
+  "d835d8e550e1b335": "Até lá, o Noli mostra os padrões das configurações neste dispositivo e não salvará alterações nelas. Redefinir as substitui pelos padrões."
 }

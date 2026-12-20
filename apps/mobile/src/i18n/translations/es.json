@@ -13121,13 +13121,13 @@
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
   "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
   "e338b141f19842b4": "Noli no puede leer sus ajustes",
-  "4945b1f3457502d7": "Tus ajustes se conservan, pero Noli no puede leerlos ahora, así que muestra los valores predeterminados y no guardará cambios en los ajustes. Cierra Noli y vuelve a abrirlo. Si sigue ocurriendo, restablece los ajustes.",
-  "56e0afa0cf738054": "Restablecer ajustes…",
   "6e0ff2b561b15cda": "¿Restablecer los ajustes?",
-  "e41b20542eb14b0c": "Todos los ajustes de Noli vuelven a sus valores predeterminados, incluidos la apariencia y los temas instalados, los favoritos de Radio, las vistas guardadas y los modelos favoritos. Los hilos, los borradores y las máquinas emparejadas no se ven afectados.",
-  "cd0dd98431c3293d": "Restablecer ajustes",
   "a9e85e5a312ecfcf": "Noli no pudo restablecer sus ajustes",
   "4bcb631a2eec7e00": "Cierra Noli, vuelve a abrirlo e inténtalo de nuevo.",
-  "c6ac3d93c95f2914": "Hasta entonces, Noli muestra los valores predeterminados y no guardará cambios en los ajustes. Al restablecerlos, los ajustes guardados se sustituyen por los predeterminados.",
-  "b99db00e74b877f3": "Restablecer ajustes…"
+  "b99db00e74b877f3": "Restablecer ajustes…",
+  "1a63769ad63d7607": "Tus ajustes en este dispositivo se conservan, pero Noli no puede leerlos ahora, así que muestra sus valores predeterminados y no guardará cambios en ellos. Cierra Noli y vuelve a abrirlo. Si sigue ocurriendo, restablécelos.",
+  "c4b39aed1fe7f179": "Los ajustes de Noli en este dispositivo vuelven a sus valores predeterminados, incluidos el idioma, la apariencia y los temas instalados, los favoritos de Radio, las vistas guardadas y los modelos favoritos. Los hilos, los borradores, las máquinas emparejadas y los ajustes de esas máquinas no se ven afectados.",
+  "248948441f622486": "Restablecer ajustes",
+  "eea716f49f6172d5": "Noli vuelve a poder leer sus ajustes, así que no se restableció nada.",
+  "d835d8e550e1b335": "Hasta entonces, Noli muestra los valores predeterminados de sus ajustes en este dispositivo y no guardará cambios en ellos. Al restablecerlos, se sustituyen por los predeterminados."
 }

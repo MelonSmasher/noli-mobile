@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { Alert } from "react-native";
 
@@ -7,6 +6,7 @@ import { ListActionRow as SettingsActionRow } from "../../../components/ui/ListA
 import {
   mobilePreferencesUnreadableAtom,
   resetMobilePreferences,
+  resetOutcome,
 } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import { confirmResetSettings } from "../resetSettings";
@@ -21,17 +21,13 @@ export function UnreadableSettingsNotice() {
   return (
     <SettingsSection
       title={gt`Noli can’t read its settings`}
-      footer={gt`Until it can, Noli shows its defaults and won’t save changes to settings. Resetting replaces the stored settings with the defaults.`}
+      footer={gt`Until it can, Noli shows the defaults for its settings on this device and won’t save changes to them. Resetting replaces them with the defaults.`}
     >
       <SettingsActionRow
         icon="arrow.uturn.backward"
         label={gt`Reset settings…`}
         tone="danger"
-        onPress={() =>
-          confirmResetSettings(Alert.alert, () =>
-            reset(undefined).then((result) => AsyncResult.isSuccess(result)),
-          )
-        }
+        onPress={() => confirmResetSettings(Alert.alert, () => reset(undefined).then(resetOutcome))}
       />
     </SettingsSection>
   );
