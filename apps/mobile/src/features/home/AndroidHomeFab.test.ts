@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { androidHomeFabActive, androidSettingsHidesFab } from "./AndroidHomeFab.shared";
+import {
+  androidHomeFabActive,
+  androidSettingsHidesFab,
+  androidWorkspaceChrome,
+} from "./AndroidHomeFab.shared";
 
 const shown = {
   active: true,
@@ -45,5 +49,62 @@ describe("the Android New thread FAB", () => {
   it("stays out of a split view's sidebar unless navigation floats", () => {
     expect(androidHomeFabActive({ ...shown, sidebar: true })).toBe(false);
     expect(androidHomeFabActive({ ...shown, sidebar: true, floatingTabs: true })).toBe(true);
+  });
+});
+
+describe("how the Android workspace frames a page", () => {
+  const page = { compactSettings: false, splitView: false, workspacePage: false };
+  // Open Settings is a workspace page; compact means no split view.
+  const compactSettings = { compactSettings: true, splitView: false, workspacePage: true };
+
+  it("frames compact Settings under bottom navigation: no FAB, no bottom inset", () => {
+    expect(androidWorkspaceChrome({ ...compactSettings, floatingTabs: false })).toEqual({
+      fabLayout: true,
+      fabHidden: true,
+      reserveSafeAreaBottom: true,
+      contentBottomInset: "none",
+      navigation: "bottom",
+      navigationFillsWidth: true,
+    });
+  });
+
+  it("frames compact Settings under floating navigation: the FAB, and the safe-area inset", () => {
+    expect(androidWorkspaceChrome({ ...compactSettings, floatingTabs: true })).toEqual({
+      fabLayout: true,
+      fabHidden: false,
+      reserveSafeAreaBottom: true,
+      contentBottomInset: "safe-area",
+      navigation: "floating",
+      navigationFillsWidth: true,
+    });
+  });
+
+  it("frames a split view's workspace page in either navigation, with the FAB", () => {
+    const workspace = { ...page, splitView: true, workspacePage: true };
+    for (const floatingTabs of [false, true]) {
+      expect(androidWorkspaceChrome({ ...workspace, floatingTabs })).toEqual({
+        fabLayout: true,
+        fabHidden: false,
+        reserveSafeAreaBottom: true,
+        contentBottomInset: "safe-area",
+        navigation: floatingTabs ? "floating" : null,
+        navigationFillsWidth: false,
+      });
+    }
+  });
+
+  it("leaves any other page unframed", () => {
+    for (const floatingTabs of [false, true]) {
+      for (const shape of [page, { ...page, splitView: true }, { ...page, workspacePage: true }]) {
+        expect(androidWorkspaceChrome({ ...shape, floatingTabs })).toEqual({
+          fabLayout: false,
+          fabHidden: false,
+          reserveSafeAreaBottom: false,
+          contentBottomInset: "safe-area",
+          navigation: null,
+          navigationFillsWidth: false,
+        });
+      }
+    }
   });
 });

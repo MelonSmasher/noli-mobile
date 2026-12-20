@@ -24,6 +24,35 @@ export function androidSettingsHidesFab(input: {
   return input.compactSettings && !input.floatingTabs;
 }
 
+/**
+ * How the Android workspace frames a page: the FAB's layout, its own clearance, the bottom inset,
+ * and which navigation draws. Compact Settings keeps the navigation under all of its pages, so its
+ * content takes no bottom inset under bottom navigation, which already clears the system bar.
+ */
+export function androidWorkspaceChrome(input: {
+  readonly compactSettings: boolean;
+  readonly splitView: boolean;
+  readonly workspacePage: boolean;
+  readonly floatingTabs: boolean;
+}) {
+  // The FAB's layout and its clearance go together, as do the hidden FAB and the dropped inset:
+  // both follow compact Settings under bottom navigation.
+  const framed = input.compactSettings || (input.splitView && input.workspacePage);
+  const settingsOverBottomNavigation = androidSettingsHidesFab({
+    compactSettings: input.compactSettings,
+    floatingTabs: input.floatingTabs,
+  });
+  return {
+    fabLayout: framed,
+    fabHidden: settingsOverBottomNavigation,
+    reserveSafeAreaBottom: framed,
+    contentBottomInset: settingsOverBottomNavigation ? "none" : "safe-area",
+    navigation: input.floatingTabs && framed ? "floating" : input.compactSettings ? "bottom" : null,
+    // Floating tabs span compact Settings; beside a split view's list they keep its pane's width.
+    navigationFillsWidth: input.compactSettings,
+  } as const;
+}
+
 /** Whether the New thread FAB shows over a pane (Android only). */
 export function androidHomeFabActive(input: {
   readonly active: boolean;
