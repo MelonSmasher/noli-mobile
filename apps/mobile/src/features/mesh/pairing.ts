@@ -233,6 +233,11 @@ export interface PairingOwners {
   readonly claim: (requestId: string, owner: object) => boolean;
   /** Lets go of [requestId] if [owner] owns it. */
   readonly release: (requestId: string, owner: object) => void;
+  /**
+   * [owner] cancelled [requestId]: no flow owns it, and none takes it as left over while the
+   * cancel is on its way (status may still show it waiting).
+   */
+  readonly retire: (requestId: string, owner: object) => void;
   readonly version: () => number;
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -240,10 +245,11 @@ export interface PairingOwners {
 export function pairingOwners(): PairingOwners {
   const owners = new Map<string, object>();
   const listeners = new Set<() => void>();
+  const retired = {};
   let version = 0;
   const changed = () => {
     version += 1;
-    for (const listener of listeners) listener();
+    for (const listener of Array.from(listeners)) listener();
   };
   return {
     all: () => new Set(owners.keys()),
@@ -259,6 +265,11 @@ export function pairingOwners(): PairingOwners {
     release: (requestId, owner) => {
       if (owners.get(requestId) !== owner) return;
       owners.delete(requestId);
+      changed();
+    },
+    retire: (requestId, owner) => {
+      if (owners.get(requestId) !== owner) return;
+      owners.set(requestId, retired);
       changed();
     },
     version: () => version,
@@ -337,15 +348,21 @@ export function pairingOwnership(
         return;
       }
       if (confirmed === requestId) confirmed = null;
-      if (gone) cancel(requestId);
+      if (gone) {
+        requests.delete(requestId);
+        cancel(requestId);
+      }
     },
     leave: () => {
       gone = true;
       for (const requestId of requests) {
-        // Let go of in the registry either way; the one whose confirm is out is not cancelled
-        // (it is approved, so no flow takes it as left over), but kept for its confirm's failure.
-        owners.release(requestId, self);
-        if (requestId === confirmed) continue;
+        // The one whose confirm is out is let go of, not cancelled (it is approved, so no flow
+        // takes it as left over), and kept for its confirm's failure; the rest are cancelled.
+        if (requestId === confirmed) {
+          owners.release(requestId, self);
+          continue;
+        }
+        owners.retire(requestId, self);
         requests.delete(requestId);
         cancel(requestId);
       }

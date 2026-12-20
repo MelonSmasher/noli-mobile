@@ -71,6 +71,8 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   // The Pair again target whose own start is used up: a new one, while the sheet is open, starts.
   const [againUsed, setAgainUsed] = useState<string | undefined>(undefined);
   const againStarted = again !== undefined && againUsed === again;
+  /** The peer whose pairing is starting, so only its own button says so. */
+  const [pairingPeer, setPairingPeer] = useState<string | null>(null);
   const [ownership] = useState(() => pairingOwnership(cancel));
   // Read from the owners every flow shares: this flow's own (started or taken over) show how they
   // ended, and no flow takes another's as left over.
@@ -135,8 +137,11 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     await commands.run("pair", async () => {
       // Any pairing started here, by hand or not, uses up a Pair again's own start.
       setAgainUsed(again);
+      setPairingPeer(peerId);
       starting?.();
-      const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
+      const requestId = requestIdOf(
+        await NoliMesh.pairStart(peerId).finally(() => setPairingPeer(null)),
+      );
       if (requestId !== null && ownership.started(requestId)) kept = requestId;
     });
     started?.(kept);
@@ -227,7 +232,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
           status={status}
           started={againStarted}
           busy={commands.busy !== null}
-          pairing={commands.busy === "pair"}
+          pairingPeer={pairingPeer}
           onPair={(peerId) => void pair(peerId)}
         />
       ) : null}
@@ -306,8 +311,8 @@ function PairAgainNotice(props: {
   readonly status: NodeStatus;
   readonly started: boolean;
   readonly busy: boolean;
-  /** A pairing's start is under way. */
-  readonly pairing: boolean;
+  /** The peer whose pairing is starting, if one is. */
+  readonly pairingPeer: string | null;
   readonly onPair: (peerId: string) => void;
 }) {
   const gt = useGT();
@@ -329,7 +334,11 @@ function PairAgainNotice(props: {
   if (!props.started) return null;
   return (
     <Button
-      label={props.pairing ? gt`Pairing ${{ machine }} again…` : gt`Pair ${{ machine }} again`}
+      label={
+        props.pairingPeer === target
+          ? gt`Pairing ${{ machine }} again…`
+          : gt`Pair ${{ machine }} again`
+      }
       disabled={props.busy}
       onPress={() => props.onPair(target)}
     />

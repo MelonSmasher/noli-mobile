@@ -280,7 +280,9 @@ describe("the node before picking a machine", () => {
 describe("the pairings a flow owns", () => {
   const owner = () => {
     const cancelled: string[] = [];
-    return { cancelled, ownership: pairingOwnership((requestId) => cancelled.push(requestId)) };
+    // Each test its own registry: one test's pairings are not another's.
+    const ownership = pairingOwnership((requestId) => cancelled.push(requestId), pairingOwners());
+    return { cancelled, ownership };
   };
 
   it("cancels its unfinished pairings when it goes, and nothing before", () => {
@@ -406,7 +408,11 @@ describe("the pairings every flow owns", () => {
     expect(changes).toBe(1);
     flow.leave();
     expect(flow.owned()).toEqual(new Set());
-    expect(owners.all()).toEqual(new Set());
+    // Cancelled, and kept from every flow while the cancel is on its way.
+    expect(owners.all()).toEqual(new Set(["r9"]));
+    expect(
+      leftoverOf({ step: "compare", pairing: pairing({ request_id: "r9" }) }, owners.all()),
+    ).toBeNull();
     expect(changes).toBe(2);
   });
 });
