@@ -5,6 +5,8 @@ import {
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AsyncResult } from "effect/reactivity";
+import { RpcClientError } from "effect/rpc";
+import { EnvironmentRpcUnavailableError } from "@noli/client-runtime/rpc";
 import * as TestClock from "effect/testing/TestClock";
 import {
   CommandId,
@@ -559,8 +561,34 @@ describe("thread outbox reference grants", () => {
       const fake = machines();
       const message = referring("message-answered");
       yield* grantReferencesFor(message, () => true, fake);
-      // The answer was lost (the session closed on it): the machine may hold them, so kept.
+      // The answer was lost (the session closed on it, or the transport): the machine may hold
+      // them, so kept.
       forgetGrantsAfter(message.messageId, AsyncResult.failure(Cause.interrupt()));
+      forgetGrantsAfter(
+        message.messageId,
+        AsyncResult.failure(
+          Cause.fail(
+            new RpcClientError.RpcClientError({
+              reason: new RpcClientError.RpcClientDefect({
+                message: "socket closed",
+                cause: new Error("socket closed"),
+              }),
+            }),
+          ),
+        ),
+      );
+      // Never answered in time, or never sent: kept too.
+      forgetGrantsAfter(
+        message.messageId,
+        AsyncResult.failure(
+          Cause.fail(
+            new EnvironmentRpcUnavailableError({
+              environmentId: message.environmentId,
+              message: "no answer in time",
+            }),
+          ),
+        ),
+      );
       yield* grantReferencesFor(message, () => true, fake);
       expect(fake.issued).toHaveLength(1);
       // The server answered with a failure: the machine may have refused or lost them.

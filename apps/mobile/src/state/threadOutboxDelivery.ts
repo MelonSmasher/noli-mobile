@@ -658,24 +658,38 @@ function clearReferenceGrants(): void {
 }
 
 /**
- * A message whose send the server answered with a failure: its grants are not reused, since the
- * machine may have refused or dropped them. Only a send whose answer was lost keeps them.
+ * A message whose send failed with an answer (refused by the server, say): its grants are not
+ * reused, since the machine may have refused or dropped them. A send that got no answer keeps
+ * them: lost on the way (the transport, the session closing), or never answered in time or not
+ * sent at all (`EnvironmentRpcUnavailableError`, which only this client raises).
  */
 export function forgetGrantsAfter(
   messageId: MessageId,
   result: AtomCommandResult<unknown, unknown>,
 ): void {
   if (!AsyncResult.isFailure(result)) return;
-  // Lost on the way (the transport, or the session closing): the machine may have them.
   if (isAtomCommandOutcomeUnknown(result)) return;
-  keptReferenceGrants.delete(messageId);
+  const unanswered = result.cause.reasons.some(
+    (reason) =>
+      reason._tag === "Fail" &&
+      typeof reason.error === "object" &&
+      reason.error !== null &&
+      "_tag" in reason.error &&
+      reason.error._tag === "EnvironmentRpcUnavailableError",
+  );
+  if (!unanswered) keptReferenceGrants.delete(messageId);
 }
 
-/** The same text for the same value, whatever order its keys came in. */
+/**
+ * The same text for the same value, whatever order a plain object's keys came in. Anything else
+ * (a date, a class) is left as it is, for `JSON.stringify` to write as it would.
+ */
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(canonical)
-    : typeof value === "object" && value !== null
+    : typeof value === "object" &&
+        value !== null &&
+        Object.getPrototypeOf(value) === Object.prototype
       ? Object.fromEntries(
           Object.keys(value)
             .sort()
@@ -738,6 +752,8 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
       if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
       return { ok: true as const, context: kept.context };
     }
+    // A machine no longer serves references: these are not reused once it does again.
+    keptReferenceGrants.delete(queuedMessage.messageId);
   } else if (kept !== undefined) {
     // The message changed: its earlier grants are for something it no longer says.
     keptReferenceGrants.delete(queuedMessage.messageId);
@@ -1219,8 +1235,9 @@ export function createThreadOutboxDelivery(): {
         resendAfterSocketLoss: false,
       },
     });
-    if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
+    // Before the access check: a definite failure is so whether or not access is still there.
     forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
+    if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
       return yield* retryDelivery;
@@ -1419,8 +1436,9 @@ export function createThreadOutboxDelivery(): {
         ...(queuedMessage.planFirst ? { planFirst: true } : {}),
       }),
     });
-    if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
+    // Before the access check: a definite failure is so whether or not access is still there.
     forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
+    if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
       return yield* retryDelivery;
