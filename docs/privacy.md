@@ -13,7 +13,7 @@ Noli Mobile is an open-source app ([source](https://github.com/MelonSmasher/noli
 
 - The developer collects no data about you. There are no accounts with the developer, and no analytics, crash reporting, advertising or tracking in the app. The developer runs no server for the app. (If you share crash data with Apple or Google in your phone's settings, they may pass the app's crash reports to the developer, under their own policies.)
 - Your threads, prompts, files and terminal sessions travel only between your phone and the Noli machines you pair, encrypted end to end over your own Tailscale network.
-- A few optional features contact other services. Each is described below, and none of them is used until you turn it on or start it.
+- A few optional features contact other services. Each is described below, and none of them is used until you turn it on or start it. Web pages and apps that an agent or a machine shows you in a thread can load what they name, as they do in the desktop app.
 
 ## Your Noli machines
 
@@ -48,7 +48,7 @@ These requests carry no cookies or credentials, and nothing about your threads o
 
 **Dictation** (Settings › Voice). You choose where dictation runs:
 
-- **On the phone,** on iOS 26 or later. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple, unless it is already on the phone.
+- **On the phone,** on iOS 26 or later, where the phone and the language support it. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple, unless it is already on the phone.
 - **On a paired machine.** The app asks before it sends microphone audio there, and your recordings go to that machine over Noli Mesh.
 - **With a speech service, through a paired machine.** If you pick one in Settings › Voice (the app names the company and asks first), your recordings go to the machine, which sends them to that service with the machine's API key.
 
@@ -83,7 +83,7 @@ On Android the app also holds permissions that need no prompt: network access (`
 
 ## Deleting your data
 
-- Uninstalling the app deletes its data from the phone. iOS may keep the app's Keychain items after it is deleted: the keys that encrypted that data. Without the data they unlock nothing, and a reinstall replaces them instead of reusing them.
+- Uninstalling the app deletes its data from the phone. iOS may keep some of the app's Keychain items after it is deleted: the keys that encrypted that data, and small records such as the list of paired machines and the dictation setting. They stay on the phone, are never sent anywhere, and go when the phone is erased.
 - In the app, Settings › Noli Mesh › **Reset this phone's identity** deletes the phone's keys, every pairing and the Tailscale sign-in.
 - To remove the phone's access from a machine, revoke it there: in the Noli desktop app under Settings › Environments › Noli Mesh, or on a server with `noli mesh revoke <device id>` (`noli mesh status` lists the devices). Then remove the phone's node in the Tailscale admin console.
 

@@ -10,14 +10,14 @@ Noli Mobile controls the Noli machines you pair with it: threads, agents, change
 ## Getting started
 
 1. Run [Noli](https://github.com/MelonSmasher/noli/releases) 0.2 on the machine: the desktop app, or the `noli` command on a server, kept running as a service (`noli service install`). Turn Noli Mesh on: in the desktop app under Settings › Environments › Noli Mesh, or with `noli mesh login` on a server once the service runs.
-2. Open Noli Mobile and choose **Get started**. Sign in to Tailscale in the browser with the account your machine uses, then come back to the app.
+2. Open Noli Mobile and choose **Get started**, then **Sign in to Tailscale**. Sign in in the browser with the account your machine uses, then come back to the app.
 3. Pick the machine: choose **Pair** next to it, or **Scan a pairing code** and scan the code the desktop app shows under Settings › Environments › Noli Mesh › Pair a phone › **Show code**.
 4. Approve the phone on the machine, but only if both devices show the same emoji in the same order:
    - in the desktop app, the request opens by itself ("… wants to use this machine"). Choose what the phone may do, **Full control** or **Chat only**, then **They match, approve**;
    - on a server, `noli mesh status` lists the request with its id and emoji. Run `noli mesh approve <request id>`, with `--chat-only` to keep the phone to chats.
 5. Back on the phone, confirm that the emoji match and choose **Confirm**.
 
-A phone with full control acts as the machine's own user, so pair only phones you control. To pair another machine later, open Settings › Noli Mesh › **Pair a machine**.
+A phone with full control acts as the machine's own user, so pair only phones you control. To pair another machine later, open Settings › Noli Mesh › **Pair another machine**.
 
 ## Using the app
 
