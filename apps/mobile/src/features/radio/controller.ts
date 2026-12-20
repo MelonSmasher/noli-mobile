@@ -43,7 +43,7 @@ export interface RadioEngine {
    * The radio is ducked for dictation or read aloud: keep playing (at the ducked gain) through
    * their audio focus requests instead of pausing for them.
    */
-  setDictationHold(active: boolean): void;
+  setDictationHold(active: boolean, yieldFocus?: boolean): void;
   addListener(
     event: "onState",
     listener: (event: NativeState & { readonly reason: NativeStateReason }) => void,
@@ -128,7 +128,9 @@ export class RadioController {
       (gain) => this.engineInstance?.setGain(gain),
       deps.clock,
     );
-    this.unsubscribeDuck = subscribeRadioDuck((ducked) => this.setDucked(ducked));
+    this.unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) =>
+      this.setDucked(ducked, yieldFocus),
+    );
     if (settings.enabled) this.attach();
   }
 
@@ -324,12 +326,13 @@ export class RadioController {
 
   /**
    * Dictation or read aloud started or ended. The hold keeps Android's player from pausing when
-   * their audio takes focus, so the radio plays on underneath at the ducked gain.
+   * their audio takes focus, so the radio plays on underneath at the ducked gain. A release that
+   * yields (another app's audio paused read aloud) leaves the radio paused instead of taking focus.
    */
-  private setDucked(ducked: boolean): void {
+  private setDucked(ducked: boolean, yieldFocus = false): void {
     this.set({ ducked });
-    this.engineInstance?.setDictationHold(ducked);
-    // Ducking drops at once; recovery fades back over 3 s. The stream is untouched.
+    this.engineInstance?.setDictationHold(ducked, yieldFocus);
+    // Ducking drops at once; recovery fades back over 3 s. iOS plays on through a yield.
     this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked);
   }
 

@@ -4,12 +4,14 @@
 type DuckReason = "dictation" | "readAloud";
 type ReadAloudStatus = "idle" | "loading" | "playing" | "paused" | "error";
 const reasons = new Set<DuckReason>();
-const listeners = new Set<(ducked: boolean) => void>();
+const listeners = new Set<(ducked: boolean, yieldFocus: boolean) => void>();
 /** What listeners were last told, and whether a check to let the radio back up is queued. */
 let announced = false;
 let releaseQueued = false;
+/** The queued release follows read aloud being paused by another app's audio. */
+let yieldQueued = false;
 
-function announce(ducked: boolean): void {
+function announce(ducked: boolean, yieldFocus = false): void {
   if (ducked === announced) return;
   announced = ducked;
   for (const listener of Array.from(listeners)) {
@@ -19,7 +21,7 @@ function announce(ducked: boolean): void {
     if (!listeners.has(listener)) continue;
     // One listener's failure must not keep the rest ducked, or end the app from a queued release.
     try {
-      listener(ducked);
+      listener(ducked, yieldFocus);
     } catch (error) {
       console.warn("A radio duck listener failed", error);
     }
@@ -33,6 +35,8 @@ function setReason(reason: DuckReason, active: boolean): void {
   // waits a microtask and looks again, so a reason that ends and another (or the same) that starts in
   // the same call stack (read aloud restarting, or dictation pausing it) never lets the radio up.
   if (reasons.size > 0) {
+    // Still ducked, or ducked again: no release follows, so nothing yields.
+    yieldQueued = false;
     announce(true);
     return;
   }
@@ -41,7 +45,9 @@ function setReason(reason: DuckReason, active: boolean): void {
   releaseQueued = true;
   queueMicrotask(() => {
     releaseQueued = false;
-    announce(reasons.size > 0);
+    const yieldFocus = yieldQueued;
+    yieldQueued = false;
+    announce(reasons.size > 0, yieldFocus);
   });
 }
 
@@ -57,6 +63,19 @@ export function setReadAloudReading(value: boolean): void {
   setReason("readAloud", value);
 }
 
+/**
+ * Read aloud was paused by other audio (another app or Noli player took focus, or the system
+ * stopped its voice): the radio, held through the reading, yields to it as a focus loss would
+ * have made it, rather than taking focus back. It plays again when the user plays it.
+ */
+export function yieldRadioToOtherAudio(): void {
+  if (!reasons.has("readAloud")) return;
+  reasons.delete("readAloud");
+  if (reasons.size > 0) return;
+  yieldQueued = true;
+  setReason("readAloud", false);
+}
+
 /** Read aloud ducks the radio while it fetches or speaks a part, and not once paused, stopped or failed. */
 export function readAloudDucks(status: ReadAloudStatus): boolean {
   return status === "loading" || status === "playing";
@@ -67,7 +86,9 @@ export function isRadioDucked(): boolean {
   return announced;
 }
 
-export function subscribeRadioDuck(listener: (ducked: boolean) => void): () => void {
+export function subscribeRadioDuck(
+  listener: (ducked: boolean, yieldFocus: boolean) => void,
+): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

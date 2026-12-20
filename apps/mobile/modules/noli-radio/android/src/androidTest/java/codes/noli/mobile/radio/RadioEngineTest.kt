@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -260,6 +261,65 @@ class RadioEngineTest {
         }
         Thread.sleep(HOLD_CHECK_MS)
         assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+    }
+
+    /**
+     * Another app takes focus while a hold keeps the radio playing (read
+     * aloud, paused by that app, releases the hold yielding): the radio pauses
+     * as the focus loss would have made it, never takes focus back from the
+     * app, and takes it again only when it is played.
+     */
+    @Test
+    fun aHoldReleasedToAnotherAppsAudioPausesWithoutTakingFocusBack() {
+        playLive()
+        val holder = Any()
+        val reasons = java.util.Collections.synchronizedList(mutableListOf<StateReason>())
+        val observer =
+            object : RadioObserver {
+                override fun onState(
+                    state: RadioState,
+                    reason: StateReason,
+                ) {
+                    if (state.status == RadioStatus.PAUSED) reasons += reason
+                }
+
+                override fun onRoute(
+                    reason: String,
+                    output: String,
+                ) = Unit
+            }
+        RadioEngine.addObserver(holder, observer)
+        onMain { RadioEngine.setDictationHold(holder, true) }
+        val audio = context.getSystemService(AudioManager::class.java)
+        val lost = AtomicBoolean(false)
+        val request =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                ).setOnAudioFocusChangeListener { change ->
+                    if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
+                }.build()
+        try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals("held, it plays on under the other app", RadioStatus.LIVE, RadioEngine.state.status)
+            onMain { RadioEngine.setDictationHold(holder, false, yieldFocus = true) }
+            waitFor("paused, yielding to the other app") { RadioEngine.state.status == RadioStatus.PAUSED }
+            assertEquals(listOf(StateReason.FOCUS), reasons.toList())
+            Thread.sleep(HOLD_CHECK_MS)
+            assertFalse("the radio took focus back from the other app", lost.get())
+            onMain { RadioEngine.resume() }
+            waitFor("the other app loses focus once the radio is played") { lost.get() }
+        } finally {
+            audio.abandonAudioFocusRequest(request)
+            RadioEngine.removeObserver(holder)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
     }
 
     /**

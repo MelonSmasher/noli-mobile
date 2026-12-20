@@ -304,14 +304,27 @@ object RadioEngine {
      * radio until it ends. While the hold is set the player stops handling
      * focus (giving it up) and plays on at the ducked gain JavaScript sets;
      * releasing it requests focus again.
+     *
+     * Unless [yieldFocus]: another app's audio took over while the hold kept the
+     * radio playing (read aloud was paused by it), so taking focus back would
+     * interrupt that app. The radio pauses as the focus loss it never received
+     * would have made it, and its focus handling comes back while paused, so it
+     * asks for focus again only when it is played.
      */
     fun setDictationHold(
         holder: Any,
         active: Boolean,
+        yieldFocus: Boolean = false,
     ) {
         val before = dictationHold
         if (active) dictationHolders += holder else dictationHolders -= holder
-        if (dictationHold != before) exo?.setAudioAttributes(attributes, !dictationHold)
+        if (dictationHold == before) return
+        if (!dictationHold && yieldFocus) {
+            pause(StateReason.FOCUS)
+            // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
+            exo?.takeIf { it.playWhenReady }?.pause()
+        }
+        exo?.setAudioAttributes(attributes, !dictationHold)
     }
 
     /** The holder's runtime went away: its hold goes with it. */

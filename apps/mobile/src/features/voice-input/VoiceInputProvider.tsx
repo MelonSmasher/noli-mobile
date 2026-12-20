@@ -130,7 +130,8 @@ export const voiceInputAtom = Atom.make((get) => {
     configureRecording: async () => {
       const token = acquireAudioSession("recording");
       audioToken = token;
-      // Radio, if it plays, ducks while the microphone is open.
+      // Radio, if it plays, ducks while the microphone is open. Keep this in the same call stack as
+      // taking the session: that paused any reading, and the radio would otherwise come up or yield.
       setDictationRecording(true);
       try {
         const current = registry.get(mobilePreferencesAtom);
