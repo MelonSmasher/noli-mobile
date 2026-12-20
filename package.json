@@ -9,6 +9,7 @@
     "check:outbound": "node scripts/check-outbound.ts",
     "check:writers": "node scripts/check-writers.ts",
     "check:i18n": "cd apps/mobile && gt generate --check",
+    "report:i18n": "node scripts/report-i18n.ts",
     "native:prepare": "node scripts/prepare-native.ts",
     "typecheck": "effect-tsgo tsrs --noEmit -p tsconfig.json && cd apps/mobile && effect-tsgo tsrs --noEmit",
     "lint": "effect-tsgo vp lint --report-unused-disable-directives",

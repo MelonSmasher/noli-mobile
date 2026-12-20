@@ -2,7 +2,7 @@
   "58340a699c9ec941": "Czat boczny",
   "ee478f4526b4ca8f": "Wątek",
   "e059497cb4d3306a": ["Wątek na ", ["machine"]],
-  "921d084f1108785b": "Maszyna",
+  "921d084f1108785b": "Komputer",
   "246f4ced8ab2303e": "Pobierz gałąź bazową",
   "3086508951da85a5": "Checkout plików",
   "fcf990eb937638a9": "Zainicjalizuj submoduły",
@@ -47,7 +47,7 @@
   "dd955cc248d3f3c2": [
     "Polityka ",
     ["organization"],
-    " nie zezwala na otwieranie lokalnych serwerów tej maszyny na innych urządzeniach."
+    " nie zezwala na otwieranie lokalnych serwerów tego komputera na innych urządzeniach."
   ],
   "dd51c3de69b95eeb": [
     "Polityka organizacji ",
@@ -63,7 +63,7 @@
   "9166fb07e13f1ba7": "Gdy wrócisz",
   "6df173423afc9e8e": "Zanim wygaśnie cache (beta)",
   "1606ea78606fccb5": "Nigdy",
-  "173fdc5b4643db9d": "Nie zainstalowano na tej maszynie.",
+  "173fdc5b4643db9d": "Nie zainstalowano na tym komputerze.",
   "844111bf06abda7b": "Potrzebuje dostępu do Keychain, aby odczytać swoje pliki cookie.",
   "5200d1e06ba2b6af": "Brak klucza szyfrowania w Twoim Keychain. Zaloguj się raz w tej przeglądarce, a potem spróbuj ponownie.",
   "e39ed85eb76c45c5": "Nadaj Noli pełny dostęp do dysku w Ustawieniach systemowych → Poufność i bezpieczeństwo, a potem spróbuj ponownie.",
@@ -161,7 +161,7 @@
   "e4a5c813644623b8": "Już powiązane",
   "925784e5630d12ab": "Ta aplikacja nie jest z tym połączona",
   "e4e3a0e32860a38a": "Twoja sesja tam nie może tworzyć kodów parowania",
-  "82410ee7e0b0a43f": "Brak adresu, który inna maszyna może osiągnąć",
+  "82410ee7e0b0a43f": "Brak adresu, który inny komputer może osiągnąć",
   "16dce40186d05bc8": [
     ["target"],
     " nie może połączyć z powrotem: Powiązane środowiska są tam wyłączone."
@@ -187,11 +187,11 @@
   "b85b2b5b53c9a874": "Odpowiedziało inne środowisko",
   "8e4409d2062d8f3d": "Nie udało się uzyskać tam kodu parowania",
   "123b603bb41f3798": "Nie udało się połączyć",
-  "778771cda9fabf61": "maszyna",
+  "778771cda9fabf61": "komputer",
   "3286abe604774ebb": "Oczekiwanie na odpowiedź w oryginalnym wątku",
-  "c2214771bde36125": "Połączono maszynę",
+  "c2214771bde36125": "Połączono komputer",
   "2cf067643b7be5e5": ["Połączono: ", ["target"]],
-  "19b00cde38765136": ["Połączono maszynę · ", ["access"]],
+  "19b00cde38765136": ["Połączono komputer · ", ["access"]],
   "e6555a3c44282e13": ["Połączono: ", ["target"], " · ", ["access"]],
   "20f581223726cde5": "Nie udało się połączyć: drugie środowisko odmówiło",
   "d68415f421614d0b": ["Nie udało się połączyć: ", ["failure"]],
@@ -232,7 +232,7 @@
   "568fddcf0fabb55d": [
     "Włącz je w Ustawienia → Laboratorium na ",
     ["via"],
-    ", aby czytać wątki na maszynach, z którymi się łączy."
+    ", aby czytać wątki na komputerach, z którymi się łączy."
   ],
   "8c390d604223f58f": [["via"], " nie jest już połączony z ", ["label"]],
   "3a6f11d4be6c0bfe": [
@@ -3239,7 +3239,7 @@
     ["version"],
     "). Zaktualizuj Noli na ",
     ["host"],
-    "; na maszynie bez interfejsu graficznego uruchom tam ",
+    "; na komputerze bez interfejsu graficznego uruchom tam ",
     ["command"],
     "."
   ],
@@ -6162,7 +6162,7 @@
   "c147bd28217fd690": "Serwer",
   "b45f9c97ff41e89b": "Web",
   "754ba940c1d26125": "Wątek już niedostępny",
-  "fa3ff3772d3cb1ba": "Wątek na innej maszynie",
+  "fa3ff3772d3cb1ba": "Wątek na innym komputerze",
   "2a69e5a7c987613a": "Korzystanie z komputera",
   "cade4b3919fbf44c": "Wykonaj JavaScript",
   "406c5498b85143cb": ["Umiejętność: ", ["name"]],
@@ -6360,7 +6360,7 @@
   "2b4bba10fa47d233": "Ścieżka",
   "f9c26ab7f31b864b": "Wątek",
   "c14ef1651db95d7f": "Otwórz wątek",
-  "9387a8d2fa579d7d": "Maszyna",
+  "9387a8d2fa579d7d": "Komputer",
   "4430660a0919afca": "Umiejętność",
   "43fd78982dfdb01f": "Opis",
   "0b63f56d3b1ca80b": "Dla tej umiejętności nie ma dostępnego opisu.",
@@ -6413,10 +6413,10 @@
       "count",
       "plural",
       {
-        "few": [["titles"], " są na innej maszynie."],
-        "many": [["titles"], " jest na innej maszynie."],
-        "one": [["titles"], " jest na innej maszynie."],
-        "other": [["titles"], " jest na innej maszynie."]
+        "few": [["titles"], " są na innym komputerze."],
+        "many": [["titles"], " jest na innym komputerze."],
+        "one": [["titles"], " jest na innym komputerze."],
+        "other": [["titles"], " jest na innym komputerze."]
       }
     ]
   ],
@@ -6488,7 +6488,7 @@
   "8f4c4946ba647529": ["Wysyłka '", ["name"], "' nie powiodła się (", ["status"], ")."],
   "6d25f6996ff2f18f": ["Wysyłka '", ["name"], "' nie powiodła się."],
   "055a764864a0650a": "Noli zaczął od nowa na tym urządzeniu",
-  "5607c4f09eae5be9": "Noli nie mógł odczytać danych zapisanych na tym urządzeniu, więc je usunął i zaczął od nowa. Twoje czaty wrócą z maszyn, gdy ponownie się połączą. Niewysłane wersje robocze i wiadomości zostały utracone.",
+  "5607c4f09eae5be9": "Noli nie mógł odczytać danych zapisanych na tym urządzeniu, więc je usunął i zaczął od nowa. Twoje czaty wrócą z komputerów, gdy ponownie się połączą. Niewysłane wersje robocze i wiadomości zostały utracone.",
   "35325225704f953e": "Ponów albo usuń załącznik, którego wysyłka się nie powiodła",
   "730db67b8fa5c1ac": [["label"], " · niedostępne"],
   "79da500ca91c35a5": ["Usuń elementy kontekstu, aż będzie ich co najwyżej ", ["max"], "."],
@@ -7864,10 +7864,10 @@
       "count",
       "plural",
       {
-        "few": [["count"], " maszyny wymagają uwagi"],
-        "many": [["count"], " maszyn wymaga uwagi"],
-        "one": [["count"], " maszyna wymaga uwagi"],
-        "other": [["count"], " maszyny wymagają uwagi"]
+        "few": [["count"], " komputery wymagają uwagi"],
+        "many": [["count"], " komputerów wymaga uwagi"],
+        "one": [["count"], " komputer wymaga uwagi"],
+        "other": [["count"], " komputery wymagają uwagi"]
       }
     ]
   ],
@@ -7876,10 +7876,10 @@
       "count",
       "plural",
       {
-        "few": [["count"], " maszyny mają mało pamięci"],
-        "many": [["count"], " maszyn ma mało pamięci"],
-        "one": [["count"], " maszyna ma mało pamięci"],
-        "other": [["count"], " maszyny mają mało pamięci"]
+        "few": [["count"], " komputery mają mało pamięci"],
+        "many": [["count"], " komputerów ma mało pamięci"],
+        "one": [["count"], " komputer ma mało pamięci"],
+        "other": [["count"], " komputery mają mało pamięci"]
       }
     ]
   ],
@@ -7888,8 +7888,8 @@
       "count",
       "plural",
       {
-        "one": ["Na ", ["count"], " maszynie prawie brak miejsca na dysku"],
-        "other": ["Na ", ["count"], " maszynach prawie brak miejsca na dysku"]
+        "one": ["Na ", ["count"], " komputerze prawie brak miejsca na dysku"],
+        "other": ["Na ", ["count"], " komputerach prawie brak miejsca na dysku"]
       }
     ]
   ],
@@ -7898,10 +7898,10 @@
       "count",
       "plural",
       {
-        "few": [["count"], " maszyny są przeciążone"],
-        "many": [["count"], " maszyn jest przeciążonych"],
-        "one": [["count"], " maszyna jest przeciążona"],
-        "other": [["count"], " maszyny są przeciążone"]
+        "few": [["count"], " komputery są przeciążone"],
+        "many": [["count"], " komputerów jest przeciążonych"],
+        "one": [["count"], " komputer jest przeciążony"],
+        "other": [["count"], " komputery są przeciążone"]
       }
     ]
   ],
@@ -7909,7 +7909,7 @@
   "17cd422cc04c96ad": [["name"], " ma mało pamięci"],
   "73c1c19ec2b2398d": "Prawie brak miejsca na dysku",
   "ac73cf5a2fe2e009": ["Na ", ["name"], " prawie brak miejsca na dysku"],
-  "d931ea4a823c5243": "Maszyna przeciążona",
+  "d931ea4a823c5243": "Komputer przeciążony",
   "20de429f218cecde": [["name"], " jest przeciążona"],
   "cc68f10e6c5a1150": "Agenci ciągle czekają, aż system zwolni pamięć, więc mogą przestać odpowiadać. Zatrzymanie największego agenta pomoże pozostałym.",
   "86bfd4007360f1b2": "Gdy dysk się zapełni, agenci przestaną działać. Usuń niepotrzebne worktree.",
@@ -8365,7 +8365,7 @@
   "6c6f3fe0e66aed59": "Użycie",
   "9a9813c9ac981d18": "Triage zgłoszenia",
   "6c4164f24180e0ec": ["Na ", ["environment"]],
-  "c994fd04f92ed6ed": "Na tej maszynie",
+  "c994fd04f92ed6ed": "Na tym komputerze",
   "abd95723403df0ca": ["Nowy wątek w ", ["project"]],
   "8253bf01dd74b3f5": "Przejdź do pliku",
   "ee4d104c54e60bd3": "Agenci",
@@ -10755,7 +10755,7 @@
   "8ba15fd303692673": "Zapisz nazwę projektu",
   "5e8486b4fd70d886": "Organizuj",
   "afe1ac560807e2bf": "Przypnij",
-  "deb41defe99b5896": "Połącz każdą maszynę z tym projektem, aby to zmienić.",
+  "deb41defe99b5896": "Połącz każdy komputer z tym projektem, aby to zmienić.",
   "d2c450be66287f70": "Przypięte projekty pojawiają się pierwsze w listach wyboru projektów.",
   "631cdfb02e12bd33": "Odarchiwizuj projekt",
   "d0d71d3cd006e0d1": "Zarchiwizuj projekt",
@@ -10765,7 +10765,7 @@
   "9d1ed461ed54d833": ["Repozytoria · ", ["environment"]],
   "fbc4eeaff3065c7c": "Niebezpieczeństwo",
   "728196a992e71c49": "Usuń ten projekt wszędzie",
-  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranej maszyny i ich wątki. Inne maszyny i pliki na dysku pozostają nietknięte.",
+  "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranego komputera i ich wątki. Inne komputery i pliki na dysku pozostają nietknięte.",
   "d99a4e78be52f928": [
     [
       "count",
@@ -10774,17 +10774,17 @@
         "few": [
           "Usuwa wszystkie ",
           ["count"],
-          " wpisy checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
+          " wpisy checkoutów i ich wątki na każdym komputerze. Pliki na dysku pozostają nietknięte."
         ],
         "many": [
           "Usuwa wszystkie ",
           ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
+          " wpisów checkoutów i ich wątki na każdym komputerze. Pliki na dysku pozostają nietknięte."
         ],
         "other": [
           "Usuwa wszystkie ",
           ["count"],
-          " wpisów checkoutów i ich wątki na każdej maszynie. Pliki na dysku pozostają nietknięte."
+          " wpisów checkoutów i ich wątki na każdym komputerze. Pliki na dysku pozostają nietknięte."
         ]
       }
     ]
@@ -11395,7 +11395,7 @@
   "f81ccbe647d96254": "zresetuj tożsamość",
   "b7fb5519c4fee282": "zdalny",
   "90e1ef609e516583": "powiązane środowiska",
-  "a9030c9eba6d00fd": "połącz maszynę",
+  "a9030c9eba6d00fd": "połącz komputer",
   "1eeeba74738311e6": "pokaż wykorzystane limity",
   "c574c9ec59fa6145": "limity użycia",
   "772245fdd12318ab": "paski użycia",
@@ -11718,7 +11718,7 @@
     },
     ")."
   ],
-  "a2bf0a2fd737c8ab": "Odpowiadanie na żądania Dockera wymaga dostępu do terminala na tej maszynie.",
+  "a2bf0a2fd737c8ab": "Odpowiadanie na żądania Dockera wymaga dostępu do terminala na tym komputerze.",
   "0ced932c4cb4e668": ["Wybierz środowisko, ", ["label"], ", Offline"],
   "bfb9a8421ee70d25": ["Wybierz środowisko, ", ["label"], ", Połączono"],
   "df5fdc7a4d8c2be3": [
@@ -11739,7 +11739,7 @@
   "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
   "eb1ec0903b8ed338": "Ten komputer nie ma powiązanych komputerów.",
   "e2037b82572fb3c6": "Przenosi się z rozmową i kodem, łącznie z niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
-  "4a60f0faf05b4ef1": "Maszyna",
+  "4a60f0faf05b4ef1": "Komputer",
   "172369da3b8a662e": "Jeszcze niepowiązany",
   "fa7fa5a118f4a138": [
     "Ten komputer nie jest jeszcze powiązany z komputerem ",
@@ -11747,7 +11747,7 @@
     ". Przeniesienie wątku najpierw je powiąże, przez Noli Mesh. Wybierz, co agenci tutaj mogą tam robić."
   ],
   "522b0a03d2b2eae6": "Co agenci tutaj mogą robić tam",
-  "0f07629ec19e8b16": "Na tej maszynie nie ma dostępnego projektu.",
+  "0f07629ec19e8b16": "Na tym komputerze nie ma dostępnego projektu.",
   "5876a5055aedbd50": "Powiąż i przenieś",
   "f857fb59247dda45": "Przenieść ten wątek na inny komputer?",
   "6b2743e5e1d65c18": "Tylko osoba, która może uruchamiać agentów na tym komputerze, może go przenieść lub odmówić.",
@@ -11757,12 +11757,12 @@
   "cbb0ab0547a749c5": "Tylko do odczytu",
   "9240bd2df689ab30": "Odczyt projektów i wątków. Nie może uruchamiać, wysyłać wiadomości ani zmieniać czegokolwiek.",
   "eb9eb07b4eb02934": "tym komputerze",
-  "a6acbdd310cb0a6e": "Połącz maszynę z tym środowiskiem",
+  "a6acbdd310cb0a6e": "Połącz komputer z tym środowiskiem",
   "3b9e74970ae903b3": ["Połącz ", ["target"], " z tym środowiskiem"],
-  "6f9afd26b0a99540": "Wybierz maszynę…",
+  "6f9afd26b0a99540": "Wybierz komputer…",
   "426f839dd0edd25a": "Przejrzyj połączenie…",
   "5dd5998c57655c2e": "Odrzuć",
-  "d6ea3e6e3cae3dbb": "Połącz maszynę",
+  "d6ea3e6e3cae3dbb": "Połącz komputer",
   "9244ee7f89e09a0a": ["Połącz ", ["targetName"]],
   "39b198b273068df8": "Łączenie…",
   "27c5912abdd81aef": "Użyj tego połączenia",
@@ -11784,7 +11784,7 @@
     },
     ": tylko sesja na tym komputerze może go powiązać."
   ],
-  "a5df4321e1820773": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
+  "a5df4321e1820773": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tego komputera, gdzie można odwołać ten dostęp.",
   "147e967ce2948a2f": "Żaden inny komputer nie jest sparowany z tym urządzeniem. Najpierw sparuj jeden przez Noli Mesh.",
   "b45e9badadee2740": [
     "To środowisko jest już połączone z ",
@@ -12472,12 +12472,12 @@
   "0470729a34dd357e": [
     "Zajmuje ",
     ["usage"],
-    ", gdy tej maszynie brakuje pamięci. Zatrzymanie go pomoże pozostałym."
+    ", gdy temu komputerowi brakuje pamięci. Zatrzymanie go pomoże pozostałym."
   ],
   "1b5ae1eb8c0df5a5": [
     "Zajmuje ",
     ["usage"],
-    ", gdy ta maszyna jest przeciążona. Zatrzymanie go pomoże pozostałym."
+    ", gdy ten komputer jest przeciążony. Zatrzymanie go pomoże pozostałym."
   ],
   "895fa5806e9d7771": ["Dźwięk · ", ["size"]],
   "b25c8e5689b78802": "Dźwięk",
@@ -12791,7 +12791,7 @@
   "7b40332712128cb9": "worktree",
   "a61622d82b10ffb3": "zdalna",
   "547a3a91cd5fb1ea": "domyślna",
-  "f7f2709e6c390635": "Nie udało się przełączyć maszyny",
+  "f7f2709e6c390635": "Nie udało się przełączyć komputera",
   "432b9348e3be0d06": "Serwer nie mógł przygotować triage.",
   "46215f972e430c49": "Gość",
   "d709f5b9ca38b7d9": "Wysyłanie…",
@@ -13193,10 +13193,10 @@
   "b90e87f4b7125237": "Szczegóły",
   "6f4b0e797341e214": "Konfiguracja w tle",
   "5d3ec9d6b326fe06": "Nie udało się uruchomić triage",
-  "38f9abb166d8185b": [["message"], " Uruchom ", ["command"], " w terminalu na tej maszynie."],
+  "38f9abb166d8185b": [["message"], " Uruchom ", ["command"], " w terminalu na tym komputerze."],
   "53aa3165c34a2082": "Kopiuj polecenie",
   "96e3b0357ff09b65": ["Wpisz ", ["command"], " zamiast tego."],
-  "6e01e12de3f3f856": "Ta maszyna nie może uruchamiać wątków bez projektu.",
+  "6e01e12de3f3f856": "Ten komputer nie może uruchamiać wątków bez projektu.",
   "94a98eaedcb11fe4": "Serwer nie mógł tego przygotować.",
   "bd3eb121e41826a9": "Nie udało się załadować szkiców.",
   "2fb50136186574af": "Triage",
@@ -13846,7 +13846,7 @@
   "44ee1be42114cad0": ["Użyj ", ["prefix"], ", po którym nastąpi ID zgłoszenia i krótki opis."],
   "2bc57a197d6e6d26": "Dołącz instrukcje do prompta nazewnictwa.",
   "e476c7992bc7bd3e": "Odzyskaj miejsce w bazie danych",
-  "60edca873aeab5aa": "Te bazy danych wciąż zajmują miejsce zwolnione przez czyszczenie historii. Uruchom polecenie na każdej maszynie, aby je odzyskać. Uruchamia ono ponownie usługę w tle. Najpierw zamknij aplikację desktopową, jeśli to ona hostuje to środowisko.",
+  "60edca873aeab5aa": "Te bazy danych wciąż zajmują miejsce zwolnione przez czyszczenie historii. Uruchom polecenie na każdym komputerze, aby je odzyskać. Uruchamia ono ponownie usługę w tle. Najpierw zamknij aplikację desktopową, jeśli to ona hostuje to środowisko.",
   "4bc26e3e2f357d11": [["size"], " GiB"],
   "288deff2475e5b17": ["Trackery zgłoszeń · ", ["environment"]],
   "a7c420e54506ca34": "Trackery zgłoszeń",

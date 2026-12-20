@@ -62,6 +62,8 @@ jobs:
       - run: pnpm check:writers
       # Every message in the source has its key in all 11 catalogs (issue #158).
       - run: pnpm check:i18n
+      # What each catalog still shows in English; a report, not a gate.
+      - run: pnpm report:i18n
       - run: pnpm typecheck
       - run: pnpm lint
 
