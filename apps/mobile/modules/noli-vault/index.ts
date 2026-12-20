@@ -24,6 +24,13 @@ export interface NoliVaultModule {
    * `ready` fails to open.
    */
   prepareCache(directory: string, database: string, attachments: string): Promise<CacheState>;
+  /**
+   * Erases the cache in `directory` at the user's request, after it stayed closed: its keys
+   * first, then the database and attachment files. Rejects (`ERR_CACHE_RESET`) when the keys could
+   * not be removed, so nothing was erased, or a file could not be. The next `prepareCache` starts
+   * empty.
+   */
+  resetCache(directory: string, database: string, attachments: string): Promise<void>;
   /** Seals `bytes` into the attachment file `name`, replacing it unless `append`. */
   sealedWrite(name: string, bytes: Uint8Array, append: boolean): Promise<void>;
   /** The plaintext of the attachment file `name`. */
@@ -43,6 +50,7 @@ export const VAULT_ERRORS = {
   path: "ERR_VAULT_PATH",
   unreadable: "ERR_SEALED_FILE_UNREADABLE",
   io: "ERR_SEALED_FILE_IO",
+  reset: "ERR_CACHE_RESET",
 } as const;
 
 let native: NoliVaultModule | null = null;

@@ -121,6 +121,28 @@ class CacheVault(
         }
     }
 
+    /**
+     * Erases the cache because the user asked to, after it stayed closed: its
+     * keys first (a failing Keystore erases nothing and throws), then the
+     * database and the attachment files. The next [prepare] starts empty under
+     * new keys. Nothing else is touched: the Mesh identity and the paired
+     * machines live in other stores.
+     */
+    fun reset(
+        directory: File,
+        name: String,
+        folder: String,
+    ) {
+        synchronized(lock) {
+            if (!isPlainName(name) || !isPlainName(folder) || !directory.isAbsolute) {
+                throw InvalidPath("$directory, $name, $folder")
+            }
+            refuse(Outcome.Unavailable)
+            keyStore.delete()
+            erase(File(directory, name), File(directory, folder))
+        }
+    }
+
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
     private fun prepareLocked(
         directory: File,

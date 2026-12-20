@@ -38,6 +38,25 @@ class NoliVaultModule : Module() {
                 encode(outcome)
             }
 
+            // Erases the cache at the user's request: its keys, then the database and attachment files.
+            // Rejects if the keys could not be removed (then nothing was erased) or a file could not be.
+            AsyncFunction("resetCache") { directory: String, database: String, attachments: String ->
+                val uri = Uri.parse(directory)
+                val path = uri.path
+                if (uri.scheme != "file" || path == null) throw InvalidVaultPathException(directory)
+                try {
+                    CacheVault.product(context).reset(File(path), database, attachments)
+                } catch (
+                    @Suppress("SwallowedException") error: CacheVault.InvalidPath,
+                ) {
+                    throw InvalidVaultPathException("$database, $attachments")
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") error: Exception,
+                ) {
+                    throw CacheResetException()
+                }
+            }
+
             AsyncFunction("sealedWrite") { name: String, bytes: ByteArray, append: Boolean ->
                 vaultCall(name) { CacheVault.product(context).sealedWrite(name, bytes, append) }
             }
@@ -117,6 +136,8 @@ class NoliVaultModule : Module() {
             }
     }
 }
+
+class CacheResetException : CodedException("ERR_CACHE_RESET", "The cache could not be reset.", null)
 
 class InvalidVaultPathException(
     value: String,

@@ -161,6 +161,31 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: database.path))
     }
 
+    // MARK: - Reset at the user's request
+
+    func testResetErasesTheKeysAndTheCacheThenStartsEmpty() throws {
+        try seed()
+        try vault.reset(directory: directory, database: "noli-cache.db", attachments: "attachments")
+        XCTAssertNil(store.stored, "the cache keys were kept")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: database.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), [])
+        // Nothing left to report: a fresh, empty cache under new keys.
+        XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: nil))
+        XCTAssertNotEqual(rowCount(), 0, "rows of the old cache survived")
+    }
+
+    func testResetErasesNothingWhenTheKeysCannotBeRemoved() throws {
+        try seed()
+        let keys = store.stored
+        store.failing = true
+        XCTAssertThrowsError(
+            try vault.reset(directory: directory, database: "noli-cache.db", attachments: "attachments")
+        )
+        XCTAssertEqual(store.stored, keys)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: database.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), ["1.bin"])
+    }
+
     // MARK: - Restore, reinstall and migration
 
     func testRestoredCacheWithoutItsKeyStartsEmpty() throws {

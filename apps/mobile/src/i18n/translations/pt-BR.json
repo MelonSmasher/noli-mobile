@@ -13162,5 +13162,14 @@
   "729aee320c60dae6": "Ocultar todas",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "d94cfdba233c0d29": "O Noli não conseguiu iniciar",
+  "510df06912ff4c48": "Algo deu errado ao carregar o Noli. Feche o Noli e abra-o novamente.",
+  "295a8c260c2a518d": "Redefinir os dados locais?",
+  "8a884fa114917cb6": "Isso apaga deste dispositivo os chats em cache, os rascunhos e mensagens não enviados e as configurações. As máquinas pareadas e a identidade Mesh deste dispositivo são mantidas, e nada muda nas suas máquinas.",
+  "2e919d8ef7102247": "O Noli não conseguiu redefinir os dados. Feche o Noli e abra-o novamente.",
+  "eff6c2e2d7f6bf9d": "O Noli redefiniu os dados. Feche o Noli e abra-o novamente para continuar.",
+  "c2707858c3314f8d": "O Noli redefiniu os dados e está abrindo-os novamente.",
+  "1aac222c9e6eb9a5": "Redefinindo…",
+  "cb50f0766902ed16": "Redefinir dados locais"
 }

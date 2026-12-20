@@ -12,6 +12,7 @@ import {
   type StorageOpening,
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
+import { type LocalDataReset, resetThenRetry } from "./localDataReset";
 import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
@@ -49,8 +50,12 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   return { state: "ready", storage: { database, discarded, sealedDirectoryUri } };
 }
 
+/** The gate's retry listeners, for a reset to run one at once. */
+const retryNow = new Set<() => void>();
+/** Whether the gate stopped for good this launch: only a relaunch can open storage then. */
+let gateStopped = false;
+
 function nativeSteps(): StorageGateSteps<OpenedStorage> {
-  let asked = false;
   return {
     waitForProtectedData,
     whenBackstopHolds: whenStorageProtected,
@@ -61,29 +66,19 @@ function nativeSteps(): StorageGateSteps<OpenedStorage> {
       const foreground = AppState.addEventListener("change", (state) => {
         if (state === "active") listener();
       });
+      retryNow.add(listener);
       return {
         remove: () => {
           unlock.remove();
           foreground.remove();
+          retryNow.delete(listener);
         },
       };
     },
-    onStuck: () => {
-      if (asked) return;
-      asked = true;
-      // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
-      // until then, or a relaunch, the launch root shows the same words once the alert is gone.
-      markStorageStuck();
-      // The system alert, not the app's Dialog: its host mounts with the app, after the gate.
-      Alert.alert(
-        m(msg("Noli can’t open its data")),
-        m(
-          msg(
-            "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
-          ),
-        ),
-      );
-    },
+    // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
+    // until then the launch root shows a still screen, in the device's language, that says so
+    // and offers to reset the local data (StorageStuckScreen).
+    onStuck: markStorageStuck,
     warn: (message, cause) => console.warn(message, cause),
   };
 }
@@ -99,8 +94,28 @@ export function bootStorage(): Promise<void> {
   });
   return storageGate.start(steps).catch((cause: unknown) => {
     // A step threw where it should only have waited: storage stays closed, and the user is told.
+    gateStopped = true;
     steps.warn("[storage] the storage gate stopped", cause);
     steps.onStuck();
+  });
+}
+
+/**
+ * Erases what storage that stays closed holds, at the user's confirmed request: the vault's keys,
+ * then the encrypted database (cached chats, drafts, the outbox, settings) and the sealed files.
+ * The Mesh identity and the paired machines are other stores, and stay. Then the gate tries again.
+ */
+export function resetLocalData(): Promise<LocalDataReset> {
+  return resetThenRetry({
+    resetCache: async () => {
+      const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
+      await noliVault().resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+    },
+    gateStopped: () => gateStopped,
+    retry: () => {
+      for (const listener of retryNow) listener();
+    },
+    warn: (message, cause) => console.warn(message, cause),
   });
 }
 

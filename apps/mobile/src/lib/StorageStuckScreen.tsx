@@ -1,42 +1,82 @@
-import { msg } from "gt-react-native";
-import { ScrollView, StyleSheet, Text, useColorScheme } from "react-native";
+import { msg, useMessages } from "gt-react-native";
+import { useState } from "react";
+import { Alert, Pressable, StyleSheet, Text, useColorScheme } from "react-native";
 
-import { m } from "../i18n/messages";
+import { resetLocalData } from "./bootStorage";
+import type { LocalDataReset } from "./localDataReset";
+import { StillScreen, stillColors } from "./StillScreen";
+import { resetConfirmation, stuckScreenState } from "./stuckScreen";
 
 /**
- * Shown when storage stays closed for this launch: nothing that reads storage has loaded, so this
- * screen uses plain React Native and the system's colours. It says what the alert said, and stays.
+ * Shown when storage stays closed for this launch. It says so, and offers a way out when a
+ * relaunch can't help (a key that will never load again): resetting the local data, confirmed,
+ * with what goes and what stays said plainly. Mounted inside DeviceLanguage (index.ts).
  */
 export function StorageStuckScreen() {
-  const dark = useColorScheme() === "dark";
-  const colors = dark ? DARK : LIGHT;
+  const m = useMessages();
+  const colors = stillColors(useColorScheme() === "dark");
+  const [resetting, setResetting] = useState(false);
+  const [outcome, setOutcome] = useState<LocalDataReset | null>(null);
+
+  const confirmReset = () => {
+    const confirmation = resetConfirmation(m);
+    Alert.alert(confirmation.title, confirmation.body, [
+      { text: m(msg("Cancel")), style: "cancel" },
+      {
+        text: m(msg("Reset")),
+        style: "destructive",
+        onPress: () => {
+          setResetting(true);
+          void resetLocalData().then((result) => {
+            setResetting(false);
+            setOutcome(result);
+          });
+        },
+      },
+    ]);
+  };
+
+  const { offersReset, note } = stuckScreenState(outcome, m);
+
   return (
-    // Scrolls, so the whole message stays reachable at large text sizes.
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.screen}
+    <StillScreen
       testID="storage-stuck"
+      title={m(msg("Noli can’t open its data"))}
+      body={m(
+        msg(
+          "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
+        ),
+      )}
     >
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.title }]}>
-        {m(msg("Noli can’t open its data"))}
-      </Text>
-      <Text style={[styles.body, { color: colors.body }]}>
-        {m(
-          msg(
-            "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
-          ),
-        )}
-      </Text>
-    </ScrollView>
+      {offersReset ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: resetting }}
+          disabled={resetting}
+          onPress={confirmReset}
+          style={({ pressed }) => [styles.action, { opacity: pressed || resetting ? 0.5 : 1 }]}
+          testID="storage-stuck-reset"
+        >
+          <Text style={[styles.actionText, { color: colors.action }]}>
+            {resetting ? m(msg("Resetting…")) : m(msg("Reset local data"))}
+          </Text>
+        </Pressable>
+      ) : null}
+      {note === null ? null : (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.note, { color: colors.muted }]}
+          testID="storage-stuck-note"
+        >
+          {note}
+        </Text>
+      )}
+    </StillScreen>
   );
 }
 
-// The splash screen's canvas (app.config.ts), so nothing jumps when it fades.
-const LIGHT = { background: "#f5f5f2", title: "#1c1c1e", body: "#5c5c60" };
-const DARK = { background: "#1d2021", title: "#f2f2f4", body: "#a4a4aa" };
-
 const styles = StyleSheet.create({
-  screen: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
-  title: { fontSize: 20, fontWeight: "600", textAlign: "center" },
-  body: { fontSize: 16, lineHeight: 22, textAlign: "center", maxWidth: 420 },
+  action: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
+  actionText: { fontSize: 16, fontWeight: "600", textAlign: "center" },
+  note: { fontSize: 15, lineHeight: 21, textAlign: "center", maxWidth: 420 },
 });

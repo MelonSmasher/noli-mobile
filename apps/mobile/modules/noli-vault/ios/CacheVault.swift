@@ -63,6 +63,29 @@ final class CacheVault: @unchecked Sendable {
         }
     }
 
+    /// Erases the cache because the user asked to, after it stayed closed:
+    /// its keys first (a failing Keychain erases nothing and throws), then the
+    /// database and the attachment files. The next `prepare` starts empty under
+    /// new keys. Nothing else is touched: the Mesh identity and the paired
+    /// machines live in other stores.
+    func reset(directory: URL, database name: String, attachments folder: String) throws {
+        try lock.withLock {
+            guard Self.isPlainName(name), Self.isPlainName(folder), directory.isFileURL else {
+                throw VaultFailure.invalidPath
+            }
+            _ = refuse(.unavailable)
+            do {
+                try keyStore.delete()
+            } catch {
+                throw VaultFailure.storage
+            }
+            try Self.erase(
+                database: directory.appendingPathComponent(name, isDirectory: false),
+                attachments: directory.appendingPathComponent(folder, isDirectory: true)
+            )
+        }
+    }
+
     func sealedWrite(name: String, bytes: Data, append: Bool) throws {
         let (url, key) = try sealedTarget(name)
         try SealedFile.write(url, bytes, append: append, key: key)

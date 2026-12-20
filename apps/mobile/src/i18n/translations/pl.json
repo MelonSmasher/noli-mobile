@@ -14268,5 +14268,14 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
+  "d94cfdba233c0d29": "Nie udało się uruchomić Noli",
+  "510df06912ff4c48": "Podczas ładowania Noli coś poszło nie tak. Zamknij Noli i otwórz je ponownie.",
+  "295a8c260c2a518d": "Zresetować dane lokalne?",
+  "8a884fa114917cb6": "To usunie z tego urządzenia zapisane w pamięci podręcznej czaty, niewysłane szkice i wiadomości oraz ustawienia. Sparowane maszyny i tożsamość Mesh tego urządzenia zostaną zachowane, a na Twoich maszynach nic się nie zmieni.",
+  "2e919d8ef7102247": "Noli nie udało się zresetować danych. Zamknij Noli i otwórz je ponownie.",
+  "eff6c2e2d7f6bf9d": "Noli zresetowało dane. Aby kontynuować, zamknij Noli i otwórz je ponownie.",
+  "c2707858c3314f8d": "Noli zresetowało dane i otwiera je ponownie.",
+  "1aac222c9e6eb9a5": "Resetowanie…",
+  "cb50f0766902ed16": "Zresetuj dane lokalne"
 }
