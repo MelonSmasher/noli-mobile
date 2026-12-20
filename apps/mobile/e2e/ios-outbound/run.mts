@@ -449,47 +449,91 @@ function clean(): string | null {
     encoding: "utf8",
     timeout: 30_000,
   });
-  // Gone only when the file is known not to be there: a file that can't be seen may still be.
+  return confirmGone(result.status, result.error?.message ?? result.stderr.trim());
+}
+/** The capture is gone only if clean succeeded and the file is known not to be there. */
+function confirmGone(status: number | null, said: string): string | null {
   let gone = false;
   try {
     NodeFS.lstatSync(CAPTURED);
   } catch (error) {
     gone = (error as NodeJS.ErrnoException).code === "ENOENT";
   }
-  if (result.status !== 0 || !gone) {
-    return `the capture ${CAPTURED} may still be there (clean: ${result.error?.message ?? (result.stderr.trim() || `exit ${result.status}`)}): delete it with sudo -n ${WRAPPER} clean ${CAPTURE}`;
+  if (status !== 0 || !gone) {
+    return `the capture ${CAPTURED} may still be there (clean: ${said || `exit ${status}`}): delete it with sudo -n ${WRAPPER} clean ${CAPTURE}`;
   }
   return null;
+}
+/**
+ * The wrapper, in a process group of its own: a second Ctrl-C at the terminal reaches only this
+ * script, which ignores it, never a stop or a clean halfway through.
+ */
+function wrapper(action: "stop" | "clean"): Promise<{ status: number | null; said: string }> {
+  return new Promise((resolve) => {
+    const child = NodeChildProcess.spawn("sudo", ["-n", WRAPPER, action, CAPTURE], {
+      detached: true,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let said = "";
+    child.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
+    const timer = setTimeout(() => child.kill(), 30_000);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ status: null, said: error.message });
+    });
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      resolve({ status, said: said.trim() });
+    });
+  });
 }
 
 /** How many packets tcpdump says the kernel dropped, from the wrapper's log; null if it doesn't say. */
 function dropped(): number | null {
   try {
     const log = NodeFS.readFileSync(CAPTURED.replace(/\.pcapng$/, ".log"), "utf8");
-    const match = /(\d+) packets? dropped by kernel/.exec(log);
-    return match === null ? null : Number(match[1]);
+    // The kernel's count must be there; any count dropped by anything else adds to it.
+    if (!/\d+ packets? dropped by kernel/.test(log)) return null;
+    return [...log.matchAll(/(\d+) packets? dropped by \w+/g)].reduce(
+      (sum, match) => sum + Number(match[1]),
+      0,
+    );
   } catch {
     return null;
   }
 }
 let interrupted = false;
+let starting: Promise<string> | null = null;
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
   ["SIGHUP", 129],
 ] as const) {
-  // The capture goes first, and a second signal can't skip it.
+  // One way out: no capture starts after this, one starting is waited for, and the capture is
+  // stopped and deleted before anything else, out of a second signal's reach.
   process.on(signal, () => {
     if (interrupted) return;
     interrupted = true;
-    console.error("interrupted: stopping and deleting the capture…");
     void (async () => {
+      await starting?.catch(() => "");
+      const said: string[] = [];
       if (capturing) {
-        await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000).catch(() => "");
+        const stopped = await wrapper("stop");
+        if (stopped.status !== 0) {
+          said.push(
+            `the capture didn't stop (${stopped.said || `exit ${stopped.status}`}): stop it with sudo -n ${WRAPPER} stop ${CAPTURE}`,
+          );
+        }
         capturing = false;
       }
-      const left = clean();
-      if (left !== null) console.error(left);
+      const cleaned = await wrapper("clean");
+      const left = confirmGone(cleaned.status, cleaned.said);
+      if (left !== null) said.push(left);
+      try {
+        console.error(["interrupted: the capture was stopped and deleted", ...said].join("\n"));
+      } catch {
+        // The terminal may be gone (SIGHUP).
+      }
       await cleanUp();
       process.exit(code);
     })();
@@ -518,9 +562,12 @@ try {
     if (wait > 600) throw new Error("the process watcher never finished its first looks");
     await sleep(500);
   }
-  // Set first: a start that times out after tcpdump began is still stopped.
+  // Never after an interrupt; set first, so a start that times out after tcpdump began is stopped.
+  if (interrupted) throw new Error("interrupted");
   capturing = true;
-  await run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
+  starting = run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
+  await starting;
+  if (interrupted) throw new Error("interrupted");
   // tcpdump takes a moment to open PKTAP: the control's pings go out more than once.
   await sleep(5_000);
   for (let ping = 0; ping < 3; ping += 1) {

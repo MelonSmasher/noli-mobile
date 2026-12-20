@@ -146,7 +146,11 @@ export function pktapPacketsFrom(
     if (party === null) continue;
     const key = connectionOf(packet);
     const spans = connections.get(key) ?? [];
-    const span = spans.find((candidate) => candidate.party === party);
+    // A sighting far from the last starts a span of its own: a reused tuple is another socket.
+    const span = spans.find(
+      (candidate) =>
+        candidate.party === party && packet.time <= candidate.to + CONNECTION_SLACK_SECONDS,
+    );
     if (span === undefined) spans.push({ party, from: packet.time, to: packet.time });
     else span.to = Math.max(span.to, packet.time);
     connections.set(key, spans);

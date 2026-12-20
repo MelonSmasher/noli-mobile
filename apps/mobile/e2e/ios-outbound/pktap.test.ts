@@ -210,6 +210,20 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
     ]);
   });
 
+  it("never stretches a connection's party across a long silence: a reused tuple is another socket", () => {
+    const at = (time: number, pid?: string): Fields =>
+      tcp({
+        "frame.time_epoch": String(time),
+        "tcp.flags.syn": "0",
+        "tcp.len": "100",
+        ...(pid === undefined ? {} : { "frame.darwin.process_info.pid": pid }),
+      });
+    // The app on this tuple at 0 s and 600 s; a packet naming no process at 300 s is no one's.
+    expect(read(at(0, "4100"), at(300), at(600, "4100")).map((packet) => packet.time)).toEqual([
+      0, 600,
+    ]);
+  });
+
   it("counts unreadable rows", () => {
     const { unreadable } = pktapPacketsFrom(
       ["not\ta\trow", row(tcp({ "ip.dsfield.dscp": "" }))].join("\n"),

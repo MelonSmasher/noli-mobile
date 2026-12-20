@@ -83,7 +83,7 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - The app opens a connection, in any phase, to a host not listed for that phase, or over a transport not listed for that host. Any UDP fails today, bar the port mapping requests above.
 - The app opens a connection nothing names, such as STUN or DERP to a bare address. Or its connection's address also answered for a host that isn't listed.
 - A connection keeps carrying data into a phase that doesn't list it.
-- The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's.
+- The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's. Its lookups count as DNS only on port 53: a DNS-shaped packet on any other port is judged as traffic.
 - The app reaches out outside every phase.
 - A phase ends too soon, or the app doesn't receive enough in it, from hosts listed for it, to have done its work.
 - The browser never loads the sign-in page: the session waits for its address with Chrome's "Connection is secure", and the capture must show at least 64 KB from it in the phase, far more than a handshake or an error page. Or the browser opens a connection in any other phase, which means something sent it there.
