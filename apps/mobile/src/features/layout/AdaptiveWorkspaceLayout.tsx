@@ -1136,8 +1136,10 @@ function AdaptiveWorkspaceLayoutContent(
                     : safeAreaInsets
                 }
               >
+                {/* No FAB over compact Settings: its pages hold their own actions, which it covered. */}
                 <AndroidHomeFabLayout
                   disabled={!(compactAndroidSettings || (layout.usesSplitView && workspacePage))}
+                  fabHidden={compactAndroidSettings}
                   sidebar={layout.usesSplitView}
                   paneWidth={layout.usesSplitView ? (layout.listPaneWidth ?? undefined) : undefined}
                   reserveSafeAreaBottom={

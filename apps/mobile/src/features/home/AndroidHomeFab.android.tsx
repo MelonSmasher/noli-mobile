@@ -8,6 +8,7 @@ import {
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollComposeButton } from "../../components/ScrollComposeButton.android";
 import {
+  androidHomeFabActive,
   androidHomeFabPosition,
   type AndroidHomeFabLayout as SharedAndroidHomeFabLayout,
 } from "./AndroidHomeFab.shared";
@@ -76,11 +77,14 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
   const suppressionContext = props.disabled ? parentAcquireSuppression : acquireSuppression;
 
   const active = !props.disabled;
-  const fabActive =
-    active &&
-    suppressedCount === 0 &&
-    (!props.sidebar || floatingTabsEnabled) &&
-    state.hasConnections;
+  const fabActive = androidHomeFabActive({
+    active,
+    fabHidden: props.fabHidden === true,
+    suppressed: suppressedCount > 0,
+    sidebar: props.sidebar === true,
+    floatingTabs: floatingTabsEnabled,
+    hasConnections: state.hasConnections,
+  });
   const showFab = fabActive && !keyboardVisible && floatingWidth !== null;
   const fabPosition = androidHomeFabPosition(insets.bottom, props.sidebar);
   const bottomClearance = floatingTabsEnabled
