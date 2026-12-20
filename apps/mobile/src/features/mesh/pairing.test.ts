@@ -6,6 +6,7 @@ import {
   flowStepOf,
   leftoverOf,
   nodeReady,
+  pairAgainTarget,
   pairingOutcomes,
   pairingOwnership,
   pairingStep,
@@ -157,6 +158,23 @@ describe("the machine picker", () => {
       [B, "studio", true],
       [C, "studio", true],
     ]);
+  });
+});
+
+describe("pairing a machine again", () => {
+  it("pairs the machine named, though it is paired, once it is online and nothing else runs", () => {
+    const paired = status({
+      servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }],
+      peers: [peer({ paired: true }), peer({ peer_id: "peer-b", instance_id: B, name: "laptop" })],
+    });
+    expect(pairAgainTarget(A, paired, false)).toBe("peer-a");
+    // Another command under way would refuse it as busy; it waits.
+    expect(pairAgainTarget(A, paired, true)).toBeNull();
+    // Offline, unknown, or no machine named: nothing yet.
+    const away = status({ peers: [peer({ paired: true, online: false })] });
+    expect(pairAgainTarget(A, away, false)).toBeNull();
+    expect(pairAgainTarget(C, paired, false)).toBeNull();
+    expect(pairAgainTarget(undefined, paired, false)).toBeNull();
   });
 });
 

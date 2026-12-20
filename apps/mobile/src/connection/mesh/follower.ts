@@ -319,6 +319,8 @@ export interface MeshFollower {
   readonly stored: SubscriptionRef.SubscriptionRef<ReadonlyArray<StoredMachine>>;
   /** Environments the stored record lists as being forgotten: a removal not finished yet. */
   readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
+  /** Machines that refused this phone (a denied verdict), stored or not: Settings offers Pair again. */
+  readonly denied: SubscriptionRef.SubscriptionRef<ReadonlySet<string>>;
   /**
    * Whether a machine is paired: stored (switched off counts), or reported by Mesh Core with no
    * registration yet. A retired environment alone does not count. Reads the stored machines first
@@ -392,6 +394,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
   const routes = yield* Ref.make<ReadonlyMap<string, MachineRoute>>(new Map());
+  /** Machines whose verdict is that they refused this phone, published for Settings. */
+  const denied = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set());
   const foreground = yield* Ref.make(false);
   /** The newest lifecycle epoch handled: an older event or snapshot is stale. */
   const epoch = yield* Ref.make(-1n);
@@ -632,8 +636,17 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const routeOf = (instanceId: string) =>
     Ref.get(routes).pipe(Effect.map((all) => all.get(instanceId) ?? EMPTY_ROUTE));
   const setRoute = (instanceId: string, change: (route: MachineRoute) => MachineRoute) =>
-    Ref.update(routes, (all) =>
+    Ref.updateAndGet(routes, (all) =>
       new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
+    ).pipe(
+      Effect.flatMap((all) => {
+        const now = [...all].filter(([, route]) => route.verdict?._tag === "denied");
+        return SubscriptionRef.update(denied, (before) =>
+          before.size === now.length && now.every(([id]) => before.has(id))
+            ? before
+            : new Set(now.map(([id]) => id)),
+        );
+      }),
     );
 
   /**
@@ -2779,6 +2792,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     pending,
     stored,
     forgetting,
+    denied,
     hasMachines,
   } satisfies MeshFollower;
 });

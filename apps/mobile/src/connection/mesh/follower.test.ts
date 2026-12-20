@@ -1169,6 +1169,35 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect(
+    "lists a machine that refused this device as denied, until it is asked again and grants",
+    () => {
+      let denying = true;
+      return run(
+        fake({
+          descriptor: () =>
+            denying
+              ? Promise.reject(nativeFailure("denied"))
+              : Promise.resolve(descriptor(envA, "Studio")),
+        }),
+        stored(),
+        ({ follower, changes }) =>
+          Effect.gen(function* () {
+            const refused = yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(A)),
+              Stream.runHead,
+            );
+            expect(Option.isSome(refused)).toBe(true);
+            // Paired again on the machine: asked again, it grants, and is no longer listed.
+            denying = false;
+            yield* follower.retryMachine(A);
+            yield* until(changes, `resume ${envA}`);
+            expect((yield* SubscriptionRef.get(follower.denied)).has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
   it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
     run(
       fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),

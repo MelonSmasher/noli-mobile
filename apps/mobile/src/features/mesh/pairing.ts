@@ -105,6 +105,22 @@ export interface PickerList {
   readonly discovered: readonly DiscoveredEntry[];
 }
 
+/**
+ * The peer a Pair again pairs now: the machine it names, paired or not (its pin is replaced on
+ * completion), once Mesh Core reports it online and no other command runs.
+ */
+export function pairAgainTarget(
+  instanceId: string | undefined,
+  status: NodeStatus,
+  busy: boolean,
+): string | null {
+  if (instanceId === undefined || busy) return null;
+  const peer = status.peers.find(
+    (candidate) => candidate.instance_id === instanceId && candidate.online,
+  );
+  return peer === undefined || peer.peer_id === "" ? null : peer.peer_id;
+}
+
 /** Paired machines, then the Noli machines discovery found, each by name. Keyed by instance id. */
 export function pickerList(status: NodeStatus): PickerList {
   const byName = (a: { readonly name: string }, b: { readonly name: string }) =>

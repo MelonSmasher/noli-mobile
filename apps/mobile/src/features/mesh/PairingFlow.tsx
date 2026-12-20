@@ -13,6 +13,7 @@ import { ScanPanel, type ScanState } from "./PairingCodeScanner";
 import {
   flowStepOf,
   leftoverOf,
+  pairAgainTarget,
   pairingOutcomes,
   pairingOwnership,
   pairingStep,
@@ -46,6 +47,11 @@ export interface PairingFlowProps {
    * with how the pairing ended, and `back` to go back to the list after all.
    */
   readonly onEndedDone?: (outcome: PairingOutcome, back: () => void) => void;
+  /**
+   * A paired machine that refused this phone, by instance id: paired again once it is online,
+   * once. Its pin is replaced on completion; what this phone keeps of it stays.
+   */
+  readonly again?: string;
 }
 
 /**
@@ -54,7 +60,7 @@ export interface PairingFlowProps {
  * of its own: the pairing sheet and the first-run frame each put it in theirs, as a run of
  * sections for a scroll view. Removing it cancels the pairings it left unfinished.
  */
-export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingFlowProps) {
+export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: PairingFlowProps) {
   const gt = useGT();
   const view = useNodeView();
   const commands = useMeshCommands();
@@ -158,6 +164,20 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingF
   useEffect(() => {
     if (foundPeer !== null) pairScanned(foundPeer);
   }, [foundPeer]);
+
+  // Pair again: the machine the row named, once, as soon as it is online and nothing else runs.
+  const [againStarted, setAgainStarted] = useState(false);
+  const againPeer =
+    step.step === "pick" && status !== null && !againStarted && scan.kind === "off"
+      ? pairAgainTarget(again, status, commands.busy !== null)
+      : null;
+  const pairAgain = useEffectEvent((peerId: string) => {
+    void pair(peerId, () => setAgainStarted(true));
+  });
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a Pair again row named once Mesh Core reports it online
+  useEffect(() => {
+    if (againPeer !== null) pairAgain(againPeer);
+  }, [againPeer]);
 
   return (
     <>
