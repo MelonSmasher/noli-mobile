@@ -1,9 +1,18 @@
 import type { ThreadStructureVisibleTurnItem } from "@noli/client-runtime/state/models";
 import { dockerLaneId, EnvironmentId, ProjectId, ThreadId, type DockerLane } from "@noli/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+
+import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  clearKeptDockerLanesEnvironment,
+  keptDockerLane,
+  keptDockerLanesAtom,
+  withKeptDockerLane,
+} from "./kept-docker-lanes";
 
 import {
   backgroundWorkSheetCovers,
+  shownDockerLane,
   threadDockerContainers,
   threadDockerLane,
   threadDockerResourcesQuery,
@@ -80,6 +89,51 @@ describe("the thread's Docker lane", () => {
     expect(threadDockerLane(null, threadId, projectId)).toBeNull();
     expect(threadDockerContainers(own).map((row) => row.name)).toEqual(["web", "db"]);
   });
+
+  it("shows the last lane seen until the stream answers again, then the stream's", () => {
+    const kept = lane([{ name: "web", state: "running" }]);
+    // Not watched, or watched again but not answered yet: the last lane stands in.
+    expect(shownDockerLane({ live: null, failed: false, kept, threadId, projectId })).toEqual({
+      lane: kept,
+      fresh: false,
+    });
+    // The stream answered: its lane, which is kept next; a lane gone since is gone.
+    const now = lane([{ name: "web", state: "exited" }]);
+    expect(
+      shownDockerLane({ live: { lanes: [now] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({
+      lane: now,
+      fresh: true,
+    });
+    expect(
+      shownDockerLane({ live: { lanes: [] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({
+      lane: null,
+      fresh: true,
+    });
+    // Only another thread's lane: this one has none now.
+    const other = { ...now, id: "thread:other" } as unknown as DockerLane;
+    expect(
+      shownDockerLane({ live: { lanes: [other] }, failed: false, kept, threadId, projectId }),
+    ).toEqual({ lane: null, fresh: true });
+    // Failed while reconnecting, with an earlier answer still held: that answer's lane.
+    expect(
+      shownDockerLane({ live: { lanes: [now] }, failed: true, kept, threadId, projectId }),
+    ).toEqual({ lane: now, fresh: true });
+    // The stream failed with nothing to show: no lane, rather than a stale one with no end, and
+    // the kept one is left for another view whose stream answers.
+    expect(shownDockerLane({ live: null, failed: true, kept, threadId, projectId })).toEqual({
+      lane: null,
+      fresh: false,
+    });
+    // Before the thread's shell loads, nothing, and nothing kept is touched.
+    for (const live of [null, { lanes: [now] }]) {
+      expect(shownDockerLane({ live, failed: false, kept, threadId, projectId: null })).toEqual({
+        lane: null,
+        fresh: false,
+      });
+    }
+  });
 });
 
 describe("the thread's Docker signals", () => {
@@ -110,5 +164,46 @@ describe("the thread's Docker signals", () => {
     expect(has(0, { ...quiet, waiting: 1 }, "r")).toBe(true);
     expect(has(0, refused, "r")).toBe(false);
     expect(has(0, refused, "old")).toBe(true);
+  });
+});
+
+describe("kept Docker lanes", () => {
+  const keptEnv = environmentId;
+  const keptLane = lane([{ name: "web", state: "running" }]);
+  afterEach(() => appAtomRegistry.set(keptDockerLanesAtom, new Map()));
+
+  it("records a thread's keptLane, keeps the same map for no change, and drops a keptLane gone", () => {
+    const kept = withKeptDockerLane(new Map(), keptEnv, threadId, keptLane);
+    expect(keptDockerLane(kept, keptEnv, threadId)).toBe(keptLane);
+    expect(withKeptDockerLane(kept, keptEnv, threadId, keptLane)).toBe(kept);
+    const dropped = withKeptDockerLane(kept, keptEnv, threadId, null);
+    expect(keptDockerLane(dropped, keptEnv, threadId)).toBeNull();
+    expect(dropped.has(keptEnv)).toBe(false);
+  });
+
+  it("keeps machines apart, whatever their ids contain", () => {
+    // Ids that a joined key would confuse: ("a", "b\0c") and ("a\0b", "c").
+    const kept = withKeptDockerLane(
+      new Map(),
+      EnvironmentId.make("a"),
+      ThreadId.make("b\u0000c"),
+      keptLane,
+    );
+    expect(keptDockerLane(kept, EnvironmentId.make("a\u0000b"), ThreadId.make("c"))).toBeNull();
+  });
+
+  it("forgets only the forgotten machine's lanes, even one whose id starts the same", () => {
+    const other = EnvironmentId.make("env-2");
+    appAtomRegistry.set(
+      keptDockerLanesAtom,
+      withKeptDockerLane(
+        withKeptDockerLane(new Map(), keptEnv, threadId, keptLane),
+        other,
+        threadId,
+        keptLane,
+      ),
+    );
+    clearKeptDockerLanesEnvironment(keptEnv);
+    expect([...appAtomRegistry.get(keptDockerLanesAtom).keys()]).toEqual([other]);
   });
 });

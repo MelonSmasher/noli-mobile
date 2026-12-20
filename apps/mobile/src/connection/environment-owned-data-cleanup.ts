@@ -3,6 +3,7 @@ import { clearIssueCommentDraftsEnvironment } from "@noli/client-runtime/state/i
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { clearKeptDockerLanesEnvironment } from "../features/threads/kept-docker-lanes";
 import { protectedDocuments } from "../persistence/protected-documents";
 import { appAtomRegistry } from "../state/atom-registry";
 import { clearThreadComposerErrorsForEnvironment } from "../state/thread-composer-error";
@@ -25,6 +26,7 @@ export const ownedDataCleanup = makeOwnedDataCleanup({
       clearIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
     "composer-errors": async (environmentId) =>
       clearThreadComposerErrorsForEnvironment(environmentId),
+    "docker-lanes": async (environmentId) => clearKeptDockerLanesEnvironment(environmentId),
     "triage-outbox": (environmentId) =>
       Effect.runPromise(mobileThreadTriageOutboxStore.clearEnvironment(environmentId)),
   },
