@@ -174,6 +174,34 @@ it("signs Android release builds with the project keystore, never the debug key"
   );
 });
 
+it("resolves Gradle's settings plugins from Google and Maven Central, never the plugin portal", async () => {
+  const config = await loadConfig(undefined);
+  expect(config.plugins).toContain("./plugins/withGradlePluginRepositories.cjs");
+  const require = NodeModule.createRequire(new URL("./package.json", import.meta.url));
+  const { withPluginRepositories } = require("./plugins/withGradlePluginRepositories.cjs") as {
+    withPluginRepositories: (settings: string) => string;
+  };
+  const template = fileInTarball(
+    NodeFS.readFileSync(require.resolve("expo/template.tgz")),
+    "android/settings.gradle",
+  );
+  const settings = withPluginRepositories(template);
+  expect(settings).toMatch(
+    /^pluginManagement \{\n {2}repositories \{\n {4}google\(\)\n {4}mavenCentral\(\)\n {2}\}\n/,
+  );
+  expect(settings).not.toContain("gradlePluginPortal");
+  expect(settings).toContain(
+    'useModule("com.diffplug.spotless:spotless-plugin-gradle:${requested.version}")',
+  );
+  expect(withPluginRepositories(settings)).toBe(settings);
+  expect(() => withPluginRepositories(`// header\n${template}`)).toThrow(
+    "no longer matches the Expo template",
+  );
+  // Repositories declared elsewhere in the file are not the plugin block's.
+  const later = `${template}\ndependencyResolutionManagement {\n  repositories {\n  }\n}\n`;
+  expect(withPluginRepositories(later).endsWith("repositories {\n  }\n}\n")).toBe(true);
+});
+
 it("blocks the Android permissions only libraries ask for", async () => {
   const config = await loadConfig(undefined);
   expect(config.android?.blockedPermissions).toEqual([

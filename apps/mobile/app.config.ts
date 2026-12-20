@@ -427,6 +427,8 @@ const config: ExpoConfig = {
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
     "./plugins/withoutCameraDocumentScanner.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
+    // Gradle resolves the settings plugins from Google and Maven Central, never the plugin portal.
+    "./plugins/withGradlePluginRepositories.cjs",
     // Release builds sign with NOLI_ANDROID_KEYSTORE*, never the debug key (section 10.3 of the plan).
     "./plugins/withAndroidReleaseSigning.cjs",
     "./plugins/withAndroidInputBackground.cjs",
