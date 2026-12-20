@@ -420,6 +420,8 @@ const config: ExpoConfig = {
       },
     ],
     "./plugins/withIosCocoaPodsUuidCache.cjs",
+    // Same inputs, same project.pbxproj: the promotion's reproducible-prebuild check.
+    "./plugins/withDeterministicXcodeUuids.cjs",
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],
     "./plugins/withAndroidNetworkSecurityConfig.cjs",

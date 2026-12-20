@@ -1,0 +1,111 @@
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeZlib from "node:zlib";
+
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+
+import { PAGE_16K, assessPackage, loadAlignments } from "./check-16k.mts";
+
+/** A 64-bit little-endian ELF with one program header per alignment, LOAD unless noted. */
+function elf64(segments: ReadonlyArray<{ align: number; load?: boolean }>): Buffer {
+  const header = Buffer.alloc(64);
+  header.writeUInt32BE(0x7f454c46, 0);
+  header[4] = 2;
+  header[5] = 1;
+  header.writeBigUInt64LE(64n, 32);
+  header.writeUInt16LE(56, 54);
+  header.writeUInt16LE(segments.length, 56);
+  const programs = segments.map(({ align, load }) => {
+    const program = Buffer.alloc(56);
+    program.writeUInt32LE(load === false ? 2 : 1, 0);
+    program.writeBigUInt64LE(BigInt(align), 48);
+    return program;
+  });
+  return Buffer.concat([header, ...programs]);
+}
+
+/** A zip whose stored entries start `padding` bytes after their local header and name. */
+function writeZip(file: string, entries: Record<string, Buffer>, padding = 0): void {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data] of Object.entries(entries)) {
+    const nameBytes = Buffer.from(name, "utf8");
+    const fields = (header: Buffer, at: number) => {
+      header.writeUInt32LE(NodeZlib.crc32(data), at + 6);
+      header.writeUInt32LE(data.length, at + 10);
+      header.writeUInt32LE(data.length, at + 14);
+      header.writeUInt16LE(nameBytes.length, at + 18);
+    };
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    fields(local, 8);
+    local.writeUInt16LE(padding, 28);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    fields(central, 10);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, Buffer.alloc(padding), data);
+    centrals.push(central, nameBytes);
+    offset += 30 + nameBytes.length + padding + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(entries).length, 8);
+  end.writeUInt16LE(Object.keys(entries).length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  NodeFS.writeFileSync(file, Buffer.concat([...locals, directory, end]));
+}
+
+let scratch: string;
+beforeEach(() => {
+  scratch = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "check-16k-"));
+});
+afterEach(() => NodeFS.rmSync(scratch, { recursive: true, force: true }));
+
+describe("loadAlignments", () => {
+  it("reads every LOAD segment's alignment and nothing else", () => {
+    expect(
+      loadAlignments(elf64([{ align: PAGE_16K }, { align: 8, load: false }, { align: 0x1000 }])),
+    ).toEqual([PAGE_16K, 0x1000]);
+    expect(() => loadAlignments(Buffer.from("not an elf, long enough to read a header from it at all"))).toThrow(
+      "not an ELF file",
+    );
+  });
+});
+
+describe("assessPackage", () => {
+  const name = "lib/arm64-v8a/libnolimesh.so";
+  // The first entry's bytes start at 30 + name length + padding: pad them onto a 16 KB boundary.
+  const aligned = PAGE_16K - 30 - name.length;
+
+  it("passes 16 KB segments stored on a 16 KB boundary", () => {
+    const apk = NodePath.join(scratch, "app.apk");
+    writeZip(apk, { [name]: elf64([{ align: PAGE_16K }]) }, aligned);
+    expect(assessPackage(apk)).toEqual({ libraries: 1, problems: [] });
+  });
+
+  it("fails a 4 KB segment, and a stored library off the boundary in an APK only", () => {
+    const apk = NodePath.join(scratch, "app.apk");
+    writeZip(apk, { [name]: elf64([{ align: 0x1000 }]) }, aligned);
+    expect(assessPackage(apk).problems).toEqual([
+      `${name}: LOAD segment aligned to 0x1000, below 0x4000`,
+    ]);
+    writeZip(apk, { [name]: elf64([{ align: PAGE_16K }]) });
+    expect(assessPackage(apk).problems).toEqual([
+      `${name}: stored at offset 0x${(30 + name.length).toString(16)}, not on a 16 KB boundary`,
+    ]);
+    const bundle = NodePath.join(scratch, "app.aab");
+    writeZip(bundle, { [`base/${name}`]: elf64([{ align: PAGE_16K }]) });
+    expect(assessPackage(bundle).problems).toEqual([]);
+  });
+
+  it("fails a package with no native libraries", () => {
+    const apk = NodePath.join(scratch, "app.apk");
+    writeZip(apk, { "classes.dex": Buffer.from("dex") });
+    expect(assessPackage(apk).problems).toEqual(["no native libraries"]);
+  });
+});

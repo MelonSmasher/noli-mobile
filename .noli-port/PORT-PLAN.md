@@ -841,6 +841,17 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - Vitest, Maestro, XCUITest, and from M1b the upgrade test;
     - the native dependency gate and the dynamic outbound gate;
     - a signed iOS archive with the share extension, using the existing team and identifiers.
+  - **Where they run** (M4 groundwork, 2026-12-20). `ci.yml` runs these for a PR into `master`, a manual run and a release, never for a PR into `staging`:
+    - the Android release builds of the three variants, each with its signer, one Go runtime, 16 KB pages (`check-16k.mts`), and the native dependency gate with a permission allowlist (`check-native-dependencies.mts`);
+    - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
+    - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);
+    - Vitest (the `unit` and `react` projects).
+  - **Manual until automated.** Each promotion run lists these in its summary (`manual-gates`):
+    - **Maestro:** flows for 0.2's first run (`mesh-needs-login` rewritten), the Android emulator (KVM, as 0.1.x's hosted smoke used) and an iOS Simulator. The simulator app is the `ios-simulator` artifact. The flows aren't written yet.
+    - **XCUITest:** the Mesh UI test target (`NoliMeshUITests.swift` and a `withIosUiTests` port) and an iOS Simulator. The target isn't ported yet.
+    - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
+    - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
+    - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;
