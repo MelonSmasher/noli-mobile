@@ -28,11 +28,16 @@ export const PKTAP_FIELDS = [
 export interface Process {
   readonly pid: number;
   readonly path: string;
-  /** The app, the browser, or the simulator's own: by its executable, or the app it runs for. */
-  readonly party: "app" | "browser" | "system";
+  /**
+   * The app, the browser, or the simulator's own: by its executable, the app it runs for, or the
+   * app that spawned it. "unknown" when its owner couldn't be read, and judged as the app's.
+   */
+  readonly party: "app" | "browser" | "system" | "unknown";
   readonly from: number;
-  /** The last time it was seen, moved on as the run sees it again. */
+  /** The last look that saw it, or the first that found it gone. */
   to: number;
+  /** When a look first found it gone. */
+  ended?: number;
 }
 // How far outside its sightings a process's packets still count as its own: the run looks every
 // half second, so a PID the Mac reuses later isn't taken for it.
@@ -61,6 +66,7 @@ export const macNetwork = (host: {
   router: host.router,
   // The Mac's own lookups share the capture, and lookups carry mDNSResponder's PID, not the app's.
   reviewsLookups: false,
+  trustsLookups: false,
   families: host.ipv6 ? ["IPv4", "IPv6"] : ["IPv4"],
 });
 
@@ -80,16 +86,20 @@ export function pktapPacketsFrom(
   for (const process of processes) {
     byPid.set(process.pid, [...(byPid.get(process.pid) ?? []), process]);
   }
-  const partyOf = (pid: number | null, time: number) =>
-    pid === null
-      ? null
-      : (byPid
-          .get(pid)
-          ?.find(
-            (process) =>
-              time >= process.from - SIGHTING_SLACK_SECONDS &&
-              time <= process.to + SIGHTING_SLACK_SECONDS,
-          )?.party ?? null);
+  // A process whose owner couldn't be read is judged as the app's: the gate fails closed.
+  const partyOf = (pid: number | null, time: number): Party | null => {
+    const party =
+      pid === null
+        ? null
+        : (byPid
+            .get(pid)
+            ?.find(
+              (process) =>
+                time >= process.from - SIGHTING_SLACK_SECONDS &&
+                time <= process.to + SIGHTING_SLACK_SECONDS,
+            )?.party ?? null);
+    return party === "unknown" ? "app" : party;
+  };
   const mac = new Set(network.guests);
   let unreadable = 0;
   const at = (name: (typeof PKTAP_FIELDS)[number]) => PKTAP_FIELDS.indexOf(name);
@@ -139,14 +149,15 @@ export function pktapPacketsFrom(
     else span.to = Math.max(span.to, packet.time);
     connections.set(key, spans);
   }
-  const connectionParty = (packet: Packet) =>
-    connections
-      .get(connectionOf(packet))
-      ?.find(
-        (span) =>
-          packet.time >= span.from - CONNECTION_SLACK_SECONDS &&
-          packet.time <= span.to + CONNECTION_SLACK_SECONDS,
-      )?.party ?? null;
+  // The app's claim on a connection outranks any other's.
+  const connectionParty = (packet: Packet) => {
+    const near = (connections.get(connectionOf(packet)) ?? []).filter(
+      (span) =>
+        packet.time >= span.from - CONNECTION_SLACK_SECONDS &&
+        packet.time <= span.to + CONNECTION_SLACK_SECONDS,
+    );
+    return (near.find((span) => span.party === "app") ?? near[0])?.party ?? null;
+  };
 
   const packets: Packet[] = [];
   for (const row of rows) {

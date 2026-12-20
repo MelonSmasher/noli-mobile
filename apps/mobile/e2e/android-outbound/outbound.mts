@@ -37,6 +37,12 @@ export interface Network {
   readonly router: ReadonlyArray<string>;
   /** Whether lookups nothing reached are the device's alone, for a person to review. */
   readonly reviewsLookups: boolean;
+  /**
+   * Whether every answer in the capture is the device's, to name connections by. Where they're
+   * mixed with another host's, a connection that carried data must name itself, and only names
+   * the allowlist lists name the rest, so no other host's lookups show.
+   */
+  readonly trustsLookups: boolean;
   /** The address families it routes, each of which the control's pings must prove. */
   readonly families: ReadonlyArray<"IPv4" | "IPv6">;
 }
@@ -49,6 +55,7 @@ export const EMULATOR: Network = {
   gateway: GATEWAY,
   router: ROUTER,
   reviewsLookups: true,
+  trustsLookups: true,
   families: ["IPv4", "IPv6"],
 };
 // NAT-PMP's request sizes by opcode (RFC 6886): External Address, Map UDP, Map TCP.
@@ -364,6 +371,9 @@ export function judge(
   };
   const phaseEnd = (name: string) =>
     markers[markers.findIndex((marker) => marker.name === name) + 1]!.time;
+  const listedAnywhere = (name: string) =>
+    allowlist.hosts.some((host) => hostMatches(host.name, name)) ||
+    allowlist.browser.some((host) => hostMatches(host.name, name));
   const listed = (phase: string, names: ReadonlyArray<string>) =>
     allowlist.hosts.filter(
       (host) => host.phase === phase && names.some((name) => hostMatches(host.name, name)),
@@ -395,7 +405,16 @@ export function judge(
     }
     const party = partyOf(packet);
     // Marked from any address is the guest's own; to the guest is a reply, whatever DSCP it carries.
-    const outgoing = !isGuest(packet.dst) && (isGuest(packet.src) || party !== "system");
+    // A lookup to a resolver on the device itself (a VPN's, on a Mac) is outgoing too.
+    const toDevice =
+      isGuest(packet.dst) && !(packet.query !== null && network.resolvers.includes(packet.dst));
+    const outgoing = !toDevice && (isGuest(packet.src) || party !== "system");
+    // The app connecting to the device itself (a local proxy, say) goes where the gate can't follow.
+    if (party === "app" && toDevice && packet.protocol === "tcp" && packet.syn && !packet.ack) {
+      failures.push(
+        `${phaseAt(packet.time) ?? "outside every phase"}: the app connected to the device itself (${packet.dst}, tcp/${packet.dstPort}), where the gate can't follow its traffic`,
+      );
+    }
     if (outgoing && party === "control") {
       const family =
         packet.dst === CONTROL_IPV4 ? "IPv4" : packet.dst === CONTROL_IPV6 ? "IPv6" : null;
@@ -538,9 +557,11 @@ export function judge(
               answer.time <= flow.opened &&
               answer.time >= flow.opened - ANSWER_SECONDS,
           )
-          .map((answer) => answer.name),
+          .map((answer) => answer.name)
+          .filter((name) => network.trustsLookups || listedAnywhere(name)),
       ),
     ].sort();
+    if (!network.trustsLookups && flow.bytesOut > 0) return { ...base, names: [], namedBy: "none" };
     return looked.length > 0
       ? { ...base, names: looked, namedBy: "lookup" }
       : { ...base, names: [], namedBy: "none" };
@@ -713,7 +734,19 @@ export function judge(
         `${phase.phase}: the app received ${received} bytes, under the ${phase.minAppBytesIn} that show the phase did its work`,
       );
     }
-    // A low floor isn't met by a SYN alone: the app sent its host something and got bytes back.
+    // A low floor isn't met by a SYN alone: in the phase, the app sent its host something, then got
+    // bytes back.
+    const answered = (flow: Flow) => {
+      const sent = flow.pieces.find(
+        (piece) => piece.out > 0 && phaseAt(piece.time) === phase.phase,
+      );
+      return (
+        sent !== undefined &&
+        flow.pieces.some(
+          (piece) => piece.in > 0 && piece.time > sent.time && phaseAt(piece.time) === phase.phase,
+        )
+      );
+    };
     const exchange = phase.exchange;
     if (
       exchange !== undefined &&
@@ -723,8 +756,7 @@ export function judge(
           flow.protocol === "tcp" &&
           (flow.dstPort === 80 || flow.dstPort === 443) &&
           flow.names.some((name) => hostMatches(exchange, name)) &&
-          flow.bytesOut > 0 &&
-          inPhase(flow) > 0,
+          answered(flow),
       )
     ) {
       failures.push(

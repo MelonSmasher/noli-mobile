@@ -19,6 +19,7 @@ import {
 } from "../android-outbound/outbound.mts";
 import { ALLOWLIST, analyzeAndReport, displayFilter, type Host } from "./analyze.mts";
 import type { Process } from "./pktap.mts";
+import { observe, parsePs, type PsRow, simulatorProcesses } from "./processes.mts";
 
 const { values: options } = NodeUtil.parseArgs({
   options: {
@@ -55,54 +56,76 @@ NodeFS.mkdirSync(OUT, { recursive: true });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (message: string) =>
   console.log(`${new Date().toISOString().slice(11, 19)} ${message}`);
-const run = (command: string, args: ReadonlyArray<string>, timeoutMs = 120_000) => {
-  const result = NodeChildProcess.spawnSync(command, args, {
-    encoding: "utf8",
-    timeout: timeoutMs,
-    maxBuffer: 1 << 26,
-  });
-  if (result.error !== undefined || result.status !== 0) {
-    throw new Error(
-      `${command} ${args.slice(0, 3).join(" ")} failed: ${
-        result.error?.message ??
-        `${result.stdout}\n${result.stderr}`
-          .split("\n")
-          .filter((line) => line.trim() !== "" && !line.startsWith("WARNING"))
-          .slice(-6)
-          .join(" ")
-      }`,
-    );
+// Every command runs without blocking, so the process watcher keeps looking through each of them.
+const exec = NodeUtil.promisify(NodeChildProcess.execFile);
+async function run(command: string, args: ReadonlyArray<string>, timeoutMs = 120_000) {
+  try {
+    const { stdout } = await exec(command, args, { timeout: timeoutMs, maxBuffer: 1 << 26 });
+    return stdout;
+  } catch (error) {
+    const {
+      stdout = "",
+      stderr = "",
+      message,
+    } = error as {
+      stdout?: string;
+      stderr?: string;
+      message: string;
+    };
+    const said = `${stdout}\n${stderr}`
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("WARNING"))
+      .slice(-6)
+      .join(" ");
+    throw new Error(`${command} ${args.slice(0, 3).join(" ")} failed: ${said || message}`, {
+      cause: error,
+    });
   }
-  return result.stdout;
-};
+}
 const simctl = (...args: string[]) => run("xcrun", ["simctl", ...args]);
+// Each look of the watcher, and the longest gap between two while capturing.
+const LOOK_EVERY_MS = 500;
+const LONGEST_GAP_SECONDS = 4;
 
 let udid: string | null = null;
 let capturing = false;
 const started = Date.now();
 
 /** The Mac's own addresses, resolvers and router, as the judge needs them. */
-function host(): Host {
+async function host(): Promise<Host> {
+  // A system proxy would carry the app's traffic through a local process the gate can't follow.
+  const proxies = (await run("scutil", ["--proxy"]))
+    .split("\n")
+    .filter((line) =>
+      /(HTTPEnable|HTTPSEnable|SOCKSEnable|ProxyAutoConfigEnable|ProxyAutoDiscoveryEnable)\s*:\s*1/.test(
+        line,
+      ),
+    );
+  if (proxies.length > 0) {
+    throw new Error(
+      `the Mac uses a system proxy (${proxies.map((line) => line.trim()).join(", ")})`,
+    );
+  }
   const addresses = new Set<string>();
-  for (const line of run("ifconfig", ["-a"]).split("\n")) {
+  for (const line of (await run("ifconfig", ["-a"])).split("\n")) {
     const match = /^\s+inet6?\s+([0-9a-f.:]+)/i.exec(line);
     if (match !== null) addresses.add(match[1]!.toLowerCase());
   }
   const resolvers = new Set<string>();
-  for (const line of run("scutil", ["--dns"]).split("\n")) {
+  for (const line of (await run("scutil", ["--dns"])).split("\n")) {
     const match = /nameserver\[\d+\]\s*:\s*([0-9a-f.:]+)/i.exec(line);
     if (match !== null) resolvers.add(match[1]!.toLowerCase());
   }
-  const gateway = (family: string[]) => {
+  const gateway = async (family: string[]) => {
     try {
-      const match = /gateway:\s*([0-9a-f.:]+)/i.exec(run("route", ["-n", "get", ...family]));
+      const match = /gateway:\s*([0-9a-f.:]+)/i.exec(await run("route", ["-n", "get", ...family]));
       return match?.[1]?.toLowerCase() ?? null;
     } catch {
       return null;
     }
   };
-  const gateway4 = gateway(["default"]);
-  const gateway6 = gateway(["-inet6", "default"]);
+  const gateway4 = await gateway(["default"]);
+  const gateway6 = await gateway(["-inet6", "default"]);
   if (gateway4 === null) throw new Error("the Mac has no IPv4 default gateway");
   if (resolvers.size === 0) throw new Error("the Mac has no resolver");
   return {
@@ -115,139 +138,157 @@ function host(): Host {
 }
 
 /**
- * The simulator's processes, found as children of its launchd_sim and kept with when they were
- * seen. The app is Noli.app's executable, the browser MobileSafari; any other process that runs
- * in one of their launchd domains (a web view's WebKit networking, an extension) is theirs.
+ * The simulator's processes (processes.mts): every descendant of its launchd_sim, each kept from
+ * its start to the first look that finds it gone. The app is Noli.app's executable, the browser
+ * MobileSafari; a process they spawn is theirs, and so is an extension or XPC service in their
+ * launchd domain (a web view's WebKit networking), read with the simulator's launchctl.
  */
 // Every process seen, by PID; a PID the Mac hands out again gets an entry of its own.
 const processes = new Map<number, Process[]>();
 const current = (pid: number) => processes.get(pid)?.at(-1);
 let simLaunchd: number | null = null;
 let sweeps = 0;
-// ps's elapsed time, [[dd-]hh:]mm:ss, in seconds.
-const seconds = (elapsed: string) => {
-  const [days, clock] = elapsed.includes("-") ? elapsed.split("-") : ["0", elapsed];
-  return (
-    Number(days) * 86_400 + clock!.split(":").reduce((total, part) => total * 60 + Number(part), 0)
-  );
-};
+let lastLook: number | null = null;
+const gaps: number[] = [];
+// Services whose owner couldn't be read yet, and how often that's been tried.
+const tries = new Map<number, number>();
+const OWNER_TRIES = 5;
 async function watchProcesses(): Promise<void> {
-  const exec = NodeUtil.promisify(NodeChildProcess.execFile);
   for (let owned = udid; owned !== null; owned = udid) {
     try {
       const now = Date.now() / 1000;
-      const { stdout } = await exec("ps", ["-axo", "pid=,ppid=,etime=,comm="], {
-        maxBuffer: 1 << 24,
-      });
-      const rows = stdout
-        .split("\n")
-        .map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
-        .filter((match) => match !== null)
-        .map((match) => ({
-          pid: Number(match[1]),
-          ppid: Number(match[2]),
-          // When it started, not when this look first saw it.
-          started: now - seconds(match[3]!),
-          path: match[4]!,
-        }));
-      if (simLaunchd === null) {
-        const { stdout: commands } = await exec("ps", ["-axo", "pid=,command="]);
+      const rows = parsePs(
+        (await exec("ps", ["-axo", "pid=,ppid=,etime=,comm="], { maxBuffer: 1 << 24 })).stdout,
+        now,
+      );
+      // Found again whenever it's gone, so a restarted launchd_sim isn't lost.
+      if (simLaunchd === null || !rows.some((row) => row.pid === simLaunchd)) {
+        const { stdout: commands } = await exec("ps", ["-axo", "pid=,command="], {
+          maxBuffer: 1 << 24,
+        });
         const line = commands
           .split("\n")
           .find((row) => row.includes("launchd_sim") && row.includes(owned));
         simLaunchd = line === undefined ? null : Number(line.trim().split(/\s+/)[0]);
       }
-      // The simulator's processes: launchd_sim's children, and the app wherever it hangs, by its
-      // home in this simulator's own data.
-      const home = `/Devices/${owned}/`;
-      const children = rows.filter(
-        (row) =>
-          row.ppid === simLaunchd || (row.path.includes(home) && row.path.includes("/Noli.app/")),
-      );
-      const fresh: typeof children = [];
-      for (const child of children) {
-        const known = current(child.pid);
-        // ps names an exiting process in parentheses: still the same one.
-        const exiting = /^\(.*\)$/.test(child.path);
-        if (known !== undefined && (known.path === child.path || exiting)) known.to = now;
-        else fresh.push(child);
-      }
-      // Hosts are named before the services that may run for them, a few lookups at a time.
-      for (const batch of [
-        fresh.filter((c) => isHost(c.path)),
-        fresh.filter((c) => !isHost(c.path)),
+      // The look itself: what matters for a process coming and going unseen is how often ps runs.
+      if (capturing && lastLook !== null) gaps.push(now - lastLook);
+      lastLook = now;
+      const fresh = observe(
+        processes,
+        simulatorProcesses(rows, simLaunchd, `/Devices/${owned}/data/Containers/Bundle/`),
+        now,
+      ).filter((row) => !looking.has(row.pid));
+      // Hosts first, so a service seen in the same look finds its app; services whose launchd
+      // domain must be read go to the background, so the next look isn't held up.
+      for (const row of [
+        ...fresh.filter((r) => isHost(r.path)),
+        ...fresh.filter((r) => !isHost(r.path)),
       ]) {
-        for (let at = 0; at < batch.length; at += 8) {
-          const named = await Promise.all(
-            batch.slice(at, at + 8).map(async (child) => ({
-              child,
-              party: await partyOf(child.pid, child.path),
-            })),
-          );
-          for (const { child, party } of named) {
-            processes.set(child.pid, [
-              ...(processes.get(child.pid) ?? []),
-              { pid: child.pid, path: child.path, party, from: child.started, to: now },
-            ]);
-          }
+        const quick = quickParty(row);
+        if (quick !== "lookup") {
+          if (quick !== null) record(row, quick, now);
+          continue;
         }
+        looking.add(row.pid);
+        void lookups.run(async () => {
+          const party = await domainParty(row);
+          looking.delete(row.pid);
+          // Not yet known: tried again at the next look that sees it.
+          if (party !== null) record(row, party, Date.now() / 1000);
+        });
       }
       sweeps += 1;
     } catch {
-      // A sweep that fails is followed by the next.
+      // A look that fails is followed by the next; the gap it leaves is counted.
     }
-    await sleep(500);
+    await sleep(LOOK_EVERY_MS);
   }
 }
+const looking = new Set<number>();
+function record(row: PsRow, party: Process["party"], now: number): void {
+  processes.set(row.pid, [
+    ...(processes.get(row.pid) ?? []),
+    { pid: row.pid, path: row.path, party, from: row.started, to: now },
+  ]);
+}
+// At most a few launchctl lookups at once.
+const lookups = (() => {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return {
+    async run(task: () => Promise<void>): Promise<void> {
+      if (running >= 8) await new Promise<void>((resolve) => waiting.push(resolve));
+      running += 1;
+      try {
+        await task();
+      } finally {
+        running -= 1;
+        waiting.shift()?.();
+      }
+    },
+  };
+})();
 const isHost = (path: string) =>
   path.includes("/Noli.app/Noli") || path.endsWith("/MobileSafari.app/MobileSafari");
-async function partyOf(pid: number, path: string): Promise<Process["party"]> {
-  if (path.includes("/Noli.app/")) return "app";
-  if (path.includes("/MobileSafari.app/")) return "browser";
+/** A process's party from its path or its parent; "lookup" when its launchd domain decides. */
+function quickParty(
+  row: ReturnType<typeof simulatorProcesses>[number],
+): Process["party"] | "lookup" | null {
+  if (row.path.includes("/Noli.app/")) return "app";
+  if (row.path.includes("/MobileSafari.app/")) return "browser";
+  // A process the app or the browser spawned is theirs.
+  if (row.ancestor !== null) {
+    const ancestor = current(row.ancestor);
+    if (ancestor === undefined) return null;
+    if (ancestor.party !== "system") return ancestor.party;
+  }
   // Only an extension or an XPC service runs in another app's domain (a web view's WebKit
   // networking, say); daemons are the simulator's own.
-  if (!/\.(appex|xpc)\/|com\.apple\.WebKit\./.test(path)) return "system";
+  return /\.(appex|xpc)\/|com\.apple\.WebKit\./.test(row.path) ? "lookup" : "system";
+}
+async function domainParty(row: PsRow): Promise<Process["party"] | null> {
   try {
-    const exec = NodeUtil.promisify(NodeChildProcess.execFile);
     const { stdout } = await exec("xcrun", [
       "simctl",
       "spawn",
       udid!,
       "launchctl",
       "procinfo",
-      String(pid),
+      String(row.pid),
     ]);
     const domain = /domain = pid\/(\d+)/.exec(stdout);
-    if (domain !== null) {
-      const owner = current(Number(domain[1]));
-      if (owner !== undefined && owner.party !== "system") return owner.party;
-    }
+    if (domain === null) return "system";
+    const owner = current(Number(domain[1]));
+    if (owner !== undefined) return owner.party;
   } catch {
-    // Gone already: judged by its path alone.
+    // Unread: tried again, then judged as the app's.
   }
-  return "system";
+  const tried = (tries.get(row.pid) ?? 0) + 1;
+  tries.set(row.pid, tried);
+  return tried >= OWNER_TRIES ? "unknown" : null;
 }
 
 /** A phase starts at its marker: a lookup of a reserved name that never resolves (RFC 6761). */
 async function phase(name: string, resolver: string): Promise<void> {
-  NodeChildProcess.spawnSync(
+  await run(
     "dig",
     [`@${resolver}`, "+time=1", "+tries=1", `${MARKER_PREFIX}${name}${MARKER_SUFFIX}`],
-    { timeout: 5_000 },
-  );
+    10_000,
+  ).catch(() => "");
   log(`phase ${name}`);
   await sleep(1_000);
 }
 
 /** Pings to documentation addresses over each family, from `ping`: proof the capture names processes. */
-function control(): void {
-  NodeChildProcess.spawnSync("ping", ["-c", "1", "-t", "1", CONTROL_IPV4], { timeout: 5_000 });
-  NodeChildProcess.spawnSync("ping6", ["-c", "1", "-i", "1", CONTROL_IPV6], { timeout: 5_000 });
+async function control(): Promise<void> {
+  await run("ping", ["-c", "1", "-t", "1", CONTROL_IPV4], 5_000).catch(() => "");
+  await run("ping6", ["-c", "1", "-i", "1", CONTROL_IPV6], 5_000).catch(() => "");
 }
 
-function flow(name: string): void {
+async function flow(name: string): Promise<void> {
   log(`flow ${name}`);
-  run(
+  await run(
     "maestro",
     [
       "--device",
@@ -261,21 +302,28 @@ function flow(name: string): void {
   );
 }
 
-function screenshot(name: string): void {
-  simctl("io", udid!, "screenshot", NodePath.join(OUT, `${name}.png`));
+async function screenshot(name: string): Promise<void> {
+  await simctl("io", udid!, "screenshot", NodePath.join(OUT, `${name}.png`));
 }
 
 /**
  * The app is stopped at each phase's end, inside it, and launched again in the next: URLSession
  * answers a server's idle close with two records, at the server's moment, so nothing pooled may
- * cross a phase. Stopped, the app leaves the kernel to close its sockets, with no record at all.
+ * cross a phase. It goes to the background first, so what it does on leaving runs in the phase;
+ * stopped, it leaves the kernel to close its sockets, with no record at all.
  */
+// Each launch of the app, and when it was stopped: a look must have covered each.
+const launches: Array<{ readonly from: number; to: number }> = [];
 async function endPhase(): Promise<void> {
-  simctl("terminate", udid!, BUNDLE);
+  await flow("home");
+  await sleep(5_000);
+  launches.at(-1)!.to = Date.now() / 1000;
+  await simctl("terminate", udid!, BUNDLE);
   await sleep(5_000);
 }
 async function launch(): Promise<void> {
-  simctl("launch", udid!, BUNDLE);
+  await simctl("launch", udid!, BUNDLE);
+  launches.push({ from: Date.now() / 1000, to: Date.now() / 1000 });
   await sleep(3_000);
 }
 
@@ -283,74 +331,91 @@ async function session(resolver: string): Promise<void> {
   await phase("launch", resolver);
   await launch();
   await sleep(120_000);
-  screenshot("1-launch");
+  await screenshot("1-launch");
   await endPhase();
 
   await phase("firstrun", resolver);
   await launch();
-  flow("firstrun-open");
+  await flow("firstrun-open");
   await sleep(15_000);
-  screenshot("2-sign-in");
-  flow("firstrun-leave");
+  await screenshot("2-sign-in");
+  await flow("firstrun-leave");
   // Later phases judge any browser connection: nothing after this one should open it.
-  simctl("terminate", udid!, SAFARI);
-  flow("firstrun-done");
+  await simctl("terminate", udid!, SAFARI);
+  await flow("firstrun-done");
   await endPhase();
 
   await phase("radio", resolver);
   await launch();
-  flow("radio-play");
+  await flow("radio-play");
   await sleep(40_000);
-  screenshot("3-radio");
-  flow("radio-search");
+  await screenshot("3-radio");
+  await flow("radio-search");
   await sleep(10_000);
-  flow("radio-stop");
+  await flow("radio-stop");
   await endPhase();
 
   await phase("openvsx", resolver);
   await launch();
-  flow("openvsx");
+  await flow("openvsx");
   await sleep(10_000);
-  screenshot("4-openvsx");
+  await screenshot("4-openvsx");
   await endPhase();
 
   await phase("browse", resolver);
   await launch();
-  flow("browse");
+  await flow("browse");
   await sleep(20_000);
-  screenshot("5-browse");
+  await screenshot("5-browse");
   await endPhase();
 
   await phase("mesh", resolver);
   await launch();
-  flow("mesh");
+  await flow("mesh");
   await sleep(60_000);
-  screenshot("6-mesh");
+  await screenshot("6-mesh");
   await endPhase();
   if (Date.now() - started > CAPTURE_LIMIT_MS) throw new Error("the session outran its capture");
-  control();
+  await control();
   await phase(END_PHASE, resolver);
+}
+
+/** The watcher saw what it had to: no long gap between looks, and the app through each launch. */
+function coverage(): string | null {
+  const longest = Math.max(0, ...gaps);
+  if (longest > LONGEST_GAP_SECONDS) {
+    return `the process watcher went ${longest.toFixed(1)} s between looks, so a process could have come and gone unseen`;
+  }
+  const app = [...processes.values()].flat().filter((process) => process.party === "app");
+  for (const [index, { from, to }] of launches.entries()) {
+    const covered = app.some((process) => process.from <= from + 5 && process.to >= to);
+    if (!covered) return `no sighting of the app's process covered its launch ${index + 1}`;
+  }
+  return null;
 }
 
 async function cleanUp(): Promise<void> {
   if (capturing) {
-    NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "stop", CAPTURE], { timeout: 30_000 });
+    await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000).catch(() => "");
     capturing = false;
   }
   if (udid !== null) {
     const owned = udid;
     udid = null;
-    NodeChildProcess.spawnSync("xcrun", ["simctl", "shutdown", owned], { timeout: 120_000 });
-    NodeChildProcess.spawnSync("xcrun", ["simctl", "delete", owned], { timeout: 120_000 });
+    await run("xcrun", ["simctl", "shutdown", owned]).catch(() => "");
+    await run("xcrun", ["simctl", "delete", owned]).catch(() => "");
   }
 }
+const clean = () =>
+  NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], { timeout: 30_000 });
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
+  ["SIGHUP", 129],
 ] as const) {
   process.once(signal, () => {
     void cleanUp().then(() => {
-      NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], { timeout: 30_000 });
+      clean();
       process.exit(code);
     });
   });
@@ -360,33 +425,30 @@ let failed: unknown = null;
 let network: Host | null = null;
 let watcher: Promise<void> | null = null;
 try {
-  for (const tool of ["maestro", "dig", "/opt/homebrew/bin/tshark"]) run("which", [tool]);
+  for (const tool of ["maestro", "dig", "/opt/homebrew/bin/tshark"]) await run("which", [tool]);
   // The judgement's filter compiles before anything is captured, so a run is never wasted on it.
-  run("/opt/homebrew/bin/dftest", [displayFilter([1, 2])]);
-  run("sudo", ["-n", WRAPPER, "status", CAPTURE]);
-  network = host();
-  udid = simctl(
-    "create",
-    `noli-gate-${STAMP.slice(0, 19)}`,
-    options.device,
-    options.runtime,
+  await run("/opt/homebrew/bin/dftest", [displayFilter([1, 2], { tcp: [3], udp: [4] })]);
+  await run("sudo", ["-n", WRAPPER, "status", CAPTURE]);
+  network = await host();
+  udid = (
+    await simctl("create", `noli-gate-${STAMP.slice(0, 19)}`, options.device, options.runtime)
   ).trim();
   log(`simulator ${udid}`);
-  simctl("boot", udid);
-  run("xcrun", ["simctl", "bootstatus", udid, "-b"], 300_000);
-  simctl("install", udid, APP);
+  await simctl("boot", udid);
+  await run("xcrun", ["simctl", "bootstatus", udid, "-b"], 300_000);
+  await simctl("install", udid, APP);
   watcher = watchProcesses();
   // The simulator's processes are all known before anything is judged.
   for (let wait = 0; sweeps < 2; wait += 1) {
     if (wait > 600) throw new Error("the process watcher never finished a look");
     await sleep(500);
   }
-  run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
+  await run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
   capturing = true;
   // tcpdump takes a moment to open PKTAP: the control's pings go out more than once.
   await sleep(5_000);
   for (let ping = 0; ping < 3; ping += 1) {
-    control();
+    await control();
     await sleep(1_000);
   }
   await session(network.resolvers[0]!);
@@ -395,12 +457,21 @@ try {
   failed = error;
 } finally {
   try {
-    if (udid !== null) screenshot("last");
+    if (udid !== null) await screenshot("last");
   } catch {
     // The simulator may be gone.
   }
   await cleanUp();
   await watcher;
+  // Lookups still running settle first (any left are the app's, unknown).
+  for (let wait = 0; looking.size > 0 && wait < 20; wait += 1) await sleep(500);
+  for (const pid of looking) {
+    record(
+      { pid, ppid: 0, started: started / 1000, path: "(unread)" },
+      "unknown",
+      Date.now() / 1000,
+    );
+  }
 }
 NodeFS.writeFileSync(
   NodePath.join(OUT, "processes.json"),
@@ -409,12 +480,13 @@ NodeFS.writeFileSync(
 if (network !== null) {
   NodeFS.writeFileSync(NodePath.join(OUT, "network.json"), `${JSON.stringify(network, null, 2)}\n`);
 }
-// A run that never saw the app's process can't have judged it.
-if (failed === null && ![...processes.values()].flat().some((process) => process.party === "app")) {
-  failed = new Error("the run never saw the app's process");
+// A run whose watcher missed the app, or looked away too long, can't have judged it.
+if (failed === null) {
+  const missed = coverage();
+  if (missed !== null) failed = new Error(missed);
 }
 if (failed !== null || network === null) {
-  NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], { timeout: 30_000 });
+  clean();
   console.error(`the session did not finish, so its capture proves nothing: ${String(failed)}`);
   process.exit(1);
 }
@@ -432,7 +504,7 @@ try {
   if (options["keep-capture"]) {
     console.error(`kept ${CAPTURED}: clean it with sudo -n ${WRAPPER} clean ${CAPTURE}`);
   } else {
-    NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], { timeout: 30_000 });
+    clean();
   }
 }
 process.exit(code);

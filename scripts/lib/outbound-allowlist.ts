@@ -174,21 +174,31 @@ export function readAllowlist(text: string): {
     return Array.isArray(value) ? (value as unknown[]) : [];
   };
 
-  const phases = list("phases").filter((phase, index): phase is AllowedPhase => {
-    const valid =
-      isRecord(phase) &&
-      isText(phase.phase) &&
-      typeof phase.appTraffic === "boolean" &&
-      isCount(phase.minSeconds) &&
-      isCount(phase.minAppBytesIn) &&
-      isText(phase.steps) &&
-      isText(phase.why);
-    if (!valid)
-      problems.push(
-        `phase ${index}: needs phase, appTraffic, minSeconds, minAppBytesIn, steps and why`,
-      );
-    return valid;
-  });
+  // Only the known fields: anything else, an exchange say, is the pinned table's to set.
+  const phases = list("phases")
+    .filter((phase, index): phase is AllowedPhase => {
+      const valid =
+        isRecord(phase) &&
+        isText(phase.phase) &&
+        typeof phase.appTraffic === "boolean" &&
+        isCount(phase.minSeconds) &&
+        isCount(phase.minAppBytesIn) &&
+        isText(phase.steps) &&
+        isText(phase.why);
+      if (!valid)
+        problems.push(
+          `phase ${index}: needs phase, appTraffic, minSeconds, minAppBytesIn, steps and why`,
+        );
+      return valid;
+    })
+    .map(({ phase, appTraffic, minSeconds, minAppBytesIn, steps, why }) => ({
+      phase,
+      appTraffic,
+      minSeconds,
+      minAppBytesIn,
+      steps,
+      why,
+    }));
   const hosts = list("hosts").filter((host, index): host is AllowedHost => {
     const valid =
       isRecord(host) &&

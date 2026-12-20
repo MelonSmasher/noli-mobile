@@ -31,22 +31,32 @@ Then, from a checkout:
 node apps/mobile/e2e/ios-outbound/run.mts --app <Release-iphonesimulator/Noli.app> [--out <dir>]
 ```
 
-It takes about fifteen minutes and writes the report, a screenshot per phase, Maestro's output, `processes.json` and `network.json` to `--out`. It exits 1 on any failure.
+It takes about fifteen minutes and writes the report, a screenshot per phase, Maestro's output, `processes.json` and `network.json` to `--out`. It exits 1 on any failure. `processes.json` holds simulator paths, which name the Mac's user, and `network.json` the Mac's addresses: keep both on the Mac, and never attach them to a pull request.
+
+It refuses to run if the Mac uses a system proxy (`scutil --proxy`: HTTP, HTTPS, SOCKS or a PAC file). The app's traffic would then go through a local process the gate can't follow.
 
 The session owns what it makes, and only that:
 
 - It creates a simulator of its own, and shuts it down and deletes it at the end, also on failure or Ctrl-C.
 - It captures under a name of its own, judges the capture on the Mac, and deletes it straight after (`clean`), pass or fail. The capture holds all of the Mac's traffic, so it never leaves the Mac or outlives its judgement.
+- `--keep-capture` keeps the capture for debugging, in the wrapper's root-owned directory, readable only by your user: clean it by hand as soon as you're done.
 
 ## How traffic is attributed
 
 Simulator apps are processes of the Mac, on the Mac's own network stack. PKTAP names each packet's process (`frame.darwin.process_info`: PID, name, and the PID it acts for).
 
-- **The simulator's processes.** The run lists the children of the simulator's `launchd_sim` every half second, each with when it was seen. A packet counts as a process's only while it was seen (give or take five seconds), so a PID the Mac reuses later is not taken for it.
-- **The app** is `Noli.app`'s executable, and any process in its launchd domain: its web views' WebKit networking, an extension. The simulator's `launchctl procinfo` names that domain (`pid/<app>`). A packet another process sends on the app's behalf, such as `nsurlsessiond`, names the app as the process it acts for, and counts as the app's too.
+- **The simulator's processes.** Every half second, the run lists every descendant of the simulator's `launchd_sim`.
+  - **Window:** each process is kept from its start (`ps`'s elapsed time) to the first look that finds it gone. A packet counts as a process's only within that window, give or take five seconds, so a PID the Mac reuses later is not taken for it.
+  - **Non-blocking:** every command the session runs (Maestro, `simctl`) runs without blocking the watcher.
+  - **Gaps:** a gap of more than four seconds between two looks fails the run, as does any launch of the app that no sighting of its process covered.
+- **The app** is `Noli.app`'s executable, and anything it spawns or that runs for it:
+  - **Its launchd domain:** any process in that domain, such as its web views' WebKit networking or an extension. The simulator's `launchctl procinfo` names that domain (`pid/<app>`).
+  - **Unread owner:** a service whose owner can't be read after five tries is judged as the app's.
+  - **On its behalf:** a packet another process sends for the app, such as `nsurlsessiond`, names the app as the process it acts for, and counts as the app's too.
 - **The browser** is MobileSafari, and any process in its domain (its WebKit networking).
 - **The rest of the simulator** is reported as system traffic, but not judged.
-- **The Mac's own traffic** is dropped as the capture is read: nothing it sends is kept, so no report shows it. Unattributed packets arriving at the Mac are kept only as possible replies on the app's own connections.
+- **Connections.** The capture is read in two passes. The first finds every connection a simulator process touched. The second reads every packet on those connections, whatever process the packet names, so a packet that names none, the kernel's, or an unlisted one takes its connection's party. Where the app and another process both claim a connection, the app's claim wins.
+- **The Mac's own traffic** is dropped as the capture is read: nothing it sends is kept, so no report shows it.
 - **Proof the capture names processes:** the runner pings documentation addresses over IPv4 and IPv6 at the start and the end, and the capture must name `ping` and `ping6` as their senders.
 - **Phase boundaries:** each phase starts with a `dig` of `noli-gate-phase-<name>.invalid` to the Mac's resolver, as on Android.
 
@@ -54,14 +64,18 @@ The judgement is Android's ([`../android-outbound/outbound.mts`](../android-outb
 
 **What differs from Android:**
 
-- **No lookup review.** Lookups go through `mDNSResponder`, which carries no PID of the app's. On the Mac they mix with all of the Mac's own lookups, so lookups nothing reached say nothing about the app and are not listed. Connections are still named by their TLS server name, HTTP Host, or the lookups whose answers held their address.
-- **The app is stopped at each phase's end.** URLSession answers a server's close of an idle HTTP/2 connection with a GOAWAY and a close_notify: two records, where the gate allows one, at whatever moment the server picks. So the session stops the app inside each phase and launches it again in the next. Nothing pooled crosses a phase, the kernel closes the sockets with no record at all, and each phase starts the app cold. Android's check on connections kept across phases has nothing to catch here, by construction.
+- **No lookup review, and no naming by lookup where it matters.** Lookups go through `mDNSResponder`, which carries no PID of the app's, and on the Mac they mix with all of the Mac's own.
+  - **No review:** lookups nothing reached say nothing about the app, and are not listed.
+  - **Naming:** a connection that carried data must name itself, by its TLS server name or HTTP Host. A connection that carried none takes only names the allowlist lists, so no name the Mac looked up shows in a report.
+  - **Its own lookups:** the app's own lookups, to a resolver on the Mac (a VPN's), are judged like any.
+- **The app may not connect to the Mac itself.** Such a connection goes where the gate can't follow, so it fails the gate.
+- **The app is stopped at each phase's end.** URLSession answers a server's close of an idle HTTP/2 connection with a GOAWAY and a close_notify: two records, where the gate allows one, at whatever moment the server picks. So the session sends the app to the background inside each phase, then stops it, and launches it again in the next. What it does on leaving runs in the phase. Nothing pooled crosses a phase, the kernel closes the sockets with no record at all, and each phase starts the app cold. Android's check on connections kept across phases has nothing to catch here, by construction. No app process lives longer than a phase, so a long timer (a delayed flush, say) never fires here: that is left to Android's session, which keeps one process throughout, and to the device run.
 - **The network is the Mac's.** If the Mac runs a VPN, the app's traffic goes through it, and is still judged by process. Its port mapping requests go to the Mac's default gateway.
 
 ## Limits
 
-- **A process seen too briefly.** A simulator process that starts and exits between two looks, half a second apart, is never listed. Its packets count as the Mac's, and are dropped. The app itself, Safari and their WebKit processes live far longer.
-- **A connection that names no process at all.** PKTAP leaves some packets unattributed, or gives them to the kernel (PID 0): mostly acks, closes and replies. Such a packet takes its connection's party from the connection's other packets, within a minute. A connection none of whose packets names a process can't be told from the Mac's, and is dropped. In the capture checked for this, only one connection naming any of the app's hosts was like that: Safari racing a second connection to the sign-in page and closing it at once.
+- **A process seen too briefly.** A simulator process that starts and exits between two looks, half a second apart, is never listed. Its packets count as the Mac's, and are dropped, unless it acts for the app (its packets then name the app). The app itself, Safari and their WebKit processes live far longer.
+- **A connection that names no process at all.** PKTAP leaves some packets unattributed, or gives them to the kernel (PID 0): mostly acks, closes and replies. Such a packet takes its connection's party from the connection's other packets, within a minute. A Mac process reusing the same five-tuple within that minute would be taken for it; ephemeral ports make that unlikely. A connection none of whose packets names a process can't be told from the Mac's, and is dropped. In the capture checked for this, only one connection naming any of the app's hosts was like that: Safari racing a second connection to the sign-in page and closing it at once.
 - **The simulator is not a device.** Its networking is the Mac's: no cellular, and fewer system daemons. The app's code and SDKs are the same, which is what the gate is about. The device run below covers the rest.
 - **Not judged at all:** traffic the app could cause through another process that names neither it nor its domain.
 

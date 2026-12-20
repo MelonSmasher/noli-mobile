@@ -28,37 +28,38 @@ export interface Host {
   readonly ipv6: boolean;
 }
 
-/** Only what the reader may keep leaves tshark: the Mac's own traffic stays in the capture. */
-export function displayFilter(pids: ReadonlyArray<number>): string {
+/** The simulator's processes, as a filter: any packet naming one, or acting for one. */
+export function processFilter(pids: ReadonlyArray<number>): string {
   const set = [...new Set(pids)].join(", ");
+  return set === ""
+    ? "frame.darwin.process_info.pid == -1"
+    : `frame.darwin.process_info.pid in {${set}} || frame.darwin.process_info.epid in {${set}}`;
+}
+
+/**
+ * Only what the reader may keep leaves tshark: every packet on a connection the simulator's
+ * processes touched (whatever process the packet names, so the reader can give it its
+ * connection's party), the control's pings, the markers, and DNS answers. The Mac's own traffic
+ * stays in the capture.
+ */
+export function displayFilter(
+  pids: ReadonlyArray<number>,
+  streams: { readonly tcp: ReadonlyArray<number>; readonly udp: ReadonlyArray<number> },
+): string {
+  const set = (values: ReadonlyArray<number>) => [...new Set(values)].join(", ");
   return [
-    set === "" ? null : `frame.darwin.process_info.pid in {${set}}`,
-    set === "" ? null : `frame.darwin.process_info.epid in {${set}}`,
+    `(${processFilter(pids)})`,
+    streams.tcp.length === 0 ? null : `tcp.stream in {${set(streams.tcp)}}`,
+    streams.udp.length === 0 ? null : `udp.stream in {${set(streams.udp)}}`,
     `frame.darwin.process_info.pname in {"ping", "ping6", "dig"}`,
     "dns.flags.response == 1",
-    // Packets naming no process, or the kernel: kept only where their connection is the simulator's.
-    "!frame.darwin.process_info.pid || frame.darwin.process_info.pid == 0",
   ]
     .filter((clause) => clause !== null)
     .join(" || ");
 }
 
-export function analyze(
-  pcap: string,
-  processes: ReadonlyArray<Process>,
-  host: Host,
-  allowlistPath = ALLOWLIST,
-): Verdict {
-  const { allowlist, problems } = readAllowlist(NodeFS.readFileSync(allowlistPath, "utf8"));
-  if (allowlist === null) {
-    return {
-      failures: problems.map((problem) => `the allowlist: ${problem}`),
-      phases: [],
-      review: [],
-    };
-  }
-  const filter = displayFilter(processes.map((process) => process.pid));
-  const tshark = NodeChildProcess.spawnSync(
+const tshark = (pcap: string, filter: string, fields: ReadonlyArray<string>) =>
+  NodeChildProcess.spawnSync(
     TSHARK,
     [
       "-n",
@@ -75,17 +76,55 @@ export function analyze(
       "occurrence=a",
       "-E",
       "aggregator=|",
-      ...PKTAP_FIELDS.flatMap((field) => ["-e", field]),
+      ...fields.flatMap((field) => ["-e", field]),
     ],
     { encoding: "utf8", maxBuffer: 1 << 30 },
   );
-  if (tshark.error !== undefined || tshark.status !== 0) {
-    const reason = tshark.error?.message ?? tshark.stderr.trim().split("\n").slice(-3).join(" ");
-    return { failures: [`tshark could not read the capture: ${reason}`], phases: [], review: [] };
+const failed = (result: ReturnType<typeof tshark>) =>
+  result.error !== undefined || result.status !== 0
+    ? (result.error?.message ?? result.stderr.trim().split("\n").slice(-3).join(" "))
+    : null;
+
+export function analyze(
+  pcap: string,
+  processes: ReadonlyArray<Process>,
+  host: Host,
+  allowlistPath = ALLOWLIST,
+): Verdict {
+  const { allowlist, problems } = readAllowlist(NodeFS.readFileSync(allowlistPath, "utf8"));
+  if (allowlist === null) {
+    return {
+      failures: problems.map((problem) => `the allowlist: ${problem}`),
+      phases: [],
+      review: [],
+    };
+  }
+  const pids = processes.map((process) => process.pid);
+  // First, every connection the simulator's processes touched.
+  const touched = tshark(pcap, processFilter(pids), ["tcp.stream", "udp.stream"]);
+  const first = failed(touched);
+  if (first !== null) {
+    return { failures: [`tshark could not read the capture: ${first}`], phases: [], review: [] };
+  }
+  const streams = { tcp: new Set<number>(), udp: new Set<number>() };
+  for (const line of touched.stdout.split("\n")) {
+    const [tcp, udp] = line.split("\t");
+    if (tcp !== undefined && tcp !== "") streams.tcp.add(Number(tcp.split(/[|,]/)[0]));
+    if (udp !== undefined && udp !== "") streams.udp.add(Number(udp.split(/[|,]/)[0]));
+  }
+  // Then all of their packets, and the rest the reader needs.
+  const rows = tshark(
+    pcap,
+    displayFilter(pids, { tcp: [...streams.tcp], udp: [...streams.udp] }),
+    PKTAP_FIELDS,
+  );
+  const second = failed(rows);
+  if (second !== null) {
+    return { failures: [`tshark could not read the capture: ${second}`], phases: [], review: [] };
   }
   const network = macNetwork(host);
   return judge(
-    pktapPacketsFrom(tshark.stdout, processes, network),
+    pktapPacketsFrom(rows.stdout, processes, network),
     forPlatform(allowlist, "ios"),
     network,
   );

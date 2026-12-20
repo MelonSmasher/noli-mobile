@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { CONTROL_IPV4, formatReport, judge } from "../android-outbound/outbound.mts";
+import { displayFilter, processFilter } from "./analyze.mts";
 import { macNetwork, PKTAP_FIELDS, type Process, pktapPacketsFrom } from "./pktap.mts";
 
 const MAC = "192.168.50.10";
@@ -159,6 +160,35 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       reply({ "frame.time_epoch": "1797789000" }),
     ).map((packet) => packet.party);
     expect(parties).toEqual(["app", "app", "app", "browser", "browser", "browser"]);
+  });
+
+  it("judges a process whose owner couldn't be read as the app's, and lets the app's claim on a connection win", () => {
+    const unknown: ReadonlyArray<Process> = [
+      ...processes,
+      { pid: 4500, path: "/WebKit.Networking", party: "unknown", ...always },
+    ];
+    const read2 = (...rows: Fields[]) =>
+      pktapPacketsFrom(rows.map(row).join("\n"), unknown, network).packets.map(
+        (packet) => packet.party,
+      );
+    expect(read2(tcp({ "frame.darwin.process_info.pid": "4500" }))).toEqual(["app"]);
+    // A connection both the simulator's daemon and the app named: an unattributed packet is the app's.
+    expect(
+      read2(
+        tcp({ "frame.darwin.process_info.pid": "4300" }),
+        tcp({ "frame.darwin.process_info.pid": "4100", "tcp.flags.syn": "0" }),
+        tcp({ "tcp.flags.syn": "0", "tcp.len": "400" }),
+      ),
+    ).toEqual(["system", "app", "app"]);
+  });
+
+  it("builds tshark's filters: the processes, then their connections and what the reader needs", () => {
+    expect(processFilter([4100, 4100, 4200])).toBe(
+      "frame.darwin.process_info.pid in {4100, 4200} || frame.darwin.process_info.epid in {4100, 4200}",
+    );
+    expect(displayFilter([4100], { tcp: [7, 9], udp: [] })).toBe(
+      '(frame.darwin.process_info.pid in {4100} || frame.darwin.process_info.epid in {4100}) || tcp.stream in {7, 9} || frame.darwin.process_info.pname in {"ping", "ping6", "dig"} || dns.flags.response == 1',
+    );
   });
 
   it("counts unreadable rows", () => {
