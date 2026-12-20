@@ -13,9 +13,12 @@ tags:
     element: "UI components"
 - tapOn: "UI components"
 - extendedWaitUntil:
-    visible: "Lists and selection"
+    visible: "Theme preview"
     timeout: 15000
-- assertVisible: "Projects"
+- scrollUntilVisible:
+    element: "Lists and selection"
+- scrollUntilVisible:
+    element: "Projects"
 - scrollUntilVisible:
     element: "Buttons"
 - scrollUntilVisible:
@@ -29,6 +32,8 @@ tags:
 - assertVisible: "Feedback and presentation"
 - tapOn: "Brand"
 - assertVisible: "Glyphs and motion"
+- tapOn: "Diff"
+- assertVisible: "Native review diff"
 - tapOn: "Agents"
 - scrollUntilVisible:
     element: "Moving ghost"

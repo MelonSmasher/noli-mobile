@@ -12,5 +12,8 @@ tags:
     text: ${output.t.providers}
     enabled: false
 - tapOn: ${output.t.providers}
+# Still Settings' first page: its section headings are there, and the row's still disabled.
 - assertVisible: ${output.t.agents}
-- assertVisible: ${output.t.providers}
+- assertVisible:
+    text: ${output.t.providers}
+    enabled: false

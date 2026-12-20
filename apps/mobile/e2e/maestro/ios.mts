@@ -35,8 +35,21 @@ const APP_ID = options["app-id"];
 const OUT =
   options.out ?? `/tmp/noli-maestro-ios-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
+// Maestro reports usage to its makers unless told not to: the gate keeps the app's outbound
+// discipline.
+const MAESTRO_ENV = {
+  ...process.env,
+  MAESTRO_CLI_NO_ANALYTICS: "1",
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
+};
+// A pass that hangs ends here rather than never.
+const RUN_TIMEOUT_MS = 20 * 60_000;
 const run = (command: string, args: readonly string[], allowFailure = false) => {
-  const result = NodeChildProcess.spawnSync(command, args, { stdio: "inherit" });
+  const result = NodeChildProcess.spawnSync(command, args, {
+    stdio: "inherit",
+    timeout: RUN_TIMEOUT_MS,
+    env: MAESTRO_ENV,
+  });
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
@@ -45,6 +58,7 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
 
 const version = NodeChildProcess.execFileSync(options.maestro, ["--version"], {
   encoding: "utf8",
+  env: MAESTRO_ENV,
 }).trim();
 if (version !== MAESTRO_VERSION) {
   console.warn(`warning: Maestro ${version}; the flows are written for ${MAESTRO_VERSION}.`);

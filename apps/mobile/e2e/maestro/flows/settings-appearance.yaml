@@ -26,10 +26,12 @@ tags:
     checked: true
     containsDescendants:
       - text: ${output.t.system}
-- assertVisible: ${output.t.themes}
-- assertVisible:
-    text: ${output.t.evergruvTheme}
-    selected: true
+- scrollUntilVisible:
+    element: ${output.t.themes}
+- scrollUntilVisible:
+    element:
+      text: ${output.t.evergruvTheme}
+      selected: true
 - scrollUntilVisible:
     element: ${output.t.groveTheme}
 - tapOn: ${output.t.groveTheme}

@@ -109,15 +109,20 @@ export function translate(language: keyof typeof E2E_LANGUAGES): Record<string, 
     const form = catalogForm(english);
     const ids = Object.keys(source).filter((id) => JSON.stringify(source[id]) === form);
     if (ids.length === 0) throw new Error(`"${english}" is not in the app's catalogs.`);
-    const texts = [...new Set(ids.map((id) => render(target[id] ?? source[id]!, values)))];
+    if (ids.some((id) => target[id] === undefined)) {
+      throw new Error(`"${english}" has no ${language} translation.`);
+    }
+    const texts = [...new Set(ids.map((id) => render(target[id]!, values)))];
     if (texts.length !== 1) {
       throw new Error(`"${english}" reads ${texts.join(" or ")} in ${language}.`);
     }
     return texts[0]!;
   };
+  // Maestro matches text as a regular expression: each string matches only itself.
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return Object.fromEntries(
     Object.entries(E2E_STRINGS).map(([key, spec]) => {
-      if (typeof spec === "string") return [key, lookUp(spec, {})];
+      if (typeof spec === "string") return [key, literal(lookUp(spec, {}))];
       const { text, ...values } = spec as TemplateSpec;
       const resolved = Object.fromEntries(
         Object.entries(values).map(([name, value]) => [
@@ -125,7 +130,7 @@ export function translate(language: keyof typeof E2E_LANGUAGES): Record<string, 
           typeof value === "string" ? value : lookUp(value.translate, {}),
         ]),
       );
-      return [key, lookUp(text, resolved)];
+      return [key, literal(lookUp(text, resolved))];
     }),
   );
 }
@@ -143,6 +148,8 @@ var STRINGS = ${JSON.stringify(strings, null, 2)};
 var LANGUAGE_NAMES = ${JSON.stringify(E2E_LANGUAGES, null, 2)};
 var lang = typeof NOLI_LANG === "string" && STRINGS[NOLI_LANG] ? NOLI_LANG : "en";
 output.t = STRINGS[lang];
+// English, for the steps taken before a language is chosen.
+output.en = STRINGS.en;
 output.lang = lang;
 output.languageName = LANGUAGE_NAMES[lang];
 `;

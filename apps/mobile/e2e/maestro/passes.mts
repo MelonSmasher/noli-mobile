@@ -14,9 +14,9 @@ export interface Pass {
 }
 
 /**
- * English runs every flow. German runs what has text a translation changes: the first run is left
- * out, as Welcome shows before a language can be chosen. Large text is Android's largest size,
- * over the flows where text wraps or squeezes.
+ * English runs every flow. German runs what has text a translation changes, the first run among
+ * them (subflows/welcome.yaml chooses the language, then relaunches to Welcome). Large text is
+ * Android's largest size, over the flows where text wraps or squeezes.
  */
 export const PASSES: readonly Pass[] = [
   { name: "en", language: "en", fontScale: 1, share: true },

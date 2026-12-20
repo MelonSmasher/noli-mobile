@@ -32,11 +32,11 @@ node apps/mobile/e2e/maestro/strings.mts
 
 ## Running them
 
-You need Maestro `MAESTRO_VERSION` (`passes.mts`) and Node, the repository's version.
+You need Maestro `MAESTRO_VERSION` (`passes.mts`) and Node, the repository's version. The runners turn off Maestro's usage reports (`MAESTRO_CLI_NO_ANALYTICS`), as CI's job does; set it yourself when you run `maestro` by hand.
 
 ### Android
 
-On a running emulator or device, with the development variant's release APK (`APP_VARIANT=development`, `assembleRelease`; CI's `android-development` artifact). The runner installs it fresh, so any key will do.
+On a running emulator, with the development variant's release APK (`APP_VARIANT=development`, `assembleRelease`; CI's `android-development` artifact). The runner uninstalls the app first and installs it fresh, so any key will do, and the app's data on that device is erased: it refuses a device that isn't an emulator unless given `--allow-device`, for a disposable one. It puts Android's text size back however the run ends.
 
 ```sh
 node apps/mobile/e2e/maestro/android.mts --apk <noli-development-release.apk> --serial <adb serial> [--maestro <path>] [--out <dir>]
@@ -57,5 +57,6 @@ It runs the English and German passes. This is a manual promotion gate (`ci.yml`
 ## Not covered
 
 - **TalkBack and VoiceOver announcements.** Maestro reads the accessibility tree but can't hear what a screen reader says: live regions, `announceForAccessibility`, and focus after a double-tap need a device with the screen reader on.
+- **What large text looks like.** The large-text pass checks that every element is still there and reachable at Android's largest size; a label cut short still reads in full to the accessibility tree. Whether text is visibly readable is checked by eye.
 - **Colours, icons and motion.** Without pixel baselines (§11 defers them), a flow can't tell a red alert from a grey one, or a bobbing ghost from a still one. The catalog shows them for a person to look at.
 - **Anything a machine or the network answers**: pairing, threads, Providers' content, Open VSX search, the radio playing.

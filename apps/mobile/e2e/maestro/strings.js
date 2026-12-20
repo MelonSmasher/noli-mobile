@@ -29,7 +29,7 @@ var STRINGS = {
     "nolimesh": "Noli Mesh",
     "pairMachine": "Pair a machine",
     "pairedMachines": "Paired machines",
-    "noMachines": "No machines are paired with this device yet.",
+    "noMachines": "No machines are paired with this device yet\\.",
     "agents": "Agents",
     "providers": "Providers",
     "startTask": "Start a task",
@@ -68,7 +68,7 @@ var STRINGS = {
     "nolimesh": "Noli Mesh",
     "pairMachine": "Rechner koppeln",
     "pairedMachines": "Gekoppelte Rechner",
-    "noMachines": "Mit diesem Gerät ist noch kein Rechner gekoppelt.",
+    "noMachines": "Mit diesem Gerät ist noch kein Rechner gekoppelt\\.",
     "agents": "Agenten",
     "providers": "Anbieter",
     "startTask": "Aufgabe starten",
@@ -86,5 +86,7 @@ var LANGUAGE_NAMES = {
 };
 var lang = typeof NOLI_LANG === "string" && STRINGS[NOLI_LANG] ? NOLI_LANG : "en";
 output.t = STRINGS[lang];
+// English, for the steps taken before a language is chosen.
+output.en = STRINGS.en;
 output.lang = lang;
 output.languageName = LANGUAGE_NAMES[lang];

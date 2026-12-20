@@ -21,11 +21,14 @@ const { values: options } = NodeUtil.parseArgs({
     out: { type: "string" },
     // The store variants have no component catalog: their flows tagged `development` are skipped.
     production: { type: "boolean", default: false },
+    // The run uninstalls the app first, erasing its data: only on an emulator, unless this is set
+    // for a disposable device.
+    "allow-device": { type: "boolean", default: false },
   },
 });
 if (options.apk === undefined || !NodeFS.existsSync(options.apk) || options.serial === undefined) {
   console.error(
-    "usage: node apps/mobile/e2e/maestro/android.mts --apk <release apk> --serial <adb serial> [--app-id codes.noli.mobile.dev] [--maestro <path>] [--out <dir>] [--production]",
+    "usage: node apps/mobile/e2e/maestro/android.mts --apk <release apk> --serial <adb serial> [--app-id codes.noli.mobile.dev] [--maestro <path>] [--out <dir>] [--production] [--allow-device]",
   );
   process.exit(2);
 }
@@ -37,8 +40,21 @@ const OUT =
 const SDK = process.env.ANDROID_HOME ?? NodePath.join(process.env.HOME ?? "", "Android/Sdk");
 const ADB = NodePath.join(SDK, "platform-tools/adb");
 
+// Maestro reports usage to its makers unless told not to: the gate keeps the app's outbound
+// discipline.
+const MAESTRO_ENV = {
+  ...process.env,
+  MAESTRO_CLI_NO_ANALYTICS: "1",
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
+};
+// A pass that hangs (a device gone, a dialog in the way) ends here rather than at CI's timeout.
+const RUN_TIMEOUT_MS = 20 * 60_000;
 const run = (command: string, args: readonly string[], allowFailure = false) => {
-  const result = NodeChildProcess.spawnSync(command, args, { stdio: "inherit" });
+  const result = NodeChildProcess.spawnSync(command, args, {
+    stdio: "inherit",
+    timeout: RUN_TIMEOUT_MS,
+    env: MAESTRO_ENV,
+  });
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
@@ -50,6 +66,7 @@ const adbOutput = (...args: string[]) =>
 
 const version = NodeChildProcess.execFileSync(options.maestro, ["--version"], {
   encoding: "utf8",
+  env: MAESTRO_ENV,
 }).trim();
 if (version !== MAESTRO_VERSION) {
   console.warn(`warning: Maestro ${version}; the flows are written for ${MAESTRO_VERSION}.`);
@@ -97,23 +114,49 @@ function shareDraft(pass: Pass): boolean {
 
 NodeFS.mkdirSync(OUT, { recursive: true });
 adb("wait-for-device");
+if (adbOutput("shell", "getprop", "ro.kernel.qemu") !== "1" && !options["allow-device"]) {
+  console.error(
+    `${SERIAL} isn't an emulator. The run uninstalls ${APP_ID} first, erasing its data: pass --allow-device only for a disposable device.`,
+  );
+  process.exit(2);
+}
 // A fresh install: one from another key can't be updated in place.
 run(ADB, ["-s", SERIAL, "uninstall", APP_ID], true);
 adb("install", options.apk);
 
+// The text size is put back however the run ends: unset again if it was unset.
 const fontScale = adbOutput("shell", "settings", "get", "system", "font_scale");
+const restoreFontScale = () =>
+  run(
+    ADB,
+    fontScale === "null"
+      ? ["-s", SERIAL, "shell", "settings", "delete", "system", "font_scale"]
+      : ["-s", SERIAL, "shell", "settings", "put", "system", "font_scale", fontScale],
+    true,
+  );
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    restoreFontScale();
+    process.exit(130);
+  });
+}
 const results: Array<{ readonly name: string; readonly passed: boolean }> = [];
 try {
   for (const pass of PASSES) {
-    adb("shell", "settings", "put", "system", "font_scale", String(pass.fontScale));
-    results.push({
-      name: pass.name,
-      passed: maestro(pass.name, [NodePath.join(HERE, "flows")], pass, pass.tags),
-    });
-    if (pass.share) results.push({ name: `${pass.name} share`, passed: shareDraft(pass) });
+    try {
+      adb("shell", "settings", "put", "system", "font_scale", String(pass.fontScale));
+      results.push({
+        name: pass.name,
+        passed: maestro(pass.name, [NodePath.join(HERE, "flows")], pass, pass.tags),
+      });
+      if (pass.share) results.push({ name: `${pass.name} share`, passed: shareDraft(pass) });
+    } catch (error) {
+      console.error(error);
+      results.push({ name: `${pass.name} (adb failed)`, passed: false });
+    }
   }
 } finally {
-  adb("shell", "settings", "put", "system", "font_scale", fontScale === "null" ? "1.0" : fontScale);
+  restoreFontScale();
 }
 
 for (const result of results) console.log(`${result.passed ? "passed" : "FAILED"}: ${result.name}`);

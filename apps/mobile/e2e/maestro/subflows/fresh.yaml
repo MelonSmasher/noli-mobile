@@ -7,5 +7,5 @@ appId: ${APP_ID}
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Welcome to Noli"
+    visible: ${output.en.welcome}
     timeout: 60000

@@ -8,14 +8,18 @@ appId: ${APP_ID}
     when:
       true: ${output.lang != "en"}
     commands:
-      - tapOn: "Not now"
+      - tapOn: ${output.en.notNow}
       - extendedWaitUntil:
-          visible: "Settings"
+          visible: ${output.en.settings}
           timeout: 30000
-      - tapOn: "Settings"
-      - tapOn: "General"
-      - tapOn: "Language"
+      - tapOn: ${output.en.settings}
+      - tapOn: ${output.en.general}
+      - tapOn: ${output.en.language}
       - tapOn: ${output.languageName}
+      # Saved once the screen reads in that language; only then relaunch.
+      - extendedWaitUntil:
+          visible: ${output.t.language}
+          timeout: 15000
       - launchApp:
           stopApp: true
 - extendedWaitUntil:
