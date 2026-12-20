@@ -19,7 +19,6 @@ import {
 import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
 import { useFormattingLocale } from "../../../../i18n/formattingLocale";
 import type { MessageResolver } from "../../../../i18n/messages";
-import { DEFAULT_BASE_FONT_SIZE } from "../../../../lib/appearancePreferences";
 import { cn } from "../../../../lib/cn";
 import { useSystem24HourClock } from "../../../../lib/systemClock";
 import { useAppearancePreferences, useDaylightEstimate } from "../AppearancePreferencesProvider";
@@ -328,13 +327,13 @@ function ModeCard(props: {
   );
 }
 
-/** Today's estimate as a readout, then what it follows (the desktop's copy). */
+/** Reads the estimate here, not in the section, so a new day's times re-render only the readout. */
 function DaylightEstimate() {
-  // Read here, not by the section: a new day's times at midnight re-render only this readout.
   const daylight = useDaylightEstimate();
   return daylight === null ? null : <DaylightReadout daylight={daylight} />;
 }
 
+/** Today's estimate as a readout, then what it follows (the desktop's copy). */
 function DaylightReadout(props: { readonly daylight: DaylightReading }) {
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -380,11 +379,7 @@ export function ThemeAppearanceSection() {
   // Until the row reports its width, the window less the Appearance page's px-5 padding
   // (SettingsAppearanceRouteScreen) stands in; a narrower pane corrects it on the first layout.
   const [modeRowWidth, setModeRowWidth] = useState(windowWidth - 40);
-  // The labels are body text, scaled by the app's text size and the OS's font scale.
-  const modeColumns = modeCardColumns(
-    modeRowWidth,
-    (baseFontSize / DEFAULT_BASE_FONT_SIZE) * fontScale,
-  );
+  const modeColumns = modeCardColumns(modeRowWidth, baseFontSize, fontScale);
   const modeCardWidth =
     modeColumns === 4 ? undefined : Math.floor((modeRowWidth - MODE_CARD_GAP) / 2);
 
