@@ -51,6 +51,8 @@ export interface MeshNative {
   readonly start: () => Promise<{ readonly forwardedDial: boolean }>;
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
+  /** Settles once a confirmed pairing is stored or has failed (`untilPairingSettles`). */
+  readonly pairingSettled: (requestId: string) => Promise<void>;
   /**
    * Each status snapshot's paired machines, and `onClosed` when the status stream finds the node
    * not running (it closed, or lost its handle); returns the unsubscribe.
@@ -2774,9 +2776,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   }, oneCommand);
 
+  // The permit is kept until the pairing is stored or has failed, not only until the confirm
+  // returns: Mesh Core stores it when the server acknowledges, after the call.
   const confirmPairing: MeshFollower["confirmPairing"] = (requestId) =>
     pairingGate
-      .withPermits(1)(Effect.uninterruptible(call(() => native.pairConfirm(requestId))))
+      .withPermits(1)(
+        Effect.uninterruptible(call(() => native.pairConfirm(requestId))).pipe(
+          Effect.andThen(Effect.promise(() => native.pairingSettled(requestId))),
+        ),
+      )
       .pipe(Effect.withSpan("mobile.mesh.confirmPairing"));
 
   const start: MeshFollower["start"] = Effect.gen(function* () {

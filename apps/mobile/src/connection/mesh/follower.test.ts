@@ -59,6 +59,8 @@ interface Fake {
   descriptor: (instanceId: string) => Promise<ExchangeAnswer>;
   forget: (instanceId: string) => Promise<void>;
   pairConfirm: (requestId: string) => Promise<void>;
+  /** Settles once the confirmed pairing is stored; at once unless a test holds it. */
+  pairingSettled?: (requestId: string) => Promise<void>;
   setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
   ports: Map<string, number>;
   /** How many reads of the stored machines fail first (a locked phone). */
@@ -165,6 +167,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push(`confirm ${requestId}`);
       return fake.pairConfirm(requestId);
     },
+    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(),
     onPairedMachines: (listener, onClosed) => {
       pairedListener = listener;
       closedListener = onClosed;
@@ -3841,7 +3844,7 @@ describe("the Mesh route follower", () => {
     },
   );
 
-  it.live(
+  it.effect(
     "lists a machine on a Noli older than 0.2 as such, stops asking it, and asks on Retry",
     () => {
       let older = true;
@@ -3863,7 +3866,7 @@ describe("the Mesh route follower", () => {
             expect(listed.get(B)).toEqual({ instanceId: B, name: "laptop", reason: "older" });
             // Settled: no timer asks again, however long it waits.
             const asked = reads;
-            yield* Effect.sleep("50 millis");
+            yield* TestClock.adjust("10 minutes");
             expect(reads).toBe(asked);
             // Updated, then Retry: learned and followed.
             older = false;
@@ -3871,7 +3874,6 @@ describe("the Mesh route follower", () => {
             yield* until(changes, `resume ${envB}`);
             yield* pendingWhen(follower, (all) => !all.has(B));
           }),
-        quickBackoff,
       );
     },
   );
@@ -4127,6 +4129,34 @@ describe("the Mesh route follower", () => {
           expect(current().machines).toHaveLength(1);
           expect(driver.calls).not.toContain("acknowledge");
           release();
+          yield* Fiber.join(confirming);
+          yield* Fiber.join(acknowledging);
+          expect(current()).toEqual({ machines: [], retired: [] });
+        }),
+    );
+  });
+
+  it.effect("acknowledges a state reset only once a confirmed pairing is stored", () => {
+    let store: () => void = () => undefined;
+    const stored_ = new Promise<void>((resolve) => (store = resolve));
+    return run(
+      // The confirm returns at once; Mesh Core stores the pairing when the server acknowledges.
+      fake({ pairingSettled: () => stored_ }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          const confirming = yield* follower.confirmPairing("request-1").pipe(Effect.forkChild);
+          for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+          expect(driver.calls).toContain("confirm request-1");
+          const acknowledging = yield* follower
+            .acknowledgeStateReset([{ instanceId: A, environmentId: envA }])
+            .pipe(Effect.forkChild);
+          for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+          // The confirm returned, but the pairing is not stored yet: nothing is deleted.
+          expect(current().machines).toHaveLength(1);
+          expect(driver.calls).not.toContain("acknowledge");
+          store();
           yield* Fiber.join(confirming);
           yield* Fiber.join(acknowledging);
           expect(current()).toEqual({ machines: [], retired: [] });
