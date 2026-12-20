@@ -8418,6 +8418,11 @@
   "40c22a888a8d427a": "Komputery Noli w Twoim tailnecie",
   "61c217ec482bf580": "Nie znaleziono komputerów. Komputer pojawia się tu tylko wtedy, gdy działa na nim Noli, a Noli Mesh jest włączony w sekcji Ustawienia › Środowiska › Noli Mesh. Sprawdź też, czy Twój tailnet pozwala temu urządzeniu się z nim połączyć.",
   "88584769f9d71043": "Każdy komputer zatwierdza to urządzenie we własnej aplikacji Noli. Sparowanie jednego nie daje nic na pozostałych.",
+  "4ffbce4531323ff5": [
+    "Ta sama nazwa lub urządzenie w tailnecie co sparowany komputer ",
+    ["machine"],
+    ", który też odpowiada, więc to inny komputer."
+  ],
   "b4b61e98c362ee99": [
     "Ta sama nazwa lub urządzenie w tailnecie co sparowany komputer ",
     ["machine"],

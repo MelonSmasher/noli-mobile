@@ -7,6 +7,7 @@ import {
 } from "@noli/client-runtime/connection";
 import { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -75,6 +76,8 @@ interface Fake {
   cleaned?: Set<EnvironmentId>;
   /** Asked before a new entry is installed: true leaves it out, as a failed install does. */
   skipsInstall?: (environmentId: EnvironmentId) => boolean;
+  /** Skips a snapshot equal to the last applied, as the real registry does, saying `reconcile`. */
+  dedupes?: boolean;
   /** The identity reset fails: before it commits (a locked key), or after (`reset_incomplete`). */
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
@@ -281,6 +284,7 @@ const makeRegistry = (
     duringRemoval,
     cleaned,
     skipsInstall,
+    dedupes,
   }: Pick<
     Fake,
     | "beforeResume"
@@ -290,6 +294,7 @@ const makeRegistry = (
     | "duringRemoval"
     | "cleaned"
     | "skipsInstall"
+    | "dedupes"
   >,
 ) =>
   Effect.gen(function* () {
@@ -313,6 +318,7 @@ const makeRegistry = (
         ReadonlyMap<EnvironmentId, { connectionId: string; blocked: boolean }>
       >();
     const changes = yield* Queue.unbounded<string>();
+    let applied: ReadonlyArray<PlatformConnectionRegistration> | undefined;
     const violations: string[] = [];
     const entries = new Map<
       EnvironmentId,
@@ -321,6 +327,8 @@ const makeRegistry = (
         suspended: boolean;
         enabled: boolean;
         blocked: boolean;
+        /** The registration's verdict text, shown while it is blocked. */
+        reason?: string;
         /** A verdict the connection reached itself: it outlives registrations for one address. */
         refused?: boolean;
       }
@@ -363,7 +371,12 @@ const makeRegistry = (
             {
               target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
               enabled: entry.enabled,
-              ...(entry.blocked || entry.refused === true ? { unsupportedReason: "blocked" } : {}),
+              // The connection's own verdict shows over the registration's, as the registry keeps it.
+              ...(entry.refused === true
+                ? { unsupportedReason: "refused by the connection" }
+                : entry.blocked
+                  ? { unsupportedReason: entry.reason ?? "blocked" }
+                  : {}),
             },
           ]),
         ),
@@ -376,6 +389,11 @@ const makeRegistry = (
       reconcilePlatform: (registrations: ReadonlyArray<PlatformConnectionRegistration>) =>
         Effect.gen(function* () {
           yield* Effect.yieldNow;
+          if (dedupes === true) {
+            yield* Queue.offer(changes, "reconcile");
+            if (applied !== undefined && Equal.equals(applied, registrations)) return;
+            applied = registrations;
+          }
           const seen = new Set<EnvironmentId>();
           for (const registration of registrations) {
             if (registration._tag !== "BearerConnectionRegistration") continue;
@@ -396,6 +414,9 @@ const makeRegistry = (
               suspended: previous?.suspended ?? registration.suspended === true,
               enabled: previous?.enabled ?? true,
               blocked: registration.unsupported !== undefined,
+              ...(registration.unsupported === undefined
+                ? {}
+                : { reason: registration.unsupported.reason }),
               refused:
                 previous?.connectionId === registration.target.connectionId &&
                 previous.refused === true,
@@ -468,7 +489,7 @@ const makeRegistry = (
     /** The connection reaching a verdict itself, as an incompatible configuration does. */
     const refuse = (environmentId: EnvironmentId) =>
       registry.setCompatibility(environmentId, "incompatible");
-    return { registry, snapshots, installs, changes, violations, refuse };
+    return { registry, snapshots, installs, changes, violations, refuse, listed };
   });
 
 const memoryStore = (
@@ -519,6 +540,10 @@ const run = <E>(
     installs: Queue.Queue<ReadonlyMap<EnvironmentId, { connectionId: string; blocked: boolean }>>;
     saves: Queue.Queue<MeshMachinesDocument>;
     refuse: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** The registry's entries, as the follower reads them. */
+    entries: SubscriptionRef.SubscriptionRef<
+      ReadonlyMap<EnvironmentId, { readonly unsupportedReason?: string }>
+    >;
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
@@ -528,12 +553,8 @@ const run = <E>(
     const saves = yield* Queue.unbounded<MeshMachinesDocument>();
     const driver = makeNative(fake, sessions);
     const memory = memoryStore(initial, fake, reads, saves);
-    const { registry, snapshots, installs, changes, violations, refuse } = yield* makeRegistry(
-      memory.current,
-      driver.forwarding,
-      driver.refusing,
-      fake,
-    );
+    const { registry, snapshots, installs, changes, violations, refuse, listed } =
+      yield* makeRegistry(memory.current, driver.forwarding, driver.refusing, fake);
     yield* Effect.gen(function* () {
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
@@ -555,6 +576,7 @@ const run = <E>(
         saves,
         installs,
         refuse,
+        entries: listed as never,
       });
       expect(violations).toEqual([]);
     }).pipe(Effect.scoped);
@@ -2960,6 +2982,23 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("keeps a machine's own verdict when the machine gives it again", () =>
+    run(
+      fake({ descriptor: () => Promise.reject(nativeFailure("denied")), dedupes: true }),
+      stored(),
+      ({ follower, snapshots, changes, entries }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          yield* Queue.takeAll(changes);
+          // Denied again: the registry skips the same snapshot, so nothing may clear the verdict.
+          yield* follower.retry(envA);
+          yield* until(changes, `suspend ${envA}`);
+          yield* until(changes, "reconcile");
+          expect((yield* SubscriptionRef.get(entries)).get(envA)?.unsupportedReason).toBeDefined();
+        }),
+    ),
+  );
 
   it.effect("connects a machine whose new name could not be saved", () =>
     run(

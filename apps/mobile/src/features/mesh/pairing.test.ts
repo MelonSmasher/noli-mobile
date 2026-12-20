@@ -122,7 +122,7 @@ describe("the machine picker", () => {
     );
     expect(list.paired).toEqual([{ instanceId: A, name: "studio", online: true }]);
     expect(list.discovered).toEqual([
-      { instanceId: B, peerId: "peer-b", name: "laptop", matches: null },
+      { instanceId: B, peerId: "peer-b", name: "laptop", matches: null, matchOnline: false },
     ]);
   });
 
@@ -135,7 +135,7 @@ describe("the machine picker", () => {
     );
     expect(list.paired).toEqual([{ instanceId: A, name: "studio", online: null }]);
     expect(list.discovered).toEqual([
-      { instanceId: B, peerId: "peer-a", name: "studio", matches: "studio" },
+      { instanceId: B, peerId: "peer-a", name: "studio", matches: "studio", matchOnline: false },
     ]);
   });
 
@@ -150,9 +150,12 @@ describe("the machine picker", () => {
         ],
       }),
     );
-    expect(list.discovered.map((machine) => [machine.instanceId, machine.matches])).toEqual([
-      [B, "studio"],
-      [C, "studio"],
+    // The paired machine answers too, so each is another machine, not it after a reset.
+    expect(
+      list.discovered.map((machine) => [machine.instanceId, machine.matches, machine.matchOnline]),
+    ).toEqual([
+      [B, "studio", true],
+      [C, "studio", true],
     ]);
   });
 });

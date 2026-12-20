@@ -7351,6 +7351,11 @@
   "40c22a888a8d427a": "Noli machines on your tailnet",
   "61c217ec482bf580": "None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Environments › Noli Mesh. Check too that your tailnet lets this device reach it.",
   "88584769f9d71043": "Each machine approves this device in its own Noli app. Pairing one grants nothing on the others.",
+  "4ffbce4531323ff5": [
+    "Same name or tailnet device as the paired ",
+    ["machine"],
+    ", which answers too, so this is another machine."
+  ],
   "b4b61e98c362ee99": [
     "Same name or tailnet device as the paired ",
     ["machine"],

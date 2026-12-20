@@ -7520,6 +7520,11 @@
   "40c22a888a8d427a": "Noli-Rechner in deinem Tailnet",
   "61c217ec482bf580": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Gerät erlaubt, ihn zu erreichen.",
   "88584769f9d71043": "Jeder Rechner genehmigt dieses Gerät in seiner eigenen Noli-App. Das Koppeln eines Rechners gewährt auf den anderen nichts.",
+  "4ffbce4531323ff5": [
+    "Gleicher Name oder gleiches Tailnet-Gerät wie der gekoppelte Rechner ",
+    ["machine"],
+    ", der ebenfalls antwortet. Dies ist also ein anderer Rechner."
+  ],
   "b4b61e98c362ee99": [
     "Gleicher Name oder gleiches Tailnet-Gerät wie der gekoppelte Rechner ",
     ["machine"],

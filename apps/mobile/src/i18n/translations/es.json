@@ -7479,6 +7479,11 @@
   "40c22a888a8d427a": "Máquinas Noli en tu tailnet",
   "61c217ec482bf580": "No se encontró ninguna máquina. Una máquina solo aparece aquí mientras Noli se ejecuta en ella, con Noli Mesh activado en Ajustes › Entornos › Noli Mesh. Comprueba también que tu tailnet permita que este dispositivo llegue a ella.",
   "88584769f9d71043": "Cada máquina aprueba este dispositivo en su propia app de Noli. Emparejar una no concede nada en las demás.",
+  "4ffbce4531323ff5": [
+    "Mismo nombre o dispositivo de la tailnet que la máquina emparejada ",
+    ["machine"],
+    ", que también responde, así que esta es otra máquina."
+  ],
   "b4b61e98c362ee99": [
     "Mismo nombre o dispositivo de la tailnet que la máquina emparejada ",
     ["machine"],

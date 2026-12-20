@@ -7420,6 +7420,11 @@
   "40c22a888a8d427a": "Noli-datorer i ditt tailnet",
   "61c217ec482bf580": "Inga datorer hittades. En dator visas här bara medan Noli körs på den och Noli Mesh är på i Inställningar › Miljöer › Noli Mesh. Kontrollera också att ditt tailnet låter den här enheten nå den.",
   "88584769f9d71043": "Varje dator godkänner den här enheten i sin egen Noli-app. Att parkoppla en ger ingenting på de andra.",
+  "4ffbce4531323ff5": [
+    "Samma namn eller tailnet-enhet som den parkopplade datorn ",
+    ["machine"],
+    ", som också svarar, så det här är en annan dator."
+  ],
   "b4b61e98c362ee99": [
     "Samma namn eller tailnet-enhet som den parkopplade datorn ",
     ["machine"],

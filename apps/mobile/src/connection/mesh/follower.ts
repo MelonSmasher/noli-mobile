@@ -325,10 +325,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const setDocument = (next: MeshMachinesDocument) =>
     Ref.set(document, next).pipe(
       Effect.andThen(
-        SubscriptionRef.set(
-          forgetting,
-          new Set(forgettingOf(next).map((binding) => binding.environmentId)),
-        ),
+        SubscriptionRef.update(forgetting, (current) => {
+          const listed = new Set(forgettingOf(next).map((binding) => binding.environmentId));
+          const same = listed.size === current.size && [...listed].every((id) => current.has(id));
+          return same ? current : listed;
+        }),
       ),
     );
   const routes = yield* Ref.make<ReadonlyMap<string, MachineRoute>>(new Map());
@@ -871,12 +872,19 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // listener refuses, and still suspended if the verdict is cleared later.
     yield* stopForwarding(machine);
     // In one hold of the apply lock: a verdict the connection reached itself outlives a
-    // registration's, and the registry skips a snapshot it has applied, so the old one is cleared
-    // and a snapshot without the verdict applied before the machine's. The entry is suspended.
+    // registration's, and the registry skips a snapshot it has applied, so another reason shown is
+    // cleared and a snapshot without the verdict applied before the machine's. Suspended already.
     yield* applyLock.withPermits(1)(
       Effect.gen(function* () {
         const entry = (yield* SubscriptionRef.get(registry.entries)).get(machine.environmentId);
-        if (entry?.unsupportedReason !== undefined) {
+        const own = machineRegistration(machine, {
+          ...(yield* routeOf(machine.instanceId)),
+          verdict,
+        });
+        if (
+          entry?.unsupportedReason !== undefined &&
+          entry.unsupportedReason !== own.unsupported?.reason
+        ) {
           yield* registry.setCompatibility(machine.environmentId, null).pipe(Effect.ignore);
           yield* registry.reconcilePlatform(yield* snapshotWithoutVerdict(machine.instanceId));
         }

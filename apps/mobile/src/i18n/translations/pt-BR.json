@@ -7473,6 +7473,11 @@
   "40c22a888a8d427a": "Máquinas Noli na sua tailnet",
   "61c217ec482bf580": "Nenhuma máquina encontrada. Uma máquina só aparece aqui enquanto o Noli está em execução nela, com o Noli Mesh ativado em Configurações › Ambientes › Noli Mesh. Verifique também se a sua tailnet permite que este dispositivo a alcance.",
   "88584769f9d71043": "Cada máquina aprova este dispositivo no próprio app Noli. Parear uma não concede nada nas outras.",
+  "4ffbce4531323ff5": [
+    "Mesmo nome ou dispositivo da tailnet de ",
+    ["machine"],
+    ", que já está pareada e também responde, então esta é outra máquina."
+  ],
   "b4b61e98c362ee99": [
     "Mesmo nome ou dispositivo da tailnet de ",
     ["machine"],

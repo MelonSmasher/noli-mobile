@@ -96,6 +96,8 @@ export interface DiscoveredEntry {
   readonly name: string;
   /** A paired machine with this name or tailnet device: this one answers with another key. */
   readonly matches: string | null;
+  /** That paired machine answers now too, so this is another machine, not it after a reset. */
+  readonly matchOnline: boolean;
 }
 
 export interface PickerList {
@@ -115,22 +117,26 @@ export function pickerList(status: NodeStatus): PickerList {
   // Each candidate on its own: whether the paired key still answers proves nothing about it. The
   // same tailnet device is the stronger match, so it is looked for first.
   const matchOf = (peer: MeshPeer) =>
-    (
-      status.servers.find((server) => server.peer_id === peer.peer_id) ??
-      status.servers.find((server) => server.name === peer.name)
-    )?.name ?? null;
+    status.servers.find((server) => server.peer_id === peer.peer_id) ??
+    status.servers.find((server) => server.name === peer.name);
   const discovered = status.peers
     .filter(
       (peer) =>
         peer.online && !peer.paired && peer.instance_id !== "" && !pinned.has(peer.instance_id),
     )
     .sort(byName)
-    .map((peer): DiscoveredEntry => ({
-      instanceId: peer.instance_id,
-      peerId: peer.peer_id,
-      name: peer.name,
-      matches: matchOf(peer),
-    }));
+    .map((peer): DiscoveredEntry => {
+      const match = matchOf(peer);
+      return {
+        instanceId: peer.instance_id,
+        peerId: peer.peer_id,
+        name: peer.name,
+        matches: match?.name ?? null,
+        matchOnline:
+          match !== undefined &&
+          status.peers.some((other) => other.instance_id === match.instance_id && other.online),
+      };
+    });
   return { paired, discovered };
 }
 
