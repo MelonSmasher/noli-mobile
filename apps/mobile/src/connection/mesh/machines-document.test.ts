@@ -28,6 +28,15 @@ describe("the stored Mesh machines", () => {
     });
   });
 
+  it("reads a record with a key it does not know inside one entry only as not whole", () => {
+    const on = machine("a", "environment-a", true);
+    const raw = JSON.stringify({ machines: [{ ...on, colour: "teal" }], retired: [] });
+    expect(readMachinesDocument(raw)).toEqual({
+      document: { machines: [on], retired: [] },
+      whole: false,
+    });
+  });
+
   it("keeps every entry that still reads, with its switch, when one does not", () => {
     const off = machine("a", "environment-a", false);
     const retired = { instanceId: "b", environmentId: "environment-b", label: "Laptop" };

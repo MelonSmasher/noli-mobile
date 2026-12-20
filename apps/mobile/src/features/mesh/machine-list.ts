@@ -122,6 +122,11 @@ export function meshMachines(input: {
   >;
 }): MeshMachines {
   const forgetting = new Set(input.forgetting?.map((binding) => binding.environmentId));
+  // A stored machine is a deletion only by its own binding: another's for its environment is not it.
+  const removing = (instanceId: string, environmentId: EnvironmentId) =>
+    input.forgetting?.some(
+      (binding) => binding.instanceId === instanceId && binding.environmentId === environmentId,
+    ) === true;
   const servers = new Map(input.status?.servers.map((server) => [server.instance_id, server]));
   const presenceOf = (instanceId: string): MeshMachineRow["presence"] => {
     const peer = input.status?.peers.find((candidate) => candidate.instance_id === instanceId);
@@ -151,7 +156,7 @@ export function meshMachines(input: {
   for (const machine of input.stored) {
     const { instanceId, environmentId } = machine;
     // Its Forget has not finished: listed once as that deletion, installed in the registry or not.
-    if (machine.forgetting === true || forgetting.has(environmentId)) {
+    if (machine.forgetting === true || removing(instanceId, environmentId)) {
       deleting.add(instanceId);
       if (retired.some((row) => row.environmentId === environmentId)) continue;
       retired.push({

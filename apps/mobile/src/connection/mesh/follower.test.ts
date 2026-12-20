@@ -316,6 +316,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       for (const instanceId of [...grants, ...forwarding]) {
         if (unpaired(instanceId)) revoke(instanceId);
       }
+      enabledNow = enabled;
       pairedListener?.(machines, enabled);
     },
   };

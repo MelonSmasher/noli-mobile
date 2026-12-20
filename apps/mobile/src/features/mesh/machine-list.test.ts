@@ -198,6 +198,22 @@ describe("the Noli Mesh machines in Settings", () => {
     }
   });
 
+  it("keeps a stored machine as itself when another machine's removal names its environment", () => {
+    const list = meshMachines({
+      status: status({ servers: [] }),
+      entries: new Map(),
+      stored: [stored(B, envA, "Laptop")],
+      pending: NO_PENDING,
+      forgetting: [removing(A, envA)],
+    });
+    expect(list.machines.map((row) => [row.instanceId, row.state.kind])).toEqual([
+      [B, "registered"],
+    ]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
+    ]);
+  });
+
   it("lists a removal only the follower knows of, so it can be tried again", () => {
     const list = meshMachines({
       // Mesh Core still pairs it; its binding could not be registered again to be removed.

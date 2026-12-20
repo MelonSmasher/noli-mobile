@@ -324,7 +324,7 @@ export const meshHasMachinesAtom = connectionAtomRuntime
 /** Asks before Forget, saying first how many unsent drafts and outbox items it deletes. */
 export async function confirmForgetMachine(
   machine: { readonly environmentId: EnvironmentId; readonly label: string },
-  forget: () => void,
+  forget: () => void | Promise<void>,
 ): Promise<void> {
   const counts = await readUnsentCounts([machine.environmentId]);
   const name = machine.label;
@@ -338,7 +338,7 @@ export async function confirmForgetMachine(
     ].join("\n\n"),
     [
       { text: m(msg("Cancel")), style: "cancel" },
-      { text: m(msg("Forget")), style: "destructive", onPress: forget },
+      { text: m(msg("Forget")), style: "destructive", onPress: () => void forget() },
     ],
   );
 }
