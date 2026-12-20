@@ -141,12 +141,13 @@ jobs:
       # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
       # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Plain actions/cache, MIT:
       # setup-gradle's default cache is closed source and Gradle uses its cache metadata, and Noli
-      # sends nothing to a third party, CI included. Keyed on the lockfile and the Gradle files,
-      # the app's written by Prebuild just above, so it comes before Gradle first runs. A changed
-      # key (a dependency bump, as most promotions carry) restores the newest entry for the variant
-      # and fetches only what changed; old versions pile up in it, so bump the key's v1 to start
-      # over when it grows too large. Gradle's lock files stay out, as its guide for copying the
-      # cache says. Saved at the job's end (below).
+      # sends nothing to a third party, CI included. Keyed on the lockfile, the app's package.json
+      # (Gradle reads settings from it) and the Gradle files, the app's written by Prebuild just
+      # above, so it comes before Gradle first runs. A changed key (a dependency bump, as most
+      # promotions carry) restores the newest entry for the variant and fetches only what changed;
+      # old versions pile up in it, so bump the key's v1 to start over when it grows too large.
+      # Gradle's lock files stay out, as its guide for copying the cache says. Saved at the job's
+      # end (below).
       - name: Restore Gradle's downloads
         id: gradle-cache
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
@@ -156,7 +157,8 @@ jobs:
             !~/.gradle/caches/modules-2/*.lock
             !~/.gradle/caches/modules-2/gc.properties
             ~/.gradle/wrapper/dists
-          key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', 'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}
+            !~/.gradle/wrapper/dists/**/*.lck
+          key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', 'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}
           restore-keys: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-
       # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
       # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
@@ -314,6 +316,7 @@ jobs:
             !~/.gradle/caches/modules-2/*.lock
             !~/.gradle/caches/modules-2/gc.properties
             ~/.gradle/wrapper/dists
+            !~/.gradle/wrapper/dists/**/*.lck
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
   # Two clean prebuilds of each platform write the same native project, and the built app names

@@ -128,6 +128,8 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(upload).toBeGreaterThan(-1);
   // Plain actions/cache: setup-gradle's default cache is closed source and reports to Gradle.
   expect(restore).toContain("uses: actions/cache/restore@");
+  // The save takes this step's key.
+  expect(restore).toContain("id: gradle-cache\n");
   expect(save).toContain("uses: actions/cache/save@");
   expect(NodeFS.readFileSync(CI, "utf8")).not.toContain("gradle/actions/setup-gradle");
   // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs;
@@ -135,7 +137,7 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(job.indexOf(restore)).toBeGreaterThan(prebuild);
   expect(job.indexOf(restore)).toBeLessThan(job.indexOf("./gradlew"));
   expect(restore).toContain(
-    "key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', " +
+    "key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', " +
       "'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', " +
       "'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', " +
       "'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', " +
@@ -153,11 +155,13 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/*.lock\n");
   expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/gc.properties\n");
   expect(paths(restore)).toContain("~/.gradle/wrapper/dists\n");
+  expect(paths(restore)).toContain("!~/.gradle/wrapper/dists/**/*.lck\n");
   expect(paths(save)).toBe(paths(restore));
   // Last, and only from a passing branch run that missed: no thin entry from a failed download,
   // no near-copies from PRs or tags crowding master's out.
   expect(job.indexOf(save)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
   expect(job.indexOf(save)).toBeGreaterThan(upload);
+  expect(job.indexOf("\n      - ", job.indexOf(save) + 1)).toBe(-1);
   expect(save).toContain(
     "if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')",
   );
