@@ -167,6 +167,7 @@ it("signs Android release builds with the project keystore, never the debug key"
   expect(release).toMatch(/release \{\n\s+signingConfig signingConfigs\.release/);
   expect(signed).toContain('System.getenv("NOLI_ANDROID_KEYSTORE")');
   expect(signed).toContain('tasks.matching { it.name == "preReleaseBuild" }');
+  expect(withReleaseSigning(signed)).toBe(signed);
   expect(() => withReleaseSigning(template.replace("signingConfigs {", "signing {"))).toThrow(
     "no longer matches the Expo template",
   );

@@ -62,9 +62,9 @@ jobs:
     with:
       full: true
     secrets:
-      NOLI_ANDROID_RELEASE_KEYSTORE: ${{ github.event_name == 'push' && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
-      NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
-      NOLI_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
+      NOLI_ANDROID_RELEASE_KEYSTORE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
+      NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
+      NOLI_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
 
   # The annotated tag's message, less its title and signature (.github/scripts/release-notes.sh),
   # is the release notes. The apps ship through the stores, so the release carries no binaries. The
@@ -124,10 +124,10 @@ jobs:
       - name: App Store Connect secrets are set
         if: env.RELEASE == 'true'
         env:
-          APPLE_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
-          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
-          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_API_KEY || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_API_KEY || '' }}
         run: |
           for name in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY; do
             test -n "${!name}" || { echo "$name is not set."; exit 1; }
@@ -151,15 +151,15 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         env:
-          NOLI_IOS_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
+          NOLI_IOS_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
         run: ./node_modules/.bin/expo prebuild --clean --platform ios
       - name: Archive
         working-directory: apps/mobile
         env:
-          APPLE_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
-          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
-          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_API_KEY || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_API_KEY || '' }}
         run: |
           umask 077
           mkdir -p logs
@@ -193,16 +193,11 @@ jobs:
           done
           $found || { echo "the archive has no codes.noli.mobile.expo-sharing-extension"; exit 1; }
           node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts "$app"
-      - name: Export and upload to App Store Connect
-        if: env.RELEASE == 'true'
-        working-directory: apps/mobile
+      # Written and checked in a dry run too, so a tag is not the first run of this step.
+      - name: Export options
         env:
-          APPLE_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
-          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
         run: |
-          umask 077
-          key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
           # The version and build number come from app.config.ts (storeBuildNumber); App Store
           # Connect must not rewrite them.
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
@@ -219,7 +214,15 @@ jobs:
           </dict>
           </plist>
           EOF
-          plutil -lint "$RUNNER_TEMP/ExportOptions.plist" > /dev/null
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+      - name: Export and upload to App Store Connect
+        if: env.RELEASE == 'true'
+        working-directory: apps/mobile
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+        run: |
+          key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
