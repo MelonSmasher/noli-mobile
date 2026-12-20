@@ -8,3 +8,11 @@ import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNaviga
 export function openAddMachine(): void {
   whenRootNavigationReady(() => rootNavigationRef.navigate("MeshPairing"));
 }
+
+/**
+ * Pairs a machine that refused this phone again, from its row: the pairing sheet starts with that
+ * machine once it is online. Its pin is replaced; what this phone keeps of it stays.
+ */
+export function openPairAgain(instanceId: string): void {
+  whenRootNavigationReady(() => rootNavigationRef.navigate("MeshPairing", { again: instanceId }));
+}

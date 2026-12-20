@@ -7301,7 +7301,7 @@
     ": aby zakończyć dostęp tego urządzenia, cofnij je tam. Zamiast tego wyłącz go, aby pozostał zapisany."
   ],
   "fe2704928c9f0189": "Zapomnij",
-  "65eaa12aea22117b": "Ten komputer już nie akceptuje tego urządzenia. Zapomnij go i sparuj ponownie.",
+  "4338f787cde61af0": "Ten komputer już nie akceptuje tego urządzenia. Sparuj go ponownie albo go zapomnij.",
   "ad3c0a17df461bf9": "Ta wersja aplikacji nie może jeszcze łączyć się ze sparowanymi komputerami.",
   "05d5a6ba090590df": "Nie udało się policzyć niewysłanych szkiców i elementów skrzynki nadawczej. Wszystkie, jakie są, również zostaną usunięte.",
   "191c32b636fe1b5d": [
@@ -8449,6 +8449,7 @@
     ["machine"],
     " w międzyczasie zakończył konfigurację, więc nic nie zrobiono. Zapomnij go ponownie, aby zobaczyć, co to usunie."
   ],
+  "db4804c2122ac711": "Sparuj ponownie",
   "e17cd3ba698ee307": "Użyj danych starszego rekordu",
   "0dc6bc1ddbb98c3a": ["Połącz z ", ["machine"]],
   "75e14d341dcf4c88": "Niedokończone usuwanie",
@@ -8496,6 +8497,7 @@
   "9fa06d30167925ae": "Wizjer aparatu. Skieruj go na kod parowania na ekranie komputera; zostanie odczytany automatycznie.",
   "4e8cd5d0917d4178": "to urządzenie",
   "1cc56541697daee4": ["Sparowano z ", ["machine"], "."],
+  "9107195b8b301a1c": ["Czekam, aż ", ["machine"], " będzie online."],
   "f464b7c8e8b43f5f": ["Emoji do porównania, po kolei: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Tego parowania nie można porównać: jego kod porównawczy jest nieprawidłowy. Anuluj je i sparuj ponownie.",
@@ -8532,7 +8534,6 @@
   ],
   "d43bc707bb06ee28": "Parowanie anulowane",
   "919a6b3bff64540c": "Anulowano je na tym urządzeniu. Nic nie zostało przyznane.",
-  "db4804c2122ac711": "Sparuj ponownie",
   "9677cf6831437235": "Zaktualizuj Noli",
   "32578456ec9577e5": ["Zaktualizuj Noli na ", ["machine"]],
   "6cfe39a69d1b4000": "Zresetować tożsamość tego urządzenia?",

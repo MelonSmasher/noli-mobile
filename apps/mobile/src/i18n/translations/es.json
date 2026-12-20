@@ -6458,7 +6458,7 @@
     ": revócalo allí para terminar su acceso. Desactívalo en su lugar si quieres conservarlo guardado."
   ],
   "fe2704928c9f0189": "Olvidar",
-  "65eaa12aea22117b": "Esta máquina ya no acepta este dispositivo. Olvídala y vuelve a emparejar.",
+  "4338f787cde61af0": "Esta máquina ya no acepta este dispositivo. Vuelve a emparejarla u olvídala.",
   "ad3c0a17df461bf9": "Esta versión de la app todavía no puede conectarse a las máquinas emparejadas.",
   "05d5a6ba090590df": "No se pudieron contar los borradores sin enviar ni los elementos de la bandeja de salida. Los que haya también se eliminarán.",
   "191c32b636fe1b5d": [
@@ -7510,6 +7510,7 @@
     ["machine"],
     " terminó de configurarse, así que no se hizo nada. Vuelve a olvidarla para ver lo que eso elimina."
   ],
+  "db4804c2122ac711": "Emparejar de nuevo",
   "e17cd3ba698ee307": "Usar los datos del registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar con ", ["machine"]],
   "75e14d341dcf4c88": "Borrados sin terminar",
@@ -7557,6 +7558,7 @@
   "9fa06d30167925ae": "Visor de la cámara. Apúntalo al código de emparejamiento de la pantalla de la máquina; se lee automáticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Emparejado con ", ["machine"], "."],
+  "9107195b8b301a1c": ["Esperando a que ", ["machine"], " se conecte."],
   "f464b7c8e8b43f5f": ["Emojis de comparación, en orden: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Este emparejamiento no se puede comparar: su código de comparación tiene un formato incorrecto. Cancélalo y vuelve a emparejar.",
@@ -7591,7 +7593,6 @@
   ],
   "d43bc707bb06ee28": "Emparejamiento cancelado",
   "919a6b3bff64540c": "Lo cancelaste en este dispositivo. No se concedió nada.",
-  "db4804c2122ac711": "Emparejar de nuevo",
   "9677cf6831437235": "Actualizar Noli",
   "32578456ec9577e5": ["Actualizar Noli en ", ["machine"]],
   "6cfe39a69d1b4000": "¿Restablecer la identidad de este dispositivo?",

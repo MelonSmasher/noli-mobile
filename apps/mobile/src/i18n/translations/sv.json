@@ -6413,7 +6413,7 @@
     ": återkalla den där för att avsluta åtkomsten. Stäng av den i stället om du vill behålla den sparad."
   ],
   "fe2704928c9f0189": "Glöm",
-  "65eaa12aea22117b": "Den här datorn godtar inte längre den här enheten. Glöm den och parkoppla igen.",
+  "4338f787cde61af0": "Den här datorn godtar inte längre den här enheten. Parkoppla den igen eller glöm den.",
   "ad3c0a17df461bf9": "Den här versionen av appen kan inte nå parkopplade datorer än.",
   "05d5a6ba090590df": "Osända utkast och objekt i utkorgen kunde inte räknas. Alla som finns raderas också.",
   "191c32b636fe1b5d": [
@@ -7450,6 +7450,7 @@
     ["machine"],
     " blev klar med konfigurationen under tiden, så ingenting gjordes. Glöm den igen för att se vad det raderar."
   ],
+  "db4804c2122ac711": "Parkoppla igen",
   "e17cd3ba698ee307": "Använd den äldre postens data",
   "0dc6bc1ddbb98c3a": ["Anslut till ", ["machine"]],
   "75e14d341dcf4c88": "Ofärdiga borttagningar",
@@ -7496,6 +7497,7 @@
   "9fa06d30167925ae": "Kamerasökare. Rikta den mot parkopplingskoden på datorns skärm; den läses av automatiskt.",
   "4e8cd5d0917d4178": "den här enheten",
   "1cc56541697daee4": ["Parkopplad med ", ["machine"], "."],
+  "9107195b8b301a1c": ["Väntar på att ", ["machine"], " ska bli online."],
   "f464b7c8e8b43f5f": ["Emoji att jämföra, i ordning: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Den här parkopplingen kan inte jämföras: jämförelsekoden är felaktig. Avbryt den och parkoppla igen.",
@@ -7530,7 +7532,6 @@
   ],
   "d43bc707bb06ee28": "Parkopplingen avbröts",
   "919a6b3bff64540c": "Du avbröt den på den här enheten. Ingenting beviljades.",
-  "db4804c2122ac711": "Parkoppla igen",
   "9677cf6831437235": "Uppdatera Noli",
   "32578456ec9577e5": ["Uppdatera Noli på ", ["machine"]],
   "6cfe39a69d1b4000": "Återställa den här enhetens identitet?",

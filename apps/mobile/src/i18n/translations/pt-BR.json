@@ -6456,7 +6456,7 @@
     ": revogue-o lá para encerrar o acesso. Desative-o para mantê-lo salvo."
   ],
   "fe2704928c9f0189": "Esquecer",
-  "65eaa12aea22117b": "Esta máquina não aceita mais este dispositivo. Esqueça-a e faça o pareamento de novo.",
+  "4338f787cde61af0": "Esta máquina não aceita mais este dispositivo. Faça o pareamento de novo ou esqueça-a.",
   "ad3c0a17df461bf9": "Esta versão do app ainda não consegue acessar as máquinas pareadas.",
   "05d5a6ba090590df": "Não foi possível contar os rascunhos não enviados e os itens da caixa de saída. Os que existirem também serão excluídos.",
   "191c32b636fe1b5d": [
@@ -7503,6 +7503,7 @@
     ["machine"],
     " terminou a configuração nesse meio-tempo, então nada foi feito. Esqueça-a de novo para ver o que isso exclui."
   ],
+  "db4804c2122ac711": "Parear de novo",
   "e17cd3ba698ee307": "Usar os dados do registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar a ", ["machine"]],
   "75e14d341dcf4c88": "Exclusões não concluídas",
@@ -7549,6 +7550,7 @@
   "9fa06d30167925ae": "Visor da câmera. Aponte para o código de pareamento na tela da máquina; ele é lido automaticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Pareado com ", ["machine"], "."],
+  "9107195b8b301a1c": ["Aguardando ", ["machine"], " ficar online."],
   "f464b7c8e8b43f5f": ["Emojis de comparação, em ordem: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Este pareamento não pode ser comparado: o código de comparação está malformado. Cancele e faça o pareamento de novo.",
@@ -7583,7 +7585,6 @@
   ],
   "d43bc707bb06ee28": "Pareamento cancelado",
   "919a6b3bff64540c": "Você cancelou neste dispositivo. Nada foi concedido.",
-  "db4804c2122ac711": "Parear de novo",
   "9677cf6831437235": "Atualizar o Noli",
   "32578456ec9577e5": ["Atualizar o Noli em ", ["machine"]],
   "6cfe39a69d1b4000": "Redefinir a identidade deste dispositivo?",

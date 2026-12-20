@@ -6475,7 +6475,7 @@
     " : révoquez-le là-bas pour mettre fin à son accès. Désactivez-la plutôt pour la garder enregistrée."
   ],
   "fe2704928c9f0189": "Oublier",
-  "65eaa12aea22117b": "Cette machine n’accepte plus cet appareil. Oubliez-la et appairez-la à nouveau.",
+  "4338f787cde61af0": "Cette machine n’accepte plus cet appareil. Appairez-la à nouveau ou oubliez-la.",
   "ad3c0a17df461bf9": "Cette version de l’app ne peut pas encore joindre les machines appairées.",
   "05d5a6ba090590df": "Les brouillons non envoyés et les éléments de la boîte d’envoi n’ont pas pu être comptés. S’il y en a, ils seront aussi supprimés.",
   "191c32b636fe1b5d": [
@@ -7525,6 +7525,7 @@
     ["machine"],
     " a terminé sa configuration entre-temps, donc rien n’a été fait. Oubliez-la à nouveau pour voir ce que cela supprime."
   ],
+  "db4804c2122ac711": "Appairer à nouveau",
   "e17cd3ba698ee307": "Utiliser les données de l’ancien enregistrement",
   "0dc6bc1ddbb98c3a": ["Se connecter à ", ["machine"]],
   "75e14d341dcf4c88": "Suppressions inachevées",
@@ -7571,6 +7572,7 @@
   "9fa06d30167925ae": "Viseur de l’appareil photo. Pointez-le vers le code d’appairage affiché sur l’écran de la machine ; il est lu automatiquement.",
   "4e8cd5d0917d4178": "cet appareil",
   "1cc56541697daee4": ["Appairé avec ", ["machine"], "."],
+  "9107195b8b301a1c": ["En attente que ", ["machine"], " soit en ligne."],
   "f464b7c8e8b43f5f": ["Emoji de comparaison, dans l’ordre : ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Cet appairage ne peut pas être comparé : son code de comparaison est mal formé. Annulez-le et appairez à nouveau.",
@@ -7605,7 +7607,6 @@
   ],
   "d43bc707bb06ee28": "Appairage annulé",
   "919a6b3bff64540c": "Vous l’avez annulé sur cet appareil. Rien n’a été accordé.",
-  "db4804c2122ac711": "Appairer à nouveau",
   "9677cf6831437235": "Mettre à jour Noli",
   "32578456ec9577e5": ["Mettre à jour Noli sur ", ["machine"]],
   "6cfe39a69d1b4000": "Réinitialiser l’identité de cet appareil ?",

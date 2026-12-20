@@ -54,7 +54,7 @@ export interface MeshNative {
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
   /** Settles once a confirmed pairing is stored or has failed (`untilPairingSettles`). */
-  readonly pairingSettled: (requestId: string) => Promise<void>;
+  readonly pairingSettled: (requestId: string) => Promise<string | null>;
   /**
    * Each status snapshot's paired machines, and `onClosed` when the status stream finds the node
    * not running (it closed, or lost its handle); returns the unsubscribe.
@@ -260,7 +260,10 @@ export interface MeshFollower {
     | ConnectionPersistenceError
     | ConnectionAttemptError
   >;
-  /** Retry for a paired machine that has no registration yet, by its instance. */
+  /**
+   * Retry for a paired machine by its instance, registered or not (a Pair again's completion, a
+   * row with no registration yet); a stored one's registration is asked to reconnect now too.
+   */
   readonly retryMachine: (instanceId: string) => Effect.Effect<void>;
   /**
    * The waiting machine takes the place of the stored record that holds its environment: the
@@ -324,6 +327,8 @@ export interface MeshFollower {
   readonly stored: SubscriptionRef.SubscriptionRef<ReadonlyArray<StoredMachine>>;
   /** Environments the stored record lists as being forgotten: a removal not finished yet. */
   readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
+  /** Machines that refused this phone (a denied verdict), stored or not: Settings offers Pair again. */
+  readonly denied: SubscriptionRef.SubscriptionRef<ReadonlySet<string>>;
   /**
    * Whether a machine is paired: stored (switched off counts), or reported by Mesh Core with no
    * registration yet. A retired environment alone does not count. Reads the stored machines first
@@ -397,6 +402,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
   const routes = yield* Ref.make<ReadonlyMap<string, MachineRoute>>(new Map());
+  /** Machines whose verdict is that they refused this phone, published for Settings. */
+  const denied = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set());
   const foreground = yield* Ref.make(false);
   /** The newest lifecycle epoch handled: an older event or snapshot is stale. */
   const epoch = yield* Ref.make(-1n);
@@ -636,9 +643,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   const routeOf = (instanceId: string) =>
     Ref.get(routes).pipe(Effect.map((all) => all.get(instanceId) ?? EMPTY_ROUTE));
+  /** One change at a time, so `denied` is always published from the newest routes. */
+  const routeLock = Semaphore.makeUnsafe(1);
   const setRoute = (instanceId: string, change: (route: MachineRoute) => MachineRoute) =>
-    Ref.update(routes, (all) =>
-      new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
+    routeLock.withPermits(1)(
+      Effect.uninterruptible(
+        Ref.updateAndGet(routes, (all) =>
+          new Map(all).set(instanceId, change(all.get(instanceId) ?? EMPTY_ROUTE)),
+        ).pipe(
+          Effect.flatMap((all) => {
+            const now = [...all].filter(([, route]) => route.verdict?._tag === "denied");
+            return SubscriptionRef.updateSome(denied, (before) =>
+              before.size === now.length && now.every(([id]) => before.has(id))
+                ? Option.none()
+                : Option.some(new Set(now.map(([id]) => id))),
+            );
+          }),
+        ),
+      ),
     );
 
   /**
@@ -806,6 +828,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         );
       }
       return true;
+    }
+    if (known === undefined && (yield* routeOf(instanceId)).verdict?._tag === "denied") {
+      // It answered: a refusal from before it was learned is over.
+      yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
     }
     if (known !== undefined) {
       // The live binding is retired: it must never connect again, and a seed's suspension does
@@ -1131,6 +1157,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Another machine holds its environment: nothing more until Retry, the next foreground, or a
     // status that drops it.
     if (learned === "claimed") {
+      // It answered: a refusal from before is over, and the claim is what it waits on now.
+      if (stored === undefined) {
+        yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
+      }
       yield* toggle(settled, instanceId, true);
       return yield* idle(instanceId);
     }
@@ -2228,6 +2258,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* ensureSeeded(1);
       if (forwardedDial === undefined) yield* Effect.forkIn(startNode, scope);
       yield* startLoop(instanceId, yield* nameOf(instanceId), "retry");
+      // A stored machine's registration is asked to reconnect now too, as the row's Retry does.
+      const stored = yield* machineFor(instanceId);
+      if (stored?.enabled === true) yield* registry.retryNow(stored.environmentId);
     },
   );
 
@@ -2816,7 +2849,27 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               ),
             ).pipe(
               Effect.andThen(
-                Effect.promise(() => native.pairingSettled(requestId)).pipe(Effect.ignoreCause),
+                Effect.promise(() => native.pairingSettled(requestId)).pipe(
+                  // Paired again after refusing this phone: asked again now, whether or not
+                  // the pairing sheet is still there to ask.
+                  Effect.flatMap((paired) =>
+                    paired === null
+                      ? Effect.void
+                      : Ref.get(routes).pipe(
+                          Effect.flatMap((all) =>
+                            all.get(paired)?.verdict?._tag === "denied"
+                              ? // Unsettled first: in the background the retry waits for the
+                                // next foreground, which keeps a settled refusal otherwise.
+                                toggle(settled, paired, false).pipe(
+                                  Effect.andThen(Effect.sync(() => recheck.add(paired))),
+                                  Effect.andThen(retryMachine(paired)),
+                                )
+                              : Effect.void,
+                          ),
+                        ),
+                  ),
+                  Effect.ignoreCause,
+                ),
               ),
               Effect.ignore,
             ),
@@ -2881,6 +2934,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     pending,
     stored,
     forgetting,
+    denied,
     hasMachines,
   } satisfies MeshFollower;
 });

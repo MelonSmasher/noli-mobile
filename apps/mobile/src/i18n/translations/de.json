@@ -6494,7 +6494,7 @@
     ": Widerrufe es dort, um den Zugriff zu beenden. Schalte es stattdessen aus, um es gespeichert zu lassen."
   ],
   "fe2704928c9f0189": "Vergessen",
-  "65eaa12aea22117b": "Dieser Rechner akzeptiert dieses Gerät nicht mehr. Vergiss ihn und kopple erneut.",
+  "4338f787cde61af0": "Dieser Rechner akzeptiert dieses Gerät nicht mehr. Kopple ihn erneut oder vergiss ihn.",
   "ad3c0a17df461bf9": "Diese Version der App kann gekoppelte Rechner noch nicht erreichen.",
   "05d5a6ba090590df": "Die ungesendeten Entwürfe und Einträge im Postausgang konnten nicht gezählt werden. Falls es welche gibt, werden sie ebenfalls gelöscht.",
   "191c32b636fe1b5d": [
@@ -7550,6 +7550,7 @@
     ["machine"],
     " hat die Einrichtung inzwischen abgeschlossen, daher wurde nichts getan. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
   ],
+  "db4804c2122ac711": "Erneut koppeln",
   "e17cd3ba698ee307": "Daten des älteren Eintrags verwenden",
   "0dc6bc1ddbb98c3a": ["Mit ", ["machine"], " verbinden"],
   "75e14d341dcf4c88": "Unvollständige Löschvorgänge",
@@ -7596,6 +7597,7 @@
   "9fa06d30167925ae": "Kamerasucher. Richte ihn auf den Kopplungscode auf dem Bildschirm des Rechners; er wird automatisch gelesen.",
   "4e8cd5d0917d4178": "dieses Gerät",
   "1cc56541697daee4": ["Mit ", ["machine"], " gekoppelt."],
+  "9107195b8b301a1c": ["Warte, bis ", ["machine"], " online ist."],
   "f464b7c8e8b43f5f": ["Vergleichs-Emojis in dieser Reihenfolge: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Diese Kopplung kann nicht verglichen werden: Ihr Vergleichscode ist fehlerhaft. Brich sie ab und koppel erneut.",
@@ -7630,7 +7632,6 @@
   ],
   "d43bc707bb06ee28": "Kopplung abgebrochen",
   "919a6b3bff64540c": "Du hast sie auf diesem Gerät abgebrochen. Es wurde nichts gewährt.",
-  "db4804c2122ac711": "Erneut koppeln",
   "9677cf6831437235": "Noli aktualisieren",
   "32578456ec9577e5": ["Noli auf ", ["machine"], " aktualisieren"],
   "6cfe39a69d1b4000": "Identität dieses Geräts zurücksetzen?",

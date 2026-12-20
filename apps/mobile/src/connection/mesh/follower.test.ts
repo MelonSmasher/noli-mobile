@@ -60,7 +60,7 @@ interface Fake {
   forget: (instanceId: string) => Promise<void>;
   pairConfirm: (requestId: string) => Promise<void>;
   /** Settles once the confirmed pairing is stored; at once unless a test holds it. */
-  pairingSettled?: (requestId: string) => Promise<void>;
+  pairingSettled?: (requestId: string) => Promise<string | null>;
   setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
   ports: Map<string, number>;
   /** How many reads of the stored machines fail first (a locked phone). */
@@ -167,7 +167,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push(`confirm ${requestId}`);
       return fake.pairConfirm(requestId);
     },
-    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(),
+    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(null),
     onPairedMachines: (listener, onClosed) => {
       pairedListener = listener;
       closedListener = onClosed;
@@ -1170,6 +1170,113 @@ describe("the Mesh route follower", () => {
           expect(installed?.enabled).toBe(true);
         }),
     ),
+  );
+
+  it.effect(
+    "lists a machine that refused this device as denied, until it is asked again and grants",
+    () => {
+      let denying = true;
+      return run(
+        fake({
+          descriptor: () =>
+            denying
+              ? Promise.reject(nativeFailure("denied"))
+              : Promise.resolve(descriptor(envA, "Studio")),
+        }),
+        stored(),
+        ({ follower, changes }) =>
+          Effect.gen(function* () {
+            const refused = yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(A)),
+              Stream.runHead,
+            );
+            expect(Option.isSome(refused)).toBe(true);
+            // Paired again on the machine: asked again, it grants, and is no longer listed.
+            denying = false;
+            yield* follower.retryMachine(A);
+            yield* until(changes, `resume ${envA}`);
+            expect((yield* SubscriptionRef.get(follower.denied)).has(A)).toBe(false);
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "asks a refused machine again once its pairing again is stored, sheet or no sheet",
+    () => {
+      let denying = true;
+      let store: (paired: string) => void = () => undefined;
+      const stored_ = new Promise<string | null>((resolve) => (store = resolve));
+      return run(
+        fake({
+          descriptor: () =>
+            denying
+              ? Promise.reject(nativeFailure("denied"))
+              : Promise.resolve(descriptor(envA, "Studio")),
+          pairingSettled: () => stored_,
+        }),
+        stored(),
+        ({ follower, changes }) =>
+          Effect.gen(function* () {
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(A)),
+              Stream.runHead,
+            );
+            // Paired again: the confirm answers, and the machine's owner has let this phone in.
+            yield* follower.confirmPairing("request-1");
+            denying = false;
+            store(A);
+            // Nothing asked by hand: the follower asks it again once the pairing is stored.
+            yield* until(changes, `resume ${envA}`);
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => !all.has(A)),
+              Stream.runHead,
+            );
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "drops a refusal once the machine answers, though another record holds its environment",
+    () => {
+      let denying = true;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          descriptor: async (instanceId) => {
+            if (instanceId === A) return descriptor(envA, "Studio");
+            if (denying) throw nativeFailure("denied");
+            return descriptor(envA, "Studio");
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "studio" },
+            ]);
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => all.has(B)),
+              Stream.runHead,
+            );
+            // Paired again, it answers with the environment A holds: it waits on that claim.
+            denying = false;
+            yield* follower.retryMachine(B);
+            yield* pendingWhen(follower, (all) => all.get(B)?.reason === "waiting");
+            yield* SubscriptionRef.changes(follower.denied).pipe(
+              Stream.filter((all) => !all.has(B)),
+              Stream.runHead,
+            );
+          }),
+      );
+    },
   );
 
   it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
@@ -4174,7 +4281,7 @@ describe("the Mesh route follower", () => {
 
   it.effect("acknowledges a state reset only once a confirmed pairing is stored", () => {
     let store: () => void = () => undefined;
-    const stored_ = new Promise<void>((resolve) => (store = resolve));
+    const stored_ = new Promise<string | null>((resolve) => (store = () => resolve(null)));
     return run(
       // The confirm returns at once; Mesh Core stores the pairing when the server acknowledges.
       fake({ pairingSettled: () => stored_ }),

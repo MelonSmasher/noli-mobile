@@ -6337,7 +6337,7 @@
     ": revoke it there to end its access. Switch it off instead to keep it saved."
   ],
   "fe2704928c9f0189": "Forget",
-  "65eaa12aea22117b": "This machine no longer accepts this device. Forget it and pair again.",
+  "4338f787cde61af0": "This machine no longer accepts this device. Pair it again, or Forget it.",
   "ad3c0a17df461bf9": "This build of the app cannot reach paired machines yet.",
   "05d5a6ba090590df": "The unsent drafts and outbox items could not be counted. Any there are will be deleted too.",
   "191c32b636fe1b5d": [
@@ -7381,6 +7381,7 @@
     ["machine"],
     " finished setting up meanwhile, so nothing was done. Forget it again to see what that deletes."
   ],
+  "db4804c2122ac711": "Pair again",
   "e17cd3ba698ee307": "Use the older record's data",
   "0dc6bc1ddbb98c3a": ["Connect to ", ["machine"]],
   "75e14d341dcf4c88": "Unfinished deletions",
@@ -7423,6 +7424,7 @@
   "9fa06d30167925ae": "Camera viewfinder. Point it at the pairing code on the machine's screen; it is read automatically.",
   "4e8cd5d0917d4178": "this device",
   "1cc56541697daee4": ["Paired with ", ["machine"], "."],
+  "9107195b8b301a1c": ["Waiting for ", ["machine"], " to come online."],
   "f464b7c8e8b43f5f": ["Comparison emoji, in order: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "This pairing can't be compared: its comparison code is malformed. Cancel it and pair again.",
@@ -7457,7 +7459,6 @@
   ],
   "d43bc707bb06ee28": "Pairing cancelled",
   "919a6b3bff64540c": "You cancelled it on this device. Nothing was granted.",
-  "db4804c2122ac711": "Pair again",
   "9677cf6831437235": "Update Noli",
   "32578456ec9577e5": ["Update Noli on ", ["machine"]],
   "6cfe39a69d1b4000": "Reset this device's identity?",

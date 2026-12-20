@@ -11,7 +11,13 @@ const snapshot = (state: string | null): StatusSnapshot =>
       pairings:
         state === null
           ? []
-          : [{ request_id: "request-1", state } as StatusSnapshot["status"]["pairings"][number]],
+          : [
+              {
+                request_id: "request-1",
+                instance_id: "machine-a",
+                state,
+              } as StatusSnapshot["status"]["pairings"][number],
+            ],
     },
   }) as unknown as StatusSnapshot;
 
@@ -39,7 +45,7 @@ function source() {
 }
 
 /** Whether it has settled by now: it settles from the listener itself, within a microtask. */
-const settledYet = async (promise: Promise<void>) => {
+const settledYet = async (promise: Promise<unknown>) => {
   let settled = false;
   void promise.then(() => (settled = true));
   await Promise.resolve();
@@ -62,6 +68,8 @@ describe("a confirmed pairing settling", () => {
     expect(await settledYet(settled)).toBe(false);
     stream.emit("complete");
     expect(await settledYet(settled)).toBe(true);
+    // Stored: it says which machine.
+    expect(await settled).toBe("machine-a");
     expect(stream.subscribed()).toBe(0);
   });
 
@@ -87,6 +95,7 @@ describe("a confirmed pairing settling", () => {
       const settled = untilPairingSettles("request-1", stream.status, 10_000);
       stream.emit(end);
       expect(await settledYet(settled)).toBe(true);
+      expect(await settled).toBeNull();
     }
     const closing = source();
     const closed = untilPairingSettles("request-1", closing.status, 10_000);
