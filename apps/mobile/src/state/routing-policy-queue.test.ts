@@ -2,7 +2,7 @@ import { RoutingPolicy } from "@noli/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { makeRoutingWriteQueue, routingPolicyKey } from "./routing-policy-queue";
+import { isRoutingChanged, makeRoutingWriteQueue, routingPolicyKey } from "./routing-policy-queue";
 
 const initial = Schema.decodeSync(RoutingPolicy)({});
 const fallbackOn = { ...initial, apiKeyFallback: !initial.apiKeyFallback };
@@ -41,6 +41,8 @@ function machine(
   let unconfirmed = 0;
   let pending = 0;
   const sent: RoutingPolicy[] = [];
+  /** What each write was built on, as the machine showed it. */
+  const basedOn: RoutingPolicy[] = [];
   const sends: Array<{ count: number; resolve: () => void }> = [];
   const waiting: Array<{ key: string; resolve: (shown: boolean) => void }> = [];
   const onWait: Array<() => void> = [];
@@ -74,8 +76,9 @@ function machine(
       pending = count;
     },
   });
-  const send = async (policy: RoutingPolicy) => {
+  const send = async (policy: RoutingPolicy, base: RoutingPolicy) => {
     sent.push(policy);
+    basedOn.push(base);
     for (const wait of sends.splice(0)) {
       if (sent.length >= wait.count) wait.resolve();
       else sends.push(wait);
@@ -96,6 +99,7 @@ function machine(
         dropped: () => (dropped += 1),
       }),
     sent,
+    basedOn,
     /** Writes still queued or in flight, as `saving` reads them. */
     pending: () => pending,
     dropped: () => dropped,
@@ -122,6 +126,18 @@ function machine(
     settled: queue.settled,
   };
 }
+
+describe("a machine's refusal of a routing write built on an older policy", () => {
+  it("is told apart from any other refusal", () => {
+    expect(isRoutingChanged({ _tag: "ServerSettingsError", operation: "routing-changed" })).toBe(
+      true,
+    );
+    expect(isRoutingChanged({ _tag: "ServerSettingsError", operation: "write-file" })).toBe(false);
+    expect(isRoutingChanged({ _tag: "EnvironmentAuthorizationError" })).toBe(false);
+    expect(isRoutingChanged("routing-changed")).toBe(false);
+    expect(isRoutingChanged(null)).toBe(false);
+  });
+});
 
 describe("routing policy writes", () => {
   it("build each write on the one before it, once the machine shows that one", async () => {
@@ -158,8 +174,11 @@ describe("routing policy writes", () => {
     m.elsewhere(elsewhere);
     m.write(forNewThreads);
     await m.sentCount(2);
-    // The other device's change survives.
+    // The other device's change survives, and the write says it was built on it, so a machine
+    // that compares refuses it should that change in turn be overtaken.
     expect(m.sent[1]).toEqual(forNewThreads(elsewhere));
+    expect(m.basedOn[1]).toEqual(elsewhere);
+    expect(m.basedOn[0]).toEqual(initial);
   });
 
   it("never carry a refused write into the next", async () => {

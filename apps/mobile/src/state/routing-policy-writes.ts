@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type AtomCommandResult,
   isAtomCommandOutcomeUnknown,
+  squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
 import type { EnvironmentId, RoutingPolicy } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
@@ -11,6 +12,7 @@ import * as Dialog from "../components/ui/Dialog";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import {
+  isRoutingChanged,
   makeRoutingWriteQueue,
   routingPolicyKey,
   type RoutingSendOutcome,
@@ -104,11 +106,25 @@ const queueFor = (environmentId: EnvironmentId) => {
   return queue;
 };
 
+/**
+ * Whether the machine refuses a routing write built on a policy it no longer shows (Noli's
+ * `routingCompareAndSet`): then each write says what it was built on, and another device's
+ * change in between is never undone. Older machines replace the policy whatever it is.
+ */
+const comparesRouting = (environmentId: EnvironmentId) =>
+  appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+    .routingCompareAndSet === true;
+
+/** The machine refused the write: its policy changed since this phone built on it. */
+const routingChanged = (result: AtomCommandResult<unknown, unknown>) =>
+  result._tag === "Failure" && isRoutingChanged(squashAtomCommandFailure(result));
+
 /** Sends one write; a reply that never comes does not hold every later write. */
 async function sendPolicy(
   update: (call: {
     readonly signal: AbortSignal;
   }) => Promise<AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>>,
+  onChanged: () => void,
 ): Promise<RoutingSendOutcome> {
   // A write not sent by then never is.
   const abort = new AbortController();
@@ -116,6 +132,11 @@ async function sendPolicy(
   try {
     const result = await update({ signal: abort.signal });
     if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
+    if (routingChanged(result)) {
+      // Nothing of it was saved, and what the machine shows now is newer than this edit's base.
+      onChanged();
+      return { _tag: "refused" };
+    }
     // Cut off, or the connection lost before a reply: the machine may have taken it.
     return abort.signal.aborted || isAtomCommandOutcomeUnknown(result)
       ? { _tag: "unknown" }
@@ -143,9 +164,26 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
     reportFailure: true,
   });
   const saving = (useAtomValue(routingWritesAtom).get(environmentId) ?? 0) > 0;
-  const send = (accountRouting: RoutingPolicy) =>
-    sendPolicy((call) =>
-      updateSettings({ environmentId, input: { patch: { accountRouting } } }, call),
+  const changed = () =>
+    Dialog.alert(
+      gt`Routing changed meanwhile`,
+      gt`This machine's routing settings changed since this device read them, so your change was not saved. Check them and change them again.`,
+    );
+  const send = (accountRouting: RoutingPolicy, basedOn: RoutingPolicy) =>
+    sendPolicy(
+      (call) =>
+        updateSettings(
+          {
+            environmentId,
+            input: {
+              patch: comparesRouting(environmentId)
+                ? { accountRouting, accountRoutingExpected: basedOn }
+                : { accountRouting },
+            },
+          },
+          call,
+        ),
+      changed,
     );
   const unconfirmed = () =>
     Dialog.alert(

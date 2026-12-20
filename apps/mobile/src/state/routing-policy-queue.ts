@@ -15,6 +15,21 @@ const canonical = (value: unknown): unknown =>
 export const routingPolicyKey = (policy: RoutingPolicy): string =>
   JSON.stringify(canonical(policy));
 
+/**
+ * Whether a refused write's failure is the machine's `routing-changed`: its policy changed since
+ * the write was built (a machine advertising `routingCompareAndSet`), and nothing of it was saved.
+ */
+export function isRoutingChanged(failure: unknown): boolean {
+  return (
+    typeof failure === "object" &&
+    failure !== null &&
+    "_tag" in failure &&
+    failure._tag === "ServerSettingsError" &&
+    "operation" in failure &&
+    failure.operation === "routing-changed"
+  );
+}
+
 /** `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have. */
 export type RoutingSendOutcome =
   | { readonly _tag: "taken"; readonly stored: RoutingPolicy }
@@ -23,7 +38,8 @@ export type RoutingSendOutcome =
 
 export interface RoutingWrite {
   readonly change: (current: RoutingPolicy) => RoutingPolicy;
-  readonly send: (policy: RoutingPolicy) => Promise<RoutingSendOutcome>;
+  /** `basedOn` is the policy `policy` was built from, as the machine showed it. */
+  readonly send: (policy: RoutingPolicy, basedOn: RoutingPolicy) => Promise<RoutingSendOutcome>;
   /** The machine has not shown this write: until it sends its settings again, edits are refused. */
   readonly unconfirmed: () => void;
   /** This write was not sent: an earlier one is still unconfirmed. */
@@ -78,7 +94,7 @@ export function makeRoutingWriteQueue(machine: {
           unconfirmed.told = true;
           return;
         }
-        const outcome = await write.send(next);
+        const outcome = await write.send(next, current);
         if (outcome._tag === "refused") return;
         const confirmed =
           outcome._tag === "taken"
