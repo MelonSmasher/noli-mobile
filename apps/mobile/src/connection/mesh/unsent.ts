@@ -36,8 +36,8 @@ const PENDING_TASK_DRAFT = "pending-task:";
 /**
  * Counts what `EnvironmentOwnedDataCleanup` would delete for these environments: the drafts it
  * matches as `removeComposerDraftsForEnvironment` does, when they hold words or attachments, its
- * issue-comment and review drafts, and both outboxes. A draft holding only a model or mode choice, or only
- * whitespace, is no unsent message.
+ * issue-comment and review drafts, and both outboxes. A draft holding only a model or mode
+ * choice, or only whitespace, is no unsent message.
  */
 export function countUnsent(
   sources: UnsentSources,
