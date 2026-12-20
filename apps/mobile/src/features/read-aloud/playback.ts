@@ -20,7 +20,7 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { duckRadioWhileReading } from "../radio/duck-signal";
+import { duckRadioWhileReading, yieldRadioToOtherAudio } from "../radio/duck-signal";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
@@ -90,6 +90,7 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
         onStopped: () => {
           if (current !== generation) return;
           started = false;
+          yieldRadioToOtherAudio();
           readAloudController.pause();
         },
         onError: (error) => {
@@ -115,8 +116,11 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   const session = createAudioPlaybackSession(
     player,
     false,
-    (requested) => {
-      if (!requested) readAloudController.pause();
+    (requested, reason) => {
+      if (requested) return;
+      // Another Noli player took the session: the radio yields to it, as to another app.
+      if (reason === "focus-loss") yieldRadioToOtherAudio();
+      readAloudController.pause();
     },
     settings.backgroundPlayback,
   );
@@ -215,6 +219,8 @@ export const readAloudController = createReadAloudController(
       (requested, reason) => {
         if (!requested) {
           if (reason !== "pause") player.setActiveForLockScreen(false);
+          // Another Noli player took the session: the radio yields to it, as to another app.
+          if (reason === "focus-loss") yieldRadioToOtherAudio();
           readAloudController.pause();
         }
       },
@@ -258,8 +264,12 @@ export const readAloudController = createReadAloudController(
           !status.isBuffering &&
           status.timeControlStatus === "paused" &&
           readAloudController.getSnapshot().status === "playing"
-        )
+        ) {
+          // Paused outside Noli: another app's audio took focus (or the lock screen or a headset
+          // paused it). The radio, held through the reading, yields rather than taking focus back.
+          yieldRadioToOtherAudio();
           readAloudController.pause();
+        }
       });
     });
     return {

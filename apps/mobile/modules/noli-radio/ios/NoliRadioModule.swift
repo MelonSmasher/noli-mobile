@@ -119,7 +119,8 @@ public final class NoliRadioModule: Module {
 
         // Dictation shares the app's audio session with the radio on iOS; only
         // Android's recognizer service takes audio focus.
-        Function("setDictationHold") { (_: Bool) in }
+        // iOS shares one audio session: there is no focus to hold or yield.
+        Function("setDictationHold") { (_: Bool, _: Bool?) in }
 
         Function("setDiagnostics") { (heartbeat: Bool, failTap: Bool) in
             self.onMain { $0.setDiagnostics(heartbeat: heartbeat, failTap: failTap) }

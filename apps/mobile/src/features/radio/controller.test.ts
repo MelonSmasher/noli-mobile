@@ -14,6 +14,7 @@ import {
   setDictationRecording,
   setReadAloudReading,
   subscribeRadioDuck,
+  yieldRadioToOtherAudio,
 } from "./duck-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
@@ -436,6 +437,48 @@ describe("dictation ducking", () => {
     expect(heard).not.toContain(false);
     expect(heard.at(-1)).toBe(true);
     expect(isRadioDucked()).toBe(true);
+  });
+
+  it("yields to another app's audio when it paused read aloud, instead of taking focus back", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setReadAloudReading(true);
+    // The reading's player was paused by another app; read aloud then publishes paused.
+    yieldRadioToOtherAudio();
+    setReadAloudReading(false);
+    await settle();
+    expect(engine.holds).toEqual([false, true, false]);
+    expect(engine.yields).toEqual([2]);
+    expect(radio.getSnapshot().ducked).toBe(false);
+  });
+
+  it("lets the radio back up without yielding when a reading ends or the user pauses it", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setReadAloudReading(true);
+    setReadAloudReading(false);
+    await settle();
+    expect(engine.holds).toEqual([false, true, false]);
+    expect(engine.yields).toEqual([]);
+  });
+
+  it("drops a yield while dictation still holds the radio, and yields nothing when not reading", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    yieldRadioToOtherAudio();
+    await settle();
+    expect(engine.holds).toEqual([false]);
+    setDictationRecording(true);
+    setReadAloudReading(true);
+    yieldRadioToOtherAudio();
+    await settle();
+    setDictationRecording(false);
+    await settle();
+    expect(engine.holds).toEqual([false, true, false]);
+    expect(engine.yields).toEqual([]);
   });
 
   it("tells the other listeners when one throws, and skips one another removed", async () => {

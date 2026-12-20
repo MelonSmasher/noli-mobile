@@ -90,8 +90,10 @@ declare class NoliRadioNativeModule extends NativeModule<NoliRadioEvents> {
   /**
    * While dictation records or read aloud reads. Android stops managing audio focus so their
    * focus requests cannot pause the radio, which plays on at the ducked gain; iOS shares one session.
+   * Released with `yieldFocus` when another app's audio took over meanwhile: Android pauses the
+   * radio as that focus loss would have, rather than taking focus back from it.
    */
-  setDictationHold(active: boolean): void;
+  setDictationHold(active: boolean, yieldFocus?: boolean): void;
 }
 
 let module: NoliRadioNativeModule | null = null;

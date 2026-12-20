@@ -5,7 +5,7 @@ import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from "expo-audio";
 import { acquireAudioSession, releaseAudioSession } from "../../lib/audioSession";
-import { isRadioDucked } from "../radio/duck-signal";
+import { isRadioDucked, subscribeRadioDuck } from "../radio/duck-signal";
 import { readAloudController } from "./playback";
 
 vi.mock("react-native", () => ({
@@ -328,7 +328,7 @@ it("ducks the radio while it reads, and lets it back up once the reading is done
   }
 });
 
-it("pauses a reading something else stopped, lets the radio back up, and resumes where it was", async () => {
+it("pauses a reading something else stopped, yields the radio to it, and resumes where it was", async () => {
   vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue([]);
   const stops: Array<() => void> = [];
   const boundaries: Array<(charIndex: number) => void> = [];
@@ -341,6 +341,10 @@ it("pauses a reading something else stopped, lets the radio back up, and resumes
   const speaking = Promise.withResolvers<void>();
   const unsubscribe = readAloudController.subscribe(() => {
     if (readAloudController.getSnapshot().status === "playing") speaking.resolve();
+  });
+  const releases: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+    if (!ducked) releases.push(yieldFocus);
   });
   try {
     void readAloudController.start("system", "One two three.", {
@@ -356,6 +360,8 @@ it("pauses a reading something else stopped, lets the radio back up, and resumes
     // The radio comes back a microtask later, unless something ducks it again first.
     await Promise.resolve();
     expect(isRadioDucked()).toBe(false);
+    // Stopped by the system, not by the user: the radio does not take focus back from it.
+    expect(releases).toEqual([true]);
     await readAloudController.resume();
     // Spoken again from the word it reached, not resumed: the system dropped the utterance.
     expect(vi.mocked(Speech.speak).mock.calls.length).toBe(spoken + 1);
@@ -364,6 +370,7 @@ it("pauses a reading something else stopped, lets the radio back up, and resumes
     expect(isRadioDucked()).toBe(true);
   } finally {
     unsubscribe();
+    unsubscribeDuck();
     readAloudController.stop();
   }
 });
