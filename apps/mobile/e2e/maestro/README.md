@@ -46,11 +46,13 @@ CI runs this at promotion (`ci.yml`, `maestro-android`) on an API 36 `google_api
 
 ### iOS
 
-On a booted simulator, with a development build for the simulator: on the Mac, from a prebuild with `APP_VARIANT=development`, build the `Release` configuration for `iphonesimulator` with `ARCHS=arm64` and ad-hoc signing (`CODE_SIGN_IDENTITY=-`), as `ci.yml` builds the production app. Without signing, the app has no keychain and can't open its data.
+With a development build for the simulator: on the Mac, from a prebuild with `APP_VARIANT=development`, build the `Release` configuration for `iphonesimulator` with `ARCHS=arm64` and ad-hoc signing (`CODE_SIGN_IDENTITY=-`), as `ci.yml` builds the production app. Without signing, the app has no keychain and can't open its data.
 
 ```sh
-node apps/mobile/e2e/maestro/ios.mts --app <Noli Dev.app> --udid <simulator> [--maestro <path>] [--out <dir>]
+node apps/mobile/e2e/maestro/ios.mts --app <Noli Dev.app> [--maestro <path>] [--out <dir>]
 ```
+
+Each fresh launch clears the simulator's whole keychain (Mesh keeps its key there, and an uninstall leaves it), so the runner makes an iPhone simulator of its own on the newest iOS runtime and deletes it after. To use a booted one instead, pass `--udid <simulator> --erase-keychain`, only for one whose keychain nothing else needs.
 
 It runs the English and German passes. This is a manual promotion gate (`ci.yml`, `manual-gates`), as no Mac runner runs CI's jobs. The share draft and large text aren't automated on iOS: Maestro can't share into the app or set iOS's text size, so the gate checks them by hand.
 

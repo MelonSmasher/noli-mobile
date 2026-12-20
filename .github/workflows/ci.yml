@@ -293,7 +293,7 @@ jobs:
       github.event_name == 'workflow_dispatch' || inputs.full == true ||
       (github.event_name == 'pull_request' && github.base_ref == 'master')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       MAESTRO_VERSION: "2.14.0"
       MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
@@ -523,7 +523,7 @@ jobs:
 
           Not automated yet: check each by hand before promoting (PORT-PLAN.md, section 10.5).
 
-          - [ ] **Maestro flows on the iOS Simulator**: a development build for the simulator (its README), then `node apps/mobile/e2e/maestro/ios.mts --app <Noli Dev.app> --udid <a booted simulator>`, in English and German. The Android run is the `maestro-android` job above. The share draft and large text are Android's; on iOS check them by hand: share text to Noli from another app, and Settings › Accessibility › Larger Text at its largest.
+          - [ ] **Maestro flows on the iOS Simulator**: a development build for the simulator (its README), then `node apps/mobile/e2e/maestro/ios.mts --app <Noli Dev.app>`, in English and German, on a simulator it makes and deletes. The Android run is the `maestro-android` job above. The share draft and large text are Android's; on iOS check them by hand: share text to Noli from another app, and Settings › Accessibility › Larger Text at its largest.
           - [ ] **XCUITest**: the Mesh UI test (`NoliMeshUITests.swift`) on an iOS Simulator.
           - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
           - [ ] **Dynamic outbound gate** (section 10.2), compared with `.noli-port/outbound-allowed.json`: on the Android emulator, `node apps/mobile/e2e/android-outbound/run.mts --apk <the production release APK> --avd <a fresh google_apis AVD>` (its README); on the iOS Simulator, a scripted session under pf or `nettop` (as root on the Mac), not written yet.

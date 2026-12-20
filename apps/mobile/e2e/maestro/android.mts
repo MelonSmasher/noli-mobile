@@ -49,6 +49,8 @@ const MAESTRO_ENV = {
   MAESTRO_CLI_NO_ANALYTICS: "1",
   MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true",
 };
+// Set when Ctrl-C (or a kill) ends a child: the run stops instead of starting the next pass.
+let interruptedBy: string | null = null;
 // A pass that hangs (a device gone, a dialog in the way) ends here rather than at CI's timeout.
 const RUN_TIMEOUT_MS = 20 * 60_000;
 const run = (command: string, args: readonly string[], allowFailure = false) => {
@@ -57,6 +59,11 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
     timeout: RUN_TIMEOUT_MS,
     env: MAESTRO_ENV,
   });
+  // Ctrl-C reaches the child, not this process while it waits: stop here, not at the next pass.
+  if (result.signal === "SIGINT" || result.signal === "SIGTERM") {
+    interruptedBy = result.signal;
+    throw new Error(`interrupted (${result.signal})`);
+  }
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
@@ -64,11 +71,15 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
 };
 const adb = (...args: string[]) => run(ADB, ["-s", SERIAL, ...args]);
 const adbOutput = (...args: string[]) =>
-  NodeChildProcess.execFileSync(ADB, ["-s", SERIAL, ...args], { encoding: "utf8" }).trim();
+  NodeChildProcess.execFileSync(ADB, ["-s", SERIAL, ...args], {
+    encoding: "utf8",
+    timeout: 120_000,
+  }).trim();
 
 const version = NodeChildProcess.execFileSync(options.maestro, ["--version"], {
   encoding: "utf8",
   env: MAESTRO_ENV,
+  timeout: 120_000,
 }).trim();
 if (version !== MAESTRO_VERSION) {
   console.warn(`warning: Maestro ${version}; the flows are written for ${MAESTRO_VERSION}.`);
@@ -153,12 +164,16 @@ try {
       });
       if (pass.share) results.push({ name: `${pass.name} share`, passed: shareDraft(pass) });
     } catch (error) {
+      if (interruptedBy !== null) throw error;
       console.error(error);
       results.push({ name: `${pass.name} (adb failed)`, passed: false });
     }
   }
 } finally {
-  restoreFontScale();
+  if (!restoreFontScale()) {
+    console.error(`FAILED to restore ${SERIAL}'s text size (font_scale ${fontScale}).`);
+    results.push({ name: "text size restored", passed: false });
+  }
 }
 
 for (const result of results) console.log(`${result.passed ? "passed" : "FAILED"}: ${result.name}`);
