@@ -4079,6 +4079,34 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("takes a 404 before a denial as no part of a later 404", () => {
+    const answers: Array<"404" | "denied" | "ok"> = ["404", "denied", "404", "ok"];
+    let reads = 0;
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          if (answer === "denied") throw nativeFailure("denied");
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 2) yield* TestClock.adjust("1 second");
+          yield* pendingWhen(follower, (all) => all.get(B)?.reason === "denied");
+          // After Retry, one 404 is asked again, as a first one is: the machine is learned.
+          yield* follower.retryMachine(B);
+          while (reads < 4) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
   it.effect(
     "does not ask a machine on an older Noli again when another machine is forgotten",
     () => {
@@ -4261,12 +4289,16 @@ describe("the Mesh route follower", () => {
     run(fake(), stored(), ({ follower, driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        // Turned off before this launch: the node keeps it, and its first status says so.
+        // Turned off before this launch: the node keeps it, and its first status says so. The
+        // machine stops as a switch-off would stop it.
         driver.emitPaired([{ instanceId: A, name: "studio" }], false);
-        yield* TestClock.adjust("1 seconds");
+        yield* until(changes, `suspend ${envA}`);
+        expect(driver.forwarding.has(A)).toBe(false);
         const off = driver.calls.length;
-        // A later snapshot decides nothing: one from before a command can come after it.
+        // A later snapshot decides nothing: one from before a command can come after it. Opening
+        // the node (Settings does) leaves Mesh off too.
         driver.emitPaired([{ instanceId: A, name: "studio" }], true);
+        yield* follower.start;
         yield* TestClock.adjust("2 minutes");
         expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
         yield* follower.turnOn;

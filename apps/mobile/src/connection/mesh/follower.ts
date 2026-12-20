@@ -1147,6 +1147,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         isNativeCallError(error) ? Effect.succeed(error.code) : Effect.succeed("store"),
       ),
     );
+    // A 404 can be a route not mounted yet, or a proxy in front: asked once more before it counts.
+    if (learned !== "older") olderOnce.delete(instanceId);
     if (learned === true) {
       yield* toggle(verified, instanceId, true);
       return null;
@@ -1162,9 +1164,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(settled, instanceId, true);
       return { _tag: "settled" } satisfies Step as Step;
     }
-    // A 404 can be a route not mounted yet, or a proxy in front: asked once more before it counts.
-    if (learned !== "older") olderOnce.delete(instanceId);
-    else if (stored === undefined && !olderOnce.has(instanceId)) {
+    if (learned === "older" && stored === undefined && !olderOnce.has(instanceId)) {
       olderOnce.add(instanceId);
       return { _tag: "again", after: "backoff" } satisfies Step as Step;
     }
@@ -1865,6 +1865,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     waits.delete(instanceId);
     readyIn.delete(instanceId);
     recheck.delete(instanceId);
+    olderOnce.delete(instanceId);
     yield* unpend(instanceId);
     // Claims that named it as holder name nobody now: no hand-over is offered for them.
     yield* SubscriptionRef.update(pending, (all) => {
@@ -2487,16 +2488,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   }, oneCommand);
 
-  /** A node the user turned off before this launch: its loops stop, and none starts. */
-  const offAtLaunch = (enabled: boolean) =>
-    Effect.suspend(() => {
-      if (!offFromStatus) return Effect.void;
-      offFromStatus = false;
-      if (enabled) return Effect.void;
-      return Ref.set(off, true).pipe(
-        Effect.andThen(loopLock.withPermits(1)(FiberMap.clear(loops))),
-      );
-    });
+  /** A node the user turned off before this launch: stopped as `turnOff` stops it, short of the node. */
+  const offAtLaunch = Effect.fnUntraced(function* (enabled: boolean) {
+    if (!offFromStatus) return;
+    offFromStatus = false;
+    if (enabled) return;
+    yield* Ref.set(off, true);
+    yield* loopLock.withPermits(1)(FiberMap.clear(loops));
+    for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
+  });
 
   const turnOff: MeshFollower["turnOff"] = Effect.gen(function* () {
     offFromStatus = false;
@@ -2675,6 +2675,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             ),
           );
           // A new identity starts with Mesh on, as the node does.
+          offFromStatus = false;
           yield* Ref.set(off, false);
           // The reset has happened, so it is not the user's to repeat: a removal that does not
           // finish stays listed and is tried again; a save that fails leaves the old bindings,
@@ -2936,7 +2937,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* ensureStarted) === undefined) {
       return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });
     }
-    yield* Ref.set(off, false);
+    // Opening the node leaves it on or off as it was: only `turnOn` turns Mesh on.
     yield* followAll;
     yield* settleLater;
   }).pipe(Effect.withSpan("mobile.mesh.start"));

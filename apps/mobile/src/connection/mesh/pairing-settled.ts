@@ -37,7 +37,7 @@ export function untilPairingSettles(
     };
     const aborted = () => finish();
     const timer = setTimeout(finish, limitMs);
-    if (signal?.aborted === true) finish();
+    if (signal?.aborted === true) return finish();
     signal?.addEventListener("abort", aborted);
     unsubscribe = status.subscribe(
       (snapshot) => {
