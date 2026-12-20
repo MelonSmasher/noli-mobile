@@ -335,7 +335,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+          # The trigger returns before udev applies the rule: wait for it, then check.
+          sudo udevadm settle
+          test -r /dev/kvm && test -w /dev/kvm || { ls -l /dev/kvm; echo "KVM isn't usable on this runner."; exit 1; }
       - name: Flows
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
