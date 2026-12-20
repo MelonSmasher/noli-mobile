@@ -13138,5 +13138,9 @@
   "c4b39aed1fe7f179": "Los ajustes de Noli en este dispositivo vuelven a sus valores predeterminados, incluidos el idioma, la apariencia y los temas instalados, los favoritos de Radio, las vistas guardadas y los modelos favoritos. Los hilos, los borradores, las máquinas emparejadas y los ajustes de esas máquinas no se ven afectados.",
   "248948441f622486": "Restablecer ajustes",
   "eea716f49f6172d5": "Noli vuelve a poder leer sus ajustes, así que no se restableció nada.",
-  "d835d8e550e1b335": "Hasta entonces, Noli muestra los valores predeterminados de sus ajustes en este dispositivo y no guardará cambios en ellos. Al restablecerlos, se sustituyen por los predeterminados."
+  "d835d8e550e1b335": "Hasta entonces, Noli muestra los valores predeterminados de sus ajustes en este dispositivo y no guardará cambios en ellos. Al restablecerlos, se sustituyen por los predeterminados.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
+  ]
 }

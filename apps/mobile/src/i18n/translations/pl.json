@@ -14239,5 +14239,9 @@
   "c4b39aed1fe7f179": "Ustawienia Noli na tym urządzeniu wrócą do wartości domyślnych, w tym język, wygląd i zainstalowane motywy, ulubione w Radio, zapisane widoki i ulubione modele. Wątki, szkice, sparowane komputery i ustawienia na tych komputerach pozostaną bez zmian.",
   "248948441f622486": "Resetuj ustawienia",
   "eea716f49f6172d5": "Noli znowu może odczytać swoje ustawienia, więc nic nie zostało zresetowane.",
-  "d835d8e550e1b335": "Do tego czasu Noli pokazuje wartości domyślne swoich ustawień na tym urządzeniu i nie zapisze w nich zmian. Zresetowanie zastępuje je wartościami domyślnymi."
+  "d835d8e550e1b335": "Do tego czasu Noli pokazuje wartości domyślne swoich ustawień na tym urządzeniu i nie zapisze w nich zmian. Zresetowanie zastępuje je wartościami domyślnymi.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " w międzyczasie przeszedł do innego środowiska, więc nic nie usunięto. Zapomnij go ponownie, aby zobaczyć, co zostanie usunięte."
+  ]
 }

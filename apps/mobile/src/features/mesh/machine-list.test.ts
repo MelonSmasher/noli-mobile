@@ -192,6 +192,20 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.environmentIds).toEqual([envA]);
   });
 
+  it("lists a machine whose Forget Mesh Core refused only as that deletion", () => {
+    const list = meshMachines({
+      // Mesh Core still pairs it: its Forget did not get that far.
+      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+      entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      pending: NO_PENDING,
+      forgetting: new Set([envA]),
+    });
+    expect(list.machines).toEqual([]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+    ]);
+  });
+
   it("tells a machine from before this phone's reset to be paired again, not forgotten", () => {
     const list = meshMachines({
       status: status({ servers: [], state_reset: "protected_key_missing" }),

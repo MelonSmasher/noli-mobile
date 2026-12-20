@@ -12964,5 +12964,9 @@
   "c4b39aed1fe7f179": "Noli’s settings on this device go back to their defaults, including language, appearance and installed themes, Radio favourites, saved views and favourite models. Threads, drafts, paired machines and the settings on those machines are not affected.",
   "248948441f622486": "Reset settings",
   "eea716f49f6172d5": "Noli can read its settings again, so nothing was reset.",
-  "d835d8e550e1b335": "Until it can, Noli shows the defaults for its settings on this device and won’t save changes to them. Resetting replaces them with the defaults."
+  "d835d8e550e1b335": "Until it can, Noli shows the defaults for its settings on this device and won’t save changes to them. Resetting replaces them with the defaults.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes."
+  ]
 }

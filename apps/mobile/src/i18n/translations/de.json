@@ -13148,5 +13148,9 @@
   "c4b39aed1fe7f179": "Nolis Einstellungen auf diesem Gerät werden auf die Standardwerte zurückgesetzt, darunter Sprache, Darstellung und installierte Themes, Radio-Favoriten, gespeicherte Ansichten und Lieblingsmodelle. Threads, Entwürfe, gekoppelte Rechner und die Einstellungen auf diesen Rechnern sind nicht betroffen.",
   "248948441f622486": "Einstellungen zurücksetzen",
   "eea716f49f6172d5": "Noli kann seine Einstellungen wieder lesen, daher wurde nichts zurückgesetzt.",
-  "d835d8e550e1b335": "Bis dahin zeigt Noli die Standardwerte für seine Einstellungen auf diesem Gerät und speichert keine Änderungen daran. Beim Zurücksetzen werden sie durch die Standardwerte ersetzt."
+  "d835d8e550e1b335": "Bis dahin zeigt Noli die Standardwerte für seine Einstellungen auf diesem Gerät und speichert keine Änderungen daran. Beim Zurücksetzen werden sie durch die Standardwerte ersetzt.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
+  ]
 }
