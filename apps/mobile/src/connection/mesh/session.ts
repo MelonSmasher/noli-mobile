@@ -141,7 +141,7 @@ function unsupportedFor(
     }
     case "denied":
       return {
-        reason: m(msg("This machine no longer accepts this device. Forget it and pair again.")),
+        reason: m(msg("This machine no longer accepts this device. Pair it again, or Forget it.")),
       };
     case "noForwardedDial":
       return { reason: m(msg("This build of the app cannot reach paired machines yet.")) };

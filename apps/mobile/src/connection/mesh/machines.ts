@@ -84,7 +84,7 @@ export const forgetPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   }),
 });
 
-/** Retry for a paired machine that has no registration yet. */
+/** Retry for a paired machine by its instance, registered or not. */
 export const retryPairedMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.retryPairedMachine",
   scheduler,
@@ -271,6 +271,20 @@ const storedMachinesResultAtom = connectionAtomRuntime.atom(
 export const storedMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(storedMachinesResultAtom), () => NONE_STORED),
 ).pipe(Atom.withLabel("mesh-stored-machines"));
+
+const NONE_DENIED: ReadonlySet<string> = new Set();
+
+const deniedMachinesResultAtom = connectionAtomRuntime.atom(
+  Stream.unwrap(
+    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.denied))),
+  ),
+  { initialValue: NONE_DENIED },
+);
+
+/** Machines that refused this phone, by instance id: Settings offers to pair each again. */
+export const deniedMachinesAtom = Atom.make((get) =>
+  AsyncResult.getOrElse(get(deniedMachinesResultAtom), () => NONE_DENIED),
+).pipe(Atom.withLabel("mesh-denied-machines"));
 
 const NOT_FORGETTING: ReadonlySet<EnvironmentId> = new Set();
 

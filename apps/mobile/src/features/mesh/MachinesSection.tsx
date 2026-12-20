@@ -19,6 +19,7 @@ import {
   forgetRetiredEnvironment,
   forgettingEnvironmentsAtom,
   handOverMachine,
+  deniedMachinesAtom,
   pendingMachinesAtom,
   retryMachine,
   retryPairedMachine,
@@ -31,7 +32,7 @@ import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-typ
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { environmentStatusText } from "../connection/environmentStatusText";
-import { openAddMachine } from "../connection/openAddMachine";
+import { openAddMachine, openPairAgain } from "../connection/openAddMachine";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import {
   confirmForgetUnregistered,
@@ -79,6 +80,8 @@ function MachineRow(props: {
   readonly onForgotten: (message: string) => void;
   /** A machine's name as its own row shows it, told apart from others of that name. */
   readonly nameOf: (instanceId: string) => string | undefined;
+  /** It refused this phone: it can be paired again, keeping what this phone holds of it. */
+  readonly refused: boolean;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -159,11 +162,21 @@ function MachineRow(props: {
         navigation.navigate("SettingsEnvironmentDetail", { environmentId: state.environmentId }),
     });
   }
-  if (state.kind === "denied" || state.kind === "waiting") {
+  if (state.kind === "denied" || state.kind === "older" || state.kind === "waiting") {
     buttons.push({
       key: "retry",
       label: gt`Retry`,
       onPress: () => void commands.run("retry", () => settled(retryPaired(row.instanceId))),
+    });
+  }
+  // As Retry: a machine switched off is not asked again, so pairing it again would change nothing.
+  const refusedLive =
+    props.refused && state.kind === "registered" && state.enabled && row.paired !== false;
+  if (refusedLive || state.kind === "denied") {
+    buttons.push({
+      key: "pairAgain",
+      label: gt`Pair again`,
+      onPress: () => openPairAgain(row.instanceId),
     });
   }
   if (state.kind === "waiting" && state.holder !== null && canHandOver(state)) {
@@ -340,6 +353,7 @@ export function MachinesSection(props: {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
   const stored = useAtomValue(storedMachinesAtom);
+  const refused = useAtomValue(deniedMachinesAtom);
   const environments = useWorkspaceEnvironments();
   const [notice, setNotice] = useState<string | null>(null);
   const online = props.status?.state === "online";
@@ -385,6 +399,7 @@ export function MachinesSection(props: {
               commands={props.commands}
               showDetails={props.showDetails ?? true}
               onForgotten={setNotice}
+              refused={refused.has(row.instanceId)}
               nameOf={(instanceId) =>
                 list.machines.find((machine) => machine.instanceId === instanceId)?.name
               }

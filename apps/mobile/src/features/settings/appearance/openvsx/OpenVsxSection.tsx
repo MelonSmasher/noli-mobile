@@ -1,8 +1,8 @@
 import { formatBytes } from "@noli/shared/formatBytes";
 import { Image } from "expo-image";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
-import { View, type TextInputInstance } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Platform, View, type TextInputInstance } from "react-native";
 
 import { AppText as Text } from "../../../../components/ui/AppText";
 import { Button } from "../../../../components/ui/Button";
@@ -82,10 +82,16 @@ function InstalledThemeRows(props: {
     /** The mode has reached `to`; it is set a moment after the pick. */
     readonly reached: boolean;
   } | null>(null);
+  // Each pick that switches the mode, so only its own failed save forgets its note.
+  const pickCount = useRef(0);
   const select = (variant: InstalledVariant) => {
     const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
     if (mode !== null) {
-      setThemeMode(mode);
+      const pick = ++pickCount.current;
+      // A save that fails rolls the mode back: the switch did not happen, so nothing says it did.
+      void setThemeMode(mode).then((saved) => {
+        if (!saved && pick === pickCount.current) setSwitched(null);
+      });
       setSwitched({ to: variant.appearance, variantId: variant.id, reached: false });
     } else {
       // A pick that switches nothing ends the note, so picking the first variant again later
@@ -280,6 +286,21 @@ function OpenVsxSearch(props: {
         ? gt`1 theme found`
         : gt`${{ count: results.length }} themes found`
       : gt`Openly licensed VS Code color themes, checked and installed on this device.`;
+  const searchError =
+    search.error !== null
+      ? openVsxErrorMessage(search.error, () => m(msg("Open VSX search failed.")))
+      : null;
+  // What a search ended in, not "Searching…" on every keystroke.
+  const searchOutcome = search.searching
+    ? null
+    : (searchError ?? (results !== null ? status : null));
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces the search outcome to VoiceOver through AccessibilityInfo
+  useEffect(() => {
+    // The live region reaches TalkBack; VoiceOver needs an explicit announcement.
+    if (Platform.OS === "ios" && searchOutcome !== null) {
+      AccessibilityInfo.announceForAccessibility(searchOutcome);
+    }
+  }, [searchOutcome]);
   return (
     <View className="gap-3">
       <Text className="px-2 font-chrome-medium text-chrome text-foreground-muted">
@@ -328,7 +349,7 @@ function OpenVsxSearch(props: {
       </Text>
       {search.error !== null ? (
         <Text textRole="footnote" className="px-2 text-danger-foreground">
-          {openVsxErrorMessage(search.error, () => m(msg("Open VSX search failed.")))}
+          {searchError}
         </Text>
       ) : null}
       {results && results.length === 0 ? (

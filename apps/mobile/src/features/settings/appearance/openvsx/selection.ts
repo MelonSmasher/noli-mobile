@@ -55,16 +55,49 @@ export function sanitizeThemePreferences(parsed: {
   return kept;
 }
 
-/** `themes` saved, with every theme id that no longer names one of them back on the default. */
+const APPEARANCE_SLOT = { light: "lightThemeId", dark: "darkThemeId" } as const;
+const OTHER_APPEARANCE = { light: "dark", dark: "light" } as const;
+
+/**
+ * `themes` saved, with every theme id that no longer names one of them back on the default. A
+ * variant an update turned to the other appearance moves to that appearance's slot, unless the
+ * user's choice there still stands (an absent slot follows `themeId`, as the theme resolves).
+ */
 function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[]): ThemePreferences {
   const text = themes.length === 0 ? undefined : serializeInstalledThemes(themes);
   const installed = readInstalledThemes(text);
   const patch: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = { themes: text };
-  for (const [key, appearance] of SLOTS) {
-    const value = current[key];
-    if (value !== undefined && !isAvailableMobileThemeId(value, installed, appearance)) {
-      patch[key] = DEFAULT_MOBILE_THEME_ID;
-    }
+  const valid = (value: MobileThemeId | undefined, appearance?: MobileThemeAppearance) =>
+    value !== undefined && isAvailableMobileThemeId(value, installed, appearance);
+  const before = readInstalledThemes(current.themes);
+  const wasOf = (value: MobileThemeId | undefined, appearance: MobileThemeAppearance) =>
+    value !== undefined && isAvailableMobileThemeId(value, before, appearance);
+  // What each appearance shows: its own slot, or `themeId` when it has none.
+  const shown = (appearance: MobileThemeAppearance) =>
+    current[APPEARANCE_SLOT[appearance]] ?? current.themeId;
+  // `themeId` falls back when its theme is gone.
+  if (current.themeId !== undefined && !valid(current.themeId))
+    patch.themeId = DEFAULT_MOBILE_THEME_ID;
+  // First every appearance whose shown theme is gone, or no longer of it, falls back.
+  const fallen = new Set<MobileThemeAppearance>();
+  for (const appearance of ["light", "dark"] as const) {
+    const value = shown(appearance);
+    if (value === undefined || valid(value, appearance)) continue;
+    patch[APPEARANCE_SLOT[appearance]] = DEFAULT_MOBILE_THEME_ID;
+    fallen.add(appearance);
+  }
+  // A choice still standing: the theme an appearance shows, past the default.
+  const stands = (appearance: MobileThemeAppearance) => {
+    const value = shown(appearance);
+    return !fallen.has(appearance) && value !== DEFAULT_MOBILE_THEME_ID && valid(value, appearance);
+  };
+  // Then each fallen variant the update turned (it was of this appearance, and is now of the
+  // other) moves there, where no choice stands.
+  for (const appearance of fallen) {
+    const value = shown(appearance);
+    const turned = OTHER_APPEARANCE[appearance];
+    if (wasOf(value, appearance) && valid(value, turned) && !stands(turned))
+      patch[APPEARANCE_SLOT[turned]] = value;
   }
   return patch;
 }
