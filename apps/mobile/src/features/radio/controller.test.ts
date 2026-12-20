@@ -9,7 +9,7 @@ import { DUCK_RECOVERY_MS } from "./ducking";
 import { NOW_PLAYING_POLL_MS } from "./now-playing";
 import { setDictationRecording } from "./recording-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
-import { PRESETS, stationQueue } from "./stations";
+import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
 
 const NIGHTRIDE = PRESETS[1]!;
 const KEXP = PRESETS.find((item) => item.id === "kexp")!;
@@ -173,6 +173,48 @@ describe("playback", () => {
     }
     expect(visited).toEqual([...PRESETS.map((item) => item.id), PRESETS[0]!.id]);
     expect(engine.queue.map((item) => item.id)).toEqual(PRESETS.map((item) => item.id));
+  });
+
+  it("says when there is no room for another favourite, and keeps the ones saved", () => {
+    const station = (index: number): Station => ({
+      id: `station-${index}`,
+      name: `Station ${index}`,
+      url: `https://radio.example/${index}`,
+    });
+    const favorites = Array.from({ length: MAX_FAVORITES }, (_, index) => station(index));
+    const { radio, engine, file } = setup({ settings: { enabled: true, favorites } });
+    // A refusal at the limit writes nothing and leaves the native queue alone.
+    const saved = file.read();
+    const queue = engine.queue;
+    expect(radio.favorite(station(MAX_FAVORITES))).toBe("full");
+    expect(radio.getSnapshot().settings.favorites).toHaveLength(MAX_FAVORITES);
+    expect(file.read()).toBe(saved);
+    expect(engine.queue).toBe(queue);
+    expect(radio.favorite(station(0))).toBe("removed");
+    expect(radio.favorite(station(MAX_FAVORITES))).toBe("added");
+    expect(engine.queue.map((item) => item.id)).toContain(`station-${MAX_FAVORITES}`);
+  });
+
+  it("says a favourite the saved settings refused did not stick", () => {
+    const big = (index: number): Station => ({
+      id: `station-${index}`,
+      name: "N".repeat(120),
+      url: `https://radio.example/${"s".repeat(900)}/${index}`,
+      description: "D".repeat(200),
+      homepage: `https://radio.example/${"h".repeat(900)}/${index}`,
+    });
+    const { radio, engine } = setup({ settings: { enabled: true } });
+    let index = 0;
+    let result = radio.favorite(big(index));
+    while (result === "added") {
+      index += 1;
+      result = radio.favorite(big(index));
+    }
+    expect(result).toBe("full");
+    expect(engine.queue.map((item) => item.id)).not.toContain(`station-${index}`);
+    expect(index).toBeGreaterThan(0);
+    expect(index).toBeLessThan(MAX_FAVORITES);
+    expect(radio.getSnapshot().settings.favorites).toHaveLength(index);
   });
 
   it("keeps the engine's queue in step with favourites", () => {
