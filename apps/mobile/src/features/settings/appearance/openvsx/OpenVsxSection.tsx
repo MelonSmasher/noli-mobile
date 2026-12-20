@@ -76,18 +76,34 @@ function InstalledThemeRows(props: {
   });
   // The colour scheme a pick switched to, so the change is said here, beside the pick, and not
   // only in the mode cards far above.
-  const [switchedTo, setSwitchedTo] = useState<MobileThemeAppearance | null>(null);
+  const [switched, setSwitched] = useState<{
+    readonly to: MobileThemeAppearance;
+    readonly variantId: string;
+    /** The mode has reached `to`; it is set a moment after the pick. */
+    readonly reached: boolean;
+  } | null>(null);
   const select = (variant: InstalledVariant) => {
     const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
     if (mode !== null) {
       setThemeMode(mode);
-      setSwitchedTo(variant.appearance);
+      setSwitched({ to: variant.appearance, variantId: variant.id, reached: false });
     }
     setThemeIdForAppearance(variant.appearance, variant.id);
   };
-  // Shown while the scheme it set holds; choosing another mode clears it.
+  // Once the mode has reached the scheme, leaving it forgets the switch, so choosing that scheme
+  // by hand later does not bring the note back.
+  if (switched !== null && !switched.reached && themeMode === switched.to) {
+    setSwitched({ ...switched, reached: true });
+  } else if (switched?.reached && themeMode !== switched.to) {
+    setSwitched(null);
+  }
+  // Only while this variant is still the one shown: a later pick elsewhere leaves no stale note.
+  const switchedTo =
+    switched !== null && themeMode === switched.to && themeIds[switched.to] === switched.variantId
+      ? switched.to
+      : null;
   const switchNote =
-    switchedTo === null || themeMode !== switchedTo
+    switchedTo === null
       ? null
       : switchedTo === "light"
         ? gt`Color scheme set to Light to show this theme.`

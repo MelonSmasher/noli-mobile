@@ -153,10 +153,16 @@ export function luminance(color: { readonly r: number; readonly g: number; reado
   return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
 }
 
+/** Whether a colour is dark, the one threshold the appearance and the palette's derivation share. */
+export function isDark(color: { readonly r: number; readonly g: number; readonly b: number }) {
+  return luminance(color) < 0.179;
+}
+
 /**
  * Dark or light, judged from the canvas Noli draws: the editor surface over black, as
  * theme-colors.ts composites a translucent one. The status and navigation bars follow this, so a
- * theme that declares the wrong `uiTheme` still gets bars that read; it decides only without one.
+ * theme that declares the wrong `uiTheme` still gets bars that read. The install refuses a theme
+ * with no editor surface, so `uiTheme` decides only for a variant saved some other way.
  */
 export function appearanceOf(
   colors: Readonly<Record<string, string>>,
@@ -165,7 +171,7 @@ export function appearanceOf(
   const bg = parseColor(colors["editor.background"] ?? colors["editorPane.background"]);
   if (bg) {
     const canvas = { r: bg.r * bg.a, g: bg.g * bg.a, b: bg.b * bg.a };
-    return luminance(canvas) > 0.179 ? "light" : "dark";
+    return isDark(canvas) ? "dark" : "light";
   }
   return declared === "vs" || declared === "light" || declared === "hc-light" ? "light" : "dark";
 }

@@ -336,7 +336,8 @@ describe("installing", () => {
               { label: "Misdeclared", uiTheme: "vs", path: "./themes/night.json" },
               // A light colour at 30% over black is a dark canvas.
               { label: "Faint", uiTheme: "vs", path: "./themes/faint.json" },
-              { label: "Bare", uiTheme: "vs", path: "./themes/bare.json" },
+              // Only a pane surface, light, under a dark declaration.
+              { label: "Bare", uiTheme: "hc-black", path: "./themes/bare.json" },
             ],
           },
         }),

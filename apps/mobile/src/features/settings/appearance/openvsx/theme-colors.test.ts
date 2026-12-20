@@ -145,18 +145,58 @@ describe("an installed variant's colour roles", () => {
     expect(apart(colors.messageAction, colors.iconMuted)).toBe(true);
   });
 
+  it("keeps the switch's on-track apart from its off-track when the theme's accent is the muted ink", () => {
+    const colors = installedPalette({
+      label: "Grey",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        descriptionForeground: "#9d9d9d",
+        "button.background": "#9d9d9d",
+      },
+    }).colors;
+    expect(themeColorContrastRatio(colors.messageAction, colors.iconMuted)).toBeGreaterThanOrEqual(
+      1.1,
+    );
+  });
+
+  it("keeps the side bar's border visible on a side bar of the theme's own", () => {
+    // A side bar the very colour of the border derived for the canvas.
+    const derivedBorder = installedPalette({
+      label: "Plain",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e" },
+    }).colors.sidebarBorder;
+    const colors = installedPalette({
+      label: "Two-tone",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e", "sideBar.background": derivedBorder },
+    }).colors;
+    expect(colors.sidebar).toBe(derivedBorder);
+    expect(themeColorContrastRatio(colors.sidebarBorder, colors.sidebar)).toBeGreaterThanOrEqual(
+      1.1,
+    );
+  });
+
   it("keeps a theme's own border when it shows", () => {
     const colors = installedPalette({
       label: "Bordered",
       appearance: "dark",
       colors: { "editor.background": "#1e1e1e", "panel.border": "#80808059" },
     }).colors;
-    expect(colors.border).not.toBe(
-      installedPalette({
-        label: "Plain",
-        appearance: "dark",
-        colors: { "editor.background": "#1e1e1e" },
-      }).colors.border,
+    // #808080 at 35% over #1e1e1e.
+    expect(colors.border).toBe("#404040");
+  });
+
+  it("keeps derived borders visible on a pure black canvas", () => {
+    const colors = installedPalette({
+      label: "Black",
+      appearance: "dark",
+      colors: { "editor.background": "#000000" },
+    }).colors;
+    expect(themeColorContrastRatio(colors.border, colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(themeColorContrastRatio(colors.sidebarBorder, colors.sidebar)).toBeGreaterThanOrEqual(
+      1.1,
     );
   });
 
