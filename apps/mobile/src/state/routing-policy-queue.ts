@@ -68,6 +68,11 @@ export interface RoutingWrite {
   readonly dropped: () => void;
   /** This write was not saved: the machine's policy changed since this device read it. */
   readonly changed: () => void;
+  /**
+   * This write was not saved, refused as changed again on what fresh settings showed unchanged:
+   * the machine runs a newer Noli, whose policy has a field this build does not know.
+   */
+  readonly newer: () => void;
 }
 
 /**
@@ -92,19 +97,26 @@ export function makeRoutingWriteQueue(machine: {
   let pending = 0;
   /**
    * Set while edits are refused until the machine sends its settings again: after a write it did
-   * not confirm, or one it refused as built on a policy this device still shows (`changed`).
+   * not confirm (`unconfirmed`), one it refused as built on a policy this device still shows
+   * (`changed`), or one a newer machine refuses whatever this device shows (`newer`).
    */
-  let unconfirmed:
-    | { readonly unwatch: () => void; readonly changed: boolean; told: boolean }
-    | undefined;
+  type Hold = "unconfirmed" | "changed" | "newer";
+  let unconfirmed: { readonly unwatch: () => void; readonly kind: Hold; told: boolean } | undefined;
   const confirm = () => {
     unconfirmed?.unwatch();
     unconfirmed = undefined;
   };
-  const hold = (changed: boolean) => {
+  const hold = (kind: Hold) => {
     confirm();
-    unconfirmed = { unwatch: machine.watch(confirm), changed, told: changed };
+    // A refusal was said already; an unconfirmed write is said by its caller.
+    unconfirmed = { unwatch: machine.watch(confirm), kind, told: kind !== "unconfirmed" };
   };
+  /**
+   * The policy the last write refused as changed was built on. Another refused on the same one is
+   * built on fresh settings (sending again needs a delivery since), which this device cannot read
+   * whole: the machine is newer.
+   */
+  let refusedOn: string | undefined;
   const settle = (change: 1 | -1) => {
     pending += change;
     // Each burst of edits made while refused is told once, the next burst again.
@@ -123,30 +135,43 @@ export function makeRoutingWriteQueue(machine: {
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
         if (unconfirmed !== undefined) {
           // Said once while edits are refused, not once per tap.
-          if (!unconfirmed.told) (unconfirmed.changed ? write.changed : write.dropped)();
+          if (!unconfirmed.told) {
+            const tell = { unconfirmed: write.dropped, changed: write.changed, newer: write.newer };
+            tell[unconfirmed.kind]();
+          }
           unconfirmed.told = true;
           return;
         }
         let delivered = false;
         const unwatch = machine.watch(() => (delivered = true));
         let outcome: RoutingSendOutcome;
+        const base = routingPolicyKey(current);
+        let newer = false;
         try {
           outcome = await write.send(next, current);
-          // Nothing fresh arrived while it was in flight, so this device's copy is behind: later
-          // edits wait for a fresh one rather than each being refused on the same base.
-          if (outcome._tag === "changed" && !delivered) hold(true);
+          if (outcome._tag === "changed") {
+            newer = refusedOn === base;
+            refusedOn = base;
+            // A newer machine refuses every edit: held, and said once per burst. Otherwise, with
+            // nothing fresh while it was in flight, this device's copy is behind: later edits
+            // wait for a fresh one rather than each being refused on the same base.
+            if (newer) hold("newer");
+            else if (!delivered) hold("changed");
+          } else if (outcome._tag !== "refused") {
+            refusedOn = undefined;
+          }
         } finally {
           unwatch();
         }
         if (outcome._tag === "refused") return;
-        if (outcome._tag === "changed") return write.changed();
+        if (outcome._tag === "changed") return newer ? write.newer() : write.changed();
         const confirmed =
           outcome._tag === "taken"
             ? await machine.shows(routingPolicyKey(outcome.stored))
             : // No reply, but the machine already shows it: it took the write.
               routingPolicyKey(machine.read() ?? current) === routingPolicyKey(next);
         if (!confirmed) {
-          hold(false);
+          hold("unconfirmed");
           write.unconfirmed();
         }
       })

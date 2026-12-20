@@ -38,6 +38,8 @@ function machine(
     readonly answer?: (policy: RoutingPolicy) => "taken" | "refused" | "unknown";
     readonly lagging?: boolean;
     readonly compares?: boolean;
+    /** A newer machine: its policy has a field this build cannot read, so every write is refused. */
+    readonly newer?: boolean;
   } = {},
 ) {
   let stored: RoutingPolicy | undefined = initial;
@@ -49,6 +51,7 @@ function machine(
   let dropped = 0;
   let unconfirmed = 0;
   let changed = 0;
+  let newer = 0;
   let pending = 0;
   const sent: RoutingPolicy[] = [];
   /** What each write was built on, as the machine showed it. */
@@ -94,9 +97,10 @@ function machine(
       else sends.push(wait);
     }
     if (
-      options.compares === true &&
-      stored !== undefined &&
-      routingPolicyKey(base) !== routingPolicyKey(stored)
+      options.newer === true ||
+      (options.compares === true &&
+        stored !== undefined &&
+        routingPolicyKey(base) !== routingPolicyKey(stored))
     ) {
       return { _tag: "changed" as const };
     }
@@ -115,6 +119,7 @@ function machine(
         unconfirmed: () => (unconfirmed += 1),
         dropped: () => (dropped += 1),
         changed: () => (changed += 1),
+        newer: () => (newer += 1),
       }),
     sent,
     basedOn,
@@ -123,6 +128,7 @@ function machine(
     dropped: () => dropped,
     unconfirmed: () => unconfirmed,
     changed: () => changed,
+    newer: () => newer,
     /** The machine sends the settings it stores. */
     echo: () => show(stored),
     /** Another device's write, which the machine sends at once. */
@@ -278,6 +284,29 @@ describe("routing policy writes", () => {
     expect(m.changed()).toBe(1);
     expect(m.watching()).toBe(0);
     expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
+  it("say a machine is newer once it refuses again what fresh settings showed unchanged", async () => {
+    const m = machine({ newer: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    // Once: taken as this device's copy being behind.
+    expect(m.changed()).toBe(1);
+    expect(m.newer()).toBe(0);
+    // Fresh settings, the same policy, and refused again: the machine runs a newer Noli.
+    m.reconnect();
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.newer()).toBe(1);
+    expect(m.changed()).toBe(1);
+    expect(m.sent).toHaveLength(2);
+    // Still refused, and said again for a later burst, after fresh settings too.
+    m.reconnect();
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.newer()).toBe(2);
+    expect(m.pending()).toBe(0);
   });
 
   it("refuse, and say so, edits after a write the machine never shows, until it connects again", async () => {
