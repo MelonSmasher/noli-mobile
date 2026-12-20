@@ -776,7 +776,8 @@ internal data class DiffStyle(
           "chromeBoldFontFamily",
           json.optString("uiBoldFontFamily", fallback.chromeBoldFontFamily),
         ),
-        // An older bundle names no medium face: its medium draws the chrome regular.
+        // An older bundle names no medium face: its medium draws the chrome regular, or the UI
+        // regular when it names no chrome face either.
         chromeMediumFontFamily = json.optString(
           "chromeMediumFontFamily",
           json.optString(

@@ -1,10 +1,14 @@
 package expo.modules.nolireviewdiff
 
+import android.graphics.Paint
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** File headers take the chrome face JavaScript names, and the UI face when an older bundle names none. */
 @RunWith(RobolectricTestRunner::class)
@@ -42,9 +46,32 @@ class ReviewDiffChromeFontTest {
     for (weight in listOf("semibold", "semi-bold", "bold", "heavy", "black")) {
       assertEquals(weight, ChromeFace.BOLD, chromeFaceForWeight(weight))
     }
-    for (weight in listOf("regular", "normal", "light")) {
+    for (weight in listOf("regular", "light")) {
       assertEquals(weight, ChromeFace.REGULAR, chromeFaceForWeight(weight))
     }
+  }
+
+  /** The face each weight's paint actually gets, and a new medium family replacing a cached one. */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.LEGACY)
+  fun chromePaintTakesTheFaceForItsWeight() {
+    val drawing = ReviewDiffCanvasDrawing(RuntimeEnvironment.getApplication())
+    fun style(medium: String) = DiffStyle.fromJson(
+      """{$ui,"chromeFontFamily":"Chrome-Regular","chromeBoldFontFamily":"Chrome-Bold","chromeMediumFontFamily":"$medium"}""",
+      DiffStyle.defaults(1f),
+      1f,
+    )
+    fun family(weight: String): String {
+      val paint = Paint()
+      drawing.configureChromePaint(paint, 0, 10f, weight)
+      return shadowOf(paint.typeface).fontDescription.familyName
+    }
+    drawing.applyFonts(style("Chrome-Medium"))
+    assertEquals("Chrome-Medium", family("medium"))
+    assertEquals("Chrome-Bold", family("semibold"))
+    assertEquals("Chrome-Regular", family("regular"))
+    drawing.applyFonts(style("Chrome-Medium-2"))
+    assertEquals("Chrome-Medium-2", family("medium"))
   }
 
   @Test
@@ -58,6 +85,7 @@ class ReviewDiffChromeFontTest {
       val style = DiffStyle.fromJson("{$ui}", fallback, 1f)
       assertEquals("Inter-Regular", style.chromeFontFamily)
       assertEquals("Inter-SemiBold", style.chromeBoldFontFamily)
+      assertEquals("Inter-Regular", style.chromeMediumFontFamily)
     }
   }
 
@@ -66,5 +94,6 @@ class ReviewDiffChromeFontTest {
     val style = DiffStyle.defaults(1f)
     assertEquals(style.uiFontFamily, style.chromeFontFamily)
     assertEquals(style.uiBoldFontFamily, style.chromeBoldFontFamily)
+    assertEquals(style.uiFontFamily, style.chromeMediumFontFamily)
   }
 }

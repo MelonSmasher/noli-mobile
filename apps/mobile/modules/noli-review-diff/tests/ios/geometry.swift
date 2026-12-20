@@ -102,17 +102,29 @@ private extension ReviewDiffContentView {
     for file in files {
       var error: Unmanaged<CFError>?
       let url = URL(fileURLWithPath: String(file)) as CFURL
-      check(CTFontManagerRegisterFontsForURL(url, .process, &error), "\(file) registers")
+      if !CTFontManagerRegisterFontsForURL(url, .process, &error) {
+        // Registered by an earlier call in this process: the same file, so it stands.
+        let failure = error?.takeRetainedValue()
+        check(failure.map { CFErrorGetCode($0) == CTFontManagerError.alreadyRegistered.rawValue } ?? false,
+              "\(file) registers: \(failure.map { CFErrorCopyDescription($0) as String } ?? "no error")")
+      }
+    }
+    // The bundled file drew it, not a copy of JetBrains Mono installed on the Mac.
+    func source(_ font: UIFont) -> String? {
+      (CTFontCopyAttribute(font as CTFont, kCTFontURLAttribute) as? URL)?.lastPathComponent
     }
     try use(",\"chromeFontFamily\":\"JetBrainsMono-Regular\"")
     check(fileHeaderFont.fontName == "JetBrainsMono-Bold",
           "A semibold header draws JetBrains Mono's bold, not the nearer medium: \(fileHeaderFont.fontName)")
     check(fileHeaderMetaFont.fontName == "JetBrainsMono-Bold", "Semibold counts draw its bold too")
+    check(source(fileHeaderFont) == "JetBrainsMono_700Bold.ttf", "The bold comes from the bundled file")
     style = ReviewDiffNativeStyle.resolve(try JSONDecoder().decode(ReviewDiffNativeStylePayload.self, from: Data(
-      "{\"fileHeaderFontSize\":11,\"fileHeaderFontWeight\":\"medium\",\"chromeFontFamily\":\"JetBrainsMono-Regular\"}".utf8
+      "{\"fileHeaderFontSize\":11,\"fileHeaderMetaFontSize\":11,\"fileHeaderFontWeight\":\"medium\",\"fileHeaderMetaFontWeight\":\"medium\",\"chromeFontFamily\":\"JetBrainsMono-Regular\"}".utf8
     )))
     check(fileHeaderFont.fontName == "JetBrainsMono-Medium",
           "A medium header draws its medium, as Android now does: \(fileHeaderFont.fontName)")
+    check(fileHeaderMetaFont.fontName == "JetBrainsMono-Medium", "Medium counts draw its medium too")
+    check(source(fileHeaderFont) == "JetBrainsMono_500Medium.ttf", "The medium comes from the bundled file")
   }
 }
 try ReviewDiffContentView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)).checkChromeFonts()
