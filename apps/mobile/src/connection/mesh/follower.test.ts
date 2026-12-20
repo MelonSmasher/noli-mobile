@@ -3838,6 +3838,8 @@ describe("the Mesh route follower", () => {
           .pipe(Effect.flip);
         expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "key_locked" });
         expect(current().machines).toEqual(stored().machines);
+        // The identity shows it did not commit: its intent goes at once.
+        expect(current().resetting).toBeUndefined();
         yield* until(changes, `resume ${envA}`);
       }),
     ),
@@ -5157,6 +5159,20 @@ describe("the Mesh route follower", () => {
           while (saved.resetting !== undefined) saved = yield* Queue.take(saves);
           expect(saved).toEqual(stored());
           expect(cleaned.size).toBe(0);
+        }),
+    );
+  });
+
+  it.effect("drops an older reset's intent when a reset has nothing to delete", () => {
+    const intent = { identity: "phone", bindings: [{ instanceId: A, environmentId: envA }] };
+    return run(
+      // The older reset failed before it committed: the same identity, so nothing settles it.
+      fake({ session: () => new Promise(() => undefined), resetFails: undefined }),
+      { machines: [], retired: [], resetting: intent },
+      ({ follower, stored: current }) =>
+        Effect.gen(function* () {
+          expect(yield* follower.resetIdentity([])).toBe("done");
+          expect(current().resetting).toBeUndefined();
         }),
     );
   });

@@ -568,6 +568,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         if (started._tag === "Success") {
           forwardedDial = started.success.forwardedDial;
           startFailure = undefined;
+          // Opened by a command too: what was left unfinished is settled now, apart.
+          yield* settleLater;
         } else {
           startFailure = started.failure.code;
           yield* warnRarely("Could not start the Mesh node", { code: startFailure });
@@ -1913,8 +1915,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
     // Taken back by a machine meanwhile: its data is in use again, and nothing was deleted.
     if (!removed && (yield* holderOf(environmentId)) !== undefined) return "takenOver" as const;
-    // Not there as the user was shown it (another machine's, or gone): nothing was deleted.
-    if (!removed) return "changed" as const;
+    // Another machine's now: nothing was deleted. Gone altogether, it was deleted meanwhile.
+    if (!removed) {
+      const latest = yield* Ref.get(document);
+      const listed = [...latest.retired, ...forgettingOf(latest)].some(
+        (binding) => binding.environmentId === environmentId,
+      );
+      return listed ? ("changed" as const) : ("forgotten" as const);
+    }
     return "forgotten" as const;
   });
 
@@ -2412,7 +2420,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           const bindings = (yield* storedBindings).filter(confirmedIn(expected)).map(toTarget);
           const intent =
             bindings.length === 0 ? undefined : { identity: yield* nodeIdentity, bindings };
-          if (intent !== undefined) yield* saveDocument((latest) => withResetting(latest, intent));
+          if (intent !== undefined) {
+            yield* saveDocument((latest) => withResetting(latest, intent));
+          } else {
+            // An older reset's intent lists nothing still stored: it goes, as best it can.
+            const older = (yield* Ref.get(document)).resetting;
+            if (older !== undefined) yield* clearResetIntent(older);
+          }
           // Nothing changes if the reset fails before it commits (a locked key): every machine
           // follows again. One that fails after (`reset_incomplete`) has dropped every pairing,
           // so the bindings go all the same; the next start finishes the reset.
@@ -2424,6 +2438,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                 Effect.logWarning("The Mesh identity reset did not finish", error).pipe(
                   Effect.as(false),
                 ),
+            ),
+            // Settled at once if the identity shows it did not commit; if it did, or cannot be
+            // read, the intent is left for the next settling.
+            Effect.tapError(() =>
+              intent === undefined
+                ? Effect.void
+                : nodeIdentity.pipe(
+                    Effect.flatMap((identity) =>
+                      identity === intent.identity ? clearResetIntent(intent) : Effect.void,
+                    ),
+                    Effect.ignore,
+                  ),
             ),
           );
           // A new identity starts with Mesh on, as the node does.
@@ -2499,16 +2525,24 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* pairingGate.withPermits(PAIRING_CONFIRMS)(
       Effect.gen(function* () {
         const paired = new Set((yield* call(() => native.presence())).paired);
+        // A machine paired since is its binding now; its earlier, retired ones still go.
+        const spared = (yield* Ref.get(document)).machines.filter((machine) =>
+          paired.has(machine.instanceId),
+        );
         const chosen = (binding: MeshBinding) =>
-          intent.bindings.some(sameBinding(binding)) && !paired.has(binding.instanceId);
+          intent.bindings.some(sameBinding(binding)) && !spared.some(sameBinding(binding));
+        const going = (yield* Ref.get(document)).machines.filter(chosen);
         yield* holdingAll(
-          (yield* Ref.get(document)).machines.filter(chosen).map((machine) => machine.instanceId),
-          forgetBindings(chosen, settledIntent(intent)).pipe(
-            Effect.catchTags({
-              PlatformEnvironmentRemovalError: (error) =>
-                warnRarely("A Mesh removal after the reset did not finish yet", error),
-            }),
-          ),
+          going.map((machine) => machine.instanceId),
+          Effect.gen(function* () {
+            for (const machine of going) yield* stopForwarding(machine);
+            yield* forgetBindings(chosen, settledIntent(intent)).pipe(
+              Effect.catchTags({
+                PlatformEnvironmentRemovalError: (error) =>
+                  warnRarely("A Mesh removal after the reset did not finish yet", error),
+              }),
+            );
+          }),
         );
       }),
     );
@@ -2518,7 +2552,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * What a kill or a failure left unfinished, finished once the node is open in the foreground
    * (never in a cold start in the background): a reset to settle, then each Forget marked.
    */
-  const settlePending = Effect.gen(function* () {
+  const settlePending: Effect.Effect<void> = Effect.gen(function* () {
     if (!seeded || forwardedDial === undefined || !(yield* Ref.get(foreground))) return;
     if ((yield* Ref.get(document)).resetting !== undefined) {
       yield* settleReset().pipe(
@@ -2538,8 +2572,34 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ).pipe(Effect.catch((error) => warnRarely("Could not finish a Mesh Forget", error)));
     }
   });
-  /** Apart: what started the node goes on meanwhile. */
-  const settleLater = Effect.suspend(() => Effect.forkIn(settlePending, scope)).pipe(Effect.asVoid);
+  /**
+   * Apart: what started the node goes on meanwhile. One pass at a time; asked again meanwhile,
+   * one more after it.
+   */
+  let settling = false;
+  let settleAgain = false;
+  const settleLater: Effect.Effect<void> = Effect.suspend(() => {
+    if (settling) {
+      settleAgain = true;
+      return Effect.void;
+    }
+    settling = true;
+    const passes = Effect.gen(function* () {
+      do {
+        settleAgain = false;
+        yield* settlePending;
+      } while (settleAgain);
+    }).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          settling = false;
+          // Asked between the last pass and here: not lost.
+          return settleAgain ? settleLater : Effect.void;
+        }),
+      ),
+    );
+    return Effect.forkIn(passes, scope).pipe(Effect.asVoid);
+  });
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
