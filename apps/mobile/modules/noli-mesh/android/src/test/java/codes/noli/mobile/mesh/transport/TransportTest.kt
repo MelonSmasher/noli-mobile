@@ -22,8 +22,22 @@ class TransportTest {
 
   private fun track(transport: MeshTransport) = transport.also { transports += it }
 
-  /** Takes a port a listener just closed (`cancel` waits, bounded, for it to be let go). */
-  private fun takePort(port: Int): java.net.ServerSocket =
+  /**
+   * Takes a port a listener just closed. `cancel` waits, bounded, for it to be let go; a loaded
+   * runner can outlast that, so the bind is tried again for up to a second.
+   */
+  private fun takePort(port: Int): java.net.ServerSocket {
+    repeat(100) {
+      try {
+        return takePortOnce(port)
+      } catch (ignored: java.net.BindException) {
+        Thread.sleep(10)
+      }
+    }
+    return takePortOnce(port)
+  }
+
+  private fun takePortOnce(port: Int): java.net.ServerSocket =
     java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1"))
 
   @After fun tearDown() = transports.forEach { it.shutdown() }
@@ -993,7 +1007,8 @@ class TransportTest {
     val port = transport.bind(MACHINE_A).port
     repeat(50) {
       transport.listenerForTests(MACHINE_A)!!.cancel()
-      takePort(port).close()
+      // At once: cancel returned only once the accept thread let the port go.
+      takePortOnce(port).close()
       assertEquals(port, transport.listenerForTests(MACHINE_A)!!.restore())
     }
   }

@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
  * It is bound once per process and kept bound, so the port cannot change
  * hands while the app runs: an Android process keeps its listeners in the
  * background. [rebind] exists for parity with iOS, where a resumed listener
- * may be dead; it keeps the same port (section 10.4) unless another process
- * has taken it.
+ * may be dead; it keeps the same port (section 10.4) where it can, unless
+ * another process has taken it.
  */
 internal class MeshListener(
   val instanceId: String,
@@ -28,14 +28,14 @@ internal class MeshListener(
   private var acceptor: Thread? = null
 
   /** Counted down when the current socket is cancelled: wakes its accept thread's retry pause. */
-  private var closed: CountDownLatch? = null
+  private var cancelSignal: CountDownLatch? = null
   private var boundPort = 0
 
   /** The last port it was bound on, which [restore] asks for first. */
   private var lastPort = 0
 
   /** Tests only: run after each failed attempt at the same port in [restore]. */
-  internal var afterSamePortMissForTests: (() -> Unit)? = null
+  @Volatile internal var afterSamePortMissForTests: (() -> Unit)? = null
 
   val port: Int get() = synchronized(lock) { boundPort }
 
@@ -44,7 +44,12 @@ internal class MeshListener(
 
   /** Binds 127.0.0.1:[requested] (0 picks one) and starts accepting. */
   fun bind(requested: Int): Int {
-    val created = ServerSocket()
+    val created =
+      try {
+        ServerSocket()
+      } catch (error: IOException) {
+        throw MeshFailure.bindFailed()
+      }
     try {
       created.reuseAddress = true
       created.bind(InetSocketAddress(LOOPBACK, requested), BACKLOG)
@@ -75,7 +80,7 @@ internal class MeshListener(
     synchronized(lock) {
       server = created
       acceptor = accepting
-      closed = cancelled
+      cancelSignal = cancelled
       boundPort = bound
       lastPort = bound
     }
@@ -92,10 +97,10 @@ internal class MeshListener(
       synchronized(lock) {
         boundPort = 0
         val closing = server ?: return
-        val stopping = Triple(closing, acceptor, closed)
+        val stopping = Triple(closing, acceptor, cancelSignal)
         server = null
         acceptor = null
-        closed = null
+        cancelSignal = null
         stopping
       }
     try {
