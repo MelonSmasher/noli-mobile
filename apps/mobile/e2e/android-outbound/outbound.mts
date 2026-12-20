@@ -112,6 +112,8 @@ export interface PhaseReport {
   readonly portMapping: Readonly<Record<string, number>>;
   /** Names looked up (by any UID: lookups carry the resolver's) whose addresses no flow reached. */
   readonly unreached: ReadonlyArray<string>;
+  /** Of those, the ones a person reviewed and found to be Android's own. */
+  readonly reviewed: ReadonlyArray<string>;
 }
 
 export interface Verdict {
@@ -621,6 +623,15 @@ export function judge(
     }
   }
 
+  const reviewedNames = new Set(allowlist.reviewed.map((lookup) => lookup.name));
+  const unreachedIn = (inside: (time: number) => boolean, reached: ReadonlySet<string>) =>
+    [
+      ...new Set(
+        lookups
+          .filter((lookup) => inside(lookup.time) && !reached.has(lookup.name))
+          .map((lookup) => lookup.name),
+      ),
+    ].sort();
   const phases = markers.slice(0, -1).map((marker, index): PhaseReport => {
     const until = markers[index + 1]!.time;
     const inside = (time: number) => time >= marker.time && time < until;
@@ -647,13 +658,8 @@ export function judge(
           ])
           .filter(([, count]) => count !== 0),
       ),
-      unreached: [
-        ...new Set(
-          lookups
-            .filter((lookup) => inside(lookup.time) && !reached.has(lookup.name))
-            .map((lookup) => lookup.name),
-        ),
-      ].sort(),
+      unreached: unreachedIn(inside, reached).filter((name) => !reviewedNames.has(name)),
+      reviewed: unreachedIn(inside, reached).filter((name) => reviewedNames.has(name)),
     };
   });
   for (const phase of allowlist.phases) {
@@ -739,6 +745,11 @@ export function formatReport(verdict: Verdict): string {
       lines.push(`- **app lookups**: ${phase.appLookups.join(", ")}`);
     if (phase.unreached.length > 0) {
       lines.push(`- looked up, reached by no one (review these): ${phase.unreached.join(", ")}`);
+    }
+    if (phase.reviewed.length > 0) {
+      lines.push(
+        `- looked up, reached by no one, reviewed, not the app's: ${phase.reviewed.join(", ")}`,
+      );
     }
     lines.push("");
   }

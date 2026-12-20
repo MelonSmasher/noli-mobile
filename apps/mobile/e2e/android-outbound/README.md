@@ -100,7 +100,7 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - the browser's own traffic in the sign-in phase, since a fresh Chrome profile reaches Google's services;
 - Android's traffic.
 
-**Review by hand:** lookups that nothing reached carry no UID. The report lists them per phase. When any not listed for their phase fall outside `firstrun` (where the browser's own lookups would bury them), its verdict reads **Passed, pending review** and names them: before ticking the gate, check that each is Android's own.
+**Review by hand:** lookups that nothing reached carry no UID. The report lists them per phase. When any not listed for their phase fall outside `firstrun` (where the browser's own lookups would bury them), its verdict reads **Passed, pending review** and names them: before ticking the gate, check that each is Android's own. Once a person has, the name can join the allowlist's `reviewed` list, with why and when, pinned in `scripts/lib/outbound-allowlist.ts`. It then reports as reviewed, not the app's, rather than pending. No phase lists it, so the app connecting to it, or looking it up itself, still fails.
 
 **Not judged at all:** traffic the app could cause through another UID, such as DownloadManager or Play services, beyond the browser.
 

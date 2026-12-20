@@ -44,11 +44,24 @@ export interface GatewayRequest {
   readonly why: string;
 }
 
+/**
+ * A lookup nothing reached that a person has reviewed and found to be Android's own, not the app's.
+ * It reports as reviewed rather than pending. Any app connection to it, or app lookup of it, still
+ * fails, since no phase lists it.
+ */
+export interface ReviewedLookup {
+  readonly name: string;
+  readonly why: string;
+  /** When it was reviewed (YYYY-MM-DD). */
+  readonly reviewed: string;
+}
+
 export interface OutboundAllowlist {
   readonly phases: ReadonlyArray<AllowedPhase>;
   readonly hosts: ReadonlyArray<AllowedHost>;
   readonly browser: ReadonlyArray<BrowserHost>;
   readonly gateway: ReadonlyArray<GatewayRequest>;
+  readonly reviewed: ReadonlyArray<ReviewedLookup>;
 }
 
 const CONTROL_PLANE = "controlplane.tailscale.com";
@@ -92,6 +105,8 @@ const BROWSER_POLICY = [{ phase: "firstrun", name: "login.tailscale.com" }];
 // NAT-PMP's External Address (0) and Map UDP (1) requests on its port, while Mesh is on. Mesh Core
 // keeps Tailscale's standard port mapping, before sign-in too, by the owner's decision.
 const GATEWAY_POLICY = ["firstrun", "mesh"].map((phase) => `${phase} 5351 0,1`);
+// Lookups a person reviewed and found to be Android's own (the allowlist gives why and when).
+const REVIEWED_POLICY = ["digitalassetlinks.googleapis.com", "geomobileservices-pa.googleapis.com"];
 
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";
@@ -159,6 +174,17 @@ export function readAllowlist(text: string): {
     if (!valid) problems.push(`gateway request ${index}: needs phase, port, opcodes and why`);
     return valid;
   });
+  const reviewed = list("reviewed").filter((lookup, index): lookup is ReviewedLookup => {
+    const valid =
+      isRecord(lookup) &&
+      isText(lookup.name) &&
+      isText(lookup.why) &&
+      typeof lookup.reviewed === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(lookup.reviewed);
+    if (!valid)
+      problems.push(`reviewed lookup ${index}: needs name, why and reviewed (YYYY-MM-DD)`);
+    return valid;
+  });
   const browser = list("browser").filter((host, index): host is BrowserHost => {
     const valid = isRecord(host) && isText(host.phase) && isText(host.name) && isText(host.why);
     if (!valid) problems.push(`browser host ${index}: needs phase, name and why`);
@@ -215,8 +241,14 @@ export function readAllowlist(text: string): {
       `its gateway list is [${gatewayKeys.join("; ")}], not the gate's NAT-PMP requests`,
     );
   }
+  const reviewedNames = reviewed.map((lookup) => lookup.name);
+  if (!sameSet(reviewedNames, REVIEWED_POLICY)) {
+    problems.push(
+      `its reviewed lookups are [${reviewedNames.join(", ")}], not the gate's [${REVIEWED_POLICY.join(", ")}]`,
+    );
+  }
   return {
-    allowlist: problems.length === 0 ? { phases, hosts, browser, gateway } : null,
+    allowlist: problems.length === 0 ? { phases, hosts, browser, gateway, reviewed } : null,
     problems,
   };
 }

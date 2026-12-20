@@ -171,7 +171,7 @@
         0,
         1
       ],
-      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard. Mesh Core is to stop mapping ports before the node has a netmap; until then this is allowed only here, and always reported."
+      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard, which helps direct paths on home Wi-Fi. Kept by the owner's decision, before sign-in too; allowed only here, and always reported (docs/privacy.md)."
     },
     {
       "phase": "mesh",
@@ -180,7 +180,19 @@
         0,
         1
       ],
-      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard. Mesh Core is to stop mapping ports before the node has a netmap; until then this is allowed only here, and always reported."
+      "why": "Mesh Core's own traffic (PORT-PLAN.md §10.2), local only: Tailscale's portmapper asks the default gateway for its external address and a UDP mapping for WireGuard, which helps direct paths on home Wi-Fi. Kept by the owner's decision, before sign-in too; allowed only here, and always reported (docs/privacy.md)."
+    }
+  ],
+  "reviewed": [
+    {
+      "name": "digitalassetlinks.googleapis.com",
+      "why": "App-link verification by Android's package verifier or Chrome. Not Noli's: the app declares no autoVerify intent filters or https app links (only its noli* custom schemes), and no Noli connection reached it.",
+      "reviewed": "2026-12-20"
+    },
+    {
+      "name": "geomobileservices-pa.googleapis.com",
+      "why": "Google Play services' geo and location service. Not Noli's: the app requests no location, and no Noli connection reached it.",
+      "reviewed": "2026-12-20"
     }
   ]
 }
