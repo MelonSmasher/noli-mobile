@@ -22,7 +22,7 @@ class TransportTest {
 
   private fun track(transport: MeshTransport) = transport.also { transports += it }
 
-  /** Takes a port a listener just closed: `cancel` returns once the port is let go. */
+  /** Takes a port a listener just closed (`cancel` waits, bounded, for it to be let go). */
   private fun takePort(port: Int): java.net.ServerSocket =
     java.net.ServerSocket(port, 50, java.net.InetAddress.getByName("127.0.0.1"))
 
@@ -1003,17 +1003,19 @@ class TransportTest {
     val port = transport.bind(MACHINE_A).port
     val listener = transport.listenerForTests(MACHINE_A)!!
     listener.cancel()
-    // The port is still held for a moment, as an old socket the system has not let go yet is.
+    // The port is still held when restore first asks, as an old socket not let go yet is; it is
+    // let go after that first miss.
     val holding = takePort(port)
-    val letGo = Thread {
-      Thread.sleep(40)
+    var misses = 0
+    listener.afterSamePortMissForTests = {
+      misses += 1
       holding.close()
     }
-    letGo.start()
     try {
       assertEquals(port, listener.restore())
+      assertEquals(1, misses)
     } finally {
-      letGo.join()
+      listener.afterSamePortMissForTests = null
       holding.close()
     }
   }
