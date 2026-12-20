@@ -11,6 +11,7 @@ import {
   type AtomCommand,
   type AtomCommandResult,
   awaitAtomResult,
+  isAtomCommandOutcomeUnknown,
   reportAtomCommandResult,
 } from "@noli/client-runtime/state/runtime";
 import { threadFamilyRead, type ThreadFamilyRead } from "@noli/client-runtime/state/threads";
@@ -656,14 +657,45 @@ function clearReferenceGrants(): void {
   keptReferenceGrants.clear();
 }
 
-/** What a message's grants were issued for: its thread, the threads it refers to, its context. */
+/**
+ * A message whose send the server answered with a failure: its grants are not reused, since the
+ * machine may have refused or dropped them. Only a send whose answer was lost keeps them.
+ */
+export function forgetGrantsAfter(
+  messageId: MessageId,
+  result: AtomCommandResult<unknown, unknown>,
+): void {
+  if (!AsyncResult.isFailure(result)) return;
+  // Lost on the way (the transport, or the session closing): the machine may have them.
+  if (isAtomCommandOutcomeUnknown(result)) return;
+  keptReferenceGrants.delete(messageId);
+}
+
+/** The same text for the same value, whatever order its keys came in. */
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, canonical(Reflect.get(value, key))]),
+        )
+      : value;
+
+/**
+ * What a message's grants were issued for: its thread, the threads it refers to, its context.
+ * Canonical, so a copy rebuilt with its keys in another order reuses them.
+ */
 function referencePayload(queuedMessage: QueuedThreadMessage): string {
-  return JSON.stringify([
-    queuedMessage.environmentId,
-    queuedMessage.threadId,
-    queuedMessage.threadReferences ?? [],
-    queuedMessage.context ?? null,
-  ]);
+  return JSON.stringify(
+    canonical([
+      queuedMessage.environmentId,
+      queuedMessage.threadId,
+      queuedMessage.threadReferences ?? [],
+      queuedMessage.context ?? null,
+    ]),
+  );
 }
 
 /**
@@ -1188,6 +1220,7 @@ export function createThreadOutboxDelivery(): {
       },
     });
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
+    forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
       return yield* retryDelivery;
@@ -1387,6 +1420,7 @@ export function createThreadOutboxDelivery(): {
       }),
     });
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
+    forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
       return yield* retryDelivery;
