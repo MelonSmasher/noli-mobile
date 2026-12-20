@@ -24,6 +24,7 @@ import {
   retryPairedMachine,
   serverUpdateAtom,
   setMachineEnabled,
+  storedMachinesAtom,
 } from "../../connection/mesh/machines";
 import type { MessageResolver } from "../../i18n/messages";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
@@ -43,6 +44,7 @@ import {
   machineDescription,
   type MeshMachineRow,
   meshMachines,
+  ownEntry,
   type RetiredRow,
 } from "./machine-list";
 import { ServerUpdate } from "./ServerUpdate";
@@ -148,7 +150,8 @@ function MachineRow(props: {
         }),
     });
   }
-  if (state.kind === "registered" && props.showDetails) {
+  // Its page reads the registry's entry, which a stored machine may not have installed yet.
+  if (state.kind === "registered" && props.showDetails && props.summary !== undefined) {
     buttons.push({
       key: "details",
       label: gt`Details`,
@@ -336,6 +339,7 @@ export function MachinesSection(props: {
   const gt = useGT();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
+  const stored = useAtomValue(storedMachinesAtom);
   const environments = useWorkspaceEnvironments();
   const [notice, setNotice] = useState<string | null>(null);
   const online = props.status?.state === "online";
@@ -347,6 +351,7 @@ export function MachinesSection(props: {
   const list = meshMachines({
     status: props.status,
     entries: catalog.entries,
+    stored,
     pending,
     forgetting,
   });
@@ -364,27 +369,28 @@ export function MachinesSection(props: {
             : gt`Each machine approved this device in its own Noli app. Forget one to stop trusting it here.`
         }
       >
-        {list.machines.map((row) => (
-          <MachineRow
-            key={row.instanceId}
-            row={row}
-            summary={
-              row.state.kind === "registered" ? summaries.get(row.state.environmentId) : undefined
-            }
-            skew={
-              row.state.kind === "registered"
-                ? catalog.entries.get(row.state.environmentId)?.versionSkew
-                : undefined
-            }
-            online={online}
-            commands={props.commands}
-            showDetails={props.showDetails ?? true}
-            onForgotten={setNotice}
-            nameOf={(instanceId) =>
-              list.machines.find((machine) => machine.instanceId === instanceId)?.name
-            }
-          />
-        ))}
+        {list.machines.map((row) => {
+          const own = ownEntry(catalog.entries, row);
+          return (
+            <MachineRow
+              key={row.instanceId}
+              row={row}
+              summary={
+                row.state.kind === "registered" && own !== undefined
+                  ? summaries.get(row.state.environmentId)
+                  : undefined
+              }
+              skew={own?.versionSkew}
+              online={online}
+              commands={props.commands}
+              showDetails={props.showDetails ?? true}
+              onForgotten={setNotice}
+              nameOf={(instanceId) =>
+                list.machines.find((machine) => machine.instanceId === instanceId)?.name
+              }
+            />
+          );
+        })}
         <ListActionRow
           icon="plus"
           label={list.machines.length === 0 ? gt`Pair a machine` : gt`Pair another machine`}

@@ -4,13 +4,17 @@ import { msg } from "gt-react-native";
 
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
+import type { StoredMachine } from "../../connection/mesh/machines-document";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 const MESH = "mesh:";
 const RETIRED = "mesh-retired:";
 
 export type MachineState =
-  /** Registered under its environment: it connects, or shows why not. */
+  /**
+   * Stored with its environment: it connects, or shows why not. The registry may not have
+   * installed it yet, which the follower's next apply tries again.
+   */
   | {
       readonly kind: "registered";
       readonly environmentId: EnvironmentId;
@@ -62,6 +66,21 @@ export interface MeshMachines {
 const connectionIdOf = (entry: ConnectionCatalogEntry) =>
   entry.target._tag === "BearerConnectionTarget" ? entry.target.connectionId : null;
 
+/**
+ * A registered row's own registration in the catalog, or nothing: the entry its environment holds
+ * may still be a retired binding or the machine it took over from, whose status is not its own.
+ */
+export function ownEntry(
+  entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>,
+  row: MeshMachineRow,
+): ConnectionCatalogEntry | undefined {
+  if (row.state.kind !== "registered") return undefined;
+  const entry = entries.get(row.state.environmentId);
+  return entry !== undefined && connectionIdOf(entry) === `${MESH}${row.instanceId}`
+    ? entry
+    : undefined;
+}
+
 /** The machine of a `mesh-retired:<instance>:<environment>` connection id. */
 function retiredInstance(connectionId: string, environmentId: EnvironmentId): string | null {
   if (!connectionId.startsWith(RETIRED)) return null;
@@ -71,12 +90,14 @@ function retiredInstance(connectionId: string, environmentId: EnvironmentId): st
 }
 
 /**
- * Settings' machines: those Mesh Core pairs (from status), those registered (from the catalog),
- * and the follower's pending ones, by instance id and then by name; and the retired environments.
+ * Settings' machines: those Mesh Core pairs (from status), those registered (the follower's stored
+ * machines), and the follower's pending ones, by instance id and then by name; and from the
+ * catalog, the retired environments and the removals not finished.
  */
 export function meshMachines(input: {
   readonly status: NodeStatus | null;
   readonly entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>;
+  readonly stored: ReadonlyArray<StoredMachine>;
   readonly pending: ReadonlyMap<string, PendingMachine>;
   readonly forgetting?: ReadonlySet<EnvironmentId>;
 }): MeshMachines {
@@ -91,11 +112,15 @@ export function meshMachines(input: {
   const retired: RetiredRow[] = [];
   const deleting = new Set<string>();
   const environmentIds: EnvironmentId[] = [];
+  const held = new Set(input.stored.map((machine) => machine.environmentId));
   for (const [environmentId, entry] of input.entries) {
     const connectionId = connectionIdOf(entry);
     if (connectionId === null) continue;
     const old = retiredInstance(connectionId, environmentId);
     if (old !== null) {
+      // A stored machine holds this environment, so the follower has no retired binding here: the
+      // catalog's retired entry is stale, and the stored machine's own row speaks for it.
+      if (held.has(environmentId)) continue;
       environmentIds.push(environmentId);
       retired.push({
         instanceId: old,
@@ -105,29 +130,44 @@ export function meshMachines(input: {
       });
       continue;
     }
-    if (!connectionId.startsWith(MESH)) continue;
+    // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
+    // One a stored machine holds is that machine's, named by the stored loop below.
+    if (!connectionId.startsWith(MESH) || input.forgetting?.has(environmentId) !== true) continue;
+    if (held.has(environmentId)) continue;
     const instanceId = connectionId.slice(MESH.length);
     environmentIds.push(environmentId);
-    // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
-    if (input.forgetting?.has(environmentId) === true) {
+    deleting.add(instanceId);
+    retired.push({
+      instanceId,
+      environmentId,
+      machineName: servers.get(instanceId)?.name ?? entry.target.label,
+      deleting: true,
+    });
+  }
+  for (const machine of input.stored) {
+    const { instanceId, environmentId } = machine;
+    if (!environmentIds.includes(environmentId)) environmentIds.push(environmentId);
+    // Its Forget has not finished: listed once as that deletion, installed in the registry or not.
+    if (machine.forgetting === true || input.forgetting?.has(environmentId) === true) {
       deleting.add(instanceId);
+      if (retired.some((row) => row.environmentId === environmentId)) continue;
       retired.push({
         instanceId,
         environmentId,
-        machineName: servers.get(instanceId)?.name ?? entry.target.label,
+        machineName: servers.get(instanceId)?.name ?? machine.label,
         deleting: true,
       });
       continue;
     }
     const claimant = [...input.pending.values()].find(
-      (machine) => machine.holder?.instanceId === instanceId,
+      (candidate) => candidate.holder?.instanceId === instanceId,
     );
     rows.set(instanceId, {
       instanceId,
-      name: servers.get(instanceId)?.name ?? entry.target.label,
+      name: servers.get(instanceId)?.name ?? machine.label,
       presence: presenceOf(instanceId),
       paired: pairedOf(instanceId),
-      state: { kind: "registered", environmentId, enabled: entry.enabled },
+      state: { kind: "registered", environmentId, enabled: machine.enabled },
       ...(claimant === undefined ? {} : { claimant: claimant.name }),
       ...(input.status?.state_reset === undefined ? {} : { afterReset: true as const }),
     });
@@ -191,7 +231,8 @@ export const canHandOver = (state: MachineState): boolean =>
 
 /**
  * What a machine's row says under its name. `connection` is the registry's status line for a
- * registered machine (Connected, Offline, Update Noli on it), shown only while it is switched on.
+ * registered machine (Connected, Offline, Update Noli on it), shown only while it is switched on;
+ * null while the registry has not installed it.
  */
 export function machineDescription(
   row: MeshMachineRow,
@@ -232,7 +273,7 @@ export function machineDescription(
       return join(
         presence,
         state.enabled
-          ? connection
+          ? (connection ?? resolve(msg("Setting up the connection.")))
           : resolve(msg({ context: "a machine switched off on this phone" })`Off`),
         // Paired still (a reinstalled machine's old pin stays), it can be handed over all the same.
         row.claimant === undefined
