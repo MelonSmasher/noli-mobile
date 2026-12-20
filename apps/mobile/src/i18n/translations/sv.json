@@ -13032,5 +13032,9 @@
   "c4b39aed1fe7f179": "Nolis inställningar på den här enheten återgår till standardvärdena, även språk, utseende och installerade teman, Radio-favoriter, sparade vyer och favoritmodeller. Trådar, utkast, parkopplade datorer och inställningarna på de datorerna påverkas inte.",
   "248948441f622486": "Återställ inställningar",
   "eea716f49f6172d5": "Noli kan läsa sina inställningar igen, så inget återställdes.",
-  "d835d8e550e1b335": "Tills dess visar Noli standardvärden för sina inställningar på den här enheten och sparar inte ändringar av dem. En återställning ersätter dem med standardvärdena."
+  "d835d8e550e1b335": "Tills dess visar Noli standardvärden för sina inställningar på den här enheten och sparar inte ändringar av dem. En återställning ersätter dem med standardvärdena.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " har flyttat till en annan miljö under tiden, så inget togs bort. Glöm den igen för att se vad som tas bort."
+  ]
 }

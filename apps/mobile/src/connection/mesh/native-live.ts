@@ -32,6 +32,8 @@ export const liveMeshNative: MeshNative = {
   // Every open of the node, the pairing screens' included, waits for the 0.1.x wipe.
   start: afterWipe(whenLegacyWipeDone, () => NoliMesh.start()),
   forget: (instanceId) => NoliMesh.forget(instanceId),
+  pairConfirm: (requestId) => NoliMesh.pairConfirm(requestId),
+  identity: () => NoliMesh.status().then((status) => status.instance_id),
   onPairedMachines: (listener) =>
     NoliMesh.subscribe((snapshot) =>
       listener(

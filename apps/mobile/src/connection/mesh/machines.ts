@@ -33,8 +33,12 @@ export const forgetMachine = createRuntimeCommand(connectionAtomRuntime, {
   label: "mesh.forgetMachine",
   scheduler,
   concurrency: { mode: "serial", key: () => "mesh-machines" },
-  execute: Effect.fn("mesh.forgetMachine")(function* (environmentId: EnvironmentId) {
-    return yield* (yield* MeshFollowerService).forget(environmentId);
+  // A registered row names its machine, so a Forget never reaches another one's environment.
+  execute: Effect.fn("mesh.forgetMachine")(function* (target: EnvironmentId | MeshBinding) {
+    const follower = yield* MeshFollowerService;
+    return typeof target === "string"
+      ? yield* follower.forget(target)
+      : yield* follower.forget(target.environmentId, target.instanceId);
   }),
 });
 
@@ -163,6 +167,17 @@ export const acknowledgeMeshStateReset = createRuntimeCommand(connectionAtomRunt
     expected: ReadonlyArray<MeshBinding>,
   ) {
     return yield* (yield* MeshFollowerService).acknowledgeStateReset(expected);
+  }),
+});
+
+/**
+ * Confirms a pairing the user compared, through the follower: never while a state-reset
+ * acknowledgement deletes, which waits for one in flight.
+ */
+export const confirmMeshPairing = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mesh.confirmPairing",
+  execute: Effect.fn("mesh.confirmPairing")(function* (requestId: string) {
+    return yield* (yield* MeshFollowerService).confirmPairing(requestId);
   }),
 });
 
