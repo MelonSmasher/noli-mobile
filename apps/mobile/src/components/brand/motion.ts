@@ -88,3 +88,21 @@ export const SPINNER_DOT_OPACITY: ReadonlyArray<Readonly<Record<number, number>>
   SPINNER_FRAMES.map((frame) =>
     Object.fromEntries(frame.map(({ dot, opacity }) => [dot, opacity])),
   );
+
+/**
+ * Whether a motif steps: active, on screen (in the selected workspace tab, and in a presented
+ * primary column, or else on a focused screen or in a sidebar beside one), with motion allowed.
+ */
+export function motifAnimates(state: {
+  readonly active: boolean;
+  readonly tabActive: boolean;
+  readonly primaryColumn: { readonly presented: boolean } | null;
+  readonly focused: boolean;
+  readonly inSidebar: boolean;
+  readonly reducedMotion: boolean;
+}): boolean {
+  const onScreen =
+    state.tabActive &&
+    (state.primaryColumn ? state.primaryColumn.presented : state.focused || state.inSidebar);
+  return state.active && onScreen && !state.reducedMotion;
+}

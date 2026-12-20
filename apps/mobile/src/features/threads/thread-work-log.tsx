@@ -1,6 +1,7 @@
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
+import { noticeSymbol, workRowIcon } from "./background-work-symbol";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import {
   WorkLogLabel,
@@ -1299,20 +1300,25 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     row.projectedItem.item.type === "error" &&
     row.projectedItem.item.failure.class === "usage_limit" &&
     row.projectedItem.item.status !== "completed";
-  const iconIsDestructive =
-    !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
-  const failed = row.status === "failure";
-  const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
   const item = row.projectedItem.item;
-  // A sub-agent's or delegated task's notice shows the ghost, as on web.
-  const subagentNotice =
-    item.type === "notification" &&
-    (item.source.kind === "subagent" || item.source.kind === "delegated_task");
-  const icon = reasoning
-    ? "brain"
-    : subagentNotice
-      ? "ghost"
-      : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+  const noticeIcon = item.type === "notification" ? noticeSymbol(item) : null;
+  // A failed notice reads as destructive, its alert and label both, as on web.
+  const iconIsDestructive =
+    noticeIcon === "alert" ||
+    (!isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning"));
+  const failed = row.status === "failure";
+  // The alert stands in for any tool icon, as web clears it.
+  const toolIcon =
+    noticeIcon === "alert"
+      ? undefined
+      : (row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon);
+  const icon = workRowIcon<WorkContentIcon>({
+    reasoning: reasoning !== null,
+    notice: noticeIcon,
+    alert: workRowSymbolName("alert"),
+    tool: toolPresentation?.icon,
+    feed: () => workRowSymbolName(row.icon),
+  });
 
   return (
     <Animated.View

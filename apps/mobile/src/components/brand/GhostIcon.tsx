@@ -1,7 +1,9 @@
-import { GHOST_BODY_PATH, GHOST_EYES, GHOST_SIZE } from "@noli/shared/brand/ghost";
+import { GHOST_SIZE } from "@noli/shared/brand/ghost";
 import type { Icon, IconProps } from "@tabler/icons-react-native/types";
 import { forwardRef } from "react";
 import Svg, { Circle, Path } from "react-native-svg";
+
+import { ghostShape } from "./ghostShape";
 
 /**
  * Noli's sub-agent ghost as web draws it: the body stroked with round caps and joins, the eyes
@@ -18,18 +20,12 @@ export const GhostIcon: Icon = forwardRef<Svg, IconProps>(function GhostIcon(
   },
   ref,
 ) {
+  const shape = ghostShape(color, strokeWidth);
   return (
     <Svg ref={ref} width={size} height={size} viewBox={`0 0 ${GHOST_SIZE} ${GHOST_SIZE}`} {...rest}>
-      <Path
-        d={GHOST_BODY_PATH}
-        fill="none"
-        stroke={color}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {GHOST_EYES.map((eye) => (
-        <Circle key={eye.cx} cx={eye.cx} cy={eye.cy} r={eye.r} fill={color} />
+      <Path {...shape.body} />
+      {shape.eyes.map((eye) => (
+        <Circle key={eye.cx} {...eye} />
       ))}
     </Svg>
   );
