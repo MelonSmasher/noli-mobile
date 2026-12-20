@@ -2,7 +2,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
-import { requestThreadLatest, useThreadLatestRequest } from "./threadLatestRequest";
+import {
+  linkedThreadKey,
+  requestThreadLatest,
+  useThreadLatestRequest,
+} from "./threadLatestRequest";
 
 function Screen(props: { readonly threadKey: string; readonly onRequest: () => void }) {
   useThreadLatestRequest(props.threadKey, props.onRequest);
@@ -46,5 +50,21 @@ describe("a link to the thread on screen", () => {
     const onRequest = vi.fn();
     mount("env:opened-by-link", onRequest);
     expect(onRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("which links ask a thread for its newest activity", () => {
+  it("is a thread link that names its machine and thread", () => {
+    expect(
+      linkedThreadKey({ name: "Thread", params: { environmentId: "env", threadId: "t1" } }),
+    ).toBe("env:t1");
+  });
+
+  it("isn't a thread link without them (a new draft), or a pull request or issue link", () => {
+    expect(linkedThreadKey({ name: "Thread", params: {} })).toBeNull();
+    expect(linkedThreadKey({ name: "Thread" })).toBeNull();
+    expect(
+      linkedThreadKey({ name: "PullRequest", params: { environmentId: "env", threadId: "t1" } }),
+    ).toBeNull();
   });
 });

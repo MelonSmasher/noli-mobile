@@ -1590,11 +1590,26 @@ function ThreadDetailBody(
   };
 
   // A link to this thread, already on screen, lands it at its newest activity as a new one would.
-  useThreadLatestRequest(selectedThreadKey, () => {
+  const landAtLatest = () => {
+    // A jump to an older message still loading history would pull the feed back up.
+    finishThreadMessageJump(selectedThreadKey);
     void scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false }).catch(() => {
       freeze.set(false);
     });
+  };
+  // A link that arrives while the thread loads waits for its feed, which may open at a saved place.
+  const latestPending = useRef(false);
+  useThreadLatestRequest(selectedThreadKey, () => {
+    if (contentPresentationKind === "ready") landAtLatest();
+    else latestPending.current = true;
   });
+  const landPendingLatest = useEffectEvent(landAtLatest);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- lands a link that arrived while the thread loaded once its feed is ready
+  useEffect(() => {
+    if (!latestPending.current || contentPresentationKind !== "ready") return;
+    latestPending.current = false;
+    landPendingLatest();
+  }, [contentPresentationKind]);
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
 

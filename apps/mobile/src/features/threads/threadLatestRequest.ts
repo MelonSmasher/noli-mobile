@@ -1,15 +1,33 @@
+import type { EnvironmentId, ThreadId } from "@noli/contracts";
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
+
+import { scopedThreadKey } from "../../lib/scopedEntities";
 
 // A link to a thread lands it at its newest activity (#11). A thread that opens anew does by
 // itself; the one already on screen keeps its feed, as its screen is keyed by thread, so it takes
 // the request and scrolls there. Opening a thread any other way keeps the reader's place.
-const requests = new Map<string, number>();
+// Only the latest request is kept: a screen acts on it once, when it names its thread.
+let latest: { readonly threadKey: string; readonly sequence: number } = {
+  threadKey: "",
+  sequence: 0,
+};
 const listeners = new Set<() => void>();
 
 /** Asks the thread `threadKey` (scopedThreadKey) to show its newest activity. */
 export function requestThreadLatest(threadKey: string): void {
-  requests.set(threadKey, (requests.get(threadKey) ?? 0) + 1);
+  latest = { threadKey, sequence: latest.sequence + 1 };
   for (const listener of listeners) listener();
+}
+
+/** The thread a link selects, by its scoped key: a thread link that names one, or nothing. */
+export function linkedThreadKey(detail: {
+  readonly name: string;
+  readonly params?: { readonly environmentId?: string; readonly threadId?: string } | undefined;
+}): string | null {
+  const { environmentId, threadId } = detail.params ?? {};
+  return detail.name === "Thread" && environmentId && threadId
+    ? scopedThreadKey(environmentId as EnvironmentId, threadId as ThreadId)
+    : null;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -20,17 +38,17 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * Calls `onRequest` for each request made for `threadKey` while the caller is mounted: not for
- * one made before, which opened the thread at its end already.
+ * Calls `onRequest` when a request names `threadKey` while the caller is mounted: not for one made
+ * before, which opened the thread at its end already.
  */
 export function useThreadLatestRequest(threadKey: string, onRequest: () => void): void {
-  const count = useSyncExternalStore(subscribe, () => requests.get(threadKey) ?? 0);
-  const seen = useRef(count);
+  const request = useSyncExternalStore(subscribe, () => latest);
+  const seen = useRef(request.sequence);
   const handle = useEffectEvent(onRequest);
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- runs the screen's scroll to its newest activity when a link asks for it
   useEffect(() => {
-    if (count === seen.current) return;
-    seen.current = count;
-    handle();
-  }, [count]);
+    if (request.sequence === seen.current) return;
+    seen.current = request.sequence;
+    if (request.threadKey === threadKey) handle();
+  }, [request, threadKey]);
 }
