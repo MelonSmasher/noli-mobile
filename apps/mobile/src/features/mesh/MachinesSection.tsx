@@ -17,7 +17,7 @@ import {
   forgetMachine,
   forgetPairedMachine,
   forgetRetiredEnvironment,
-  forgettingEnvironmentsAtom,
+  forgettingBindingsAtom,
   handOverMachine,
   deniedMachinesAtom,
   pendingMachinesAtom,
@@ -361,7 +361,7 @@ export function MachinesSection(props: {
   useEffect(() => {
     if (online) void NoliMesh.discover().catch(() => {});
   }, [online]);
-  const forgetting = useAtomValue(forgettingEnvironmentsAtom);
+  const forgetting = useAtomValue(forgettingBindingsAtom);
   const list = meshMachines({
     status: props.status,
     entries: catalog.entries,

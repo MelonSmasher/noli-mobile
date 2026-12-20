@@ -4,7 +4,7 @@ import { msg } from "gt-react-native";
 
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
-import type { StoredMachine } from "../../connection/mesh/machines-document";
+import type { RetiredBinding, StoredMachine } from "../../connection/mesh/machines-document";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 const MESH = "mesh:";
@@ -61,8 +61,6 @@ export interface RetiredRow {
 export interface MeshMachines {
   readonly machines: readonly MeshMachineRow[];
   readonly retired: readonly RetiredRow[];
-  /** Every environment a Mesh machine holds: what a reset of this phone's identity deletes. */
-  readonly environmentIds: readonly EnvironmentId[];
 }
 
 const connectionIdOf = (entry: ConnectionCatalogEntry) =>
@@ -92,6 +90,23 @@ function retiredInstance(connectionId: string, environmentId: EnvironmentId): st
 }
 
 /**
+ * The Mesh binding a catalog connection names: a machine's own (`mesh:<instance>`) or a machine's
+ * earlier environment (`mesh-retired:<instance>:<environment>`); null for any other connection.
+ */
+export function meshBindingOf(
+  entry: ConnectionCatalogEntry,
+  environmentId: EnvironmentId,
+): { readonly kind: "machine" | "retired"; readonly instanceId: string } | null {
+  const connectionId = connectionIdOf(entry);
+  if (connectionId === null) return null;
+  const retired = retiredInstance(connectionId, environmentId);
+  if (retired !== null) return { kind: "retired", instanceId: retired };
+  return connectionId.startsWith(MESH)
+    ? { kind: "machine", instanceId: connectionId.slice(MESH.length) }
+    : null;
+}
+
+/**
  * Settings' machines: those Mesh Core pairs (from status), those registered (the follower's stored
  * machines), and the follower's pending ones, by instance id and then by name; and from the
  * catalog, the retired environments and the removals not finished.
@@ -101,8 +116,17 @@ export function meshMachines(input: {
   readonly entries: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>;
   readonly stored: ReadonlyArray<StoredMachine>;
   readonly pending: ReadonlyMap<string, PendingMachine>;
-  readonly forgetting?: ReadonlySet<EnvironmentId>;
+  /** The follower's removals not finished yet. */
+  readonly forgetting?: ReadonlyArray<
+    Pick<RetiredBinding, "instanceId" | "environmentId" | "label">
+  >;
 }): MeshMachines {
+  const forgetting = new Set(input.forgetting?.map((binding) => binding.environmentId));
+  // A stored machine is a deletion only by its own binding: another's for its environment is not it.
+  const removing = (instanceId: string, environmentId: EnvironmentId) =>
+    input.forgetting?.some(
+      (binding) => binding.instanceId === instanceId && binding.environmentId === environmentId,
+    ) === true;
   const servers = new Map(input.status?.servers.map((server) => [server.instance_id, server]));
   const presenceOf = (instanceId: string): MeshMachineRow["presence"] => {
     const peer = input.status?.peers.find((candidate) => candidate.instance_id === instanceId);
@@ -113,44 +137,26 @@ export function meshMachines(input: {
   const rows = new Map<string, MeshMachineRow>();
   const retired: RetiredRow[] = [];
   const deleting = new Set<string>();
-  const environmentIds: EnvironmentId[] = [];
   const held = new Set(input.stored.map((machine) => machine.environmentId));
   for (const [environmentId, entry] of input.entries) {
     const connectionId = connectionIdOf(entry);
     if (connectionId === null) continue;
     const old = retiredInstance(connectionId, environmentId);
-    if (old !== null) {
-      // A stored machine holds this environment, so the follower has no retired binding here: the
-      // catalog's retired entry is stale, and the stored machine's own row speaks for it.
-      if (held.has(environmentId)) continue;
-      environmentIds.push(environmentId);
-      retired.push({
-        instanceId: old,
-        environmentId,
-        machineName: servers.get(old)?.name ?? entry.target.label,
-        ...(input.forgetting?.has(environmentId) === true ? { deleting: true as const } : {}),
-      });
-      continue;
-    }
-    // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
-    // One a stored machine holds is that machine's, named by the stored loop below.
-    if (!connectionId.startsWith(MESH) || input.forgetting?.has(environmentId) !== true) continue;
-    if (held.has(environmentId)) continue;
-    const instanceId = connectionId.slice(MESH.length);
-    environmentIds.push(environmentId);
-    deleting.add(instanceId);
+    if (old === null) continue;
+    // A stored machine holds this environment, so the follower has no retired binding here: the
+    // catalog's retired entry is stale, and the stored machine's own row speaks for it. One the
+    // follower is still removing is listed from its own binding below, never from the catalog's.
+    if (held.has(environmentId) || forgetting.has(environmentId)) continue;
     retired.push({
-      instanceId,
+      instanceId: old,
       environmentId,
-      machineName: servers.get(instanceId)?.name ?? entry.target.label,
-      deleting: true,
+      machineName: servers.get(old)?.name ?? entry.target.label,
     });
   }
   for (const machine of input.stored) {
     const { instanceId, environmentId } = machine;
-    if (!environmentIds.includes(environmentId)) environmentIds.push(environmentId);
     // Its Forget has not finished: listed once as that deletion, installed in the registry or not.
-    if (machine.forgetting === true || input.forgetting?.has(environmentId) === true) {
+    if (machine.forgetting === true || removing(instanceId, environmentId)) {
       deleting.add(instanceId);
       if (retired.some((row) => row.environmentId === environmentId)) continue;
       retired.push({
@@ -174,13 +180,28 @@ export function meshMachines(input: {
       ...(input.status?.state_reset === undefined ? {} : { afterReset: true as const }),
     });
   }
+  // A removal the follower has not finished, named by its own binding (a catalog entry may be
+  // stale): listed so it can be tried again, the registry holding it or not.
+  for (const binding of input.forgetting ?? []) {
+    if (retired.some((row) => row.environmentId === binding.environmentId)) continue;
+    deleting.add(binding.instanceId);
+    retired.push({
+      instanceId: binding.instanceId,
+      environmentId: binding.environmentId,
+      machineName: servers.get(binding.instanceId)?.name ?? binding.label,
+      deleting: true,
+    });
+  }
   const unregistered = new Map<string, string>([
     ...[...input.pending.values()].map((machine) => [machine.instanceId, machine.name] as const),
     ...[...servers.values()].map((server) => [server.instance_id, server.name] as const),
   ]);
   for (const [instanceId, name] of unregistered) {
-    // One being deleted, which Mesh Core may still pair, is listed only as that deletion.
-    if (rows.has(instanceId) || deleting.has(instanceId)) continue;
+    // One being deleted, which Mesh Core may still pair, is listed only as that deletion; one the
+    // follower has heard from since (paired again, waiting for that deletion) is listed too.
+    if (rows.has(instanceId) || (deleting.has(instanceId) && !input.pending.has(instanceId))) {
+      continue;
+    }
     const pending = input.pending.get(instanceId);
     rows.set(instanceId, {
       instanceId,
@@ -208,7 +229,6 @@ export function meshMachines(input: {
   return {
     machines: distinct([...rows.values()]).sort(byName),
     retired: retired.sort((a, b) => a.machineName.localeCompare(b.machineName)),
-    environmentIds,
   };
 }
 

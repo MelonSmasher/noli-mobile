@@ -4,7 +4,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import * as MobileSecureStorage from "../../persistence/mobile-secure-storage";
+import * as MobileSecureStorage from "../../persistence/mobile-secure-storage-service";
 import {
   EMPTY_MESH_MACHINES,
   type MeshMachineStore,
