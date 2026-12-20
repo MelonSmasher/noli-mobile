@@ -272,3 +272,10 @@ export const BUILT_ROOTS: ReadonlyArray<string> = [
 ];
 export const BUILT_EXTENSIONS =
   /\.(?:js|jsbundle|bundle|json|plist|pbxproj|entitlements|xml|strings)$/;
+/**
+ * The generated licence list Metro inlines: its records credit where each package came from, the
+ * react-native-screens fork included, which `--built` counts as credit, not identity.
+ */
+export const BUILT_LICENCE_RECORDS: ReadonlyArray<string> = [
+  "apps/mobile/.generated/third-party-licenses/index.js",
+];
