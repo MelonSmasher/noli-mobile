@@ -377,6 +377,36 @@ class RadioEngineTest {
     }
 
     /**
+     * The hold ends in the same moment another app takes focus, before the
+     * radio has heard of it: the loss still on its way pauses the radio before
+     * Media3 asks for focus again, so the app keeps it.
+     */
+    @Test
+    fun aWatchingHoldEndingAsAnotherAppTakesFocusStillLeavesItThatFocus() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val lost = AtomicBoolean(false)
+        val otherApp =
+            focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
+            }
+        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+        try {
+            onMain {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
+                RadioEngine.setDictationHold(holder, false)
+            }
+            waitFor("paused by the loss that was on its way") { RadioEngine.state.status == RadioStatus.PAUSED }
+            Thread.sleep(HOLD_CHECK_MS)
+            assertFalse("the hold's end took focus back from the other app", lost.get())
+        } finally {
+            audio.abandonAudioFocusRequest(otherApp)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
      * A hold that does not watch (a generated reading, whose own player takes
      * focus) plays on through a full focus request, as before.
      */

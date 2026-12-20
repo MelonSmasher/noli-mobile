@@ -491,6 +491,7 @@ describe("dictation ducking", () => {
     expect(engine.holds).toEqual([false]);
     setDictationRecording(true);
     setReadAloudReading(true);
+    setReadAloudTakesFocus(true);
     yieldRadioToOtherAudio();
     await settle();
     setDictationRecording(false);
@@ -502,7 +503,7 @@ describe("dictation ducking", () => {
     expect(engine.yields).toEqual([]);
   });
 
-  it("watches for other apps' focus under dictation and the system voice, not a generated reading", async () => {
+  it("watches for other apps' focus unless read aloud's own player holds it", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -510,16 +511,20 @@ describe("dictation ducking", () => {
     expect(engine.watches.at(-1)).toBe(true);
     setDictationRecording(false);
     await settle();
-    // A reading is not watched until it says it reads with the system voice, which takes no focus.
+    // A reading loading is watched: nothing of Noli's holds focus yet.
     setReadAloudReading(true);
-    expect(engine.watches.at(-1)).toBe(false);
-    setReadAloudTakesFocus(false);
     expect(engine.watches.at(-1)).toBe(true);
+    // Its own player is about to take focus: the radio stops watching first.
+    setReadAloudTakesFocus(true);
+    expect(engine.watches.at(-1)).toBe(false);
     setReadAloudReading(false);
     await settle();
-    // The next reading starts unwatched again: its player may take focus.
+    // The next reading loads watched again.
     setReadAloudReading(true);
-    expect(engine.watches.at(-1)).toBe(false);
+    expect(engine.watches.at(-1)).toBe(true);
+    // The system voice takes no focus: still watched.
+    setReadAloudTakesFocus(false);
+    expect(engine.watches.at(-1)).toBe(true);
     expect(engine.holds).toEqual([false, true, false, true, true, false, true]);
   });
 
@@ -555,9 +560,9 @@ describe("dictation ducking", () => {
     setReadAloudReading(false);
     setDictationRecording(true);
     await settle();
-    // Never let go: the hold only turns to watching once dictation alone holds it.
-    expect(engine.holds).toEqual([false, true, true]);
-    expect(engine.watches).toEqual([false, false, true]);
+    // Never let go, and watched throughout: no player of Noli's took focus.
+    expect(engine.holds).toEqual([false, true]);
+    expect(engine.watches).toEqual([false, true]);
     expect(engine.gains.at(-1)).toBeCloseTo(0.1);
     expect(radio.getSnapshot().ducked).toBe(true);
   });

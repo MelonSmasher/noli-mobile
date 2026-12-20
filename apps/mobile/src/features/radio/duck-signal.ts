@@ -12,10 +12,10 @@ let releaseQueued = false;
 /** The queued release follows read aloud being paused by another app's audio. */
 let yieldQueued = false;
 /**
- * Read aloud plays through a player of Noli's own, which takes audio focus (the generated voice),
- * rather than the system voice, which takes none. Assumed until the system voice says otherwise.
+ * Read aloud plays through a player of Noli's own, which takes audio focus (the generated voice).
+ * Not while it loads, nor with the system voice, which takes none: the held radio watches then.
  */
-let readAloudTakesFocus = true;
+let readAloudTakesFocus = false;
 
 /**
  * Whether the radio, held, should watch for another app taking focus: while what holds it takes
@@ -48,8 +48,8 @@ function announce(ducked: boolean, yieldFocus = false): void {
 function setReason(reason: DuckReason, active: boolean): void {
   if (active) reasons.add(reason);
   else reasons.delete(reason);
-  // The next reading says again which voice it reads with.
-  if (!active && reason === "readAloud") readAloudTakesFocus = true;
+  // The next reading loads watched again, until its player is about to take focus.
+  if (!active && reason === "readAloud") readAloudTakesFocus = false;
   // Ducking is immediate: the hold must be set before the reason's audio takes focus. Coming back
   // waits a microtask and looks again, so a reason that ends and another (or the same) that starts in
   // the same call stack (read aloud restarting, or dictation pausing it) never lets the radio up.
@@ -78,7 +78,7 @@ export function isDictationRecording(): boolean {
   return reasons.has("dictation");
 }
 
-/** Read aloud is about to play with a Noli player that takes focus (true) or the system voice (false). */
+/** Read aloud's own player is about to take focus (true), or it reads with the system voice (false). */
 export function setReadAloudTakesFocus(value: boolean): void {
   if (readAloudTakesFocus === value) return;
   readAloudTakesFocus = value;

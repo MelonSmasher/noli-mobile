@@ -96,6 +96,9 @@ object RadioEngine {
     private const val STALE_AFTER_MS = 30_000L
     private const val HEARTBEAT_MS = 1_000L
 
+    /** How long the radio still listens to the focus it gave up as a watching hold ended. */
+    private const val HOLD_RELEASE_GRACE_MS = 250L
+
     /** Desktop's default volume (25 of 100) until JavaScript sets the gain. */
     private const val DEFAULT_GAIN = 0.25f
 
@@ -134,6 +137,23 @@ object RadioEngine {
 
     /** The radio's own focus request while a watching hold keeps it playing. */
     private var holdFocus: AudioFocusRequest? = null
+
+    /**
+     * The watching request a hold's end let go of, still held a moment so a loss on its way reaches
+     * it (abandoning a request drops its listener, and the loss with it); then Media3 takes over.
+     */
+    private var releasedFocus: AudioFocusRequest? = null
+    private val finishHoldRelease =
+        Runnable {
+            abandonReleasedFocus()
+            if (!dictationHold) exo?.setAudioAttributes(attributes, true)
+        }
+
+    private fun abandonReleasedFocus() {
+        val released = releasedFocus ?: return
+        releasedFocus = null
+        context?.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(released)
+    }
     private var sessionPlayer: RadioSessionPlayer? = null
     private var routes: RadioRoutes? = null
     private var queue: List<RadioStation> = emptyList()
@@ -340,12 +360,38 @@ object RadioEngine {
                 // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
                 exo?.takeIf { it.playWhenReady }?.pause()
             }
-            // Ending: the radio's own request goes before Media3 asks again, so it is not taken for another
-            // app's. Starting: Media3 gives focus up before the radio asks for its own.
-            if (!dictationHold) syncHoldFocus()
-            exo?.setAudioAttributes(attributes, !dictationHold)
+            if (!dictationHold) {
+                // Ending: the radio's own request goes before Media3 asks again, so it is not taken for
+                // another app's. A loss already on its way (another app took focus just before) must pause
+                // the radio first, so Media3 takes over after a moment's grace.
+                val watched = holdFocus
+                if (watched != null) {
+                    // An earlier one still waiting is given up now; this one waits its moment.
+                    main.removeCallbacks(finishHoldRelease)
+                    abandonReleasedFocus()
+                    holdFocus = null
+                    releasedFocus = watched
+                    main.postDelayed(finishHoldRelease, HOLD_RELEASE_GRACE_MS)
+                } else {
+                    exo?.setAudioAttributes(attributes, true)
+                }
+            } else {
+                // Starting: Media3 gives focus up before the radio asks for its own.
+                exo?.setAudioAttributes(attributes, false)
+            }
         }
         syncHoldFocus()
+    }
+
+    /** Another app took focus for good from the radio's own request (current, or just given up). */
+    private fun holdFocusChanged(
+        request: AudioFocusRequest,
+        change: Int,
+    ) {
+        if (change != AudioManager.AUDIOFOCUS_LOSS) return
+        if (request !== holdFocus && request !== releasedFocus) return
+        pause(StateReason.FOCUS)
+        exo?.takeIf { it.playWhenReady }?.pause()
     }
 
     /**
@@ -361,7 +407,8 @@ object RadioEngine {
         val watching = dictationHold && dictationHolders.all { holdWatchers[it] == true }
         val held = holdFocus
         if (watching && playing && held == null) {
-            val request =
+            lateinit var request: AudioFocusRequest
+            request =
                 AudioFocusRequest
                     .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                     .setAudioAttributes(
@@ -371,12 +418,14 @@ object RadioEngine {
                             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build(),
                     ).setWillPauseWhenDucked(false)
-                    .setOnAudioFocusChangeListener({ change ->
-                        if (change == AudioManager.AUDIOFOCUS_LOSS && holdFocus != null) pause(StateReason.FOCUS)
-                    }, main)
+                    .setOnAudioFocusChangeListener({ change -> holdFocusChanged(request, change) }, main)
                     .build()
             holdFocus = request
-            audio.requestAudioFocus(request)
+            // Refused (a call holds focus): the radio has no business playing on, and pauses.
+            if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+                holdFocus = null
+                pause(StateReason.FOCUS)
+            }
         } else if ((!watching || !playing) && held != null) {
             holdFocus = null
             audio.abandonAudioFocusRequest(held)
