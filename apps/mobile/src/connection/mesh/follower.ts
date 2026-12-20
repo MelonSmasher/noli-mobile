@@ -85,12 +85,13 @@ export interface MeshNative {
 
 /**
  * A machine Mesh Core pairs that has no registration yet: it refused this phone before its
- * environment was known, or another record holds the environment it reports.
+ * environment was known, it runs a Noli older than 0.2 (no descriptor), or another record holds
+ * the environment it reports.
  */
 export interface PendingMachine {
   readonly instanceId: string;
   readonly name: string;
-  readonly reason: "denied" | "waiting";
+  readonly reason: "denied" | "older" | "waiting";
   /** The stored machine holding the environment it waits for, if one does. */
   readonly holder?: {
     readonly instanceId: string;
@@ -780,6 +781,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // it makes was seen, however long saving it takes.
     const answer = yield* exchange(instanceId, () => native.descriptor(instanceId));
     const seen = answeredAt.get(instanceId) ?? moment;
+    // No descriptor endpoint at all: a Noli older than 0.2, which never forwards (section 6).
+    if (answer.status === 404) return "older" as const;
     const descriptor = readDescriptor(answer);
     if (Option.isNone(descriptor)) return false;
     const { environmentId } = descriptor.value;
@@ -1107,6 +1110,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       // Not learned yet: the denial is kept by instance, so a foreground does not ask again.
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: { _tag: "denied" } }));
       yield* pend({ instanceId, name, reason: "denied" });
+      yield* toggle(settled, instanceId, true);
+      return { _tag: "settled" } satisfies Step as Step;
+    }
+    // An older Noli: listed as such, and not asked again on a timer; Retry, after it is updated,
+    // or the next foreground asks again.
+    if (learned === "older" && stored === undefined) {
+      yield* pend({ instanceId, name, reason: "older" });
       yield* toggle(settled, instanceId, true);
       return { _tag: "settled" } satisfies Step as Step;
     }

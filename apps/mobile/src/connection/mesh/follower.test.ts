@@ -3817,6 +3817,41 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.live(
+    "lists a machine on a Noli older than 0.2 as such, stops asking it, and asks on Retry",
+    () => {
+      let older = true;
+      let reads = 0;
+      return run(
+        fake({
+          ports: new Map([[B, 50_002]]),
+          descriptor: async () => {
+            reads += 1;
+            return older ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+          },
+        }),
+        { machines: [], retired: [] },
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+            const listed = yield* pendingWhen(follower, (all) => all.has(B));
+            expect(listed.get(B)).toEqual({ instanceId: B, name: "laptop", reason: "older" });
+            // Settled: no timer asks again, however long it waits.
+            const asked = reads;
+            yield* Effect.sleep("50 millis");
+            expect(reads).toBe(asked);
+            // Updated, then Retry: learned and followed.
+            older = false;
+            yield* follower.retryMachine(B);
+            yield* until(changes, `resume ${envB}`);
+            yield* pendingWhen(follower, (all) => !all.has(B));
+          }),
+        quickBackoff,
+      );
+    },
+  );
+
   /** What a hand-over's registry cleared: a hand-over keeps the data, so nothing. */
   const handedCleaned = new Set<EnvironmentId>();
 

@@ -340,4 +340,16 @@ describe("the Noli Mesh machines in Settings", () => {
       ]);
     }
   });
+  it("lists a machine on an older Noli as such, with what to do", () => {
+    const list = meshMachines({
+      status: status({ servers: [{ instance_id: B, peer_id: "peer-b", name: "laptop" }] }),
+      entries: new Map(),
+      stored: [],
+      pending: new Map([[B, { instanceId: B, name: "laptop", reason: "older" as const }]]),
+    });
+    expect(list.machines.map((row) => row.state)).toEqual([{ kind: "older" }]);
+    expect(machineDescription(list.machines[0]!, null)).toBe(
+      "This machine runs an older Noli. Update Noli on it to use it here.",
+    );
+  });
 });

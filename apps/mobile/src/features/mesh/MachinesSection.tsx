@@ -159,7 +159,7 @@ function MachineRow(props: {
         navigation.navigate("SettingsEnvironmentDetail", { environmentId: state.environmentId }),
     });
   }
-  if (state.kind === "denied" || state.kind === "waiting") {
+  if (state.kind === "denied" || state.kind === "older" || state.kind === "waiting") {
     buttons.push({
       key: "retry",
       label: gt`Retry`,

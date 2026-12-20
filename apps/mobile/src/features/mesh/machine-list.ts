@@ -22,6 +22,8 @@ export type MachineState =
     }
   /** It refused this phone before its environment was known. */
   | { readonly kind: "denied" }
+  /** It runs a Noli older than 0.2, which this phone cannot reach. */
+  | { readonly kind: "older" }
   /**
    * An older record of it holds the environment it names. `holderOnline`: that record's machine is
    * on the tailnet now, so it is another machine, not this one reset.
@@ -190,13 +192,15 @@ export function meshMachines(input: {
           ? { kind: "settingUp" }
           : pending.reason === "denied"
             ? { kind: "denied" }
-            : {
-                kind: "waiting",
-                holder: pending.holder ?? null,
-                holderOnline:
-                  pending.holder !== undefined &&
-                  presenceOf(pending.holder.instanceId) === "online",
-              },
+            : pending.reason === "older"
+              ? { kind: "older" }
+              : {
+                  kind: "waiting",
+                  holder: pending.holder ?? null,
+                  holderOnline:
+                    pending.holder !== undefined &&
+                    presenceOf(pending.holder.instanceId) === "online",
+                },
     });
   }
   const byName = (a: { readonly name: string }, b: { readonly name: string }) =>
@@ -284,6 +288,11 @@ export function machineDescription(
       );
     case "denied":
       return join(presence, resolve(msg("This machine no longer accepts this device.")));
+    case "older":
+      return join(
+        presence,
+        resolve(msg("This machine runs an older Noli. Update Noli on it to use it here.")),
+      );
     case "waiting": {
       // No holder: the environment is being removed by a Forget, and it is let in once it has.
       if (state.holder === null) {
