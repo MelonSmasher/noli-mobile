@@ -1,12 +1,22 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { DraftComposerImageAttachment } from "../../lib/composerImages";
 import { countUnsent, unsentSummary } from "./unsent";
 
 const studio = EnvironmentId.make("environment-studio");
 const laptop = EnvironmentId.make("environment-laptop");
 
 const text = (value: string) => ({ text: value, attachments: [] });
+const image: DraftComposerImageAttachment = {
+  type: "image",
+  id: "photo",
+  name: "photo.png",
+  mimeType: "image/png",
+  sizeBytes: 5,
+  previewUri: "file:///photo.png",
+  fileUri: "file:///photo.png",
+};
 
 describe("unsent counts", () => {
   const sources = {
@@ -15,6 +25,8 @@ describe("unsent counts", () => {
       [`${studio}:thread-1`]: text("half a reply"),
       [`${studio}:thread-2`]: text(""),
       [`${studio}:thread-5`]: text("  \n"),
+      // Only whitespace, but a photo: something to send.
+      [`${studio}:thread-6`]: { text: " ", attachments: [image] },
       // Only a model and mode choice: no message to lose.
       [`${studio}:thread-4`]: {
         ...text(""),
@@ -33,14 +45,17 @@ describe("unsent counts", () => {
       },
     },
     triage: [{ environmentId: studio }, { environmentId: laptop }],
-    // A comment drafted on two of the studio's issues.
-    issueComments: (environmentId: EnvironmentId) => (environmentId === studio ? 2 : 0),
+    // Comments drafted on two of the studio's issues and one of the laptop's.
+    issueComments: (environmentId: EnvironmentId) =>
+      environmentId === studio ? 2 : environmentId === laptop ? 1 : 0,
   };
 
-  it("counts drafts with something in them, queued messages and offline triage, per environment", () => {
-    expect(countUnsent(sources, [studio])).toEqual({ drafts: 4, outbox: 3 });
-    expect(countUnsent(sources, [laptop])).toEqual({ drafts: 1, outbox: 2 });
-    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 5, outbox: 5 });
+  it("counts drafts with something in them, issue comments, queued messages and offline triage, per environment", () => {
+    expect(countUnsent(sources, [studio])).toEqual({ drafts: 5, outbox: 3 });
+    expect(countUnsent(sources, [laptop])).toEqual({ drafts: 2, outbox: 2 });
+    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 7, outbox: 5 });
+    // An environment named twice is counted once.
+    expect(countUnsent(sources, [studio, studio])).toEqual({ drafts: 5, outbox: 3 });
   });
 
   it("counts nothing for no environment, or one with nothing unsent", () => {
