@@ -337,6 +337,7 @@ async function flow(name: string): Promise<void> {
 }
 
 async function screenshot(name: string): Promise<void> {
+  doing = `screenshot ${name}`;
   await simctl("io", udid!, "screenshot", NodePath.join(OUT, `${name}.png`));
 }
 
@@ -352,10 +353,12 @@ async function endPhase(): Promise<void> {
   await flow("home");
   await sleep(5_000);
   launches.at(-1)!.to = Date.now() / 1000;
+  doing = "stopping the app";
   await simctl("terminate", udid!, BUNDLE);
   await sleep(5_000);
 }
 async function launch(): Promise<void> {
+  doing = "launching the app";
   await simctl("launch", udid!, BUNDLE);
   launches.push({ from: Date.now() / 1000, to: Date.now() / 1000 });
   await sleep(3_000);
@@ -524,7 +527,9 @@ function confirmGone(status: number | null, said: string): string | null {
  * the terminal reaches only this script, which ignores it. (The session's own clean, at its end, is
  * synchronous; a Ctrl-C there still leaves its "may still be there" report.)
  */
-function wrapper(action: "stop" | "clean"): Promise<{ status: number | null; said: string }> {
+function wrapper(
+  action: "stop" | "clean",
+): Promise<{ status: number | null; said: string; stdout: string }> {
   return detached("sudo", ["-n", WRAPPER, action, CAPTURE], 30_000);
 }
 /** A command in a process group of its own, out of a terminal Ctrl-C's reach, with its result. */
@@ -532,22 +537,24 @@ function detached(
   command: string,
   args: ReadonlyArray<string>,
   timeoutMs: number,
-): Promise<{ status: number | null; said: string }> {
+): Promise<{ status: number | null; said: string; stdout: string }> {
   return new Promise((resolve) => {
     const child = NodeChildProcess.spawn(command, args, {
       detached: true,
-      stdio: ["ignore", "ignore", "pipe"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
     let said = "";
+    let stdout = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
     const timer = setTimeout(() => child.kill(), timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
-      resolve({ status: null, said: error.message });
+      resolve({ status: null, said: error.message, stdout });
     });
     child.on("close", (status) => {
       clearTimeout(timer);
-      resolve({ status, said: said.trim() });
+      resolve({ status, said: said.trim(), stdout });
     });
   });
 }
@@ -615,7 +622,15 @@ try {
   await run("/opt/homebrew/bin/dftest", [displayFilter([1, 2], { tcp: [3], udp: [4] })]);
   await run("sudo", ["-n", WRAPPER, "status", CAPTURE]);
   network = await host();
-  creating = simctl("create", `noli-gate-${STAMP.slice(0, 19)}`, options.device, options.runtime);
+  // Out of a terminal Ctrl-C's reach, so the device CoreSimulator makes is always named back.
+  creating = detached(
+    "xcrun",
+    ["simctl", "create", `noli-gate-${STAMP.slice(0, 19)}`, options.device, options.runtime],
+    120_000,
+  ).then((created) => {
+    if (created.status !== 0) throw new Error(`simctl create failed: ${created.said}`);
+    return created.stdout;
+  });
   udid = (await creating).trim();
   if (interrupted) throw new Error("interrupted");
   log(`simulator ${udid}`);
@@ -670,7 +685,10 @@ if (stopOutcome()?.ok === false) {
   console.error(stopAdvice());
   failed ??= new Error("the capture didn't stop");
 }
-if (removeFailed !== null) console.error(removeFailed);
+if (removeFailed !== null) {
+  console.error(removeFailed);
+  failed ??= new Error("the simulator wasn't deleted");
+}
 try {
   NodeFS.writeFileSync(
     NodePath.join(OUT, "processes.json"),
