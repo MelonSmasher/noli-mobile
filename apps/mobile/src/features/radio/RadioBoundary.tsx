@@ -7,10 +7,9 @@ import { RadioContext } from "./hooks";
 import { getRadio, peekRadio, subscribeRadioInstance } from "./radio";
 
 /**
- * Provides the process's radio to `children` once the saved preferences have loaded, and renders
- * nothing until then. The radio is made here the first time, never at launch: only Labs and the
- * player mount a boundary. It is made after the first commit, not while rendering, since with
- * Radio on making it loads the native engine; a layout effect, so the empty frame is never painted.
+ * Provides the process's radio to `children` once the saved preferences have loaded. Only Labs
+ * and the player mount one, so the radio is never made at launch. It is made in a layout effect,
+ * not while rendering, since with Radio on that loads the native engine; children follow next render.
  */
 export function RadioBoundary(props: { readonly children: ReactNode }) {
   const preferences = useAtomValue(mobilePreferencesAtom);

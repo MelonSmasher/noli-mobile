@@ -53,9 +53,10 @@ declare const module: { readonly hot?: FoundationHotModule } | undefined;
 let instance: RadioController | null = null;
 
 // A hot reload replaces this module, and the next radio attaches to the same native player.
-disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () =>
-  instance?.dispose(),
-);
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
+  instance?.dispose();
+  setAudioSessionHolder(() => false);
+});
 
 const instanceListeners = new Set<() => void>();
 

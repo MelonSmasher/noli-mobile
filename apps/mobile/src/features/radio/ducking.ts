@@ -8,8 +8,8 @@ export const FADE_STEP_MS = 25;
  * reads) it is `min(volume, 50) / 100 × 0.2` (desktop `player.ts:357`); the selected volume itself
  * is never changed.
  */
-export function outputGain(volume: number, recording: boolean): number {
-  return recording ? (Math.min(volume, 50) / 100) * 0.2 : volume / 100;
+export function outputGain(volume: number, ducked: boolean): number {
+  return ducked ? (Math.min(volume, 50) / 100) * 0.2 : volume / 100;
 }
 
 export interface FadeClock {
