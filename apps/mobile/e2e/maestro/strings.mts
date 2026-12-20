@@ -10,6 +10,15 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+// The product's name as the app spells it (features/mesh/product.ts), read from its source: the
+// app's package isn't an ES module to Node.
+const MESH_PRODUCT = /MESH_PRODUCT = "([^"]+)"/.exec(
+  NodeFS.readFileSync(
+    NodeURL.fileURLToPath(new URL("../../src/features/mesh/product.ts", import.meta.url)),
+    "utf8",
+  ),
+)![1]!;
+
 /** The languages the flows run in, by catalog, with the name the language picker shows. */
 export const E2E_LANGUAGES = { en: "English", de: "Deutsch" } as const;
 
@@ -48,8 +57,8 @@ export const E2E_STRINGS = {
   radio: "Radio",
   openPlayer: "Open the player",
   volume: "Volume",
-  // The product's name, which no catalog translates (features/mesh/product.ts).
-  nolimesh: { literal: "Noli Mesh" },
+  // The product's name, which no catalog translates.
+  nolimesh: { literal: MESH_PRODUCT },
   pairMachine: "Pair a machine",
   pairedMachines: "Paired machines",
   noMachines: "No machines are paired with this device yet.",

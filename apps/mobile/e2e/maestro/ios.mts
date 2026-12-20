@@ -59,11 +59,13 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
     timeout: RUN_TIMEOUT_MS,
     env: MAESTRO_ENV,
   });
+  // A run past its time is killed with SIGTERM too: report it as the timeout it is, a failure.
+  if (result.error) console.error(`${command}: ${result.error.message}`);
+  const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   // Ctrl-C reaches the child, not this process while it waits: stop here, not at the next pass.
-  if (result.signal === "SIGINT" || result.signal === "SIGTERM") {
+  if (!timedOut && (result.signal === "SIGINT" || result.signal === "SIGTERM")) {
     throw new Error(`interrupted (${result.signal})`);
   }
-  if (result.error) console.error(`${command}: ${result.error.message}`);
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
@@ -81,7 +83,7 @@ if (version !== MAESTRO_VERSION) {
   console.warn(`warning: Maestro ${version}; the flows are written for ${MAESTRO_VERSION}.`);
 }
 
-/** A new iPhone simulator on the newest iOS runtime, booted. */
+/** A new iPhone simulator on the newest iOS runtime, not yet booted. */
 function createSimulator(): string {
   const { runtimes } = JSON.parse(output("xcrun", ["simctl", "list", "-j", "runtimes"])) as {
     runtimes: Array<{
@@ -107,8 +109,6 @@ function createSimulator(): string {
     deviceType.identifier,
     runtime.identifier,
   ]);
-  run("xcrun", ["simctl", "boot", udid]);
-  output("xcrun", ["simctl", "bootstatus", udid, "-b"]);
   return udid;
 }
 
@@ -144,6 +144,11 @@ const own = options.udid === undefined;
 const UDID = options.udid ?? createSimulator();
 let results: Array<{ readonly name: string; readonly passed: boolean }> = [];
 try {
+  // Booted inside the cleanup, so a simulator that fails to boot is deleted too.
+  if (own) {
+    run("xcrun", ["simctl", "boot", UDID]);
+    output("xcrun", ["simctl", "bootstatus", UDID, "-b"]);
+  }
   run("xcrun", ["simctl", "uninstall", UDID, APP_ID], true);
   run("xcrun", ["simctl", "install", UDID, options.app]);
   results = PASSES.filter((pass) => pass.fontScale === 1).map((pass) => ({
@@ -153,7 +158,9 @@ try {
 } finally {
   if (own) {
     run("xcrun", ["simctl", "shutdown", UDID], true);
-    run("xcrun", ["simctl", "delete", UDID], true);
+    if (!run("xcrun", ["simctl", "delete", UDID], true)) {
+      console.error(`FAILED to delete the simulator ${UDID}: remove it with xcrun simctl delete.`);
+    }
   }
 }
 for (const result of results) console.log(`${result.passed ? "passed" : "FAILED"}: ${result.name}`);

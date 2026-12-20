@@ -62,12 +62,14 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
     timeout: RUN_TIMEOUT_MS,
     env: MAESTRO_ENV,
   });
+  // A run past its time is killed with SIGTERM too: report it as the timeout it is, a failure.
+  if (result.error) console.error(`${command}: ${result.error.message}`);
+  const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   // Ctrl-C reaches the child, not this process while it waits: stop here, not at the next pass.
-  if (result.signal === "SIGINT" || result.signal === "SIGTERM") {
+  if (!timedOut && (result.signal === "SIGINT" || result.signal === "SIGTERM")) {
     interruptedBy = result.signal;
     throw new Error(`interrupted (${result.signal})`);
   }
-  if (result.error) console.error(`${command}: ${result.error.message}`);
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
