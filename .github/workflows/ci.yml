@@ -120,8 +120,15 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
-      # Gradle's plugin portal now and then refuses a runner with no Gradle cache (a branch's first
-      # run), which failed whole builds; the build's plugins are resolved first, with retries.
+      # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
+      # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
+      # need for it fails every run, not a release that meets an outage.
+      - name: Block Gradle's plugin portal
+        run: |
+          echo "0.0.0.0 plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
+          echo ":: plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
+      # A repository now and then refuses a runner with no Gradle cache (a branch's first run),
+      # which failed whole builds; the build's plugins are resolved first, with retries.
       - name: Resolve Gradle's plugins
         working-directory: apps/mobile/android
         run: |

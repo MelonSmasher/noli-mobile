@@ -299,6 +299,10 @@ patchedDependencies:
   # Android: a color cache hit no longer deletes and re-adds its entry, which stalled renders of
   # SVG icons on Hermes.
   "@react-native/normalize-colors@0.88.1": patches/@react-native__normalize-colors@0.88.1.patch
+  # React Native's Gradle plugin no longer needs Gradle's plugin portal, whose outages failed whole
+  # Android builds: ktfmt (formatting only) is dropped, and so is the foojay resolver, which only
+  # downloaded a JDK 17 to compile the plugin with. It still targets Java 11 bytecode.
+  "@react-native/gradle-plugin@0.88.1": patches/@react-native__gradle-plugin@0.88.1.patch
 
 # Unmet peers fail resolution, so a pin outside a dependency's peer range is
 # caught when the lockfile changes instead of scrolling past as a warning.
