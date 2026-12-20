@@ -1,0 +1,94 @@
+import {
+  DEFAULT_MOBILE_THEME_ID,
+  isAvailableMobileThemeId,
+  type MobileThemeAppearance,
+  type MobileThemeId,
+} from "../../../../lib/mobileTheme";
+import {
+  capacityProblem,
+  MAX_THEMES_BYTES,
+  readInstalledThemes,
+  serializeInstalledThemes,
+  withoutTheme,
+  withTheme,
+  type CapacityProblem,
+  type InstalledTheme,
+} from "./store";
+
+/** The mobile preferences that name themes (persistence/mobile-preferences.ts). */
+interface ThemePreferences {
+  readonly themes?: string;
+  readonly themeId?: MobileThemeId;
+  readonly lightThemeId?: MobileThemeId;
+  readonly darkThemeId?: MobileThemeId;
+}
+
+const SLOTS: ReadonlyArray<
+  readonly ["themeId" | "lightThemeId" | "darkThemeId", MobileThemeAppearance | undefined]
+> = [
+  ["themeId", undefined],
+  ["lightThemeId", "light"],
+  ["darkThemeId", "dark"],
+];
+
+/**
+ * The theme fields of saved preferences worth keeping: `themes` as written (a longer value than
+ * installing allows is dropped), and each theme id only while it names a built-in, or an installed
+ * variant in a slot of its appearance.
+ */
+export function sanitizeThemePreferences(parsed: {
+  readonly [K in keyof ThemePreferences]?: unknown;
+}): ThemePreferences {
+  const themes =
+    typeof parsed.themes === "string" &&
+    new TextEncoder().encode(parsed.themes).byteLength <= MAX_THEMES_BYTES
+      ? parsed.themes
+      : undefined;
+  const installed = readInstalledThemes(themes);
+  const kept: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = {};
+  if (themes !== undefined) kept.themes = themes;
+  for (const [key, appearance] of SLOTS) {
+    const value: unknown = parsed[key];
+    if (isAvailableMobileThemeId(value, installed, appearance)) kept[key] = value;
+  }
+  return kept;
+}
+
+/** `themes` saved, with every theme id that no longer names one of them back on the default. */
+function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[]): ThemePreferences {
+  const text = themes.length === 0 ? undefined : serializeInstalledThemes(themes);
+  const installed = readInstalledThemes(text);
+  const patch: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = { themes: text };
+  for (const [key, appearance] of SLOTS) {
+    const value = current[key];
+    if (value !== undefined && !isAvailableMobileThemeId(value, installed, appearance)) {
+      patch[key] = DEFAULT_MOBILE_THEME_ID;
+    }
+  }
+  return patch;
+}
+
+/** Why `theme` cannot be installed beside the themes in `current`; null when it fits. */
+export function installProblem(
+  current: ThemePreferences,
+  theme: InstalledTheme,
+): CapacityProblem | null {
+  return capacityProblem(withTheme(readInstalledThemes(current.themes).themes, theme));
+}
+
+/**
+ * The patch that installs `theme`, or updates the installed one with its id. An update keeps the
+ * variants in use whose labels it still has. Nothing changes when it would not fit.
+ */
+export function installThemePatch(
+  current: ThemePreferences,
+  theme: InstalledTheme,
+): ThemePreferences {
+  const themes = withTheme(readInstalledThemes(current.themes).themes, theme);
+  return capacityProblem(themes) ? {} : savedWith(current, themes);
+}
+
+/** The patch that removes the installed theme `id`; its variants in use fall back to the default. */
+export function removeThemePatch(current: ThemePreferences, id: string): ThemePreferences {
+  return savedWith(current, withoutTheme(readInstalledThemes(current.themes).themes, id));
+}

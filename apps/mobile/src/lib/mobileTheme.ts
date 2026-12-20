@@ -17,8 +17,29 @@ import { type ThemePreviewColors } from "@noli/shared/themePreview";
 
 export const DEFAULT_MOBILE_THEME_ID = "evergruv" satisfies BuiltInThemeId;
 export const MOBILE_THEME_IDS = BUILT_IN_THEME_IDS;
-export type MobileThemeId = BuiltInThemeId;
+/** An installed Open VSX variant: `openvsx:<extension id>/<variant label>`. */
+export type InstalledThemeId = `openvsx:${string}`;
+export type MobileThemeId = BuiltInThemeId | InstalledThemeId;
 export type MobileThemeAppearance = ThemeAppearance;
+
+/**
+ * The installed themes as the resolvers read them; `features/settings/appearance/openvsx/store.ts`
+ * reads them from the `themes` preference. An installed variant has one appearance.
+ */
+export interface InstalledThemeLookup {
+  appearanceOf(id: InstalledThemeId): MobileThemeAppearance | null;
+  paletteOf(id: InstalledThemeId): {
+    readonly colors: ThemeColors;
+    readonly signal: ThemeSignal;
+    /** xterm's 16 ANSI colours, null where the theme sets none. */
+    readonly ansi: readonly (string | null)[];
+  } | null;
+}
+
+export const NO_INSTALLED_THEMES: InstalledThemeLookup = {
+  appearanceOf: () => null,
+  paletteOf: () => null,
+};
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
 
@@ -30,31 +51,58 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
 export type MobileThemeVariables = Readonly<Record<MobileThemeVariable, string>>;
 
-function normalizeMobileThemeId(value: unknown): MobileThemeId {
-  return typeof value === "string" && (MOBILE_THEME_IDS as readonly string[]).includes(value)
-    ? (value as MobileThemeId)
-    : DEFAULT_MOBILE_THEME_ID;
+export function isInstalledThemeId(value: unknown): value is InstalledThemeId {
+  return typeof value === "string" && value.startsWith("openvsx:");
+}
+
+export function isBuiltInThemeId(value: unknown): value is BuiltInThemeId {
+  return typeof value === "string" && (MOBILE_THEME_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * Whether `value` names a theme this device has: a built-in, or an installed variant. For a light
+ * or dark slot the variant must be of that appearance, so its colours match the scheme around it.
+ */
+export function isAvailableMobileThemeId(
+  value: unknown,
+  installed: InstalledThemeLookup,
+  appearance?: MobileThemeAppearance,
+): value is MobileThemeId {
+  if (isBuiltInThemeId(value)) return true;
+  const own = isInstalledThemeId(value) ? installed.appearanceOf(value) : null;
+  return own !== null && (appearance === undefined || own === appearance);
+}
+
+function normalizeMobileThemeId(
+  value: unknown,
+  installed: InstalledThemeLookup,
+  appearance: MobileThemeAppearance,
+): MobileThemeId {
+  return isAvailableMobileThemeId(value, installed, appearance) ? value : DEFAULT_MOBILE_THEME_ID;
 }
 
 export function normalizeMobileThemeMode(value: unknown): MobileThemeMode {
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
-export function resolveMobileThemeIds(preferences: {
-  readonly themeId?: unknown;
-  readonly lightThemeId?: unknown;
-  readonly darkThemeId?: unknown;
-}): MobileThemeIds {
-  const legacyThemeId = normalizeMobileThemeId(preferences.themeId);
+/** Each slot's theme; a removed or mismatched installed variant falls back to the default. */
+export function resolveMobileThemeIds(
+  preferences: {
+    readonly themeId?: unknown;
+    readonly lightThemeId?: unknown;
+    readonly darkThemeId?: unknown;
+  },
+  installed: InstalledThemeLookup = NO_INSTALLED_THEMES,
+): MobileThemeIds {
+  const slot = (value: unknown, appearance: MobileThemeAppearance) =>
+    normalizeMobileThemeId(
+      value === undefined ? preferences.themeId : value,
+      installed,
+      appearance,
+    );
   return {
-    light:
-      preferences.lightThemeId === undefined
-        ? legacyThemeId
-        : normalizeMobileThemeId(preferences.lightThemeId),
-    dark:
-      preferences.darkThemeId === undefined
-        ? legacyThemeId
-        : normalizeMobileThemeId(preferences.darkThemeId),
+    light: slot(preferences.lightThemeId, "light"),
+    dark: slot(preferences.darkThemeId, "dark"),
   };
 }
 
@@ -750,10 +798,14 @@ export function createMobileThemeVariables(
   };
 }
 
+/** An installed variant's colours, or a built-in's (the default's for an id not installed). */
 export function getMobileThemeColors(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
+  installed: InstalledThemeLookup = NO_INSTALLED_THEMES,
 ): ThemeColors {
+  const palette = isInstalledThemeId(themeId) ? installed.paletteOf(themeId) : null;
+  if (palette) return palette.colors;
   const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? EVERGRUV_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
 }
@@ -769,8 +821,21 @@ function getMobileThemeSignal(
 export function getMobileThemeVariables(
   themeId: MobileThemeId,
   appearance: MobileThemeAppearance,
-  overrides: Partial<MobileThemeVariables> | null = null,
+  installed: InstalledThemeLookup = NO_INSTALLED_THEMES,
 ): MobileThemeVariables {
+  const own = isInstalledThemeId(themeId) ? installed.appearanceOf(themeId) : null;
+  const palette = isInstalledThemeId(themeId) ? installed.paletteOf(themeId) : null;
+  if (own && palette) {
+    // An installed variant brings its own appearance, which picks the scheme it is drawn in.
+    const { colors, signal } = palette;
+    return createMobileThemeVariables(
+      colors,
+      own,
+      colors.muted,
+      [colors.messageAction, colors.messageActionForeground],
+      signal,
+    );
+  }
   const colors = getMobileThemeColors(themeId, appearance);
   const groupedCard =
     themeId === "noli-chat"
@@ -778,7 +843,7 @@ export function getMobileThemeVariables(
         ? colors.toolbarControl
         : colors.surface
       : colors.muted;
-  const baseVariables = createMobileThemeVariables(
+  return createMobileThemeVariables(
     colors,
     appearance,
     groupedCard,
@@ -789,8 +854,6 @@ export function getMobileThemeVariables(
       : [colors.messageAction, colors.messageActionForeground],
     getMobileThemeSignal(themeId, appearance),
   );
-
-  return overrides ? ({ ...baseVariables, ...overrides } as MobileThemeVariables) : baseVariables;
 }
 
 export function getMobileThemePreviewColors(

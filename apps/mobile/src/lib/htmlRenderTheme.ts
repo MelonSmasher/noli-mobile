@@ -3,6 +3,7 @@ import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@noli/shared/htmlRen
 import {
   getMobileThemeColors,
   nativeColors,
+  type InstalledThemeLookup,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeVariables,
@@ -14,9 +15,10 @@ export function mobileHtmlRenderTheme(input: {
   readonly appearance: MobileThemeAppearance;
   readonly variables: MobileThemeVariables;
   readonly platform: string;
+  readonly installed?: InstalledThemeLookup;
 }) {
   const { variables: v } = input;
-  const palette = getMobileThemeColors(input.themeId, input.appearance);
+  const palette = getMobileThemeColors(input.themeId, input.appearance, input.installed);
   const colors = nativeColors(palette);
   const canvas = v[input.platform === "android" ? "--color-thread-canvas" : "--color-screen"];
   return htmlRenderTheme({ ...colors, canvas }, input.appearance, HTML_RENDER_DEFAULT_FONTS);
