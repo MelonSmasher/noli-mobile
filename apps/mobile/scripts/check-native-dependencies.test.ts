@@ -4,6 +4,7 @@ import {
   assessGradleDependencies,
   assessManifest,
   assessPodfileLock,
+  assessResolvedSwiftPackages,
   assessSwiftPackages,
 } from "./check-native-dependencies.mts";
 
@@ -108,6 +109,23 @@ describe("the merged manifest", () => {
         ].join("\n"),
       ),
     ).toEqual(["the manifest lacks android.permission.INTERNET, which Mesh Core needs"]);
+    for (const [condition, value] of [
+      ["requiredFeature(0x0101064f)", '"android.hardware.wifi"'],
+      ["requiredNotFeature(0x01010650)", '"android.hardware.telephony"'],
+    ]) {
+      expect(
+        assessManifest(
+          [
+            "  E: manifest (line=2)",
+            "    E: uses-permission (line=3)",
+            `      A: ${ANDROID}:name(0x01010003)="android.permission.INTERNET"`,
+            `      A: ${ANDROID}:${condition}=${value}`,
+            "    E: uses-permission (line=4)",
+            `      A: ${ANDROID}:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE"`,
+          ].join("\n"),
+        ),
+      ).toContain("the manifest lacks android.permission.INTERNET, which Mesh Core needs");
+    }
     expect(assessManifest("  E: manifest (line=2)")).toEqual([
       "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
       "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
@@ -398,5 +416,30 @@ describe("Swift packages", () => {
       [],
     );
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
+  });
+});
+
+describe("resolved Swift packages", () => {
+  it("fails a denied package anywhere in the resolved graph, in either format", () => {
+    const pins = [
+      { identity: "swift-collections", location: "https://github.com/apple/swift-collections" },
+      { identity: "googleutilities", location: "https://github.com/google/GoogleUtilities" },
+    ];
+    expect(assessResolvedSwiftPackages(JSON.stringify({ pins, version: 2 }))).toEqual([
+      "Swift package googleutilities https://github.com/google/GoogleUtilities",
+    ]);
+    expect(
+      assessResolvedSwiftPackages(
+        JSON.stringify({
+          object: {
+            pins: [{ package: "Firebase", repositoryURL: "https://github.com/firebase/x" }],
+          },
+          version: 1,
+        }),
+      ),
+    ).toEqual(["Swift package Firebase https://github.com/firebase/x"]);
+    expect(assessResolvedSwiftPackages("not json")).toEqual([
+      "a Package.resolved this gate can't read",
+    ]);
   });
 });

@@ -323,6 +323,14 @@ jobs:
             > logs/build.log 2>&1 \
             || { tail -n 200 logs/build.log; exit 1; }
           tail -n 5 logs/build.log
+      # SwiftPM's resolved graph, which a Podfile.lock never lists: a package one of the project's
+      # packages pulls in. There are none today, so no Package.resolved passes.
+      - name: Resolved Swift packages
+        run: |
+          shopt -s nullglob globstar
+          resolved=(apps/mobile/ios/**/Package.resolved apps/mobile/build/ios/SourcePackages/**/Package.resolved)
+          if [ "${#resolved[@]}" -eq 0 ]; then echo "No Swift packages resolved."; exit 0; fi
+          node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock "${resolved[@]}"
       - name: The share extension, one Go runtime, and no Bonjour service
         run: |
           app=apps/mobile/build/ios/Build/Products/Release-iphonesimulator/Noli.app

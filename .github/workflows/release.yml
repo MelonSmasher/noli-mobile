@@ -203,6 +203,13 @@ jobs:
             > logs/archive.log 2>&1 \
             || { tail -n 200 logs/archive.log; exit 1; }
           tail -n 5 logs/archive.log
+      # SwiftPM's resolved graph, which a Podfile.lock never lists; none today.
+      - name: Resolved Swift packages
+        run: |
+          shopt -s nullglob globstar
+          resolved=(apps/mobile/ios/**/Package.resolved)
+          if [ "${#resolved[@]}" -eq 0 ]; then echo "No Swift packages resolved."; exit 0; fi
+          node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock "${resolved[@]}"
       - name: The archive holds the share extension and one Go runtime
         run: |
           app="$RUNNER_TEMP/Noli.xcarchive/Products/Applications/Noli.app"

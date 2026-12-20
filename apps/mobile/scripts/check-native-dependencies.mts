@@ -325,6 +325,31 @@ export function assessSwiftPackages(pbxproj: string): string[] {
   return problems;
 }
 
+/**
+ * Each denied package in a SwiftPM `Package.resolved`: the whole resolved graph, so a package one
+ * of the project's packages pulls in is read too.
+ */
+export function assessResolvedSwiftPackages(resolved: string): string[] {
+  let pins: unknown;
+  try {
+    const json = JSON.parse(resolved) as { pins?: unknown; object?: { pins?: unknown } };
+    pins = json.pins ?? json.object?.pins;
+  } catch {
+    return ["a Package.resolved this gate can't read"];
+  }
+  if (!Array.isArray(pins)) return ["a Package.resolved this gate can't read"];
+  return pins.flatMap((pin: unknown) => {
+    const fields = typeof pin === "object" && pin !== null ? (pin as Record<string, unknown>) : {};
+    const names = [fields.identity, fields.location, fields.package, fields.repositoryURL].filter(
+      (value): value is string => typeof value === "string",
+    );
+    if (names.length === 0) return ["a Package.resolved pin this gate can't read"];
+    return names.some((name) => DENIED_SWIFT_PACKAGE.test(name))
+      ? [`Swift package ${names.join(" ")}`]
+      : [];
+  });
+}
+
 /** Each denied pod in a Podfile.lock's PODS section. */
 export function assessPodfileLock(lock: string): string[] {
   // YAML escapes in a double-quoted name, decoded as YAML reads them.
@@ -347,7 +372,7 @@ export function assessPodfileLock(lock: string): string[] {
 }
 
 const USAGE = `usage: node apps/mobile/scripts/check-native-dependencies.mts android <manifest.txt> <dependencies.txt>
-       node apps/mobile/scripts/check-native-dependencies.mts ios <Podfile.lock> [project.pbxproj...]`;
+       node apps/mobile/scripts/check-native-dependencies.mts ios <Podfile.lock> [project.pbxproj | Package.resolved...]`;
 
 export function main(argv: ReadonlyArray<string>): number {
   const [platform, ...files] = argv;
@@ -358,7 +383,13 @@ export function main(argv: ReadonlyArray<string>): number {
   } else if (platform === "ios" && files.length >= 1) {
     problems = [
       ...assessPodfileLock(read(files[0]!)),
-      ...files.slice(1).flatMap((file) => assessSwiftPackages(read(file))),
+      ...files
+        .slice(1)
+        .flatMap((file) =>
+          file.endsWith(".resolved")
+            ? assessResolvedSwiftPackages(read(file))
+            : assessSwiftPackages(read(file)),
+        ),
     ];
   } else {
     console.error(USAGE);
