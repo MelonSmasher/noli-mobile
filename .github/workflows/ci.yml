@@ -268,7 +268,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Unit and react projects
         working-directory: apps/mobile
-        run: ./node_modules/.bin/vp test run
+        run: ../../node_modules/.bin/vp test run
 
   # The production app for the simulator, Release and signed ad hoc: no team or credential. It
   # checks what a store build ships that Linux can't: the share extension, one Go runtime, no dev
@@ -373,4 +373,3 @@ jobs:
           - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator, compared with `.noli-port/outbound-allowed.json`.
           - [ ] **Signed iOS archive** with the share extension, on the paid team.
           EOF
-
