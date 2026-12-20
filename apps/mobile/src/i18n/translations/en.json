@@ -12956,5 +12956,13 @@
   "9ef3a733ac26bb62": "Tool calls in chat",
   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
   "e338b141f19842b4": "Noli can’t read its settings",
-  "f8436270d9dbef9f": "Your settings are kept, but Noli can’t read them right now, so it shows its defaults and won’t save changes to settings. Close Noli and open it again."
+  "6e0ff2b561b15cda": "Reset settings?",
+  "a9e85e5a312ecfcf": "Noli couldn’t reset its settings",
+  "4bcb631a2eec7e00": "Close Noli, open it again and try again.",
+  "b99db00e74b877f3": "Reset settings…",
+  "1a63769ad63d7607": "Your settings on this device are kept, but Noli can’t read them right now, so it shows their defaults and won’t save changes to them. Close Noli and open it again. If this keeps happening, reset them.",
+  "c4b39aed1fe7f179": "Noli’s settings on this device go back to their defaults, including language, appearance and installed themes, Radio favourites, saved views and favourite models. Threads, drafts, paired machines and the settings on those machines are not affected.",
+  "248948441f622486": "Reset settings",
+  "eea716f49f6172d5": "Noli can read its settings again, so nothing was reset.",
+  "d835d8e550e1b335": "Until it can, Noli shows the defaults for its settings on this device and won’t save changes to them. Resetting replaces them with the defaults."
 }

@@ -27,16 +27,20 @@ vi.mock("../lib/runtime", async () => {
   };
 });
 
+import type { ResetSettings } from "../features/settings/resetSettings";
 import { createMobilePreferencesState } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 
 function makePreferencesState(
-  service: Omit<MobilePreferences.MobilePreferencesStore["Service"], "update"> &
-    Partial<Pick<MobilePreferences.MobilePreferencesStore["Service"], "update">>,
+  service: Omit<MobilePreferences.MobilePreferencesStore["Service"], "update" | "reset"> &
+    Partial<Pick<MobilePreferences.MobilePreferencesStore["Service"], "update" | "reset">>,
 ) {
   const completeService = MobilePreferences.MobilePreferencesStore.of({
     ...service,
+    reset:
+      service.reset ??
+      Effect.fail(new MobilePreferences.MobilePreferencesSaveError({ cause: "not reset here" })),
     update:
       service.update ??
       ((transform) =>
@@ -163,6 +167,7 @@ describe("mobile preferences that can't be read", () => {
       };
       let readable = false;
       let writes = 0;
+      let resets = 0;
       let reports = 0;
       let reportShown!: () => void;
       const firstReport = new Promise<void>((resolve) => {
@@ -185,6 +190,10 @@ describe("mobile preferences that can't be read", () => {
             writes += 1;
             return { ...persisted, ...transform(persisted) };
           }),
+        reset: Effect.sync(() => {
+          resets += 1;
+          return { reset: true, preferences: {} };
+        }),
       });
       const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
       const state = createMobilePreferencesState(Atom.runtime(layer), {
@@ -230,6 +239,79 @@ describe("mobile preferences that can't be read", () => {
       yield* state.save({ streamingHapticsEnabled: false }, registry).pipe(Effect.provide(layer));
       expect(writes).toBe(1);
       expect(reports).toBe(1);
+      // Failed reads, the report and the recovery never discard the stored copy by themselves.
+      expect(resets).toBe(0);
+
+      unmount();
+      registry.dispose();
+    }),
+  );
+
+  it.effect("reset only when the user asks, then load the defaults and save again", () =>
+    Effect.gen(function* () {
+      let stored: MobilePreferences.Preferences | null = null;
+      let resets = 0;
+      let writes = 0;
+      let readOnReturn: (() => void) | null = null;
+      let reportShown!: (reset: ResetSettings) => void;
+      const reported = new Promise<ResetSettings>((resolve) => {
+        reportShown = resolve;
+      });
+      const service = MobilePreferences.MobilePreferencesStore.of({
+        load: Effect.suspend(() =>
+          stored === null
+            ? Effect.fail(new MobilePreferences.MobilePreferencesLoadError({ cause: "corrupt" }))
+            : Effect.succeed(stored),
+        ),
+        savePatch: (patch) =>
+          Effect.sync(() => {
+            writes += 1;
+            stored = { ...stored, ...patch };
+            return stored;
+          }),
+        update: (transform) =>
+          Effect.sync(() => {
+            writes += 1;
+            stored = { ...stored, ...transform(stored ?? {}) };
+            return stored;
+          }),
+        reset: Effect.sync(() => {
+          resets += 1;
+          stored = { firstRunCompleted: true };
+          return { reset: true, preferences: stored };
+        }),
+      });
+      const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
+      const state = createMobilePreferencesState(Atom.runtime(layer), {
+        delayMs: () => 3_600_000,
+        onReturn: (read) => {
+          readOnReturn = read;
+          return () => {
+            if (readOnReturn === read) readOnReturn = null;
+          };
+        },
+        reportAfter: 1,
+        report: (reset) => reportShown(reset),
+      });
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(state.preferencesAtom);
+      const settled = () =>
+        AtomRegistry.getResult(registry, state.preferencesAtom, { suspendOnWaiting: true });
+
+      expect(Exit.isFailure(yield* Effect.exit(settled()))).toBe(true);
+      const reset = yield* Effect.promise(() => reported);
+      // More failed reads, and still nothing discarded: only the user's tap resets.
+      readOnReturn!();
+      expect(Exit.isFailure(yield* Effect.exit(settled()))).toBe(true);
+      expect(resets).toBe(0);
+
+      expect(yield* Effect.promise(reset)).toBe("reset");
+      expect(resets).toBe(1);
+      // The defaults, with the first run still completed, so Welcome doesn't open again.
+      expect(yield* settled()).toEqual({ firstRunCompleted: true });
+      yield* state.save({ baseFontSize: 19 }, registry).pipe(Effect.provide(layer));
+      expect(writes).toBe(1);
+      expect(yield* settled()).toEqual({ firstRunCompleted: true, baseFontSize: 19 });
 
       unmount();
       registry.dispose();

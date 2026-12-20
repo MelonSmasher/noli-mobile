@@ -88,8 +88,8 @@ declare class NoliRadioNativeModule extends NativeModule<NoliRadioEvents> {
    */
   setDiagnostics(heartbeat: boolean, failTap: boolean): void;
   /**
-   * While dictation records. Android stops managing audio focus so the recognizer's transient
-   * request cannot pause the radio, which plays on at the ducked gain; iOS shares one session.
+   * While dictation records or read aloud reads. Android stops managing audio focus so their
+   * focus requests cannot pause the radio, which plays on at the ducked gain; iOS shares one session.
    */
   setDictationHold(active: boolean): void;
 }
