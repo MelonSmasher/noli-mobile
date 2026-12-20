@@ -13,6 +13,7 @@ import {
   readAloudDucks,
   setDictationRecording,
   setReadAloudReading,
+  subscribeRadioDuck,
 } from "./duck-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
@@ -354,7 +355,7 @@ describe("read aloud ducking", () => {
     expect(radio.getSnapshot().ducked).toBe(false);
   });
 
-  it("lets go of the hold when a hot reload replaces it mid-reading, and stops following the signal", () => {
+  it("lets go of the hold when a hot reload replaces it mid-reading, and stops following the signal", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -364,7 +365,9 @@ describe("read aloud ducking", () => {
     radio.dispose();
     expect(engine.holds.at(-1)).toBe(false);
     const holds = engine.holds.length;
+    // Each reaches the listeners: a controller still subscribed would hold and release again.
     setReadAloudReading(false);
+    await settle();
     setReadAloudReading(true);
     expect(engine.holds).toHaveLength(holds);
   });
@@ -417,6 +420,22 @@ describe("dictation ducking", () => {
     // Ducked and restored, never paused or restarted for the microphone.
     expect(engine.calls).toEqual(calls);
     expect(radio.getSnapshot().status).toBe("live");
+  });
+
+  it("tells no listener of a release a listener before it already undid", async () => {
+    const heard: boolean[] = [];
+    const reDuck = subscribeRadioDuck((ducked) => {
+      if (!ducked) setDictationRecording(true);
+    });
+    const record = subscribeRadioDuck((ducked) => heard.push(ducked));
+    setReadAloudReading(true);
+    setReadAloudReading(false);
+    await settle();
+    reDuck();
+    record();
+    expect(heard).not.toContain(false);
+    expect(heard.at(-1)).toBe(true);
+    expect(isRadioDucked()).toBe(true);
   });
 
   it("never lets the radio up when one reason ends and another starts in the same call stack", async () => {

@@ -1,9 +1,9 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 
 import { useBoundaryRadio, useHomeRadioButton, type RadioInstances } from "./instance";
-import { DEFAULT_SETTINGS, serializeSettings } from "./settings";
+import { DEFAULT_SETTINGS, parseSettings, serializeSettings } from "./settings";
 
 /** A radio that is on or off, and live or not, as the test says. */
 class FakeRadio {
@@ -27,16 +27,28 @@ class FakeRadio {
   }
 }
 
-/** The process's one radio, made on first `get` from the saved setting, and when it was made. */
+/** Set while a probe renders: making the radio then (loading the native engine) fails the test. */
+let rendering = false;
+function whileRendering<T>(run: () => T): T {
+  rendering = true;
+  try {
+    return run();
+  } finally {
+    rendering = false;
+  }
+}
+
+/** The process's one radio, made on first `get` from the saved setting, never while rendering. */
 function fakeInstances() {
   const listeners = new Set<() => void>();
   let radio: FakeRadio | null = null;
   const made: (string | null)[] = [];
   const instances: RadioInstances<FakeRadio> = {
     get: (saved) => {
+      if (rendering) throw new Error("the radio was made while rendering");
       if (radio) return radio;
       made.push(saved);
-      radio = new FakeRadio(saved !== null && saved.includes('"enabled":true'));
+      radio = new FakeRadio(parseSettings(saved).enabled);
       for (const listener of Array.from(listeners)) listener();
       return radio;
     },
@@ -51,6 +63,16 @@ function fakeInstances() {
 
 const savedOn = serializeSettings({ ...DEFAULT_SETTINGS, enabled: true });
 const savedOff = serializeSettings({ ...DEFAULT_SETTINGS, enabled: false });
+
+const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let actEnvironment: boolean | undefined;
+beforeAll(() => {
+  actEnvironment = reactGlobal.IS_REACT_ACT_ENVIRONMENT;
+  reactGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+});
+afterAll(() => {
+  reactGlobal.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+});
 
 let root: ReturnType<typeof createRoot> | null = null;
 function render(node: ReactNode) {
@@ -67,44 +89,36 @@ describe("Home's Radio button", () => {
   function Probe(props: {
     readonly saved: string | null;
     readonly instances: RadioInstances<FakeRadio>;
-    readonly seen: { button: ReturnType<typeof useHomeRadioButton>; madeWhileRendering: number[] };
-    readonly made: (string | null)[];
+    readonly seen: { button: ReturnType<typeof useHomeRadioButton> };
   }) {
-    // Recorded while rendering: the radio is never made during a render.
-    props.seen.madeWhileRendering.push(props.made.length);
-    props.seen.button = useHomeRadioButton(props.saved, props.instances, () => {});
+    props.seen.button = whileRendering(() =>
+      useHomeRadioButton(props.saved, props.instances, () => {}),
+    );
     return null;
   }
 
   it("makes no radio and shows nothing with the saved setting off", () => {
     const { instances, made } = fakeInstances();
-    const seen = { button: null, madeWhileRendering: [] as number[] };
-    render(<Probe saved={savedOff} instances={instances} seen={seen} made={made} />);
-    render(<Probe saved={null} instances={instances} seen={seen} made={made} />);
+    const seen = { button: null };
+    render(<Probe saved={savedOff} instances={instances} seen={seen} />);
+    render(<Probe saved={null} instances={instances} seen={seen} />);
     expect(made).toEqual([]);
     expect(seen.button).toBeNull();
   });
 
   it("makes the radio after commit with the saved setting on, then shows the button", () => {
     const { instances, made } = fakeInstances();
-    const seen = {
-      button: null as ReturnType<typeof useHomeRadioButton>,
-      madeWhileRendering: [] as number[],
-    };
-    render(<Probe saved={savedOn} instances={instances} seen={seen} made={made} />);
+    const seen = { button: null as ReturnType<typeof useHomeRadioButton> };
+    render(<Probe saved={savedOn} instances={instances} seen={seen} />);
     expect(made).toEqual([savedOn]);
-    expect(seen.madeWhileRendering[0]).toBe(0);
     expect(seen.button).toMatchObject({ live: false });
   });
 
   it("follows a radio made off as it is turned on and off, and shows whether it is live", () => {
     const { instances, made, radio } = fakeInstances();
     instances.get(savedOff);
-    const seen = {
-      button: null as ReturnType<typeof useHomeRadioButton>,
-      madeWhileRendering: [] as number[],
-    };
-    render(<Probe saved={savedOff} instances={instances} seen={seen} made={made} />);
+    const seen = { button: null as ReturnType<typeof useHomeRadioButton> };
+    render(<Probe saved={savedOff} instances={instances} seen={seen} />);
     expect(seen.button).toBeNull();
     act(() => radio()!.set(true));
     expect(seen.button).toMatchObject({ live: false });
@@ -122,7 +136,7 @@ describe("RadioBoundary's radio", () => {
     readonly instances: RadioInstances<FakeRadio>;
     readonly seen: { radio: FakeRadio | null };
   }) {
-    props.seen.radio = useBoundaryRadio(props.saved, props.instances);
+    props.seen.radio = whileRendering(() => useBoundaryRadio(props.saved, props.instances));
     return null;
   }
 

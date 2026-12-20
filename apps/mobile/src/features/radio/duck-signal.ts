@@ -12,7 +12,16 @@ let releaseQueued = false;
 function announce(ducked: boolean): void {
   if (ducked === announced) return;
   announced = ducked;
-  for (const listener of Array.from(listeners)) listener(ducked);
+  for (const listener of Array.from(listeners)) {
+    // A listener changed it again: the newer announcement has reached every listener.
+    if (announced !== ducked) return;
+    // One listener's failure must not keep the rest ducked, or end the app from a queued release.
+    try {
+      listener(ducked);
+    } catch (error) {
+      console.warn("A radio duck listener failed", error);
+    }
+  }
 }
 
 function setReason(reason: DuckReason, active: boolean): void {
