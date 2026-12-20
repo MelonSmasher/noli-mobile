@@ -13152,5 +13152,9 @@
   "f3c8960e14b7f302": [
     ["machine"],
     " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
-  ]
+  ],
+  "344c7ad13ef628cf": "Die Einstellungen dieser Maschine sind noch nicht geladen. Versuch es gleich noch einmal.",
+  "8f4f712b92aee812": "Anzeigename nicht gespeichert",
+  "ca4b49827e3a3dd5": "Ein Anzeigename darf nicht leer sein.",
+  "438378baa8a40970": ["Ein Anzeigename darf höchstens ", ["max"], " Zeichen lang sein."]
 }

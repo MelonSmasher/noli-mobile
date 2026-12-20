@@ -12968,5 +12968,9 @@
   "f3c8960e14b7f302": [
     ["machine"],
     " moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes."
-  ]
+  ],
+  "344c7ad13ef628cf": "This machine's settings have not loaded yet. Try again in a moment.",
+  "8f4f712b92aee812": "Display name not saved",
+  "ca4b49827e3a3dd5": "A display name can't be empty.",
+  "438378baa8a40970": ["A display name can be at most ", ["max"], " characters."]
 }

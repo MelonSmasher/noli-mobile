@@ -13036,5 +13036,9 @@
   "f3c8960e14b7f302": [
     ["machine"],
     " har flyttat till en annan miljö under tiden, så inget togs bort. Glöm den igen för att se vad som tas bort."
-  ]
+  ],
+  "344c7ad13ef628cf": "Den här maskinens inställningar har inte lästs in än. Försök igen om en stund.",
+  "8f4f712b92aee812": "Visningsnamnet sparades inte",
+  "ca4b49827e3a3dd5": "Ett visningsnamn kan inte vara tomt.",
+  "438378baa8a40970": ["Ett visningsnamn får vara högst ", ["max"], " tecken."]
 }

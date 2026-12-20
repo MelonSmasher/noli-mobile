@@ -13137,5 +13137,9 @@
   "f3c8960e14b7f302": [
     ["machine"],
     " mudou para outro ambiente nesse meio-tempo, então nada foi excluído. Esqueça-a de novo para ver o que será excluído."
-  ]
+  ],
+  "344c7ad13ef628cf": "As configurações desta máquina ainda não foram carregadas. Tente novamente em instantes.",
+  "8f4f712b92aee812": "Nome de exibição não salvo",
+  "ca4b49827e3a3dd5": "Um nome de exibição não pode ficar vazio.",
+  "438378baa8a40970": ["Um nome de exibição pode ter no máximo ", ["max"], " caracteres."]
 }

@@ -13172,5 +13172,9 @@
   "f3c8960e14b7f302": [
     ["machine"],
     " est passée à un autre environnement entre-temps, donc rien n’a été supprimé. Oubliez-la à nouveau pour voir ce qui sera supprimé."
-  ]
+  ],
+  "344c7ad13ef628cf": "Les paramètres de cette machine ne sont pas encore chargés. Réessayez dans un instant.",
+  "8f4f712b92aee812": "Nom affiché non enregistré",
+  "ca4b49827e3a3dd5": "Un nom affiché ne peut pas être vide.",
+  "438378baa8a40970": ["Un nom affiché peut contenir au plus ", ["max"], " caractères."]
 }

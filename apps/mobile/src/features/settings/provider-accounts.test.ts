@@ -1,12 +1,20 @@
 import {
   AccountId,
+  accountInstanceId,
   ProviderInstanceId,
   type AccountRecord,
   type ServerProvider,
 } from "@noli/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseAccountOrder, parseAccountWeight, providerAccountRows } from "./provider-accounts";
+import { DEFAULT_SERVER_SETTINGS } from "@noli/contracts/settings";
+
+import {
+  parseAccountOrder,
+  parseAccountWeight,
+  providerAccountRows,
+  textGenerationAfterAccountOff,
+} from "./provider-accounts";
 
 const account = (id: string, kind: AccountRecord["kind"], order: number): AccountRecord =>
   ({
@@ -63,5 +71,33 @@ describe("typed account order and weight", () => {
     expect(parseAccountWeight("0")).toBeNull();
     expect(parseAccountWeight("101")).toBeNull();
     expect(parseAccountWeight("ten")).toBeNull();
+  });
+});
+
+describe("text generation when an account is turned off", () => {
+  const claude = account("00000000-0000-4000-8000-00000000000d", "claude", 0);
+  const onIt = { instanceId: accountInstanceId(claude.id), model: "haiku" };
+  const elsewhere = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" };
+
+  it("goes back to its default when it ran on that account", () => {
+    expect(
+      textGenerationAfterAccountOff({ account: claude, enabled: false, selection: onIt }),
+    ).toEqual(DEFAULT_SERVER_SETTINGS.textGenerationModelSelection);
+  });
+
+  it("stays when it runs elsewhere, the account stays on, or was already off", () => {
+    expect(
+      textGenerationAfterAccountOff({ account: claude, enabled: false, selection: elsewhere }),
+    ).toBeUndefined();
+    expect(
+      textGenerationAfterAccountOff({ account: claude, enabled: true, selection: onIt }),
+    ).toBeUndefined();
+    expect(
+      textGenerationAfterAccountOff({
+        account: { ...claude, enabled: false },
+        enabled: false,
+        selection: onIt,
+      }),
+    ).toBeUndefined();
   });
 });
