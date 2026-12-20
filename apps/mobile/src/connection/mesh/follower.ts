@@ -653,12 +653,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   /** When the open node opened: one that closes soon after keeps the backoff growing. */
   let openedAt = 0;
-  /** The first pause of the next retry: longer each time a node closes soon after it opened. */
+  /** The first pause of a reopen's retry: longer each time a node closes soon after it opened. */
   let reopenPauseMs = initialBackoffMs;
+  /** Set when an open node was found closed: the next retry is a reopen, and starts from its pause. */
+  let reopening = false;
 
-  /** Starts the node, retrying with backoff while in the foreground, unless the failure is final. */
+  /**
+   * Starts the node, retrying with backoff while in the foreground, unless the failure is final. A
+   * reopen starts from its own pause; a start that never opened, from the first.
+   */
   const retryStart: Effect.Effect<void> = Effect.gen(function* () {
-    let pauseMs = reopenPauseMs;
+    let pauseMs = reopening ? reopenPauseMs : initialBackoffMs;
+    reopening = false;
     do {
       yield* Effect.sleep(Duration.millis(pauseMs));
       pauseMs = Math.min(pauseMs * 2, maxBackoffMs);
@@ -1115,6 +1121,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     const openFor = (yield* Clock.currentTimeMillis) - openedAt;
     reopenPauseMs =
       openFor < STABLE_OPEN_MS ? Math.min(reopenPauseMs * 2, maxBackoffMs) : initialBackoffMs;
+    reopening = true;
     return true;
   });
 

@@ -151,6 +151,11 @@ internal class MeshListener(
         }
       }
     }
+    // Interrupted on the last try, or before: given up, as an interrupted pause gives up.
+    if (Thread.currentThread().isInterrupted) {
+      synchronized(lock) { boundPort = 0 }
+      throw MeshFailure.bindFailed()
+    }
     return try {
       bind(0)
     } catch (error: MeshFailure) {

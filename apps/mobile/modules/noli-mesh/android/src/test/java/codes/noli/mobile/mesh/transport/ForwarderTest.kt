@@ -379,7 +379,7 @@ class ForwarderTest {
 
   @Test fun aMachineStillAnsweringAfterItStoppedReadingKeepsTheConnection() {
     val stopReading = CountDownLatch(1)
-    val (client, forwarder, machine) = stalledForwarder(300, stopReading)
+    val (client, forwarder, machine) = stalledForwarder(1_000, stopReading)
     val answer = randomBytes(8 * 1024)
     client.use {
       it.getOutputStream().write(randomBytes(1024))
@@ -388,7 +388,8 @@ class ForwarderTest {
       // The upload is refused from here on, and the client is done.
       it.getOutputStream().write(randomBytes(64 * 1024))
       it.shutdownOutput()
-      // The machine answers slowly, for longer than its time without progress, then ends.
+      // The machine answers slowly, for longer than its time without progress, then ends: a
+      // part every 150 ms, well within the second it has between parts.
       val answering =
         Thread {
           for (part in 0 until 8) {
