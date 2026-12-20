@@ -1,0 +1,18 @@
+# Labs: Radio is off on a fresh install, so the player and volume rows aren't shown, and nothing
+# is turned on here (the radio contacts its hosts only while on).
+appId: ${APP_ID}
+name: Settings, Labs, Radio off
+tags:
+  - settings
+  - i18n
+---
+- runFlow: ../subflows/home.yaml
+- runFlow:
+    file: ../subflows/settings-page.yaml
+    env:
+      PAGE: labs
+- assertVisible: ${output.t.radio}
+- assertNotVisible: ${output.t.openPlayer}
+- assertNotVisible: ${output.t.volume}
+- scrollUntilVisible:
+    element: ".*stream\\.nightride\\.fm.*"

@@ -64,6 +64,14 @@ final class NoliSidebarTabBarView: ExpoView, UITabBarDelegate {
   var composeLabel = "" {
     didSet { composeButton.accessibilityLabel = composeLabel }
   }
+  /// Each tab's spoken name, in the app's language; the English defaults stand until it is set.
+  var tabLabels: [String: String] = [:] {
+    didSet {
+      for (tab, item) in itemsByTab {
+        if let label = tabLabels[tab] { item.accessibilityLabel = label }
+      }
+    }
+  }
   var appearance = "light" {
     didSet { overrideUserInterfaceStyle = appearance == "dark" ? .dark : .light }
   }

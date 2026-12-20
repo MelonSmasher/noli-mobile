@@ -1,0 +1,35 @@
+# Welcome, Get started up to the Tailscale step (no sign-in), back, and Not now to Home.
+appId: ${APP_ID}
+name: First run, to the Tailscale step
+tags:
+  - first-run
+  - i18n
+  - large-text
+---
+- runFlow: ../subflows/welcome.yaml
+- assertVisible: ${output.t.notNow}
+- tapOn: ${output.t.getStarted}
+- extendedWaitUntil:
+    visible: ${output.t.joinMeshStep}
+    timeout: 30000
+- assertVisible: ${output.t.thisDevice}
+- tapOn: ${output.t.backToWelcome}
+- assertVisible: ${output.t.welcome}
+- tapOn: ${output.t.notNow}
+- extendedWaitUntil:
+    visible: ${output.t.noEnvironments}
+    timeout: 30000
+- assertVisible: ${output.t.addEnvironment}
+- assertVisible: ${output.t.chats}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ${output.t.pulls}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: ${output.t.prs}
+- assertVisible: ${output.t.usage}
+- assertVisible: ${output.t.settings}

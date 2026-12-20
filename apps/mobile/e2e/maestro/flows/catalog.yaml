@@ -1,0 +1,91 @@
+# The development builds' component catalog (Settings › UI components), in English as it is
+# written: each page draws, the sub-agent notices take web's symbols, an approval answers, and
+# long segment labels all stay readable.
+appId: ${APP_ID}
+name: Component catalog
+tags:
+  - development
+  - i18n
+  - large-text
+---
+- runFlow: ../subflows/home.yaml
+- scrollUntilVisible:
+    element: "UI components"
+- tapOn: "UI components"
+- extendedWaitUntil:
+    visible: "Theme preview"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Lists and selection"
+- scrollUntilVisible:
+    element: "Projects(, .*)?"
+- scrollUntilVisible:
+    element: "Buttons"
+- scrollUntilVisible:
+    element: "Forms"
+    direction: UP
+- tapOn:
+    text: "Forms"
+    index: 0
+- scrollUntilVisible:
+    element: "Count"
+- scrollUntilVisible:
+    element: "Feedback"
+    direction: UP
+- tapOn: "Feedback"
+- assertVisible: "Feedback and presentation"
+- scrollUntilVisible:
+    element: "Brand"
+    direction: UP
+- tapOn: "Brand"
+- assertVisible: "Glyphs and motion"
+- scrollUntilVisible:
+    element: "Diff"
+    direction: UP
+- tapOn: "Diff"
+- assertVisible: "Native review diff"
+- scrollUntilVisible:
+    element: "Agents"
+    direction: UP
+- tapOn: "Agents"
+- scrollUntilVisible:
+    element: "Moving ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-done"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.task-cancelled"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-done"
+      text: "feed"
+- scrollUntilVisible:
+    element: "Run the mobile tests"
+    centerElement: true
+- tapOn:
+    text: ${output.t.allowOnce}
+    below: "Run the mobile tests"
+# The stale request (its provider process gone) offers its answers, but can't take one.
+- scrollUntilVisible:
+    element:
+      text: ${output.t.allowOnce}
+      enabled: false
+- scrollUntilVisible:
+    element: "catalog-command: accept"
+- scrollUntilVisible:
+    element: "Long segments"
+- scrollUntilVisible:
+    element: "Nothing for now"
+- assertVisible: "Everything at once"
+- assertVisible: "Only the important ones"

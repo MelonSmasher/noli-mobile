@@ -1,0 +1,28 @@
+# A fresh install on Welcome, in the language the run checks (NOLI_LANG). For another language,
+# Not now, Settings › General › Language, then a relaunch: the first run shows again on every
+# launch until a machine is paired, now in that language.
+appId: ${APP_ID}
+---
+- runFlow: fresh.yaml
+- runFlow:
+    when:
+      true: ${output.lang != "en"}
+    commands:
+      - tapOn: ${output.en.notNow}
+      - extendedWaitUntil:
+          visible: ${output.en.settings}
+          timeout: 30000
+      - tapOn: ${output.en.settings}
+      - tapOn: ${output.en.general}
+      # iOS reads a row with its value as one label: "Language, English".
+      - tapOn: ${output.en.language + "(, .*)?"}
+      - tapOn: ${output.languageName}
+      # Saved once the screen reads in that language; only then relaunch.
+      - extendedWaitUntil:
+          visible: ${output.t.language}
+          timeout: 15000
+      - launchApp:
+          stopApp: true
+- extendedWaitUntil:
+    visible: ${output.t.welcome}
+    timeout: 30000
