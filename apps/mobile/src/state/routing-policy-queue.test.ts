@@ -1,8 +1,15 @@
-import { RoutingPolicy } from "@noli/contracts";
+import { RoutingPolicy, ServerSettingsError } from "@noli/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { isRoutingChanged, makeRoutingWriteQueue, routingPolicyKey } from "./routing-policy-queue";
+import {
+  makeRoutingWriteQueue,
+  routingPatch,
+  routingPolicyKey,
+  routingReply,
+} from "./routing-policy-queue";
 
 const initial = Schema.decodeSync(RoutingPolicy)({});
 const fallbackOn = { ...initial, apiKeyFallback: !initial.apiKeyFallback };
@@ -127,15 +134,36 @@ function machine(
   };
 }
 
-describe("a machine's refusal of a routing write built on an older policy", () => {
-  it("is told apart from any other refusal", () => {
-    expect(isRoutingChanged({ _tag: "ServerSettingsError", operation: "routing-changed" })).toBe(
-      true,
-    );
-    expect(isRoutingChanged({ _tag: "ServerSettingsError", operation: "write-file" })).toBe(false);
-    expect(isRoutingChanged({ _tag: "EnvironmentAuthorizationError" })).toBe(false);
-    expect(isRoutingChanged("routing-changed")).toBe(false);
-    expect(isRoutingChanged(null)).toBe(false);
+describe("a routing write's patch", () => {
+  it("says what it was built on only to a machine that compares", () => {
+    expect(routingPatch(fallbackOn, initial, true)).toEqual({
+      accountRouting: fallbackOn,
+      accountRoutingExpected: initial,
+    });
+    expect(routingPatch(fallbackOn, initial, false)).toEqual({ accountRouting: fallbackOn });
+  });
+});
+
+describe("a routing write's reply", () => {
+  const failed = (error: unknown) =>
+    AsyncResult.failure<{ readonly accountRouting: RoutingPolicy }, unknown>(Cause.fail(error));
+  const settingsError = (operation: ServerSettingsError["operation"]) =>
+    new ServerSettingsError({ settingsPath: "accountRouting", operation });
+
+  it("tells a machine whose policy changed meanwhile apart from any other refusal", () => {
+    expect(routingReply(failed(settingsError("routing-changed")), false)).toEqual({
+      _tag: "changed",
+    });
+    expect(routingReply(failed(settingsError("write-file")), false)).toEqual({ _tag: "refused" });
+    expect(routingReply(failed("routing-changed"), false)).toEqual({ _tag: "refused" });
+  });
+
+  it("carries what the machine stored, and a cut-off reply may have been taken", () => {
+    expect(routingReply(AsyncResult.success({ accountRouting: fallbackOn }), false)).toEqual({
+      _tag: "taken",
+      stored: fallbackOn,
+    });
+    expect(routingReply(failed(settingsError("write-file")), true)).toEqual({ _tag: "unknown" });
   });
 });
 

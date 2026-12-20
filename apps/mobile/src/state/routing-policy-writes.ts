@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type AtomCommandResult,
-  isAtomCommandOutcomeUnknown,
-  squashAtomCommandFailure,
-} from "@noli/client-runtime/state/runtime";
+import type { AtomCommandResult } from "@noli/client-runtime/state/runtime";
 import type { EnvironmentId, RoutingPolicy } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
@@ -12,9 +8,10 @@ import * as Dialog from "../components/ui/Dialog";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import {
-  isRoutingChanged,
   makeRoutingWriteQueue,
+  routingPatch,
   routingPolicyKey,
+  routingReply,
   type RoutingSendOutcome,
 } from "./routing-policy-queue";
 import { serverEnvironment } from "./server";
@@ -106,18 +103,10 @@ const queueFor = (environmentId: EnvironmentId) => {
   return queue;
 };
 
-/**
- * Whether the machine refuses a routing write built on a policy it no longer shows (Noli's
- * `routingCompareAndSet`): then each write says what it was built on, and another device's
- * change in between is never undone. Older machines replace the policy whatever it is.
- */
+/** Whether the machine refuses a write built on a policy it no longer shows (`routingPatch`). */
 const comparesRouting = (environmentId: EnvironmentId) =>
   appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
     .routingCompareAndSet === true;
-
-/** The machine refused the write: its policy changed since this phone built on it. */
-const routingChanged = (result: AtomCommandResult<unknown, unknown>) =>
-  result._tag === "Failure" && isRoutingChanged(squashAtomCommandFailure(result));
 
 /** Sends one write; a reply that never comes does not hold every later write. */
 async function sendPolicy(
@@ -130,17 +119,10 @@ async function sendPolicy(
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), REPLY_WAIT_MS);
   try {
-    const result = await update({ signal: abort.signal });
-    if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
-    if (routingChanged(result)) {
-      // Nothing of it was saved, and what the machine shows now is newer than this edit's base.
-      onChanged();
-      return { _tag: "refused" };
-    }
-    // Cut off, or the connection lost before a reply: the machine may have taken it.
-    return abort.signal.aborted || isAtomCommandOutcomeUnknown(result)
-      ? { _tag: "unknown" }
-      : { _tag: "refused" };
+    const reply = routingReply(await update({ signal: abort.signal }), abort.signal.aborted);
+    if (reply._tag !== "changed") return reply;
+    onChanged();
+    return { _tag: "refused" };
   } catch {
     return { _tag: "unknown" };
   } finally {
@@ -175,11 +157,7 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
         updateSettings(
           {
             environmentId,
-            input: {
-              patch: comparesRouting(environmentId)
-                ? { accountRouting, accountRoutingExpected: basedOn }
-                : { accountRouting },
-            },
+            input: { patch: routingPatch(accountRouting, basedOn, comparesRouting(environmentId)) },
           },
           call,
         ),

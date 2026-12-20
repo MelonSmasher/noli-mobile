@@ -1,3 +1,8 @@
+import {
+  type AtomCommandResult,
+  isAtomCommandOutcomeUnknown,
+  squashAtomCommandFailure,
+} from "@noli/client-runtime/state/runtime";
 import type { RoutingPolicy } from "@noli/contracts";
 
 const canonical = (value: unknown): unknown =>
@@ -15,26 +20,42 @@ const canonical = (value: unknown): unknown =>
 export const routingPolicyKey = (policy: RoutingPolicy): string =>
   JSON.stringify(canonical(policy));
 
-/**
- * Whether a refused write's failure is the machine's `routing-changed`: its policy changed since
- * the write was built (a machine advertising `routingCompareAndSet`), and nothing of it was saved.
- */
-export function isRoutingChanged(failure: unknown): boolean {
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "_tag" in failure &&
-    failure._tag === "ServerSettingsError" &&
-    "operation" in failure &&
-    failure.operation === "routing-changed"
-  );
-}
-
 /** `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have. */
 export type RoutingSendOutcome =
   | { readonly _tag: "taken"; readonly stored: RoutingPolicy }
   | { readonly _tag: "refused" }
   | { readonly _tag: "unknown" };
+
+/**
+ * The patch for one write. A machine that compares (`routingCompareAndSet`) is told what the write
+ * was built on, and refuses it if another device changed routing since; older ones replace it.
+ */
+export const routingPatch = (
+  accountRouting: RoutingPolicy,
+  basedOn: RoutingPolicy,
+  compares: boolean,
+) => (compares ? { accountRouting, accountRoutingExpected: basedOn } : { accountRouting });
+
+const isRoutingChanged = (failure: unknown): boolean =>
+  typeof failure === "object" &&
+  failure !== null &&
+  "_tag" in failure &&
+  failure._tag === "ServerSettingsError" &&
+  "operation" in failure &&
+  failure.operation === "routing-changed";
+
+/**
+ * What a write's reply means. `changed`: the machine's policy changed since the write was built,
+ * so it saved nothing of it. Cut off, or the connection lost before a reply: it may have taken it.
+ */
+export function routingReply(
+  result: AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>,
+  cutOff: boolean,
+): RoutingSendOutcome | { readonly _tag: "changed" } {
+  if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
+  if (isRoutingChanged(squashAtomCommandFailure(result))) return { _tag: "changed" };
+  return cutOff || isAtomCommandOutcomeUnknown(result) ? { _tag: "unknown" } : { _tag: "refused" };
+}
 
 export interface RoutingWrite {
   readonly change: (current: RoutingPolicy) => RoutingPolicy;
