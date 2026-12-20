@@ -111,7 +111,7 @@ export function threadDockerLane(
 export function shownDockerLane(input: {
   /** The stream's answer, or null while it isn't open or hasn't answered yet. */
   readonly live: Pick<DockerResourcesState, "lanes"> | null;
-  /** The stream failed: with no answer to show, the kept lane would be stale with no end. */
+  /** The stream failed: with no answer to show, the kept lane would be shown stale with no end. */
   readonly failed: boolean;
   readonly kept: DockerLane | null;
   readonly threadId: ThreadId;
@@ -119,7 +119,8 @@ export function shownDockerLane(input: {
 }): { readonly lane: DockerLane | null; readonly fresh: boolean } {
   if (input.projectId === null) return { lane: null, fresh: false };
   if (input.live === null) {
-    return input.failed ? { lane: null, fresh: true } : { lane: input.kept, fresh: false };
+    // Failed: no stale lane here, but the kept one stays for a view whose stream answers.
+    return { lane: input.failed ? null : input.kept, fresh: false };
   }
   return { lane: threadDockerLane(input.live, input.threadId, input.projectId), fresh: true };
 }

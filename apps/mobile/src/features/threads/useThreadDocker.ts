@@ -38,12 +38,13 @@ export function useThreadDockerLane(input: {
 }): DockerLane | null {
   const query = threadDockerResourcesQuery(input);
   const resources = useEnvironmentQuery(query === null ? null : dockerEnvironment.resources(query));
+  const kept = useAtomValue(keptDockerLanesAtom, (lanes) =>
+    keptDockerLane(lanes, input.environmentId, input.threadId),
+  );
   const shown = shownDockerLane({
     live: query === null ? null : resources.data,
     failed: query !== null && resources.failure !== null,
-    kept: useAtomValue(keptDockerLanesAtom, (lanes) =>
-      keptDockerLane(lanes, input.environmentId, input.threadId),
-    ),
+    kept,
     threadId: input.threadId,
     projectId: input.projectId,
   });
