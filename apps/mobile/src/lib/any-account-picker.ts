@@ -50,6 +50,7 @@ export function pickerProviders<P extends PickerProvider>(
 export interface AccountChoice {
   /** The harness's "Any … account" entry: the schedule picks an account for each turn. */
   readonly automatic: ProviderInstanceId;
+  readonly automaticDisabled: boolean;
   readonly accounts: ReadonlyArray<{
     readonly instanceId: ProviderInstanceId;
     readonly label: string;
@@ -58,18 +59,17 @@ export interface AccountChoice {
   readonly current: ProviderInstanceId;
 }
 
-type ChoiceProvider = Pick<
-  ServerProvider,
-  "instanceId" | "driver" | "displayName" | "enabled" | "installed" | "auth" | "models"
->;
-
 /**
  * The desktop picker's Account choice: on a harness routed across at least two accounts that are
- * on, Automatic or one account for the thread. Null where there is nothing to choose.
+ * on, Automatic or one account for the thread. An entry the picker wouldn't offer (`isSelectable`)
+ * is listed but disabled; null where nothing else can be picked.
  */
 export function accountChoiceFor(
-  providers: ReadonlyArray<ChoiceProvider>,
+  providers: ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "driver" | "displayName" | "enabled">
+  >,
   selection: ModelSelection | null,
+  isSelectable: (instanceId: ProviderInstanceId) => boolean,
 ): AccountChoice | null {
   if (selection === null) return null;
   const current = providers.find((provider) => provider.instanceId === selection.instanceId);
@@ -82,36 +82,43 @@ export function accountChoiceFor(
     (provider) => provider.driver === current.driver && isAccount(provider) && provider.enabled,
   );
   if (accounts.length < 2) return null;
-  return {
+  const choice: AccountChoice = {
     automatic: automatic.instanceId,
+    automaticDisabled: !isSelectable(automatic.instanceId),
     accounts: accounts.map((account) => ({
       instanceId: account.instanceId,
       label: resolveProviderInstanceDisplayName(account),
-      // An account that can't run a turn yet stays listed, as on the desktop, but can't be picked.
-      disabled:
-        !account.installed ||
-        account.auth.status !== "authenticated" ||
-        account.models.length === 0,
+      disabled: !isSelectable(account.instanceId),
     })),
     current: current.instanceId,
   };
+  // As on the desktop, the choice shows only where it can change something.
+  const canChange =
+    (automatic.instanceId !== current.instanceId && !choice.automaticDisabled) ||
+    choice.accounts.some(
+      (account) => account.instanceId !== current.instanceId && !account.disabled,
+    );
+  return canChange ? choice : null;
 }
 
 /**
  * The selection a pick of another account or Automatic makes, as the desktop's `pinAccount`: the
- * same model there, else that instance's default, else its first.
+ * same model there, else that instance's default, else its first, leaving out models it hides.
  */
 export function selectionOnInstance(
   providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "models">>,
   selection: ModelSelection,
   instanceId: ProviderInstanceId,
+  hiddenSlugs: ReadonlySet<string> = new Set(),
 ): ModelSelection | null {
   const target = providers.find((provider) => provider.instanceId === instanceId);
   if (target === undefined) return null;
+  const shown = target.models.filter((candidate) => !hiddenSlugs.has(candidate.slug));
   const model =
     target.models.find((candidate) => candidate.slug === selection.model) ??
-    target.models.find((candidate) => candidate.isDefault === true) ??
-    target.models[0];
+    shown.find((candidate) => candidate.isDefault === true) ??
+    shown.find((candidate) => candidate.isLegacy !== true) ??
+    shown[0];
   if (model === undefined) return null;
   return model.slug === selection.model
     ? { ...selection, instanceId }

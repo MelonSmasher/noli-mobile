@@ -63,16 +63,19 @@ describe("pickerProviders", () => {
 });
 
 describe("the Account choice", () => {
-  it("offers Automatic and each account that is on, with the ones not signed in disabled", () => {
+  const readyOnly = (list: ReadonlyArray<ServerProvider>) => (instanceId: ProviderInstanceId) => {
+    const entry = list.find((candidate) => candidate.instanceId === instanceId);
+    return entry !== undefined && entry.auth.status === "authenticated";
+  };
+
+  it("offers Automatic and each account that is on, with the ones the picker won't offer disabled", () => {
     const signedOut = provider(personal, claude, "Personal", {
       auth: { status: "unauthenticated" },
     } as Partial<ServerProvider>);
-    const choice = accountChoiceFor([providers[0]!, providers[1]!, signedOut], {
-      instanceId: work,
-      model: "opus",
-    });
-    expect(choice).toEqual({
+    const list = [providers[0]!, providers[1]!, signedOut];
+    expect(accountChoiceFor(list, { instanceId: work, model: "opus" }, readyOnly(list))).toEqual({
       automatic: anyClaude,
+      automaticDisabled: false,
       accounts: [
         { instanceId: work, label: "Work", disabled: false },
         { instanceId: personal, label: "Personal", disabled: true },
@@ -81,24 +84,45 @@ describe("the Account choice", () => {
     });
   });
 
-  it("is absent with fewer than two accounts on, or on a harness without accounts", () => {
+  it("is absent where nothing else can be picked, or on a harness without accounts", () => {
     const one = [
       providers[0]!,
       providers[1]!,
       provider(personal, claude, "Personal", { enabled: false }),
     ];
-    expect(accountChoiceFor(one, { instanceId: anyClaude, model: "opus" })).toBeNull();
+    const always = () => true;
+    expect(accountChoiceFor(one, { instanceId: anyClaude, model: "opus" }, always)).toBeNull();
     expect(
-      accountChoiceFor(providers, { instanceId: ProviderInstanceId.make("codex"), model: "gpt" }),
+      accountChoiceFor(
+        providers,
+        { instanceId: ProviderInstanceId.make("codex"), model: "gpt" },
+        always,
+      ),
+    ).toBeNull();
+    // Under a lock that allows only the current entry, there is nothing to change to.
+    expect(
+      accountChoiceFor(
+        providers,
+        { instanceId: work, model: "opus" },
+        (instanceId) => instanceId === work,
+      ),
     ).toBeNull();
   });
 
-  it("keeps the model on the picked account, else takes its default", () => {
+  it("keeps the model on the picked account, else takes its default, leaving out hidden ones", () => {
     expect(
       selectionOnInstance(providers, { instanceId: anyClaude, model: "sonnet" }, work),
     ).toEqual({ instanceId: work, model: "sonnet" });
     expect(selectionOnInstance(providers, { instanceId: anyClaude, model: "haiku" }, work)).toEqual(
       { instanceId: work, model: "opus" },
     );
+    expect(
+      selectionOnInstance(
+        providers,
+        { instanceId: anyClaude, model: "haiku" },
+        work,
+        new Set(["opus"]),
+      ),
+    ).toEqual({ instanceId: work, model: "sonnet" });
   });
 });

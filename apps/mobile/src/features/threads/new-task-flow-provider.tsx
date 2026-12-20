@@ -36,6 +36,8 @@ import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
 import {
+  buildAccountChoice,
+  selectionOnAccount,
   buildModelOptions,
   groupByProvider,
   resolveDefaultableModelSelection,
@@ -55,11 +57,7 @@ import {
   readPlanFirstArm,
   usePlanFirstArmed,
 } from "../../state/plan-first-arms";
-import {
-  accountChoiceFor,
-  selectionOnInstance,
-  type AccountChoice,
-} from "../../lib/any-account-picker";
+import type { AccountChoice } from "../../lib/any-account-picker";
 import { setAutoModelChoice, useAutoModelChoice } from "../../state/auto-model-picks";
 import { draftOnAutoFor } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
@@ -625,12 +623,17 @@ export function NewTaskFlowProvider(
   // The desktop picker's Account choice: Automatic, or one account of a routed harness.
   const accountChoice =
     selectedModel && !autoModelPicked
-      ? accountChoiceFor(selectedEnvironmentServerConfig?.providers ?? [], selectedModel)
+      ? buildAccountChoice(
+          selectedEnvironmentServerConfig,
+          selectedModel,
+          undefined,
+          selectedProject?.id ?? null,
+        )
       : null;
   const pickAccount = (instanceId: ProviderInstanceId) => {
     if (!selectedModel) return;
-    const selection = selectionOnInstance(
-      selectedEnvironmentServerConfig?.providers ?? [],
+    const selection = selectionOnAccount(
+      selectedEnvironmentServerConfig,
       selectedModel,
       instanceId,
     );

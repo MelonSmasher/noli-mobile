@@ -66,6 +66,8 @@ import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
+  buildAccountChoice,
+  selectionOnAccount,
   buildModelOptions,
   groupByProvider,
   serverConfigForCwd,
@@ -94,11 +96,7 @@ import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { leavePlanFirstForModelPick, selectThreadModel } from "../../state/thread-model-selection";
 import { Menu } from "../../components/ui/Menu";
-import {
-  accountChoiceFor,
-  selectionOnInstance,
-  type AccountChoice,
-} from "../../lib/any-account-picker";
+import type { AccountChoice } from "../../lib/any-account-picker";
 import {
   armPlanFirst,
   canSendPlanFirst,
@@ -1267,6 +1265,7 @@ function ThreadSettingsOptionsItem(props: {
                     {
                       id: accountChoice.choice.automatic,
                       title: automaticLabel,
+                      attributes: { disabled: accountChoice.choice.automaticDisabled },
                       state:
                         accountChoice.choice.current === accountChoice.choice.automatic
                           ? "on"
@@ -1283,7 +1282,9 @@ function ThreadSettingsOptionsItem(props: {
                   ]}
                   onPressAction={({ nativeEvent }) => {
                     const picked = [
-                      accountChoice.choice.automatic,
+                      ...(accountChoice.choice.automaticDisabled
+                        ? []
+                        : [accountChoice.choice.automatic]),
                       ...accountChoice.choice.accounts
                         .filter((account) => !account.disabled)
                         .map((account) => account.instanceId),
@@ -1854,7 +1855,14 @@ export function ExistingThreadSettingsRouteScreen({
     draftKey === threadKey &&
     !onAuto &&
     planFirstOffered(modelSelection.instanceId, prewalkFrom, providers);
-  const accountChoice = onAuto ? null : accountChoiceFor(providers, modelSelection);
+  const accountChoice = onAuto
+    ? null
+    : buildAccountChoice(
+        serverConfig,
+        modelSelection,
+        lockedProviderInstanceId,
+        selectedThread.projectId,
+      );
 
   return (
     <ThreadSettingsPickerScreen
@@ -1871,7 +1879,7 @@ export function ExistingThreadSettingsRouteScreen({
               choice: accountChoice,
               // A pick of an account, as on the desktop: the same model there, at once.
               onPick: (instanceId: ProviderInstanceId) => {
-                const selection = selectionOnInstance(providers, modelSelection, instanceId);
+                const selection = selectionOnAccount(serverConfig, modelSelection, instanceId);
                 if (selection === null) return;
                 updateModelSelection(selection);
                 leavePlanFirstForModelPick(route.params, structure?.projection.runs ?? []);

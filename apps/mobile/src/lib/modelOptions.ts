@@ -24,7 +24,13 @@ import {
   getProviderOptionDescriptors,
 } from "@noli/shared/model";
 import { resolveModelShortName } from "@noli/client-runtime/provider-clients";
-import { pickerProviders, routesAccounts } from "./any-account-picker";
+import {
+  accountChoiceFor,
+  pickerProviders,
+  routesAccounts,
+  selectionOnInstance,
+  type AccountChoice,
+} from "./any-account-picker";
 import { resolveProvidersForCwd } from "@noli/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@noli/client-runtime/state/unstarted-thread-model";
 
@@ -417,14 +423,15 @@ export function buildModelOptions(
   return options;
 }
 
-function computeModelOptions(
+/**
+ * Whether a picker offers a provider's models: it matches the thread's locked provider, the
+ * policy and the project allow it, it is installed and signed in, and it is available.
+ */
+function offeredProvider(
   config: NoliServerConfig | null | undefined,
-  fallbackModelSelection: ModelSelection | null,
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
-  includeHidden: boolean,
-): ReadonlyArray<ModelOption> {
-  const options = new Map<string, ModelOption>();
+): (provider: NoliServerConfig["providers"][number]) => boolean {
   const lockedProvider = config?.providers.find(
     (provider) => provider.instanceId === providerInstanceId,
   );
@@ -435,6 +442,53 @@ function computeModelOptions(
     if (groupKey) return provider.continuation?.groupKey === groupKey;
     return provider.driver !== "antigravity";
   };
+  return (provider) =>
+    matchesLockedProvider(provider) &&
+    !isDriverDisallowed(config, provider.driver) &&
+    isProviderEnabledForProject(config, provider, projectId) &&
+    provider.installed &&
+    provider.auth.status !== "unauthenticated" &&
+    !(provider.driver === "antigravity" && provider.availability === "unavailable");
+}
+
+/**
+ * The model sheet's Account choice for a selection, as the desktop's: an account or Automatic is
+ * offered where the picker would offer its models, under the same lock, policy and project.
+ */
+export function buildAccountChoice(
+  config: NoliServerConfig | null | undefined,
+  selection: ModelSelection | null,
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+): AccountChoice | null {
+  if (!config) return null;
+  const isOffered = offeredProvider(config, providerInstanceId, projectId);
+  return accountChoiceFor(config.providers, selection, (instanceId) => {
+    const provider = config.providers.find((candidate) => candidate.instanceId === instanceId);
+    return provider !== undefined && provider.models.length > 0 && isOffered(provider);
+  });
+}
+
+/** The selection an Account pick makes, choosing among the models the account shows. */
+export function selectionOnAccount(
+  config: NoliServerConfig | null | undefined,
+  selection: ModelSelection,
+  instanceId: ModelSelection["instanceId"],
+): ModelSelection | null {
+  if (!config) return null;
+  const hidden = new Set(config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels);
+  return selectionOnInstance(config.providers, selection, instanceId, hidden);
+}
+
+function computeModelOptions(
+  config: NoliServerConfig | null | undefined,
+  fallbackModelSelection: ModelSelection | null,
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+  projectId: ProjectId | null,
+  includeHidden: boolean,
+): ReadonlyArray<ModelOption> {
+  const options = new Map<string, ModelOption>();
+  const isOffered = offeredProvider(config, providerInstanceId, projectId);
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
     const configValue = config?.settings?.providerInstances[instanceId]?.config;
     if (configValue === null || typeof configValue !== "object") return undefined;
@@ -483,16 +537,7 @@ function computeModelOptions(
     fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
   );
   for (const provider of offered) {
-    if (
-      !matchesLockedProvider(provider) ||
-      isDriverDisallowed(config, provider.driver) ||
-      !isProviderEnabledForProject(config, provider, projectId) ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      (provider.driver === "antigravity" && provider.availability === "unavailable")
-    ) {
-      continue;
-    }
+    if (!isOffered(provider)) continue;
 
     const providerLabel = providerDisplayLabel(provider);
     const snapshotBadge = providerBadgeFor(provider.instanceId);
