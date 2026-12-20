@@ -131,6 +131,19 @@ jobs:
             sleep $((attempt * 30))
           done
           exit 1
+      # The native modules' own JVM tests (Robolectric where they need Android), once per run. The
+      # list is every module with android/src/test; apps/mobile/scripts/ci.test.ts keeps it whole.
+      - name: Native module unit tests
+        if: matrix.variant == 'development'
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew --no-daemon --stacktrace --max-workers=4
+          :noli-composer-editor:testDebugUnitTest
+          :noli-mobile-mesh-native:testDebugUnitTest
+          :noli-mobile-review-diff-native:testDebugUnitTest
+          :noli-mobile-terminal-native:testDebugUnitTest
+          :noli-storage:testDebugUnitTest
+          :noli-voice-transcription:testDebugUnitTest
       # Only a release (a pushed v* tag runs release.yml, which calls this workflow: the event stays
       # `push` and the ref the tag) signs with the project key. Every other run signs with a
       # throwaway key and names its files so; they can't update a project-key install. The gate is
@@ -381,6 +394,6 @@ jobs:
           - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
           - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator (pf or `nettop`, as root on the Mac), compared with `.noli-port/outbound-allowed.json`.
           - [ ] **Signed iOS archive** with the share extension, on the paid team (the App Store Connect key).
-          - [ ] **Native module tests**: the Mesh module's Kotlin and Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests.
-          - [ ] **Built identity** (`check-identity --built`) over a Metro export and the prebuilt projects.
+          - [ ] **Native module tests on iOS**: the Mesh module's Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests. The modules' JVM tests run in the development build above.
+          - [ ] **Built identity** (`check-identity --built`) over a Metro export (`expo export --platform all --no-bytecode`) and the prebuilt projects. It names the licence list's react-native-screens fork URL today, pending a decision.
           EOF
