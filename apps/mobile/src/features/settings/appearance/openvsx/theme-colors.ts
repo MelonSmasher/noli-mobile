@@ -363,17 +363,16 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   // ink; when the theme's button and accent both fail, the stock accent, then black or white.
   // When none stands apart from all three (a contrived palette), the one, or a midtone, that comes
   // closest: the best of its worst contrasts.
+  // Judged as shipped: rounded hex against rounded hex.
   const button = strong(canvas, "button.background");
-  const actionAgainst = [canvas, surfaceRaised, rgbOf(textMuted)];
+  const actionAgainst = [canvas, surfaceRaised, rgbOf(textMuted)].map((color) => rgbOf(hex(color)));
   const actionCandidates = [button, accent, rgbOf(standard.accent), WHITE, BLACK].filter(
     (color): color is Rgb => color !== null,
   );
   const worstContrast = (color: Rgb) =>
-    Math.min(...actionAgainst.map((surface) => contrast(color, surface)));
+    Math.min(...actionAgainst.map((surface) => contrast(rgbOf(hex(color)), surface)));
   const action =
-    actionCandidates.find((color) =>
-      actionAgainst.every((surface) => standsApart(color, surface)),
-    ) ??
+    actionCandidates.find((color) => worstContrast(color) >= 1.1) ??
     [...actionCandidates, rgbOf("#808080")].reduce((best, color) =>
       worstContrast(color) > worstContrast(best) ? color : best,
     );

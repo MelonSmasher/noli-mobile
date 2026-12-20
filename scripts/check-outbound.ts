@@ -335,13 +335,14 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
 const webHosts = (text: string, xml = false) =>
   [
     ...(xml ? text.replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g, "") : text).matchAll(
-      /(?:\b(?:https?|wss?):\/\/(?:[^\s/@"'`]+@)?|["'`]\/\/(?=[a-z0-9-]+\.))(\[[0-9a-f:.]+\]|[a-z0-9*][a-z0-9.*-]*)/gi,
+      /(?:\b(?:https?|wss?):\/\/(?:[^\s/?#@"'`]+@)?|["'`]\/\/(?=[a-z0-9-]+\.))(\[[0-9a-f:.]+\]|[a-z0-9*][a-z0-9.*-]*)/gi,
     ),
   ].map((match) => match[1]!.toLowerCase());
 check(
   webHosts(
-    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"; "https://stream.nightride.fm@f.example/x"; "http://[::1]:8080/"; "https://g.example"',
-  ).join() === "a.example,b.example,c.example,d.example,e.example,f.example,[::1],g.example" &&
+    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"; "https://stream.nightride.fm@f.example/x"; "http://[::1]:8080/"; "https://g.example"; "https://h.example?x=@stream.nightride.fm"',
+  ).join() ===
+    "a.example,b.example,c.example,d.example,e.example,f.example,[::1],g.example,h.example" &&
     webHosts('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', true)
       .length === 0 &&
     webHosts('foo("x")//note; "//*[@id]"').length === 0 &&

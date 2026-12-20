@@ -265,6 +265,25 @@ describe("installing and removing", () => {
     expect(kept).not.toHaveProperty("darkThemeId");
   });
 
+  it("moves a variant an appearance shows through themeId when an update flips it", () => {
+    const turnedDark = {
+      ...CATPPUCCIN,
+      version: "2.0.0",
+      variants: CATPPUCCIN.variants.map((v) =>
+        v.label === "Catppuccin Latte" ? { ...v, appearance: "dark" as const } : v,
+      ),
+    };
+    const current = {
+      themes: serializeInstalledThemes([CATPPUCCIN]),
+      themeId: LATTE_ID,
+      darkThemeId: "evergruv" as const,
+    };
+    expect(installThemePatch(current, turnedDark)).toMatchObject({
+      lightThemeId: "evergruv",
+      darkThemeId: LATTE_ID,
+    });
+  });
+
   it("removes a theme, and the variants in use fall back to the default", () => {
     const current = {
       themes: serializeInstalledThemes([DRACULA, CATPPUCCIN]),

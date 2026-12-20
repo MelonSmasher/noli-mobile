@@ -188,6 +188,24 @@ describe("an installed variant's colour roles", () => {
       expect(apart(colors.border, card), card).toBe(true);
   });
 
+  it("judges the switch's on-track as shipped, in rounded hex", () => {
+    // A translucent button that stands apart composited, but not rounded.
+    const colors = installedPalette({
+      label: "Rounding action",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#252525",
+        "button.background": "#58585880",
+      },
+    }).colors;
+    for (const surface of [colors.canvas, colors.surfaceRaised, colors.iconMuted])
+      expect(
+        themeColorContrastRatio(colors.messageAction, surface),
+        surface,
+      ).toBeGreaterThanOrEqual(1.1);
+  });
+
   it("judges a border as shipped, in rounded hex", () => {
     // Composited, this border stands apart from the cards by a hair; rounded, it would not.
     const colors = installedPalette({

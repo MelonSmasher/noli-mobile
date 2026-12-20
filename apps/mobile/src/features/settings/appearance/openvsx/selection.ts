@@ -69,23 +69,28 @@ function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[])
   const patch: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = { themes: text };
   const valid = (value: MobileThemeId | undefined, appearance?: MobileThemeAppearance) =>
     value !== undefined && isAvailableMobileThemeId(value, installed, appearance);
-  // First every slot whose theme is gone, or no longer of its appearance, falls back.
+  // What each appearance shows: its own slot, or `themeId` when it has none.
+  const shown = (appearance: MobileThemeAppearance) =>
+    current[APPEARANCE_SLOT[appearance]] ?? current.themeId;
+  // `themeId` falls back when its theme is gone.
+  if (current.themeId !== undefined && !valid(current.themeId))
+    patch.themeId = DEFAULT_MOBILE_THEME_ID;
+  // First every appearance whose shown theme is gone, or no longer of it, falls back.
   const fallen = new Set<MobileThemeAppearance>();
-  for (const [key, appearance] of SLOTS) {
-    const value = current[key];
+  for (const appearance of ["light", "dark"] as const) {
+    const value = shown(appearance);
     if (value === undefined || valid(value, appearance)) continue;
-    patch[key] = DEFAULT_MOBILE_THEME_ID;
-    if (appearance) fallen.add(appearance);
+    patch[APPEARANCE_SLOT[appearance]] = DEFAULT_MOBILE_THEME_ID;
+    fallen.add(appearance);
   }
-  // A choice still standing: the slot's own theme, or `themeId`'s when it has none, past the default.
+  // A choice still standing: the theme an appearance shows, past the default.
   const stands = (appearance: MobileThemeAppearance) => {
-    if (fallen.has(appearance)) return false;
-    const value = current[APPEARANCE_SLOT[appearance]] ?? current.themeId;
-    return value !== undefined && value !== DEFAULT_MOBILE_THEME_ID && valid(value, appearance);
+    const value = shown(appearance);
+    return !fallen.has(appearance) && value !== DEFAULT_MOBILE_THEME_ID && valid(value, appearance);
   };
   // Then each fallen variant now of the other appearance moves there, where no choice stands.
   for (const appearance of fallen) {
-    const value = current[APPEARANCE_SLOT[appearance]];
+    const value = shown(appearance);
     const turned = OTHER_APPEARANCE[appearance];
     if (valid(value, turned) && !stands(turned)) patch[APPEARANCE_SLOT[turned]] = value;
   }
