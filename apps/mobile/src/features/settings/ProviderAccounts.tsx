@@ -50,10 +50,13 @@ function useAccountStateLabel(): (account: AccountRecord) => string {
     disabled: gt({ context: "account state" })`Disabled`,
     withdrawn: gt({ context: "account state" })`Withdrawn`,
   };
+  // Turning an account off leaves its state; the row says it is off, as a provider row does.
   return (account) =>
-    account.state === "ready" && isAccountApiKeyKind(account.kind)
-      ? gt`Uses an API key.`
-      : labels[account.state];
+    !account.enabled
+      ? labels.disabled
+      : account.state === "ready" && isAccountApiKeyKind(account.kind)
+        ? gt`Uses an API key.`
+        : labels[account.state];
 }
 
 /**

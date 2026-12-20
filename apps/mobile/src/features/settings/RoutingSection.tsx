@@ -4,6 +4,8 @@ import {
   AccountSchedule,
   ANY_ACCOUNT_DRIVERS,
   AuthSettingsWriteScope,
+  isManagedDriverAllowed,
+  isManagedSettingPath,
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type RoutingPolicy,
@@ -65,14 +67,17 @@ export function RoutingSection(props: { readonly environment: SettingsTarget }) 
   if (accounts === null || accounts === "loading") return null;
   // Each harness with accounts gets its schedule; the API-key fallback shows on any server with
   // accounts, as on the desktop.
-  const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
-    accounts.some((account) => accountDriverKind(account.kind) === driver),
+  const managedPolicy = environment.serverConfig.managedPolicy;
+  const drivers = ANY_ACCOUNT_DRIVERS.filter(
+    (driver) =>
+      isManagedDriverAllowed(managedPolicy, driver) &&
+      accounts.some((account) => accountDriverKind(account.kind) === driver),
   );
   return (
     <RoutingRows
       drivers={drivers}
       policy={environment.serverConfig.settings.accountRouting}
-      readOnly={!writable || saving}
+      readOnly={!writable || saving || isManagedSettingPath(managedPolicy, "accountRouting")}
       write={write}
     />
   );

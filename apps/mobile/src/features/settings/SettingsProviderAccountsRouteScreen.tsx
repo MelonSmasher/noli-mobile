@@ -7,6 +7,7 @@ import {
   type AtomCommandResult,
 } from "@noli/client-runtime/state/runtime";
 import {
+  accountDriverKind,
   AuthProvidersManageScope,
   isManagedDriverAllowed,
   PROVIDER_DISPLAY_NAMES,
@@ -116,9 +117,18 @@ function EnvironmentProviders({
   if (harnessAccounts === null) {
     return <OlderServerProviders environment={environment} providers={providers} />;
   }
+  // A harness the managed policy bars lists no accounts, as its providers are not listed either.
   const { rows, others: otherProviders } = providerAccountRows(
     providers,
-    harnessAccounts === "loading" ? [] : harnessAccounts,
+    harnessAccounts === "loading"
+      ? []
+      : harnessAccounts.filter((account) => {
+          const driver = accountDriverKind(account.kind);
+          return (
+            driver !== undefined &&
+            isManagedDriverAllowed(environment.serverConfig.managedPolicy, driver)
+          );
+        }),
   );
   const others = otherProviders.filter(canManageProvider);
   return (
@@ -432,8 +442,10 @@ function ProviderAccount({
     } else if (id.startsWith("method:")) startSignIn(id.slice("method:".length));
     else if (id === "change") startSignIn();
   }
+  // An account's own settings lead, and its removal comes last, after signing out.
+  const manageActions = manage?.actions ?? [];
   const accountActions: MenuAction[] = [
-    ...(manage?.actions ?? []),
+    ...manageActions.filter((action) => action.attributes?.destructive !== true),
     ...removeActions,
     ...(canSignIn
       ? [
@@ -463,6 +475,7 @@ function ProviderAccount({
           },
         ]
       : []),
+    ...manageActions.filter((action) => action.attributes?.destructive === true),
   ];
   const signInControl =
     canSignIn && !signedIn && methodActions.length > 1 && !signInDisabled ? (

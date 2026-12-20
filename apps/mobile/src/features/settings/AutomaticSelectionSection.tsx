@@ -1,6 +1,7 @@
 import {
   ANY_ACCOUNT_DRIVERS,
   AuthSettingsWriteScope,
+  isManagedSettingPath,
   AutoEffortCap,
   PROVIDER_DISPLAY_NAMES,
   type RoutingPolicy,
@@ -50,7 +51,11 @@ export function AutomaticSelectionSection(props: {
     props.providers.some((provider) => provider.driver === driver),
   );
   const autoEffortOn = drivers.some((driver) => policy.autoEffort.enabled[driver] === true);
-  const readOnly = !writable || saving;
+  // A policy that locks the routing settings holds every part of them.
+  const readOnly =
+    !writable ||
+    saving ||
+    isManagedSettingPath(environment.serverConfig.managedPolicy, "accountRouting");
   if (drivers.length === 0 && config.autoModel !== true) return null;
   return (
     <SettingsSection title={gt`Automatic selection`}>
