@@ -9,6 +9,9 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { readAllowlist } from "./lib/outbound-allowlist.ts";
+import { hostMatches, OPEN_VSX_HOSTS, RADIO_HOSTS } from "./lib/outbound-hosts.ts";
+
 const ROOT = NodePath.resolve(import.meta.dirname, "..");
 const APP = "apps/mobile";
 
@@ -320,31 +323,7 @@ check(
   "expo-camera is built from source (expo.autolinking.buildFromSource)",
 );
 
-// Radio's destinations (PORT-PLAN.md §9.2): with Open VSX, the only ones the app adds, contacted
-// only after the user turns Radio on. Every https host its shipped code names must be listed:
-// streams, Icecast status, search and artist lookups; homepages and profiles open in the browser
-// on a tap. A station found by search streams from the host the user picks.
-const RADIO_HOSTS: ReadonlyArray<string> = [
-  "stream.nightride.fm",
-  "nightride.fm",
-  "stream.radioparadise.com",
-  "radioparadise.com",
-  "stream.surfernetwork.com",
-  "www.weqx.com",
-  "kexp.streamguys1.com",
-  "www.kexp.org",
-  "fluxfm.streamabc.net",
-  "www.fluxfm.de",
-  "media01.gamingnow.net",
-  "gamingnow.net",
-  "*.api.radio-browser.info",
-  "itunes.apple.com",
-  "music.apple.com",
-  "musicbrainz.org",
-  "open.spotify.com",
-  "*.bandcamp.com",
-  "github.com",
-];
+// Radio's destinations (scripts/lib/outbound-hosts.ts): its shipped code names no others.
 const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-radio`).filter(
   (file) =>
     /\.(?:[cm]?[jt]sx?|kt|swift|xml|gradle|podspec)$/.test(file) &&
@@ -353,9 +332,7 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
 const httpsHosts = (text: string) =>
   [...text.matchAll(/https:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) => match[1]!.toLowerCase());
 const radioHostAllowed = (host: string) =>
-  RADIO_HOSTS.some((allowed) =>
-    allowed.startsWith("*.") ? host.endsWith(allowed.slice(1)) : host === allowed,
-  );
+  RADIO_HOSTS.some((allowed) => hostMatches(allowed, host));
 check(
   httpsHosts('fetch("https://de1.api.radio-browser.info/json")').every(radioHostAllowed) &&
     !httpsHosts('fetch("https://planted.example/stream")').every(radioHostAllowed),
@@ -375,10 +352,7 @@ check(
   `radio code names only the hosts listed for it${unlistedRadioHosts.length ? `: ${unlistedRadioHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
-// Open VSX's destinations (PORT-PLAN.md §9.2): with Radio's, the only ones the app adds, contacted
-// only when the user searches or installs, never at launch. The API host answers file requests
-// with a redirect to its content host; the app follows no other.
-const OPEN_VSX_HOSTS: ReadonlyArray<string> = ["open-vsx.org", "openvsx.eclipsecontent.org"];
+// Open VSX's destinations (scripts/lib/outbound-hosts.ts): its code names no others.
 const OPEN_VSX_CODE = tracked(`${APP}/src/features/settings/appearance/openvsx`).filter(
   (file) => /\.[cm]?[jt]sx?$/.test(file) && !/(?:\.test\.[jt]sx?|\.test-support\.ts)$/.test(file),
 );
@@ -437,6 +411,61 @@ const unlistedOpenVsxHosts = OPEN_VSX_CODE.flatMap((file) =>
 check(
   unlistedOpenVsxHosts.length === 0,
   `Open VSX code names only the hosts listed for it, with or without a scheme${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
+);
+
+// And the other way: every listed host is still named in its feature's code, so none lingers.
+// Whole host names, as the checks above read them: `stream.nightride.fm` doesn't name `nightride.fm`.
+// A `*.suffix` entry is still named by the suffix itself or any host below it.
+const stillNamed = (hosts: ReadonlyArray<string>, code: string) => {
+  const named = new Set([...webHosts(code), ...bareHosts(code)]);
+  return hosts.filter(
+    (host) =>
+      ![...named].some(
+        (name) => hostMatches(host, name) || (host.startsWith("*.") && name === host.slice(2)),
+      ),
+  );
+};
+check(
+  stillNamed(
+    ["nightride.fm", "stream.nightride.fm"],
+    'fetch("https://stream.nightride.fm/")',
+  ).join() === "nightride.fm",
+  "control: the stale-host check catches a listed host the code no longer names, even inside a longer one",
+);
+const staleHosts = [
+  ...stillNamed(RADIO_HOSTS, RADIO_CODE.map(read).join("\n")),
+  ...stillNamed(OPEN_VSX_HOSTS, OPEN_VSX_CODE.map(read).join("\n")),
+];
+check(
+  staleHosts.length === 0,
+  `every host in RADIO_HOSTS and OPEN_VSX_HOSTS is still named in its code${staleHosts.length ? `: ${staleHosts.join(", ")}` : ""}`,
+);
+
+// The dynamic gate's allowlist (apps/mobile/e2e/android-outbound) keeps the gate's policy, and its
+// radio and openvsx phases list exactly the hosts above the app contacts, so they can't drift.
+const ALLOWLIST = ".noli-port/outbound-allowed.json";
+const allowlistText = read(ALLOWLIST);
+const planted = JSON.parse(allowlistText) as { hosts: Array<Record<string, unknown>> };
+planted.hosts.push({ phase: "radio", name: "planted.example", transport: ["tcp"], why: "planted" });
+check(
+  readAllowlist(JSON.stringify(planted)).problems.some((problem) =>
+    problem.includes("planted.example"),
+  ),
+  "control: the allowlist check catches a radio host the code doesn't list",
+);
+const merged = JSON.parse(allowlistText) as { phases: Array<Record<string, unknown>> };
+const radioAt = merged.phases.findIndex((phase) => phase.phase === "radio");
+merged.phases.splice(radioAt, 2, { ...merged.phases[radioAt], phase: "radio,openvsx" });
+check(
+  readAllowlist(JSON.stringify(merged)).problems.some((problem) =>
+    problem.startsWith("its phases are"),
+  ),
+  "control: the allowlist check catches two phases merged into one named radio,openvsx",
+);
+const allowlistProblems = readAllowlist(allowlistText).problems;
+check(
+  allowlistProblems.length === 0,
+  `${ALLOWLIST} keeps the gate's policy (scripts/lib/outbound-allowlist.ts), its radio and openvsx phases listing RADIO_CONTACTED_HOSTS and OPEN_VSX_HOSTS${allowlistProblems.length ? `: ${allowlistProblems.slice(0, 5).join("; ")}` : ""}`,
 );
 
 if (failures.length > 0) {
