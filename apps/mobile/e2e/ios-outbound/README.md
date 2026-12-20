@@ -22,7 +22,7 @@ The app may reach what [`.noli-port/outbound-allowed.json`](../../../../.noli-po
 On the Mac, you need:
 
 - Xcode 27 with the iOS 27.0 simulator runtime, Maestro, `dig`, and Homebrew's `tshark` (`/opt/homebrew/bin/tshark`);
-- the scoped root wrapper, `/usr/local/sbin/noli-pktap-capture`, and a sudoers rule that lets your user run it, and only it, without a password. It runs one fixed command, `tcpdump -i pktap,all -P -n -U -w /private/var/noli-pktap/<name>.pcapng`, with `start`, `stop`, `status` and `clean`, and stops by itself after an hour. A per-process capture needs root; nothing else here does;
+- the scoped root wrapper, `/usr/local/sbin/noli-pktap-capture`, and a sudoers rule that lets your user run it, and only it, without a password. It runs one fixed command, `tcpdump -i pktap,all -P -n -U -B 131072 -s 4096 -w /private/var/noli-pktap/<name>.pcapng`, with `start`, `stop`, `status` and `clean`, and stops by itself after an hour. The large buffer keeps the kernel from dropping packets while the whole Mac is busy, and 4 KB per packet keeps every header, TLS server name, HTTP Host and DNS answer the gate reads. A per-process capture needs root; nothing else here does;
 - a production Release build for the simulator, as `ci.yml`'s `build-ios-simulator` makes it: `APP_VARIANT=production`, then `xcodebuild build -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- ARCHS=arm64`. Signed ad hoc, so the app has Keychain access.
 
 Then, from a checkout:
