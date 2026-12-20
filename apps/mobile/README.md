@@ -28,6 +28,10 @@ data". Device builds read the team from `NOLI_IOS_TEAM_ID`.
 
 With a client installed, start Metro with `npx expo start --dev-client`.
 
+Only the development variant (`APP_VARIANT=development`, as `pnpm ios:dev` and `pnpm android:dev`
+set it) declares the dev launcher's Bonjour service on iOS. A Debug build of the preview or
+production variant can't find Metro on the network by itself: enter Metro's URL in its launcher.
+
 ## Checks
 
 From the repository root, the per-pull-request checks:
