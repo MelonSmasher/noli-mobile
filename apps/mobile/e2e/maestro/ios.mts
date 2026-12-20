@@ -108,7 +108,7 @@ function createSimulator(): string {
     runtime.identifier,
   ]);
   run("xcrun", ["simctl", "boot", udid]);
-  run("xcrun", ["simctl", "bootstatus", udid, "-b"]);
+  output("xcrun", ["simctl", "bootstatus", udid, "-b"]);
   return udid;
 }
 
