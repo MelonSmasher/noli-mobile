@@ -112,7 +112,14 @@ class KeystoreVaultKeyStore(
             val keystore = keystore()
             val current = if (wrapped.isFile) wrapped.readBytes().firstOrNull()?.toInt() else null
             for (slot in if (current == 0) listOf(1, 0) else listOf(0, 1)) {
-                if (keystore.containsAlias(slotAlias(slot))) keystore.deleteEntry(slotAlias(slot))
+                try {
+                    if (keystore.containsAlias(slotAlias(slot))) keystore.deleteEntry(slotAlias(slot))
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") error: Exception,
+                ) {
+                    // A slot already gone is deleted; anything else stops here, before the file.
+                    if (classify(error) != MISSING) throw error
+                }
             }
             if (wrapped.exists() && !wrapped.delete()) throw IOException("could not delete the cache keys")
         }

@@ -147,11 +147,15 @@ class CacheVault(
         }
     }
 
-    /** Whether the stored key loads, or may later: a reset would erase what is readable. */
+    /**
+     * Whether the stored key loads, or may later: a reset would erase what is readable. No stored
+     * key (a reset that failed part way) protects nothing readable, so a reset may finish.
+     */
     private fun keyLoads(): Boolean =
         try {
-            keyStore.load()?.fill(0)
-            true
+            val keys = keyStore.load()
+            keys?.fill(0)
+            keys != null
         } catch (error: VaultKeyException) {
             error.locked || !keyNeverLoads(error)
         }

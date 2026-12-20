@@ -175,6 +175,15 @@ class CacheVaultTest {
     }
 
     @Test
+    fun resetFinishesWhenAnEarlierOneRemovedTheKeysButNotTheCache() {
+        seed()
+        store.stored = null
+        vault.reset(directory, "noli-cache.db", "attachments")
+        assertTrue(!database.exists())
+        assertEquals(0, attachments.listFiles()!!.size)
+    }
+
+    @Test
     fun resetErasesNothingWhenTheKeyMayLoadLater() {
         seed()
         val keys = store.stored
