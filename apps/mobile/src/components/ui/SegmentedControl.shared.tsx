@@ -139,6 +139,7 @@ export function SegmentedControl<Value extends string | number>(
               accessibilityLabel={option.accessibilityLabel ?? option.label}
               accessibilityState={{ selected }}
               onPress={() => props.onSelect(option.value)}
+              // px-2 is SEGMENT_PADDING, which the width maths keeps unshrunk.
               className={cn(
                 segmentWidth === undefined && !wraps && "flex-1",
                 "items-center justify-center rounded-xs px-2 py-1 active:opacity-70",
@@ -165,8 +166,10 @@ export function SegmentedControl<Value extends string | number>(
                 style={{
                   color: selected ? selectedTextColor : mutedColor,
                 }}
-                // Squeezed segments shrink a long label rather than breaking it mid-word.
-                numberOfLines={1}
+                // Squeezed segments shrink a long label rather than breaking it mid-word. A wrapped
+                // segment already has its row, so a label wider than the track takes a second line
+                // between words before it shrinks.
+                numberOfLines={wraps ? 2 : 1}
                 adjustsFontSizeToFit
                 minimumFontScale={SEGMENT_MIN_FONT_SCALE}
               >
