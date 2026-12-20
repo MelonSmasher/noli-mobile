@@ -99,9 +99,9 @@ jobs:
             17
             21
       # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
-      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Saved by every run, not
-      # only the default branch's, under a key from the Gradle files at the job's end; a v* tag's
-      # run reads master's, so a release dry run dispatched on master warms it.
+      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Saved at the end of every
+      # run, not only the default branch's; restored from the closest earlier one (same job and
+      # variant). A v* tag's run reads master's, so a release dry run dispatched on master warms it.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: false

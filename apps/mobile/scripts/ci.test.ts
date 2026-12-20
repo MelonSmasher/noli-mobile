@@ -101,12 +101,13 @@ it("keeps Gradle's downloads between Android builds, written by every run", () =
   const workflow = NodeFS.readFileSync(CI, "utf8");
   const setup = workflow.indexOf("gradle/actions/setup-gradle@");
   expect(setup).toBeGreaterThan(-1);
-  // Before Gradle first runs, and before the settings it would otherwise not restore around.
+  // Before Gradle first runs or anything writes to its home: it restores into a fresh one.
   expect(setup).toBeLessThan(workflow.indexOf("- name: Gradle's settings"));
   expect(setup).toBeLessThan(workflow.indexOf("./gradlew"));
   const step = workflow.slice(setup, workflow.indexOf("- name:", setup));
   // Not only the default branch's runs: promotions and dry runs run on staging.
   expect(step).toContain("cache-read-only: false");
+  expect(step).toContain("cache-cleanup: on-success");
   // One cache only: setup-java's would race it for the same files.
   expect(workflow).not.toContain("cache: gradle");
 });
