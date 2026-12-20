@@ -453,6 +453,15 @@ check(
   ),
   "control: the allowlist check catches a radio host the code doesn't list",
 );
+const merged = JSON.parse(allowlistText) as { phases: Array<Record<string, unknown>> };
+const radioAt = merged.phases.findIndex((phase) => phase.phase === "radio");
+merged.phases.splice(radioAt, 2, { ...merged.phases[radioAt], phase: "radio,openvsx" });
+check(
+  readAllowlist(JSON.stringify(merged)).problems.some((problem) =>
+    problem.startsWith("its phases are"),
+  ),
+  "control: the allowlist check catches two phases merged into one named radio,openvsx",
+);
 const allowlistProblems = readAllowlist(allowlistText).problems;
 check(
   allowlistProblems.length === 0,

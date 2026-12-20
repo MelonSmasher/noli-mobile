@@ -33,7 +33,7 @@ const NAT_PMP_NAMES: Readonly<Record<number, string>> = {
 };
 /** How long after its phase a connection may still receive a late reply. It may send nothing more. */
 export const GRACE_SECONDS = 5;
-/** What a connection may still receive in a later phase, past the grace: a server's closing frames. */
+/** What a connection may still receive in all later phases together, past the grace: a server's closing frames. */
 export const LATE_BYTES_IN = 4 * 1024;
 /** How near a FIN or RST a record counts as the connection's goodbye (TLS 1.3 encrypts its alerts). */
 export const TEARDOWN_SECONDS = 2;
@@ -232,6 +232,8 @@ export function packetsFrom(output: string): {
   return { packets, unreadable };
 }
 
+// A packet of TLS alerts alone is a goodbye, not data, while it is goodbye-sized.
+const smallAlert = (packet: Packet) => packet.alert && packet.payload <= CLOSE_RECORD_BYTES;
 const partyOf = (dscp: number): Party | "control" =>
   dscp === APP_DSCP
     ? "app"
@@ -446,7 +448,7 @@ export function judge(
       if (packet.close) flow.closes.push(packet.time);
       flow.sni ??= packet.sni;
       flow.host ??= packet.host;
-      if (packet.payload > 0 && !packet.alert) {
+      if (packet.payload > 0 && !smallAlert(packet)) {
         flow.bytesOut += packet.payload;
         flow.pieces.push({ time: packet.time, out: packet.payload, in: 0 });
       }
@@ -457,7 +459,7 @@ export function judge(
         tuple(packet.protocol, packet.dst, packet.dstPort, packet.src, packet.srcPort),
       );
       if (flow !== undefined && packet.close) flow.closes.push(packet.time);
-      if (flow !== undefined && packet.payload > 0 && !packet.alert) {
+      if (flow !== undefined && packet.payload > 0 && !smallAlert(packet)) {
         flow.bytesIn += packet.payload;
         flow.pieces.push({ time: packet.time, out: 0, in: packet.payload });
       }
@@ -498,12 +500,14 @@ export function judge(
   });
 
   for (const failure of routerFailures) failures.push(failure);
-  // One small record the app sends next to a FIN or RST is the connection's goodbye, not a request.
-  const goodbye = (flow: Flow) =>
+  // One small record the app sends past its phase, next to a FIN or RST, is the connection's
+  // goodbye, not a request.
+  const goodbye = (flow: Flow, phase: string) =>
     flow.pieces.find(
       (piece) =>
         piece.out > 0 &&
         piece.out <= CLOSE_RECORD_BYTES &&
+        phaseAt(piece.time) !== phase &&
         flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS),
     );
   // Names from lookups are only candidates: an address can serve several hosts. A connection that
@@ -512,6 +516,8 @@ export function judge(
     flow.namedBy === "lookup" && flow.bytesOut > 0
       ? flow.names.every((name) => listed(phase, [name]).length > 0)
       : listed(phase, flow.names).length > 0;
+  const carries = (phase: string, flow: Flow) =>
+    listed(phase, flow.names).some((host) => host.transport.includes(flow.protocol));
   const describe = (flow: Flow) =>
     `${flow.names.join(" / ") || flow.dst} (${flow.protocol}/${flow.dstPort}, ${flow.dst})`;
   for (const flow of flows) {
@@ -543,29 +549,32 @@ export function judge(
       failures.push(`${phase}: the app reached ${describe(flow)}, ${reason}`);
       continue;
     }
-    if (!listed(phase, flow.names).some((host) => host.transport.includes(flow.protocol))) {
+    if (!carries(phase, flow)) {
       failures.push(
         `${phase}: the app reached ${describe(flow)} over ${flow.protocol}, which no entry for it lists`,
       );
       continue;
     }
-    // A connection kept open across phases may carry data only where its host is listed. Past its
-    // phase it may send its one goodbye, and receive a late reply in the grace and a little after.
+    // A connection kept open across phases may carry data only where it would be allowed to open.
+    // Past its phase it may send its one goodbye, and receive a late reply in the grace and, over
+    // all later phases together, a little after.
     const graceEnd = phaseEnd(phase) + GRACE_SECONDS;
-    const farewell = goodbye(flow);
+    const farewell = goodbye(flow, phase);
     const later = new Map<string, { out: number; in: number }>();
+    let lateIn = 0;
     for (const piece of flow.pieces) {
       const where = phaseAt(piece.time) ?? END_PHASE;
       if (where === phase || piece === farewell) continue;
+      if (where !== END_PHASE && permitted(where, flow) && carries(where, flow)) continue;
       if (piece.in > 0 && piece.time < graceEnd) continue;
       const sum = later.get(where) ?? { out: 0, in: 0 };
       sum.out += piece.out > 0 ? 1 : 0;
       sum.in += piece.in;
+      lateIn += piece.in;
       later.set(where, sum);
     }
     for (const [where, sum] of later) {
-      const stillListed = where !== END_PHASE && listed(where, flow.names).length > 0;
-      if (!stillListed && (sum.out > 0 || sum.in > LATE_BYTES_IN)) {
+      if (sum.out > 0 || (sum.in > 0 && lateIn > LATE_BYTES_IN)) {
         failures.push(
           `${where}: the app kept using ${describe(flow)}, opened in ${phase}: ${sum.out} packet(s) of data out, ${sum.in} bytes in`,
         );

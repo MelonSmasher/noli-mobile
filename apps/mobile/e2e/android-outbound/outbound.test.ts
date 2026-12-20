@@ -520,6 +520,36 @@ describe("round three: what the gate still let through", () => {
     expect(verdict.review).toEqual(["radio: beacon.example"]);
   });
 
+  it("caps what a connection receives past its grace over all later phases together", () => {
+    const controlPlane = passing.filter(
+      (packet) => packet.dst === "192.200.0.109" || packet.src === "192.200.0.109",
+    );
+    const opened = controlPlane.slice(5);
+    expect(run([...passing, ...more(opened, 250, 0, 3_000)]).failures).toEqual([]);
+    expect(
+      run([...passing, ...more(opened, 250, 0, 3_000), ...more(opened, 350, 0, 3_000)]).failures,
+    ).toEqual([
+      "radio: the app kept using controlplane.tailscale.com (tcp/443, 192.200.0.109), opened in firstrun: 0 packet(s) of data out, 3000 bytes in",
+      "browse: the app kept using controlplane.tailscale.com (tcp/443, 192.200.0.109), opened in firstrun: 0 packet(s) of data out, 3000 bytes in",
+    ]);
+  });
+
+  it("takes the goodbye from past the phase, so a send just before its end doesn't use it up", () => {
+    expect(
+      run([...passing, ...more(stream, 299.7, 40, 0), ...more(stream, 300.2, 24, 0, true)])
+        .failures,
+    ).toEqual([]);
+  });
+
+  it("counts a packet of TLS alerts as data once it is larger than a goodbye", () => {
+    const alerts = more(stream, 330, 2_000, 0).map((packet, index) =>
+      index === 0 ? { ...packet, alert: true } : packet,
+    );
+    expect(run([...passing, ...alerts]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 0 bytes in",
+    ]);
+  });
+
   it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {
     const verdict = run([...passing, ...lookup("beacon.example", 50, ["203.0.113.50"])]);
     expect(verdict.failures).toEqual([]);

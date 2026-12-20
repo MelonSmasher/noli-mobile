@@ -61,7 +61,8 @@ export function analyzeAndReport(
   NodeFS.writeFileSync(report, text);
   console.log(text);
   console.log(`report: ${report}`);
-  return verdict.failures.length === 0 ? 0 : 1;
+  // A pass that still needs a person's review isn't a plain pass to a script either.
+  return verdict.failures.length > 0 ? 1 : verdict.review.length > 0 ? 3 : 0;
 }
 
 if (process.argv[1] === import.meta.filename) {

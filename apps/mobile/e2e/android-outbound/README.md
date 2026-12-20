@@ -52,7 +52,7 @@ Once booted, it:
 4. Walks the phases.
 5. Checks the setup still held, stops its emulator, and judges the capture.
 
-It writes the capture, a screenshot per phase, the iptables counters and `session-report.md` to `--out`, and exits non-zero on any failure. The run takes about 13 minutes.
+It writes the capture, a screenshot per phase, the iptables counters and `session-report.md` to `--out`, and exits 1 on any failure, or 3 when it passed but lookups await review (below). The run takes about 13 minutes.
 
 To judge a capture again:
 
@@ -75,8 +75,8 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - **Every packet the app marks is judged,** to any address: the gateway, multicast, ICMP and its own lookups included.
 - **A connection is named by the TLS server name or HTTP Host it sends.** These are taken as sent, so a connection that fronts an allowed name to another address would pass; the gate guards against an app or SDK reaching out, not one disguising where it goes.
 - **Lookups through Android's resolver carry netd's UID, not the app's.** So without a name of its own, a connection is named by the lookups of the last ten minutes whose answers held its address, and if it carried data, every such name must be listed. A lookup the app sends itself (as Mesh Core's own resolver might) carries the app's UID and is judged like any connection.
-- **A connection belongs to the phase it opened in.** Once that phase ends, it may only close. The app may send one small record next to its FIN or RST (TLS 1.3 encrypts its goodbye) and nothing else. The server may finish a late reply in a 5 s grace, then send at most 4 KB more. Anything beyond that fails, unless the later phase lists the host too. A server's HTTP/2 PING on an idle connection would draw an answer that fails it, so a failure of that shape deserves a look before anything else.
-- **The guest is 10.0.2.15, and over IPv6 the address its control pings came from.** The router is the gateway and its IPv6 addresses: the app may send it only the listed NAT-PMP requests, whatever name it gives.
+- **A connection belongs to the phase it opened in.** Once that phase ends, it may only close. The app may send one small record next to its FIN or RST (TLS 1.3 encrypts its goodbye) and nothing else. The server may finish a late reply in a 5 s grace, then send at most 4 KB more over all later phases. Anything beyond that fails, unless the later phase would allow the connection too. Two things can fail it harmlessly, so a failure of either shape deserves a look first: a TCP retransmission past the phase, which counts as data, and a server's HTTP/2 PING on an idle connection, whose answer does too.
+- **The guest is 10.0.2.15, and over IPv6 the address its control pings came from and any other address on its prefix that sent marked packets.** The router is the gateway and its IPv6 addresses: the app may send it only the listed NAT-PMP requests, whatever name it gives.
 
 ## What fails the gate
 

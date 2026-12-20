@@ -167,7 +167,7 @@ export function readAllowlist(text: string): {
 
   const order = phases.map((phase) => phase.phase);
   const expected = POLICY.map((phase) => phase.phase);
-  if (order.join() !== expected.join()) {
+  if (order.length !== expected.length || order.some((name, index) => name !== expected[index])) {
     problems.push(`its phases are [${order.join(", ")}], not the gate's [${expected.join(", ")}]`);
   }
   for (const policy of POLICY) {
