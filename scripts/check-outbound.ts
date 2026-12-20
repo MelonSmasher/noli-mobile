@@ -329,32 +329,30 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
     /\.(?:[cm]?[jt]sx?|kt|swift|xml|gradle|podspec)$/.test(file) &&
     !/(?:\.test\.[jt]sx?|\.test-support\.ts|\/__fixtures__\/|\/Tests\/|\/androidTest\/)/.test(file),
 );
-const httpsHosts = (text: string) =>
-  [...text.matchAll(/https:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) => match[1]!.toLowerCase());
 // Any web or socket URL (past any user@), and a quoted protocol-relative one with a dotted host
 // ("//host.example/x", not a "//" comment), plain http:// included. In XML only, namespace
 // declarations name a schema, not a destination, and are left out.
 const webHosts = (text: string, xml = false) =>
   [
     ...(xml ? text.replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g, "") : text).matchAll(
-      /(?:\b(?:https?|wss?):\/\/(?:[^\s/@"'`]+@)?|["'`]\/\/(?=[a-z0-9-]+\.))([a-z0-9*][a-z0-9.*-]*)/gi,
+      /(?:\b(?:https?|wss?):\/\/(?:[^\s/@"'`]+@)?|["'`]\/\/(?=[a-z0-9-]+\.))(\[[0-9a-f:.]+\]|[a-z0-9*][a-z0-9.*-]*)/gi,
     ),
   ].map((match) => match[1]!.toLowerCase());
 check(
   webHosts(
-    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"',
-  ).join() === "a.example,b.example,c.example,d.example,e.example" &&
+    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"; "https://stream.nightride.fm@f.example/x"; "http://[::1]:8080/"; "https://g.example"',
+  ).join() === "a.example,b.example,c.example,d.example,e.example,f.example,[::1],g.example" &&
     webHosts('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', true)
       .length === 0 &&
     webHosts('foo("x")//note; "//*[@id]"').length === 0 &&
     webHosts('const xmlns = "wss://planted.example"').join() === "planted.example",
-  "control: http, https, ws, wss and protocol-relative URLs are read as destinations; an XML namespace, a comment or an XPath is not; code's own xmlns is",
+  "control: http, https, ws, wss, IPv6 and protocol-relative URLs are read as destinations, past any user@; an XML namespace, a comment or an XPath is not; code's own xmlns is",
 );
 const radioHostAllowed = (host: string) =>
   RADIO_HOSTS.some((allowed) => hostMatches(allowed, host));
 check(
-  httpsHosts('fetch("https://de1.api.radio-browser.info/json")').every(radioHostAllowed) &&
-    !httpsHosts('fetch("https://planted.example/stream")').every(radioHostAllowed),
+  webHosts('fetch("https://de1.api.radio-browser.info/json")').every(radioHostAllowed) &&
+    !webHosts('fetch("https://planted.example/stream")').every(radioHostAllowed),
   "control: the radio host list passes a listed host and catches a planted one",
 );
 check(
@@ -377,8 +375,8 @@ const OPEN_VSX_CODE = tracked(`${APP}/src/features/settings/appearance/openvsx`)
 );
 const openVsxHostAllowed = (host: string) => OPEN_VSX_HOSTS.includes(host);
 check(
-  httpsHosts('fetch("https://openvsx.eclipsecontent.org/acme/x.vsix")').every(openVsxHostAllowed) &&
-    !httpsHosts('fetch("https://open-vsx.org.planted.example/x")').every(openVsxHostAllowed),
+  webHosts('fetch("https://openvsx.eclipsecontent.org/acme/x.vsix")').every(openVsxHostAllowed) &&
+    !webHosts('fetch("https://open-vsx.org.planted.example/x")').every(openVsxHostAllowed),
   "control: the Open VSX host list passes a listed host and catches a planted one",
 );
 check(

@@ -22,6 +22,20 @@ const withoutWebRules = <Rules extends object>(rules: Rules): Rules =>
     Object.entries(rules).filter(([name]) => !name.startsWith("shadcn/")),
   ) as Rules;
 
+/** Noli's own import bans; an override that sets the rule again keeps them. */
+const INHERITED_RESTRICTED_PATHS: unknown[] = (() => {
+  const rule = (NOLI_LINT.rules as Record<string, unknown> | undefined)?.[
+    "eslint/no-restricted-imports"
+  ];
+  const options: unknown = Array.isArray(rule) ? rule[1] : undefined;
+  return options !== null &&
+    typeof options === "object" &&
+    "paths" in options &&
+    Array.isArray(options.paths)
+    ? options.paths
+    : [];
+})();
+
 /** Upstream's rules for its phone app, which Noli's plugin dropped; ./oxlint-plugin-noli-mobile. */
 const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> = [
   {
@@ -34,21 +48,25 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
       "apps/mobile/src/features/settings/appearance/openvsx/limits.ts",
     ],
     rules: {
-      "no-restricted-imports": [
+      "eslint/no-restricted-imports": [
         "error",
         {
-          paths: ["fflate", "jsonc-parser"].map((name) => ({
-            name,
-            message:
-              "The installer stays out of what loading preferences reads: import types only.",
-            allowTypeImports: true,
-          })),
-          // However the specifier is spelled: ./core, ./core.ts, ../openvsx/core.
+          paths: INHERITED_RESTRICTED_PATHS,
+          // However the specifier is spelled (./core, ./core.ts, ../openvsx/core), and package subpaths.
           patterns: [
             {
-              group: ["core", "errors", "jsonc", "io", "native-io", "useOpenVsx"].flatMap(
-                (name) => [`**/${name}`, `**/${name}.*`],
-              ),
+              group: [
+                ...[
+                  "core",
+                  "errors",
+                  "jsonc",
+                  "io",
+                  "native-io",
+                  "useOpenVsx",
+                  "OpenVsxSection",
+                ].flatMap((name) => [`**/${name}`, `**/${name}.*`]),
+                ...["fflate", "jsonc-parser"].flatMap((name) => [name, `${name}/**`]),
+              ],
               message:
                 "The installer stays out of what loading preferences reads: import types only.",
               allowTypeImports: true,
