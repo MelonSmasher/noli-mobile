@@ -5,6 +5,8 @@ appId: ${APP_ID}
 - runScript: ../strings.js
 - launchApp:
     clearState: true
+    # iOS keeps the keychain across an uninstall: Mesh's key would outlive its cleared state.
+    clearKeychain: true
     stopApp: true
 - extendedWaitUntil:
     visible: ${output.en.welcome}

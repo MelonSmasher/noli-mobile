@@ -18,7 +18,7 @@ tags:
 - scrollUntilVisible:
     element: "Lists and selection"
 - scrollUntilVisible:
-    element: "Projects"
+    element: "Projects(, .*)?"
 - scrollUntilVisible:
     element: "Buttons"
 - scrollUntilVisible:
@@ -27,7 +27,8 @@ tags:
 - tapOn:
     text: "Forms"
     index: 0
-- assertVisible: "Count"
+- scrollUntilVisible:
+    element: "Count"
 - tapOn: "Feedback"
 - assertVisible: "Feedback and presentation"
 - tapOn: "Brand"
@@ -63,13 +64,13 @@ tags:
 - tapOn:
     text: ${output.t.allowOnce}
     below: "Run the mobile tests"
-- scrollUntilVisible:
-    element: "catalog-command: accept"
 # The stale request (its provider process gone) offers its answers, but can't take one.
 - scrollUntilVisible:
     element:
       text: ${output.t.allowOnce}
       enabled: false
+- scrollUntilVisible:
+    element: "catalog-command: accept"
 - scrollUntilVisible:
     element: "Long segments"
 - scrollUntilVisible:

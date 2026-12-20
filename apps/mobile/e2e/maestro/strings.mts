@@ -4,7 +4,7 @@
  * catalogs so a changed translation changes the flows with it. Writes `strings.js`, which each
  * flow loads with `runScript`; `strings.test.ts` fails when that file is out of date.
  *
- *   node apps/mobile/e2e/maestro/strings.mts
+ *   node apps/mobile/e2e/maestro/strings.mts [--check]
  */
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -29,6 +29,8 @@ export const E2E_STRINGS = {
   settings: "Settings",
   chats: "Chats",
   pulls: "Pulls",
+  // iOS's tab for pull requests (navigation-tabs.ts).
+  prs: "PRs",
   usage: "Usage",
   connections: "Connections",
   general: "General",
@@ -39,6 +41,8 @@ export const E2E_STRINGS = {
   light: "Light",
   dark: "Dark",
   themes: "Themes",
+  systemAppearance: { text: "{mode} appearance", mode: { translate: "System" } },
+  darkAppearance: { text: "{mode} appearance", mode: { translate: "Dark" } },
   relevance: "Relevance",
   labs: "Labs",
   radio: "Radio",
@@ -156,6 +160,14 @@ output.languageName = LANGUAGE_NAMES[lang];
 }
 
 if (import.meta.url === NodeURL.pathToFileURL(process.argv[1] ?? "").href) {
-  NodeFS.writeFileSync(STRINGS_FILE, renderStrings());
-  console.log(`wrote ${NodePath.relative(process.cwd(), STRINGS_FILE)}`);
+  const rendered = renderStrings();
+  if (process.argv.includes("--check")) {
+    if (NodeFS.readFileSync(STRINGS_FILE, "utf8") !== rendered) {
+      console.error("apps/mobile/e2e/maestro/strings.js is out of date: run strings.mts.");
+      process.exit(1);
+    }
+  } else {
+    NodeFS.writeFileSync(STRINGS_FILE, rendered);
+    console.log(`wrote ${NodePath.relative(process.cwd(), STRINGS_FILE)}`);
+  }
 }

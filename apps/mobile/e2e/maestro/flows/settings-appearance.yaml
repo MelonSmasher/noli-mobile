@@ -13,19 +13,20 @@ tags:
     env:
       PAGE: appearance
 - assertVisible: ${output.t.colorScheme}
-- assertVisible:
-    checked: true
-    containsDescendants:
-      - text: ${output.t.system}
-- tapOn: ${output.t.dark}
-- assertVisible:
-    checked: true
-    containsDescendants:
-      - text: ${output.t.dark}
-- assertNotVisible:
-    checked: true
-    containsDescendants:
-      - text: ${output.t.system}
+- assertVisible: ${output.t.systemAppearance}
+- tapOn: ${output.t.darkAppearance}
+# Android reports the cards' radio state as checked; iOS only in its spoken value, which Maestro
+# can't pair with the label.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: ${output.t.darkAppearance}
+          checked: true
+      - assertVisible:
+          text: ${output.t.systemAppearance}
+          checked: false
 - scrollUntilVisible:
     element: ${output.t.themes}
 - scrollUntilVisible:
@@ -34,6 +35,7 @@ tags:
       selected: true
 - scrollUntilVisible:
     element: ${output.t.groveTheme}
+    centerElement: true
 - tapOn: ${output.t.groveTheme}
 - assertVisible:
     text: ${output.t.groveTheme}
@@ -42,5 +44,6 @@ tags:
     text: ${output.t.evergruvTheme}
     selected: false
 - scrollUntilVisible:
+    element: "Open VSX"
+- scrollUntilVisible:
     element: ${output.t.relevance}
-- assertVisible: "Open VSX"

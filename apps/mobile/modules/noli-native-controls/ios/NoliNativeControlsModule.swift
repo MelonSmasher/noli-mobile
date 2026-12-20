@@ -44,6 +44,7 @@ public final class NoliNativeControlsModule: Module {
       Prop("selectedColor") { (view: NoliSidebarTabBarView, value: UIColor) in view.selectedColor = value }
       Prop("showsCompose") { (view: NoliSidebarTabBarView, value: Bool) in view.showsCompose = value }
       Prop("composeLabel") { (view: NoliSidebarTabBarView, value: String) in view.composeLabel = value }
+      Prop("tabLabels") { (view: NoliSidebarTabBarView, value: [String: String]) in view.tabLabels = value }
       Prop("compact") { (view: NoliSidebarTabBarView, value: Bool) in view.compact = value }
       Prop("appearance") { (view: NoliSidebarTabBarView, value: String) in view.appearance = value }
     }

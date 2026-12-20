@@ -16,7 +16,8 @@ const { values: options } = NodeUtil.parseArgs({
   options: {
     app: { type: "string" },
     udid: { type: "string" },
-    "app-id": { type: "string", default: "codes.noli.mobile.dev" },
+    // The development app, or the store app with --production.
+    "app-id": { type: "string" },
     maestro: { type: "string", default: "maestro" },
     out: { type: "string" },
     // The store variants have no component catalog: their flows tagged `development` are skipped.
@@ -31,7 +32,8 @@ if (options.app === undefined || !NodeFS.existsSync(options.app) || options.udid
 }
 const HERE = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const UDID = options.udid;
-const APP_ID = options["app-id"];
+const APP_ID =
+  options["app-id"] ?? (options.production ? "codes.noli.mobile" : "codes.noli.mobile.dev");
 const OUT =
   options.out ?? `/tmp/noli-maestro-ios-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 

@@ -21,6 +21,15 @@ tags:
     timeout: 30000
 - assertVisible: ${output.t.addEnvironment}
 - assertVisible: ${output.t.chats}
-- assertVisible: ${output.t.pulls}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ${output.t.pulls}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: ${output.t.prs}
 - assertVisible: ${output.t.usage}
 - assertVisible: ${output.t.settings}

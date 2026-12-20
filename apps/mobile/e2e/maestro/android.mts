@@ -16,7 +16,8 @@ const { values: options } = NodeUtil.parseArgs({
   options: {
     apk: { type: "string" },
     serial: { type: "string" },
-    "app-id": { type: "string", default: "codes.noli.mobile.dev" },
+    // The development app, or the store app with --production.
+    "app-id": { type: "string" },
     maestro: { type: "string", default: "maestro" },
     out: { type: "string" },
     // The store variants have no component catalog: their flows tagged `development` are skipped.
@@ -34,7 +35,8 @@ if (options.apk === undefined || !NodeFS.existsSync(options.apk) || options.seri
 }
 const HERE = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const SERIAL = options.serial;
-const APP_ID = options["app-id"];
+const APP_ID =
+  options["app-id"] ?? (options.production ? "codes.noli.mobile" : "codes.noli.mobile.dev");
 const OUT =
   options.out ?? `/tmp/noli-maestro-android-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const SDK = process.env.ANDROID_HOME ?? NodePath.join(process.env.HOME ?? "", "Android/Sdk");
