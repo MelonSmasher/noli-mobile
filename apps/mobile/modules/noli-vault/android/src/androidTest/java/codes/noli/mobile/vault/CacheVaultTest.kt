@@ -166,8 +166,9 @@ class CacheVaultTest {
     fun resetErasesNothingWhenTheKeysCannotBeRemoved() {
         seed()
         val keys = store.stored
-        store.failing = true
-        assertThrows<Exception> { vault.reset(directory, "noli-cache.db", "attachments") }
+        store.loadFailing = true
+        store.deleteFailing = true
+        assertThrows<VaultKeyException> { vault.reset(directory, "noli-cache.db", "attachments") }
         assertTrue(keys.contentEquals(store.stored))
         assertTrue(database.exists())
         assertEquals(1, attachments.listFiles()!!.size)
@@ -178,11 +179,15 @@ class CacheVaultTest {
         seed()
         val keys = store.stored
         store.loadFailing = true
-        store.loadCause = java.io.IOException("the wrapped keys could not be read")
-        assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
-        assertTrue(keys.contentEquals(store.stored))
-        assertTrue(database.exists())
-        assertEquals(1, attachments.listFiles()!!.size)
+        val passing =
+            listOf(java.io.IOException("the wrapped keys could not be read"), IllegalStateException("keystore busy"), null)
+        for (cause in passing) {
+            store.loadCause = cause
+            assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
+            assertTrue(keys.contentEquals(store.stored))
+            assertTrue(database.exists())
+            assertEquals(1, attachments.listFiles()!!.size)
+        }
     }
 
     @Test

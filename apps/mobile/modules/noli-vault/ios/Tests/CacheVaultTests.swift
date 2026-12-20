@@ -7,15 +7,12 @@ final class MemoryKeyStore: VaultKeyStoring {
     var stored: Data?
     var locked = false
     var failing = false
-    /// Only `load` fails, unavailable: a key that never loads again.
-    var loadFailing = false
     /// Only `create` fails (load still succeeds), with this error.
     var createFailure: VaultKeyError?
     private(set) var issued: [Data] = []
 
     func load() throws -> Data? {
         try check()
-        if loadFailing { throw VaultKeyError.unavailable }
         if let stored { issued.append(stored) }
         return stored
     }
@@ -162,48 +159,6 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertEqual(try prepare(cold), .unavailable)
         XCTAssertEqual(rowCount() & 0xff, sqliteAuth)
         XCTAssertTrue(FileManager.default.fileExists(atPath: database.path))
-    }
-
-    // MARK: - Reset at the user's request
-
-    func testResetErasesTheKeysAndTheCacheThenStartsEmpty() throws {
-        try seed()
-        store.loadFailing = true
-        try vault.reset(directory: directory, database: "noli-cache.db", attachments: "attachments")
-        store.loadFailing = false
-        XCTAssertNil(store.stored, "the cache keys were kept")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: database.path))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), [])
-        // Nothing left to report: a fresh, empty cache under new keys.
-        XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: nil))
-        XCTAssertNotEqual(rowCount(), 0, "rows of the old cache survived")
-    }
-
-    func testResetErasesNothingWhenTheKeysCannotBeRemoved() throws {
-        try seed()
-        let keys = store.stored
-        store.failing = true
-        XCTAssertThrowsError(
-            try vault.reset(directory: directory, database: "noli-cache.db", attachments: "attachments")
-        )
-        XCTAssertEqual(store.stored, keys)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: database.path))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), ["1.bin"])
-    }
-
-    func testResetErasesNothingWhileTheKeyLoadsOrIsLocked() throws {
-        try seed()
-        let keys = store.stored
-        for locked in [false, true] {
-            store.locked = locked
-            XCTAssertThrowsError(
-                try vault.reset(directory: directory, database: "noli-cache.db", attachments: "attachments")
-            ) { XCTAssertEqual($0 as? VaultFailure, .keyLoads) }
-            store.locked = false
-            XCTAssertEqual(store.stored, keys)
-            XCTAssertTrue(FileManager.default.fileExists(atPath: database.path))
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), ["1.bin"])
-        }
     }
 
     // MARK: - Restore, reinstall and migration

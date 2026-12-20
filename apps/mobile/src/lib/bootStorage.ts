@@ -1,5 +1,5 @@
 import { getCurrentMessages, msg, onCurrentMessagesChange } from "gt-react-native";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
 import { type CacheDiscard, noliVault, VAULT_ERRORS } from "../../modules/noli-vault";
@@ -112,9 +112,10 @@ export function bootStorage(): Promise<void> {
 /**
  * Whether storage stays closed because the vault could not use its key, so a reset erases only
  * what that key already made unreadable. A lock, a failed migration or the 0.1.x wipe isn't that.
+ * Android only: iOS has no Keychain failure known to be permanent (modules/noli-vault).
  */
 export function canResetLocalData(): boolean {
-  return localData.allowed();
+  return Platform.OS === "android" && localData.allowed();
 }
 
 /**
@@ -127,8 +128,10 @@ export function resetLocalData(): Promise<LocalDataReset> {
   return localData.reset({
     resetCache: async () => {
       const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
+      const vault = noliVault();
+      if (Platform.OS !== "android" || vault.resetCache === undefined) return false;
       try {
-        await noliVault().resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+        await vault.resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
         return true;
       } catch (cause) {
         if ((cause as { code?: unknown } | null)?.code === VAULT_ERRORS.readable) return false;

@@ -63,43 +63,6 @@ final class CacheVault: @unchecked Sendable {
         }
     }
 
-    /// Erases the cache because the user asked to, after it stayed closed on
-    /// its key. Only while the key fails to load (not locked): otherwise the
-    /// cache is still readable and this throws `keyLoads` with nothing erased.
-    /// Then the keys (a failing Keychain erases nothing and throws), the
-    /// database and the attachment files. Nothing else is touched.
-    func reset(directory: URL, database name: String, attachments folder: String) throws {
-        try lock.withLock {
-            guard Self.isPlainName(name), Self.isPlainName(folder), directory.isFileURL else {
-                throw VaultFailure.invalidPath
-            }
-            guard !keyLoads() else { throw VaultFailure.keyLoads }
-            _ = refuse(.unavailable)
-            do {
-                try keyStore.delete()
-            } catch {
-                throw VaultFailure.storage
-            }
-            try Self.erase(
-                database: directory.appendingPathComponent(name, isDirectory: false),
-                attachments: directory.appendingPathComponent(folder, isDirectory: true)
-            )
-        }
-    }
-
-    /// Whether the stored key loads, or may once the device unlocks: a reset
-    /// would then erase what is still readable. Only a failing keystore is not.
-    private func keyLoads() -> Bool {
-        do {
-            if var keys = try keyStore.load() { keys.resetBytes(in: 0..<keys.count) }
-            return true
-        } catch VaultKeyError.unavailable {
-            return false
-        } catch {
-            return true
-        }
-    }
-
     func sealedWrite(name: String, bytes: Data, append: Bool) throws {
         let (url, key) = try sealedTarget(name)
         try SealedFile.write(url, bytes, append: append, key: key)
@@ -284,6 +247,4 @@ enum VaultFailure: Error {
     case invalidPath
     case notReady
     case storage
-    /// A reset was refused: the key still loads, so the cache is readable.
-    case keyLoads
 }

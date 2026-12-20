@@ -153,7 +153,7 @@ class CacheVault(
             keyStore.load()?.fill(0)
             true
         } catch (error: VaultKeyException) {
-            error.locked || mayLoadLater(error)
+            error.locked || !keyNeverLoads(error)
         }
 
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.

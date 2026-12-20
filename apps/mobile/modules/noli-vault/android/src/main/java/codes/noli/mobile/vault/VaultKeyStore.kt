@@ -9,6 +9,7 @@ import android.security.keystore.UserNotAuthenticatedException
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.IOException
+import java.security.UnrecoverableKeyException
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
@@ -206,16 +207,20 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
 }
 
 /**
- * Whether a key that failed to load may load later: a failure Android calls transient (API 33+), or
- * reading the wrapped keys failed. A reset of the cache is refused then, since nothing is lost yet.
+ * Whether a key that failed to load will not load again (issue #76), so a reset erases only what is
+ * already unreadable: the Keystore refusing the key (`getKey`'s UnrecoverableKeyException) with no
+ * transient or authentication code. Anything else, unknown failures and file errors included, may
+ * pass, and a reset is refused.
  */
-internal fun mayLoadLater(error: Throwable): Boolean {
+internal fun keyNeverLoads(error: Throwable): Boolean {
     val chain = generateSequence(error) { it.cause }.toList()
-    if (chain.any { it is IOException }) return true
+    if (chain.any { it is IOException }) return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let { return it.isTransientFailure }
+        chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let {
+            return !it.isTransientFailure && !it.requiresUserAuthentication()
+        }
     }
-    return false
+    return chain.any { it is UnrecoverableKeyException }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

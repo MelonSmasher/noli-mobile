@@ -28,22 +28,6 @@ public final class NoliVaultModule: Module {
             return Self.encode(outcome)
         }
 
-        /// Erases the cache in `directory` (a file URL) at the user's request: its
-        /// keys, then the database and attachment files. Rejects with nothing erased
-        /// while the key still loads (ERR_CACHE_READABLE) or can't be removed.
-        AsyncFunction("resetCache") { (directory: String, database: String, attachments: String) throws in
-            guard let url = URL(string: directory), url.isFileURL else { throw InvalidVaultPathException(directory) }
-            do {
-                try CacheVault.shared.reset(directory: url, database: database, attachments: attachments)
-            } catch VaultFailure.invalidPath {
-                throw InvalidVaultPathException("\(database), \(attachments)")
-            } catch VaultFailure.keyLoads {
-                throw CacheReadableException()
-            } catch {
-                throw CacheResetException()
-            }
-        }
-
         /// Seals `bytes` into the attachment file `name`, replacing it unless `append`.
         AsyncFunction("sealedWrite") { (name: String, bytes: Data, append: Bool) throws in
             do {
@@ -108,18 +92,6 @@ public final class NoliVaultModule: Module {
         default: return SealedFileIOException(name)
         }
     }
-}
-
-/// ERR_CACHE_READABLE: a reset was refused, since the cache's key still loads.
-final class CacheReadableException: Exception {
-    override var code: String { "ERR_CACHE_READABLE" }
-    override var reason: String { "The cache is still readable, so it was not reset." }
-}
-
-/// ERR_CACHE_RESET: the cache's keys or files could not be erased.
-final class CacheResetException: Exception {
-    override var code: String { "ERR_CACHE_RESET" }
-    override var reason: String { "The cache could not be reset." }
 }
 
 /// ERR_CACHE_NOT_READY: the cache is locked, unavailable or not prepared.

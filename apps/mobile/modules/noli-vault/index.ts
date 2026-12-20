@@ -25,12 +25,11 @@ export interface NoliVaultModule {
    */
   prepareCache(directory: string, database: string, attachments: string): Promise<CacheState>;
   /**
-   * Erases the cache in `directory` at the user's request, after it stayed closed on its key: the
-   * keys, then the database and attachment files. Rejects with nothing erased while the key still
-   * loads (`ERR_CACHE_READABLE`) or can't be removed (`ERR_CACHE_RESET`, also when a file can't
-   * be). The next `prepareCache` starts empty.
+   * Android only (#76): erases the keys, database and attachment files at the user's request. It
+   * erases nothing unless the Keystore refuses the key for good (else `ERR_CACHE_READABLE`), and
+   * rejects with `ERR_CACHE_RESET` if the keys or a file can't be removed.
    */
-  resetCache(directory: string, database: string, attachments: string): Promise<void>;
+  resetCache?(directory: string, database: string, attachments: string): Promise<void>;
   /** Seals `bytes` into the attachment file `name`, replacing it unless `append`. */
   sealedWrite(name: string, bytes: Uint8Array, append: boolean): Promise<void>;
   /** The plaintext of the attachment file `name`. */

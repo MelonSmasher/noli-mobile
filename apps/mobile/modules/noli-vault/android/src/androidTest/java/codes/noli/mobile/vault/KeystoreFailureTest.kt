@@ -55,11 +55,13 @@ class KeystoreFailureTest {
     }
 
     @Test
-    fun aResetWaitsOutFailuresThatMayPass() {
-        // Reading the wrapped keys failed: the key may load later, so nothing is erased.
-        assertEquals(true, mayLoadLater(VaultKeyException(locked = false, "io", java.io.IOException("read"))))
-        // The bare wrapper below API 33 (issue #76): the key may never load again.
+    fun aResetIsAllowedOnlyForAKeyTheKeystoreRefuses() {
+        // getKey's wrapper with no Keystore code (issue #76): the key will not load again.
         val bare = UnrecoverableKeyException("Failed to obtain information about key")
-        assertEquals(false, mayLoadLater(VaultKeyException(locked = false, "x", bare)))
+        assertEquals(true, keyNeverLoads(VaultKeyException(locked = false, "x", bare)))
+        // Reading the wrapped keys failed, or an unknown failure: it may pass, so nothing is erased.
+        assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "io", java.io.IOException("read"))))
+        assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "busy", IllegalStateException("keystore busy"))))
+        assertEquals(false, keyNeverLoads(VaultKeyException(locked = false, "no cause")))
     }
 }

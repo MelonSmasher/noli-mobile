@@ -11,8 +11,11 @@ class MemoryKeyStore : VaultKeyStore {
     /** Only [load] fails, unavailable: a key that never loads again. */
     var loadFailing = false
 
-    /** What a failing [load] was caused by, if anything. */
-    var loadCause: Throwable? = null
+    /** What a failing [load] was caused by: by default the Keystore refusing the key (issue #76). */
+    var loadCause: Throwable? = java.security.UnrecoverableKeyException("Failed to obtain information about key")
+
+    /** Only [delete] fails, unavailable. */
+    var deleteFailing = false
 
     /** Only [create] fails (load still succeeds): locked when true, unavailable when false. */
     var createFailure: Boolean? = null
@@ -35,6 +38,7 @@ class MemoryKeyStore : VaultKeyStore {
 
     override fun delete() {
         check()
+        if (deleteFailing) throw VaultKeyException(locked = false, "delete failed")
         stored = null
     }
 
