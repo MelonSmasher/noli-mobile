@@ -112,10 +112,13 @@ export function pickerList(status: NodeStatus): PickerList {
     const peer = status.peers.find((candidate) => candidate.instance_id === server.instance_id);
     return { instanceId: server.instance_id, name: server.name, online: peer?.online ?? null };
   });
-  // Each candidate on its own: whether the paired key still answers proves nothing about it.
+  // Each candidate on its own: whether the paired key still answers proves nothing about it. The
+  // same tailnet device is the stronger match, so it is looked for first.
   const matchOf = (peer: MeshPeer) =>
-    status.servers.find((server) => server.peer_id === peer.peer_id || server.name === peer.name)
-      ?.name ?? null;
+    (
+      status.servers.find((server) => server.peer_id === peer.peer_id) ??
+      status.servers.find((server) => server.name === peer.name)
+    )?.name ?? null;
   const discovered = status.peers
     .filter(
       (peer) =>

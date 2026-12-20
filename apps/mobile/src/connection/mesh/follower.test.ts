@@ -3518,6 +3518,33 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect(
+    "forgets a mixed batch whole: one binding registered, one the launch could not install",
+    () => {
+      let skipping = true;
+      const cleaned = new Set<EnvironmentId>();
+      return run(
+        fake({ cleaned, skipsInstall: (environmentId) => skipping && environmentId === envB }),
+        {
+          machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+          retired: [{ instanceId: A, environmentId: envB, label: "Studio" }],
+        },
+        ({ follower, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            skipping = false;
+            yield* follower.resetIdentity([
+              { instanceId: A, environmentId: envA },
+              { instanceId: A, environmentId: envB },
+            ]);
+            // Neither is removed before it is marked, so both leave the record, data and all.
+            expect(current()).toEqual({ machines: [], retired: [] });
+            expect([...cleaned].sort()).toEqual([envA, envB].sort());
+          }),
+      );
+    },
+  );
+
   it.effect("keeps every machine when the identity reset fails, and follows them again", () =>
     run(fake({ resetFails: "key_locked" }), stored(), ({ follower, changes, stored: current }) =>
       Effect.gen(function* () {

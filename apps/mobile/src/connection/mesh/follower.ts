@@ -577,17 +577,32 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     ];
   });
 
+  /** The snapshot with one machine's verdict left out. */
+  const snapshotWithoutVerdict = Effect.fnUntraced(function* (instanceId: string) {
+    const current = yield* Ref.get(document);
+    const all = yield* Ref.get(routes);
+    return [
+      ...current.machines.map((machine) => {
+        const route = all.get(machine.instanceId) ?? EMPTY_ROUTE;
+        return machineRegistration(
+          machine,
+          machine.instanceId === instanceId ? { ...route, verdict: null } : route,
+        );
+      }),
+      ...current.retired.map(retiredRegistration),
+    ];
+  });
+
   /**
    * Applies the whole snapshot: every stored machine and retired binding, nothing else. Never cut
    * short once begun: a removal the registry has started deletes the entry before the data.
    */
-  const apply = applyLock.withPermits(1)(
-    Effect.gen(function* () {
-      yield* registry.reconcilePlatform(yield* snapshotOf());
-      for (const environmentId of pendingOff) yield* switchOffInRegistry(environmentId);
-      yield* settleRemovals;
-    }).pipe(Effect.uninterruptible),
-  );
+  const applyHeld = Effect.gen(function* () {
+    yield* registry.reconcilePlatform(yield* snapshotOf());
+    for (const environmentId of pendingOff) yield* switchOffInRegistry(environmentId);
+    yield* settleRemovals;
+  });
+  const apply = applyLock.withPermits(1)(applyHeld.pipe(Effect.uninterruptible));
 
   /**
    * A removal that has gone through (or an environment a machine holds again) leaves the stored
@@ -855,17 +870,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Suspended and refusing, in one step, before the verdict: never connectable while its
     // listener refuses, and still suspended if the verdict is cleared later.
     yield* stopForwarding(machine);
-    yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
-    // A verdict the connection reached itself outlives the registration's, so the machine's own
-    // answer would not show: it goes first, under the apply lock. The entry is suspended already.
+    // In one hold of the apply lock: a verdict the connection reached itself outlives a
+    // registration's, and the registry skips a snapshot it has applied, so the old one is cleared
+    // and a snapshot without the verdict applied before the machine's. The entry is suspended.
     yield* applyLock.withPermits(1)(
       Effect.gen(function* () {
         const entry = (yield* SubscriptionRef.get(registry.entries)).get(machine.environmentId);
-        if (entry?.unsupportedReason === undefined) return;
-        yield* registry.setCompatibility(machine.environmentId, null).pipe(Effect.ignore);
-      }),
+        if (entry?.unsupportedReason !== undefined) {
+          yield* registry.setCompatibility(machine.environmentId, null).pipe(Effect.ignore);
+          yield* registry.reconcilePlatform(yield* snapshotWithoutVerdict(machine.instanceId));
+        }
+        yield* setRoute(machine.instanceId, (route) => ({ ...route, verdict }));
+        yield* applyHeld;
+      }).pipe(Effect.uninterruptible),
     );
-    yield* apply;
     // An install the registry could not finish is tried again apart, without asking the machine.
     if (!(yield* installed(machine))) yield* Effect.forkIn(installVerdict(machine), scope);
     // Recorded here, while the turn is still under way: a lost guard in between restarts nothing.
@@ -1637,20 +1655,19 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       Effect.gen(function* () {
         const next = yield* saveDocument(transform);
         const binding = forgettingOf(next).find((other) => other.environmentId === environmentId);
-        if (binding === undefined) return next;
+        if (binding === undefined) return false;
         if (!(yield* registered(environmentId))) {
           yield* registry.reconcilePlatform(yield* snapshotOf([binding]));
         }
-        if (yield* registered(environmentId)) removing.add(environmentId);
-        return next;
+        const begun = yield* registered(environmentId);
+        if (begun) removing.add(environmentId);
+        return begun;
       }).pipe(Effect.uninterruptible),
     );
 
   /** A removal `markedRemoved` listed but could not register goes through only at a later try. */
-  const removalBegun = (environmentId: EnvironmentId) =>
-    removing.has(environmentId)
-      ? Effect.void
-      : Effect.fail(new PlatformEnvironmentRemovalError({ environmentId }));
+  const removalBegun = (begun: boolean, environmentId: EnvironmentId) =>
+    begun ? Effect.void : Effect.fail(new PlatformEnvironmentRemovalError({ environmentId }));
 
   /**
    * Applies the snapshot until the registry has let the environment go: its removal is best
@@ -1711,7 +1728,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           // Reserved as it leaves the machines, in the same save: no other machine claims it,
           // with its data, until the registry has let it go, even across a kill. Marked under the
           // apply lock, so no snapshot removes it unmarked.
-          yield* markedRemoved(environmentId, (current) =>
+          const begun = yield* markedRemoved(environmentId, (current) =>
             withForgetting(
               {
                 ...current,
@@ -1731,7 +1748,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           );
           yield* startsClean(machine.instanceId);
           pendingOff.delete(environmentId);
-          yield* removalBegun(environmentId);
+          yield* removalBegun(begun, environmentId);
           yield* applyRemoved(environmentId);
         }),
       );
@@ -1785,12 +1802,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         [...forgettingOf(latest).filter((other) => other.environmentId !== environmentId), binding],
       );
     }).pipe(
-      Effect.andThen(
-        Effect.suspend(() =>
-          removed
-            ? removalBegun(environmentId).pipe(Effect.andThen(applyRemoved(environmentId)))
-            : Effect.void,
-        ),
+      Effect.flatMap((begun) =>
+        removed
+          ? removalBegun(begun, environmentId).pipe(Effect.andThen(applyRemoved(environmentId)))
+          : Effect.void,
       ),
       Effect.uninterruptible,
     );
@@ -2171,6 +2186,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     chosen: (binding: RetiredBinding | StoredMachine) => boolean,
   ) {
     let moved: ReadonlyArray<RetiredBinding> = [];
+    const begun = new Set<EnvironmentId>();
     yield* applyLock.withPermits(1)(
       Effect.gen(function* () {
         yield* saveDocument((latest) => {
@@ -2185,14 +2201,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             [...forgettingOf(latest), ...moved],
           );
         });
-        // As `markedRemoved`: one the registry does not hold is registered first, suspended.
-        const unheld: RetiredBinding[] = [];
+        // As `markedRemoved`: those the registry does not hold are registered first, suspended,
+        // in a snapshot that keeps every one moved, so none is removed before it is marked.
+        let unheld = false;
+        for (const binding of moved) unheld ||= !(yield* registered(binding.environmentId));
+        if (unheld) yield* registry.reconcilePlatform(yield* snapshotOf(moved));
         for (const binding of moved) {
-          if (!(yield* registered(binding.environmentId))) unheld.push(binding);
-        }
-        if (unheld.length > 0) yield* registry.reconcilePlatform(yield* snapshotOf(unheld));
-        for (const binding of moved) {
-          if (yield* registered(binding.environmentId)) removing.add(binding.environmentId);
+          if (!(yield* registered(binding.environmentId))) continue;
+          removing.add(binding.environmentId);
+          begun.add(binding.environmentId);
         }
       }).pipe(Effect.uninterruptible),
     );
@@ -2200,11 +2217,12 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* startsClean(binding.instanceId);
       pendingOff.delete(binding.environmentId);
     }
-    const unbegun = moved.filter((binding) => !removing.has(binding.environmentId));
     for (const binding of moved) {
-      if (!unbegun.includes(binding)) yield* applyRemoved(binding.environmentId);
+      if (begun.has(binding.environmentId)) yield* applyRemoved(binding.environmentId);
     }
-    for (const binding of unbegun) yield* removalBegun(binding.environmentId);
+    for (const binding of moved) {
+      yield* removalBegun(begun.has(binding.environmentId), binding.environmentId);
+    }
   });
 
   const storedBindings = Ref.get(document).pipe(
