@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 
-import { NoliMesh } from "../../../modules/noli-mesh";
+import { useMeshStatus } from "../../../modules/noli-mesh";
 import { environmentCatalog } from "../../connection/catalog";
 import {
   forgettingBindingsAtom,
@@ -10,16 +10,17 @@ import {
 import { meshMachines } from "./machine-list";
 
 /**
- * How many machines Settings' Machines list shows, by the same rules. The node's status is its last
- * snapshot, read and not followed: the follower keeps it current, and Settings opens nothing.
+ * How many machines Settings' Machines list shows, by the same rules. Following the node's status
+ * opens nothing: it shares the status stream the follower already reads.
  */
 export function usePairedMachineCount(): number {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const stored = useAtomValue(storedMachinesAtom);
   const pending = useAtomValue(pendingMachinesAtom);
   const forgetting = useAtomValue(forgettingBindingsAtom);
+  const status = useMeshStatus()?.status ?? null;
   return meshMachines({
-    status: NoliMesh.latest()?.status ?? null,
+    status,
     entries: catalog.entries,
     stored,
     pending,

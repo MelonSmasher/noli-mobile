@@ -4408,12 +4408,15 @@ describe("the Mesh route follower", () => {
   );
 
   it.effect("follows the node's own word after a switch that took and still failed", () =>
-    run(fake({ switchTakesThenFails: true, nodeOff: true }), stored(), ({ follower, changes }) =>
+    run(fake({ switchTakesThenFails: true }), stored(), ({ follower, driver, changes }) =>
       Effect.gen(function* () {
         yield* until(changes, `resume ${envA}`);
-        // Off took, though the call failed: every machine stops.
+        // Off took, though the call failed: every machine stays stopped, however long.
         yield* follower.turnOff.pipe(Effect.flip);
-        yield* until(changes, `suspend ${envA}`);
+        const off = driver.calls.length;
+        yield* TestClock.adjust("2 minutes");
+        expect(driver.forwarding.has(A)).toBe(false);
+        expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
         // On took, though the call failed: every machine is followed again.
         yield* follower.turnOn.pipe(Effect.flip);
         yield* until(changes, `resume ${envA}`);
@@ -4434,6 +4437,24 @@ describe("the Mesh route follower", () => {
           // On failed: nothing changes, and A still forwards.
           yield* follower.turnOn.pipe(Effect.flip);
           expect(driver.forwarding.has(A)).toBe(true);
+        }),
+    ),
+  );
+
+  it.effect("leaves Mesh off when turning it off again fails and the node cannot say", () =>
+    run(
+      fake({ disconnectFails: true, enabledUnreadable: true }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          // Turned off before this launch, as its first status says.
+          driver.emitPaired([{ instanceId: A, name: "studio" }], false);
+          yield* until(changes, `suspend ${envA}`);
+          const off = driver.calls.length;
+          yield* follower.turnOff.pipe(Effect.flip);
+          yield* TestClock.adjust("2 minutes");
+          expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
         }),
     ),
   );

@@ -133,7 +133,7 @@ export function useRemoteConnections() {
     const machine = environment.environmentLabel;
     void confirmForgetMachine({ environmentId, label: machine }, async () => {
       const result = await controller.removeEnvironment(environmentId);
-      // A failure is reported by the command; only an outcome that deleted nothing is said here.
+      // A failure is logged by the command; only an outcome that deleted nothing is said here.
       if (result._tag !== "Success") return;
       const outcome = result.value;
       const notice =

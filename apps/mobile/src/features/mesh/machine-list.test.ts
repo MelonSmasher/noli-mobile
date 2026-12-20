@@ -9,7 +9,13 @@ import { describe, expect, it } from "vite-plus/test";
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
 import type { StoredMachine } from "../../connection/mesh/machines-document";
-import { canHandOver, machineDescription, meshMachines, ownEntry } from "./machine-list";
+import {
+  canHandOver,
+  machineDescription,
+  meshBindingOf,
+  meshMachines,
+  ownEntry,
+} from "./machine-list";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -212,6 +218,32 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.retired).toEqual([
       { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
     ]);
+  });
+
+  it("lists a machine paired again while its old data is still deleted, as waiting", () => {
+    const list = meshMachines({
+      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+      entries: new Map(),
+      stored: [],
+      pending: new Map([[A, { instanceId: A, name: "studio", reason: "waiting" as const }]]),
+      forgetting: [removing(A, envA)],
+    });
+    expect(list.machines.map((row) => [row.instanceId, row.state.kind])).toEqual([[A, "waiting"]]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+    ]);
+  });
+
+  it("reads the Mesh binding a catalog connection names", () => {
+    expect(meshBindingOf(entry(envA, `mesh:${A}`, "Studio"), envA)).toEqual({
+      kind: "machine",
+      instanceId: A,
+    });
+    expect(meshBindingOf(entry(envA, `mesh-retired:${A}:${envA}`, "Studio"), envA)).toEqual({
+      kind: "retired",
+      instanceId: A,
+    });
+    expect(meshBindingOf(entry(envA, "desktop-local", "Studio"), envA)).toBeNull();
   });
 
   it("lists a removal only the follower knows of, so it can be tried again", () => {

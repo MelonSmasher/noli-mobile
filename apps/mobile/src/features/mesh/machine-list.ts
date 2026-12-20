@@ -197,8 +197,11 @@ export function meshMachines(input: {
     ...[...servers.values()].map((server) => [server.instance_id, server.name] as const),
   ]);
   for (const [instanceId, name] of unregistered) {
-    // One being deleted, which Mesh Core may still pair, is listed only as that deletion.
-    if (rows.has(instanceId) || deleting.has(instanceId)) continue;
+    // One being deleted, which Mesh Core may still pair, is listed only as that deletion; one the
+    // follower has heard from since (paired again, waiting for that deletion) is listed too.
+    if (rows.has(instanceId) || (deleting.has(instanceId) && !input.pending.has(instanceId))) {
+      continue;
+    }
     const pending = input.pending.get(instanceId);
     rows.set(instanceId, {
       instanceId,

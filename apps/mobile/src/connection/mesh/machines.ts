@@ -246,8 +246,8 @@ export const serverUpdateAtom = (
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 
-// The follower's published state below is kept once read, as the catalog is: a list that mounts
-// again must not show empty (a stored machine as "Setting up") until the stream delivers.
+// The follower's published state below is kept once read: a list that mounts again must not show
+// empty (a stored machine as "Setting up") until the stream delivers.
 
 const pendingMachinesResultAtom = connectionAtomRuntime
   .atom(

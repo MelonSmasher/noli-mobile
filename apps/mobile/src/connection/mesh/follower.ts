@@ -2503,15 +2503,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   const turnOff: MeshFollower["turnOff"] = Effect.gen(function* () {
+    const wasOff = yield* Ref.get(off);
     offFromStatus = false;
-    yield* Ref.set(off, true);
     // Each turn under way stops its machine as it ends; the rest are stopped here.
-    yield* loopLock.withPermits(1)(FiberMap.clear(loops));
-    for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
+    yield* stopAll;
     // A node found closed is opened and turned off, or it would come back on when it next opens.
-    // Not turned off, unless the node says it is: followed again.
+    // Not turned off, unless the node says it is: as it was before (followed again, if it was on).
     yield* callOpen(() => native.disconnect()).pipe(
-      Effect.onError(() => asNodeSays(Ref.set(off, false).pipe(Effect.andThen(followAll)))),
+      Effect.onError(() =>
+        asNodeSays(wasOff ? Effect.void : Ref.set(off, false).pipe(Effect.andThen(followAll))),
+      ),
     );
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));
 

@@ -43,6 +43,27 @@ describe("the stored Mesh machines, as kept", () => {
     }),
   );
 
+  it.effect("reads back whole what it saved, every optional field included", () =>
+    Effect.gen(function* () {
+      const { values, store } = storeOver({});
+      const full = {
+        machines: [{ ...studio, enabled: false, forgetting: true as const }],
+        retired: [
+          { instanceId: "b", environmentId: "environment-b", label: "Old", enabled: false },
+        ],
+        forgetting: [{ instanceId: "c", environmentId: "environment-c", label: "Gone" }],
+        resetting: {
+          identity: "phone",
+          bindings: [{ instanceId: "a", environmentId: "environment-a" }],
+        },
+      };
+      yield* (yield* store).update(() => full as never);
+      const again = storeOver({ [MESH_MACHINES_KEY]: values.get(MESH_MACHINES_KEY) ?? "" });
+      expect(yield* (yield* again.store).read).toEqual(full);
+      expect(again.values.has(UNREADABLE_MESH_MACHINES_KEY)).toBe(false);
+    }),
+  );
+
   it.effect("sets nothing aside when the record reads whole", () =>
     Effect.gen(function* () {
       const raw = JSON.stringify({ machines: [studio], retired: [] });
