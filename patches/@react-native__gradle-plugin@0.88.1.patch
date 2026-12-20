@@ -79,10 +79,14 @@ index 39a1e490d4aa6ef6fdd0ef8806a2004668d7c248..d12be67932dc6bd49f258009348ca6b2
    compilerOptions {
      apiVersion.set(KotlinVersion.KOTLIN_2_0)
 diff --git a/settings.gradle.kts b/settings.gradle.kts
-index 14f1e9c2063ef10ca3f2ecbb2336b8a4aacfcc9c..74834849f556d5ce1f94e7154b5fd38161ac255a 100644
+index 14f1e9c2063ef10ca3f2ecbb2336b8a4aacfcc9c..455b965bee67f0ae657ccb3decb8e19a1d7a090e 100644
 --- a/settings.gradle.kts
 +++ b/settings.gradle.kts
-@@ -13,8 +13,6 @@ pluginManagement {
+@@ -9,12 +9,9 @@ pluginManagement {
+   repositories {
+     mavenCentral()
+     google()
+-    gradlePluginPortal()
    }
  }
  

@@ -90,12 +90,23 @@ jobs:
       # Gradle's caches, the NDK and React Native's native builds outgrow the runner's free disk.
       - name: Free runner disk space
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost ${AGENT_TOOLSDIRECTORY:+"$AGENT_TOOLSDIRECTORY/CodeQL"}
+      # JDK 21 runs Gradle; React Native compiles every Kotlin module with a JDK 17 toolchain, which
+      # Gradle is pointed at below rather than left to whatever the runner image ships.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: |
+            17
+            21
           cache: gradle
           cache-dependency-path: pnpm-lock.yaml
+      - name: Gradle's JDKs
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64"
+            echo "org.gradle.java.installations.auto-download=false"
+          } >> ~/.gradle/gradle.properties
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -131,6 +142,10 @@ jobs:
         run: |
           echo "0.0.0.0 plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
           echo ":: plugins.gradle.org plugins-artifacts.gradle.org" | sudo tee -a /etc/hosts
+          if curl -fsS --max-time 10 -o /dev/null https://plugins.gradle.org/m2/; then
+            echo "Gradle's plugin portal is still reachable"
+            exit 1
+          fi
       # A repository now and then refuses a runner with no Gradle cache (a branch's first run),
       # which failed whole builds; the build's plugins are resolved first, with retries.
       - name: Resolve Gradle's plugins

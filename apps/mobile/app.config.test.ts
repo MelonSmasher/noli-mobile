@@ -197,6 +197,9 @@ it("resolves Gradle's settings plugins from Google and Maven Central, never the 
   expect(() => withPluginRepositories(`// header\n${template}`)).toThrow(
     "no longer matches the Expo template",
   );
+  // Repositories declared elsewhere in the file are not the plugin block's.
+  const later = `${template}\ndependencyResolutionManagement {\n  repositories {\n  }\n}\n`;
+  expect(withPluginRepositories(later).endsWith("repositories {\n  }\n}\n")).toBe(true);
 });
 
 it("blocks the Android permissions only libraries ask for", async () => {

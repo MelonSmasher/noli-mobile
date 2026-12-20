@@ -84,3 +84,10 @@ it("lists every native test suite nothing runs as a manual gate", () => {
     }
   }
 });
+
+it("blocks Gradle's plugin portal before the Android build first runs Gradle", () => {
+  const workflow = NodeFS.readFileSync(CI, "utf8");
+  const block = workflow.indexOf("- name: Block Gradle's plugin portal");
+  expect(block).toBeGreaterThan(-1);
+  expect(block).toBeLessThan(workflow.indexOf("./gradlew"));
+});

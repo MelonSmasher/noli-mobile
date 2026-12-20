@@ -10,7 +10,7 @@ const REPOSITORIES = `  repositories {
   }
   resolutionStrategy {
     eachPlugin {
-      if (requested.id.id == "com.diffplug.spotless") {
+      if (requested.id.id == "com.diffplug.spotless" && requested.version != null) {
         useModule("com.diffplug.spotless:spotless-plugin-gradle:\${requested.version}")
       }
     }
@@ -24,12 +24,22 @@ const REPOSITORIES = `  repositories {
  * @param {string} settings The generated android/settings.gradle.
  * @returns {string}
  */
+/** The `pluginManagement { … }` block a settings file opens with, its braces balanced. */
+function pluginManagementBlock(settings) {
+  let depth = 0;
+  for (let index = OPENING.length - 2; index < settings.length; index += 1) {
+    if (settings[index] === "{") depth += 1;
+    else if (settings[index] === "}" && --depth === 0) return settings.slice(0, index + 1);
+  }
+  return settings;
+}
+
 function withPluginRepositories(settings) {
   // A prebuild without --clean runs this over a project it already changed.
-  if (settings.includes(`${OPENING}${REPOSITORIES}`)) return settings;
+  if (settings.startsWith(`${OPENING}${REPOSITORIES}`)) return settings;
   if (
     !settings.startsWith(OPENING) ||
-    /pluginManagement\s*\{[^]*?(?:repositories|resolutionStrategy)\s*\{/.test(settings)
+    /(?:repositories|resolutionStrategy)\s*\{/.test(pluginManagementBlock(settings))
   ) {
     throw new Error(
       "withGradlePluginRepositories: android/settings.gradle no longer matches the Expo template; update the plugin.",
