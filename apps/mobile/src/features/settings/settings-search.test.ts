@@ -51,6 +51,11 @@ describe("filterSettingsSections", () => {
     { query: "vibration", expected: [["Interface", ["Chat"]]] },
     { query: "haptics", expected: [["Interface", ["Chat"]]] },
     { query: "read aloud", expected: [["Interface", ["Voice"]]] },
+    // The Providers page holds Automatic selection and Prewalk.
+    { query: "auto effort", expected: [["Server settings", ["Provider accounts"]]] },
+    { query: "auto for new threads", expected: [["Server settings", ["Provider accounts"]]] },
+    { query: "prewalk", expected: [["Server settings", ["Provider accounts"]]] },
+    { query: "implement on", expected: [["Server settings", ["Provider accounts"]]] },
     {
       query: "server settings",
       expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],

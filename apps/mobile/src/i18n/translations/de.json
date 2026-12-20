@@ -12665,5 +12665,15 @@
   "daf81eb83d3cd3db": "Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und wähle unter „Ein Handy koppeln“ die Option „Code anzeigen“. Der Code wählt nur den Rechner aus: Du vergleichst trotzdem die Emoji, und der Rechner genehmigt dieses Handy.",
   "e1e5d6850e7c8e98": "Das ist kein Noli-Kopplungscode. Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und zeige den Code unter „Ein Handy koppeln“ an.",
   "b33b6ee36f00a7b7": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Handy erlaubt, ihn zu erreichen.",
-  "c691e323bc18d000": "Handy verloren? Widerrufe es auf jedem Rechner unter Noli › Einstellungen › Umgebungen › Noli Mesh und entferne es dann in der Tailscale-Admin-Konsole. Ein Handy, das offline ist, kann von hier aus nicht gelöscht werden."
+  "c691e323bc18d000": "Handy verloren? Widerrufe es auf jedem Rechner unter Noli › Einstellungen › Umgebungen › Noli Mesh und entferne es dann in der Tailscale-Admin-Konsole. Ein Handy, das offline ist, kann von hier aus nicht gelöscht werden.",
+  "177f6aed9d1a6e1f": "„Zuerst planen“ wurde nicht bestätigt, daher läuft dieser Turn weiter. Der Plan ist vielleicht trotzdem in der Warteschlange.",
+  "1da1a979da47466f": "„Zuerst planen“ ist in der Warteschlange, aber dieser Turn konnte nicht gestoppt werden. Der Plan läuft danach.",
+  "915007daf5e77657": "automatische auswahl",
+  "c58deb995721a707": "auto-aufwand",
+  "802a40081ee472f3": "höchster automatischer aufwand",
+  "4ab9ec65cb0a19f1": "auto für neue threads",
+  "51db79fc9b7da78f": "automatischer prewalk",
+  "da111477a25b7396": "zuerst planen",
+  "a3ea4b616efe92a7": "planen mit",
+  "b5a143f0e5c3bd45": "umsetzen mit"
 }

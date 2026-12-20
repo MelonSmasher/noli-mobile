@@ -12497,5 +12497,15 @@
   "daf81eb83d3cd3db": "On the machine, open Settings › Environments › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this phone.",
   "e1e5d6850e7c8e98": "That isn't a Noli pairing code. On the machine, open Settings › Environments › Noli Mesh and show the code under Pair a phone.",
   "b33b6ee36f00a7b7": "None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Environments › Noli Mesh. Check too that your tailnet lets this phone reach it.",
-  "c691e323bc18d000": "Lost this phone? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here."
+  "c691e323bc18d000": "Lost this phone? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here.",
+  "177f6aed9d1a6e1f": "Plan first wasn't confirmed, so this turn keeps running. The plan may still be queued.",
+  "1da1a979da47466f": "Plan first is queued, but this turn couldn't be stopped. The plan runs after it.",
+  "915007daf5e77657": "automatic selection",
+  "c58deb995721a707": "auto effort",
+  "802a40081ee472f3": "highest automatic effort",
+  "4ab9ec65cb0a19f1": "auto for new threads",
+  "51db79fc9b7da78f": "automatic prewalk",
+  "da111477a25b7396": "plan first",
+  "a3ea4b616efe92a7": "plan on",
+  "b5a143f0e5c3bd45": "implement on"
 }

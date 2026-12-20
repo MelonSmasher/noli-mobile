@@ -12650,5 +12650,15 @@
   "daf81eb83d3cd3db": "En la máquina, abre Ajustes › Entornos › Noli Mesh y elige Mostrar código en Emparejar un teléfono. El código solo identifica la máquina: igualmente debes comparar los emoji, y la máquina aprueba este teléfono.",
   "e1e5d6850e7c8e98": "Ese no es un código de emparejamiento de Noli. En la máquina, abre Ajustes › Entornos › Noli Mesh y muestra el código en Emparejar un teléfono.",
   "b33b6ee36f00a7b7": "No se encontró ninguna máquina. Una máquina solo aparece aquí mientras Noli se ejecuta en ella, con Noli Mesh activado en Ajustes › Entornos › Noli Mesh. Comprueba también que tu tailnet permita que este teléfono llegue a ella.",
-  "c691e323bc18d000": "¿Perdiste este teléfono? En cada máquina, revócalo en Noli › Ajustes › Entornos › Noli Mesh y luego quítalo en la consola de administración de Tailscale. Un teléfono sin conexión no se puede borrar desde aquí."
+  "c691e323bc18d000": "¿Perdiste este teléfono? En cada máquina, revócalo en Noli › Ajustes › Entornos › Noli Mesh y luego quítalo en la consola de administración de Tailscale. Un teléfono sin conexión no se puede borrar desde aquí.",
+  "177f6aed9d1a6e1f": "Planificar primero no se confirmó, así que este turno sigue en curso. Puede que el plan siga en cola.",
+  "1da1a979da47466f": "Planificar primero está en cola, pero no se pudo detener este turno. El plan se ejecutará después.",
+  "915007daf5e77657": "selección automática",
+  "c58deb995721a707": "esfuerzo automático",
+  "802a40081ee472f3": "esfuerzo automático máximo",
+  "4ab9ec65cb0a19f1": "auto para hilos nuevos",
+  "51db79fc9b7da78f": "prewalk automático",
+  "da111477a25b7396": "planificar primero",
+  "a3ea4b616efe92a7": "planificar con",
+  "b5a143f0e5c3bd45": "implementar con"
 }

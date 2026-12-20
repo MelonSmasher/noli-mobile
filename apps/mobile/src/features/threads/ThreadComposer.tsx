@@ -82,7 +82,12 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@noli/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
-import { canSendPlanFirstOn, usePlanFirstArmed } from "../../state/plan-first-arms";
+import {
+  canSendPlanFirstOn,
+  disarmPlanFirst,
+  planFirstRuledOut,
+  usePlanFirstArmed,
+} from "../../state/plan-first-arms";
 import { referenceableEnvironmentsAtom } from "../../state/thread-references";
 import {
   composerStripAttachments,
@@ -356,16 +361,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const showsAuto = isAutoModelSelection(currentModelSelection) || draftOnAuto;
   // The chip names Plan first only while the next message would carry it; a queued message
   // being edited is not the next message.
+  const planFirstKey = props.isDraft
+    ? (props.draftKey ?? null)
+    : composerDraftKey === composerOwnerKey
+      ? composerOwnerKey
+      : null;
+  const planFirstHeld = usePlanFirstArmed(planFirstKey) && !showsAuto;
   const planFirstArmed =
-    usePlanFirstArmed(
-      props.isDraft
-        ? (props.draftKey ?? null)
-        : composerDraftKey === composerOwnerKey
-          ? composerOwnerKey
-          : null,
-    ) &&
-    !showsAuto &&
-    canSendPlanFirstOn(currentModelSelection.instanceId, props.serverConfig);
+    planFirstHeld && canSendPlanFirstOn(currentModelSelection.instanceId, props.serverConfig);
+  const planFirstEnds =
+    planFirstHeld && planFirstRuledOut(currentModelSelection.instanceId, props.serverConfig);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- a pushed machine config can rule out the arm held for this composer
+  useEffect(() => {
+    if (planFirstEnds && planFirstKey !== null) disarmPlanFirst(planFirstKey);
+  }, [planFirstEnds, planFirstKey]);
   // On Auto the draft's model is only a fallback the server may not use: it never blocks a send.
   const modelUnavailable =
     !showsAuto &&

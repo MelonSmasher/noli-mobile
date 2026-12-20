@@ -8,6 +8,7 @@ import {
   canSendPlanFirstOn,
   disarmPlanFirst,
   planFirstOffered,
+  planFirstRuledOut,
   readPlanFirstArm,
 } from "./plan-first-arms";
 
@@ -67,6 +68,26 @@ describe("which models plan first", () => {
         { instanceId: claude, driver: claudeAgent, enabled: false },
         { instanceId: gemini, driver: antigravity, enabled: true },
       ]),
+    ).toBe(false);
+  });
+});
+
+describe("an arm the machine rules out", () => {
+  it("ends once the providers are known and the planner can't plan, and waits before that", () => {
+    const config = (from: { instanceId: ProviderInstanceId; model: string } | undefined) =>
+      ({
+        settings: { accountRouting: { prewalk: { auto: "off", ...(from ? { from } : {}) } } },
+        providers,
+      }) as never;
+    expect(planFirstRuledOut(claude, config({ instanceId: gemini, model: "gem" }))).toBe(true);
+    expect(planFirstRuledOut(claude, config(undefined))).toBe(false);
+    expect(planFirstRuledOut(gemini, config({ instanceId: claude, model: "opus" }))).toBe(false);
+    expect(planFirstRuledOut(claude, null)).toBe(false);
+    expect(
+      planFirstRuledOut(claude, {
+        settings: { accountRouting: { prewalk: { auto: "off", from: { instanceId: gemini } } } },
+        providers: [],
+      } as never),
     ).toBe(false);
   });
 });
