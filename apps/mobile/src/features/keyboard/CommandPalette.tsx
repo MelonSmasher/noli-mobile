@@ -104,7 +104,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   usage: "chart.bar.xaxis",
   archive: "archivebox",
   files: "doc.text",
-  agents: "person.2",
+  agents: "ghost",
   terminal: "terminal",
   review: PullRequestGlyph.pullRequest,
   copyThreadReference: "link",

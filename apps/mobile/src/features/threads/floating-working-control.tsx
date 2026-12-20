@@ -16,6 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { withUniwind } from "uniwind";
 
+import { BobbingGhost } from "../../components/brand/BobbingGhost";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -70,6 +71,8 @@ export function FloatingWorkingControl(props: {
   readonly showScrollToEnd: boolean;
   readonly onScrollToEnd: () => void;
   readonly agents: SubagentPillSegment | null;
+  /** Some of the turn's agents are still working, so the ghost bobs. */
+  readonly agentsRunning: boolean;
   readonly onOpenAgents: () => void;
   readonly queuedCount: number;
   readonly onOpenQueue: () => void;
@@ -274,7 +277,11 @@ export function FloatingWorkingControl(props: {
           className="h-11 flex-row items-center gap-1.5 px-3 active:opacity-70"
         >
           {hasStatus || hasPreview ? <View className="absolute left-0 h-4 w-px bg-border" /> : null}
-          <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
+          {props.agentsRunning ? (
+            <BobbingGhost size={13} tintColorClassName="accent-foreground" />
+          ) : (
+            <SymbolView name="ghost" size={13} tintColorClassName="accent-foreground" />
+          )}
           <Text className="font-noli-medium text-xs tabular-nums" numberOfLines={1}>
             {agents.label}
           </Text>

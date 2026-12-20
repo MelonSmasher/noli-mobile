@@ -125,6 +125,7 @@ import {
 } from "@noli/client-runtime/thread-row-layout";
 import { CrossCheckbox } from "../../components/ui/CrossCheckbox";
 import { STATUS_GLYPHS } from "@noli/shared/brand/glyphs";
+import { BobbingGhost } from "../../components/brand/BobbingGhost";
 import { BrailleGlyph } from "../../components/brand/BrailleGlyph";
 import { BrailleSpinner } from "../../components/brand/BrailleSpinner";
 
@@ -2643,7 +2644,7 @@ export function threadRowItemNode(
     case "subagents":
       return content.subagents > 0 ? (
         <View className="flex-row items-center gap-1">
-          <SymbolView name="robot" size={12} tintColorClassName={tone.icon} />
+          <BobbingGhost size={12} tintColorClassName={tone.icon} />
           <Text className={cn("font-chrome text-chrome", tone.text)}>{content.subagents}</Text>
         </View>
       ) : null;

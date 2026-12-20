@@ -170,9 +170,7 @@ function BackgroundWorkRow(props: {
   const row = (
     <View className="flex-row items-center gap-3 border-b border-border py-3.5">
       <SymbolView
-        name={
-          item.kind === "subagent" ? "person.2" : item.kind === "monitor" ? "clock" : "terminal"
-        }
+        name={item.kind === "subagent" ? "ghost" : item.kind === "monitor" ? "clock" : "terminal"}
         size={15}
         tintColorClassName="accent-foreground-muted"
         type="monochrome"

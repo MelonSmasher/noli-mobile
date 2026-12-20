@@ -841,7 +841,7 @@ function ThreadDetailBody(
     if (pendingBackgroundWork === null || contentPresentationKind !== "ready") return null;
     return {
       key: "background",
-      icon: pendingBackgroundWork.waiting ? "person.2" : "terminal",
+      icon: pendingBackgroundWork.waiting ? "ghost" : "terminal",
       label: pendingBackgroundWork.title,
       accessibilityLabel: `${pendingBackgroundWork.title}: ${compactBackgroundWorkLabels(
         pendingBackgroundWork.items,
@@ -1887,6 +1887,7 @@ function ThreadDetailBody(
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}
+                    agentsRunning={(turnSubagents?.liveCount ?? 0) > 0}
                     onOpenAgents={() => {
                       Keyboard.dismiss();
                       if (props.onOpenAgentsInspector) {

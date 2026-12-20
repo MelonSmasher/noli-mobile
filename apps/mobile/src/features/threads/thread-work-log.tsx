@@ -1953,7 +1953,7 @@ function toolGroupSummarySymbolName(kind: ToolGroupSummaryKind): AppSymbolName {
     case "reasoning":
       return { ios: "brain", android: "psychology" };
     case "agent-tool":
-      return "robot";
+      return "ghost";
     case "tone-tool":
       return { ios: "bolt", android: "bolt" };
     case "dynamic-tool":

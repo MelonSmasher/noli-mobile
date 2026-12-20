@@ -157,6 +157,8 @@ import type { AndroidSymbol, SFSymbol, SymbolViewProps } from "expo-symbols";
 import { StyleSheet, View } from "react-native";
 import { withUniwind } from "uniwind";
 
+import { GhostIcon } from "../brand/GhostIcon";
+
 const ANDROID_ICON_BY_SF_SYMBOL = {
   plusminus: IconPlusMinus,
   "git.pull-request.closed": IconGitPullRequestClosed,
@@ -262,6 +264,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "pencil.circle": IconPencil,
   "person.crop.circle": IconUserCircle,
   "person.2": IconUsers,
+  ghost: GhostIcon,
   "person.fill.checkmark": IconUserCheck,
   "person.fill.xmark": IconUserX,
   "person.badge.clock": IconUserQuestion,
@@ -333,7 +336,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
     | "git.commit"
     | "git.issue"
     | "file.diff"
-    | "robot",
+    | "robot"
+    | "ghost",
     Icon
   >
 >;
@@ -345,7 +349,8 @@ const SF_ICON_LOOKUP: Partial<
     | "git.commit"
     | "git.issue"
     | "file.diff"
-    | "robot",
+    | "robot"
+    | "ghost",
     Icon
   >
 > = ANDROID_ICON_BY_SF_SYMBOL;
