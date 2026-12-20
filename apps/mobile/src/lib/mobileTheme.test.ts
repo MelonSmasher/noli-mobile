@@ -16,6 +16,8 @@ import {
   flattenThemeColor,
   getMobileThemeVariables,
   MOBILE_THEME_IDS,
+  normalizeMobileThemeMode,
+  resolveMobileThemeAppearance,
   resolveMobileThemeIds,
   themeColorWithContrast,
   themeColorToNativeColor,
@@ -200,5 +202,24 @@ describe("mobile themes", () => {
       light: DEFAULT_MOBILE_THEME_ID,
       dark: "grove",
     });
+  });
+});
+
+describe("appearance modes", () => {
+  it("keeps every mode, Day and night included, and falls back to System", () => {
+    for (const mode of ["system", "light", "dark", "day-night"] as const) {
+      expect(normalizeMobileThemeMode(mode)).toBe(mode);
+    }
+    expect(normalizeMobileThemeMode("daynight")).toBe("system");
+    expect(normalizeMobileThemeMode(undefined)).toBe("system");
+  });
+
+  it("shows the OS's appearance in System and the daylight estimate's in Day and night", () => {
+    expect(resolveMobileThemeAppearance("system", "dark", { dark: false })).toBe("dark");
+    expect(resolveMobileThemeAppearance("light", "dark", { dark: true })).toBe("light");
+    expect(resolveMobileThemeAppearance("day-night", "dark", { dark: false })).toBe("light");
+    expect(resolveMobileThemeAppearance("day-night", "light", { dark: true })).toBe("dark");
+    // Before the estimate is read, the native scheme it forced stands in.
+    expect(resolveMobileThemeAppearance("day-night", "dark", null)).toBe("dark");
   });
 });

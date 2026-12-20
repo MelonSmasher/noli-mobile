@@ -12533,5 +12533,11 @@
   "9573c89ced78b9e0": "död",
   "fed6ae5d55c7ba7a": "En Docker-begäran väntar på ditt svar i tråden.",
   "fa94240acdc13887": "Nekad",
-  "106257ae43a893f4": "Starta"
+  "106257ae43a893f4": "Starta",
+  "1f66f418409de1d5": "Dag och natt",
+  "6cbf80c6af91e148": ["Ljust hela dagen, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Mörkt hela dagen, ", ["timeZone"]],
+  "d3ed24a765874133": ["Uppskattat dagsljus ", ["from"], " till ", ["to"]],
+  "d62c9d476544b035": ["Ungefärligt dagsljus ", ["from"], " till ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Följer dagsljus som uppskattas utifrån din tidszon."
 }

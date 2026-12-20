@@ -15,6 +15,7 @@ import { SettingsSection } from "../../components/SettingsSection";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
 import type { ThemeListing } from "./core";
 import { openVsxErrorMessage } from "./errors";
+import { modeForPickedVariant } from "./selection";
 import {
   installedVariantId,
   MAX_INSTALLED_THEMES,
@@ -66,15 +67,15 @@ function InstalledThemeRows(props: {
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
-  const { isReady, themeIds, themeAppearance, setThemeIdForAppearance, setThemeMode } =
+  const { isReady, themeIds, themeAppearance, themeMode, setThemeIdForAppearance, setThemeMode } =
     useAppearancePreferences();
   const variants = props.theme.variants.flatMap((variant) => {
     const installed = props.installed.get(installedVariantId(props.theme.id, variant.label));
     return installed ? [installed] : [];
   });
-  // A variant fills its own appearance's slot; picked in the other appearance, it is shown now.
   const select = (variant: InstalledVariant) => {
-    if (themeAppearance !== variant.appearance) setThemeMode(variant.appearance);
+    const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
+    if (mode !== null) setThemeMode(mode);
     setThemeIdForAppearance(variant.appearance, variant.id);
   };
   const appearanceLabel = (appearance: MobileThemeAppearance) =>

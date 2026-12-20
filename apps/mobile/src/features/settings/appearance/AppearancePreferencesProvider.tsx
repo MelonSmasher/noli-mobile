@@ -8,6 +8,7 @@ import {
 } from "../../../lib/androidNavigationStyle";
 
 import { useAtomValue } from "@effect/atom-react";
+import { subscribeAppActive } from "../../../lib/appState";
 import { Atom, AsyncResult } from "effect/reactivity";
 
 import { ScopedTheme, ScopedVariables, Uniwind } from "uniwind";
@@ -36,6 +37,7 @@ import {
   createMobileThemePairPatch,
   createMobileThemeSelectionPatch,
   normalizeMobileThemeMode,
+  resolveMobileThemeAppearance,
   resolveMobileThemeIds,
   type MobileThemeAppearance,
   type MobileThemeId,
@@ -48,6 +50,12 @@ import {
   type MobileThemeRuntimeState,
 } from "../../../lib/mobileThemeRuntime";
 import { readInstalledThemes, type InstalledThemes } from "./openvsx/store";
+import {
+  DEVICE_DAYLIGHT_CLOCK,
+  makeDaylightAtom,
+  readDaylight,
+  type DaylightReading,
+} from "./dayNight";
 
 interface AppearancePreferencesContextValue {
   readonly appearance: ResolvedAppearance;
@@ -56,6 +64,8 @@ interface AppearancePreferencesContextValue {
   /** The themes installed from Open VSX; pass them to the theme resolvers with `themeId`. */
   readonly installedThemes: InstalledThemes;
   readonly themeMode: MobileThemeMode;
+  /** Day and night's estimate while that mode is on, else null. */
+  readonly daylight: DaylightReading | null;
   readonly androidNavigationStyle: AndroidNavigationStyle;
   readonly setAndroidNavigationStyle: (value: AndroidNavigationStyle) => void;
   readonly themeAppearance: MobileThemeAppearance;
@@ -99,11 +109,30 @@ function resolveThemeVariablesByAppearance(
   return { light: resolve("light"), dark: resolve("dark") };
 }
 
-/** The appearance whose theme is on screen, read from the native scheme. */
-export function resolveThemeAppearance(stored: Preferences | null): MobileThemeAppearance {
-  const themeMode = normalizeMobileThemeMode(stored?.themeMode);
-  if (themeMode !== "system") return themeMode;
+function nativeColorScheme(): MobileThemeAppearance {
   return Appearance.getColorScheme() === "dark" ? "dark" : "light";
+}
+
+const themeModeAtom = Atom.make((get) =>
+  normalizeMobileThemeMode(storedPreferencesOf(get(mobilePreferencesAtom))?.themeMode),
+);
+
+const daylightAtom = makeDaylightAtom({
+  mode: themeModeAtom,
+  clock: DEVICE_DAYLIGHT_CLOCK,
+  subscribeForeground: subscribeAppActive,
+});
+
+/** The appearance whose theme is on screen; System's is read from the native scheme. */
+export function resolveThemeAppearance(
+  stored: Preferences | null,
+  daylight: DaylightReading | null,
+): MobileThemeAppearance {
+  return resolveMobileThemeAppearance(
+    normalizeMobileThemeMode(stored?.themeMode),
+    nativeColorScheme(),
+    daylight,
+  );
 }
 
 /** The OS text scale, kept current while the app runs. */
@@ -115,19 +144,27 @@ const fontScaleAtom = Atom.make((get) => {
   return Dimensions.get("window").fontScale;
 });
 
-function runtimeStateFor(stored: Preferences | null, fontScale: number): MobileThemeRuntimeState {
+function runtimeStateFor(
+  stored: Preferences | null,
+  fontScale: number,
+  daylight: DaylightReading | null,
+): MobileThemeRuntimeState {
   return {
     baseFontSize: resolveAppearancePreferences(stored).baseFontSize,
     fontScale,
     fontId: resolveMobileFontId(stored?.fontId),
     monoFontId: resolveMobileMonoFontId(stored?.monoFontId),
     themeMode: normalizeMobileThemeMode(stored?.themeMode),
-    themeAppearance: resolveThemeAppearance(stored),
+    themeAppearance: resolveThemeAppearance(stored, daylight),
   };
 }
 
 const themeRuntimeStateAtom = Atom.make((get) =>
-  runtimeStateFor(storedPreferencesOf(get(mobilePreferencesAtom)), get(fontScaleAtom)),
+  runtimeStateFor(
+    storedPreferencesOf(get(mobilePreferencesAtom)),
+    get(fontScaleAtom),
+    get(daylightAtom),
+  ),
 ).pipe(
   Atom.withEquality(
     (left: MobileThemeRuntimeState, right: MobileThemeRuntimeState) =>
@@ -190,7 +227,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     process.env.EXPO_PUBLIC_NOLI_FLOATING_TABS === "1",
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
-  const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
+  const daylight = useAtomValue(daylightAtom);
+  const themeAppearance = resolveMobileThemeAppearance(themeMode, systemColorScheme, daylight);
   const resolvedThemeIds = resolveMobileThemeIds(
     storedPreferences ?? {},
     readInstalledThemes(storedPreferences?.themes),
@@ -241,8 +279,12 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     if (value === "system") {
       Appearance.setColorScheme("unspecified");
     }
-    const nextAppearance =
-      value === "system" ? (Appearance.getColorScheme() === "dark" ? "dark" : "light") : value;
+    // Day and night reads the clock now, so the first frame in it already shows its appearance.
+    const nextAppearance = resolveMobileThemeAppearance(
+      value,
+      nativeColorScheme(),
+      value === "day-night" ? readDaylight(DEVICE_DAYLIGHT_CLOCK) : null,
+    );
     const next = {
       ...current,
       themeAppearance: nextAppearance,
@@ -300,6 +342,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeIds,
       installedThemes,
       themeMode,
+      daylight,
       androidNavigationStyle,
       setAndroidNavigationStyle,
       themeAppearance,
@@ -328,6 +371,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeIds,
       installedThemes,
       themeMode,
+      daylight,
       androidNavigationStyle,
       setAndroidNavigationStyle,
       themeAppearance,

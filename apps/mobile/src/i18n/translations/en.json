@@ -12480,5 +12480,11 @@
   "9573c89ced78b9e0": "dead",
   "fed6ae5d55c7ba7a": "A Docker request waits for your answer in the thread.",
   "fa94240acdc13887": "Refused",
-  "106257ae43a893f4": "Start"
+  "106257ae43a893f4": "Start",
+  "1f66f418409de1d5": "Day and night",
+  "6cbf80c6af91e148": ["Daylight all day, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Dark all day, ", ["timeZone"]],
+  "d3ed24a765874133": ["Estimated daylight ", ["from"], " to ", ["to"]],
+  "d62c9d476544b035": ["Approximate daylight ", ["from"], " to ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Follows daylight estimated from your time zone."
 }

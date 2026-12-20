@@ -12661,5 +12661,11 @@
   "9573c89ced78b9e0": "mort",
   "fed6ae5d55c7ba7a": "Une demande Docker attend votre réponse dans le fil.",
   "fa94240acdc13887": "Refusé",
-  "106257ae43a893f4": "Démarrer"
+  "106257ae43a893f4": "Démarrer",
+  "1f66f418409de1d5": "Jour et nuit",
+  "6cbf80c6af91e148": ["Jour toute la journée, ", ["timeZone"]],
+  "0269d2097ee461cb": ["Nuit toute la journée, ", ["timeZone"]],
+  "d3ed24a765874133": ["Jour estimé de ", ["from"], " à ", ["to"]],
+  "d62c9d476544b035": ["Jour approximatif de ", ["from"], " à ", ["to"], ", ", ["timeZone"]],
+  "cf1e1abe06049684": "Suit la lumière du jour estimée d'après votre fuseau horaire."
 }

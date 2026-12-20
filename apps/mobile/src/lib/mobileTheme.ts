@@ -40,7 +40,8 @@ export const NO_INSTALLED_THEMES: InstalledThemeLookup = {
   appearanceOf: () => null,
   paletteOf: () => null,
 };
-export type MobileThemeMode = MobileThemeAppearance | "system";
+/** `day-night` picks light or dark from daylight estimated for the device's time zone. */
+export type MobileThemeMode = MobileThemeAppearance | "system" | "day-night";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
 
 export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
@@ -81,8 +82,26 @@ function normalizeMobileThemeId(
   return isAvailableMobileThemeId(value, installed, appearance) ? value : DEFAULT_MOBILE_THEME_ID;
 }
 
+export function isMobileThemeMode(value: unknown): value is MobileThemeMode {
+  return value === "light" || value === "dark" || value === "system" || value === "day-night";
+}
+
 export function normalizeMobileThemeMode(value: unknown): MobileThemeMode {
-  return value === "light" || value === "dark" || value === "system" ? value : "system";
+  return isMobileThemeMode(value) ? value : "system";
+}
+
+/**
+ * The appearance a mode shows: System's is the OS's, Day and night's the daylight estimate's.
+ * Without an estimate yet, Day and night shows the OS's, which it has set to the estimate.
+ */
+export function resolveMobileThemeAppearance(
+  mode: MobileThemeMode,
+  system: MobileThemeAppearance,
+  daylight: { readonly dark: boolean } | null,
+): MobileThemeAppearance {
+  if (mode === "system") return system;
+  if (mode === "day-night") return daylight === null ? system : daylight.dark ? "dark" : "light";
+  return mode;
 }
 
 /** Each slot's theme; a removed or mismatched installed variant falls back to the default. */

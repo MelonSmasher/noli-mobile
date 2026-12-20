@@ -3,6 +3,7 @@ import {
   isAvailableMobileThemeId,
   type MobileThemeAppearance,
   type MobileThemeId,
+  type MobileThemeMode,
 } from "../../../../lib/mobileTheme";
 import {
   capacityProblem,
@@ -91,4 +92,17 @@ export function installThemePatch(
 /** The patch that removes the installed theme `id`; its variants in use fall back to the default. */
 export function removeThemePatch(current: ThemePreferences, id: string): ThemePreferences {
   return savedWith(current, withoutTheme(readInstalledThemes(current.themes).themes, id));
+}
+
+/**
+ * The mode to switch to when a variant is picked, or null to keep the current one. A variant
+ * fills its own appearance's slot and is shown now. Day and night keeps its schedule instead: the
+ * variant shows at the next sunrise or sunset that reaches its appearance.
+ */
+export function modeForPickedVariant(
+  mode: MobileThemeMode,
+  shown: MobileThemeAppearance,
+  variant: MobileThemeAppearance,
+): MobileThemeMode | null {
+  return mode === "day-night" || shown === variant ? null : variant;
 }

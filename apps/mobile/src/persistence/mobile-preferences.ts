@@ -33,7 +33,7 @@ import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
-import type { MobileThemeId, MobileThemeMode } from "../lib/mobileTheme";
+import { isMobileThemeMode, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import { sanitizeThemePreferences } from "../features/settings/appearance/openvsx/selection";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
@@ -363,13 +363,7 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.liveActivitiesEnabled = parsed.liveActivitiesEnabled;
   }
   Object.assign(preferences, sanitizeThemePreferences(parsed));
-  if (
-    parsed.themeMode === "system" ||
-    parsed.themeMode === "light" ||
-    parsed.themeMode === "dark"
-  ) {
-    preferences.themeMode = parsed.themeMode;
-  }
+  if (isMobileThemeMode(parsed.themeMode)) preferences.themeMode = parsed.themeMode;
   if (parsed.androidNavigationStyle === "one-ui" || parsed.androidNavigationStyle === "material") {
     preferences.androidNavigationStyle = parsed.androidNavigationStyle;
   }
