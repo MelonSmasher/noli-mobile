@@ -16,6 +16,7 @@ import {
   flattenThemeColor,
   getMobileThemeVariables,
   MOBILE_THEME_IDS,
+  nativeSchemeChanges,
   normalizeMobileThemeMode,
   resolveMobileThemeAppearance,
   resolveMobileThemeIds,
@@ -221,5 +222,30 @@ describe("appearance modes", () => {
     expect(resolveMobileThemeAppearance("day-night", "light", { dark: true })).toBe("dark");
     // Before the estimate is read, the native scheme it forced stands in.
     expect(resolveMobileThemeAppearance("day-night", "dark", null)).toBe("dark");
+  });
+
+  it("sets the native scheme again at sunrise and sunset in Day and night, never under System", () => {
+    const day = { themeMode: "day-night", themeAppearance: "light" } as const;
+    const night = { themeMode: "day-night", themeAppearance: "dark" } as const;
+    expect(nativeSchemeChanges(day, night)).toBe(true);
+    expect(nativeSchemeChanges(night, day)).toBe(true);
+    expect(nativeSchemeChanges(day, day)).toBe(false);
+    // The OS flips System's appearance itself.
+    expect(
+      nativeSchemeChanges(
+        { themeMode: "system", themeAppearance: "light" },
+        { themeMode: "system", themeAppearance: "dark" },
+      ),
+    ).toBe(false);
+    expect(nativeSchemeChanges({ themeMode: "system", themeAppearance: "light" }, day)).toBe(true);
+    // Leaving Day and night for System hands the scheme back to the OS.
+    expect(nativeSchemeChanges(night, { themeMode: "system", themeAppearance: "dark" })).toBe(true);
+    expect(
+      nativeSchemeChanges(
+        { themeMode: "light", themeAppearance: "light" },
+        { themeMode: "dark", themeAppearance: "dark" },
+      ),
+    ).toBe(true);
+    expect(nativeSchemeChanges(null, day)).toBe(true);
   });
 });

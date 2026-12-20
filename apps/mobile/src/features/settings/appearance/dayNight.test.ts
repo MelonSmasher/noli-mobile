@@ -6,6 +6,7 @@ import { resolveMobileThemeAppearance, type MobileThemeMode } from "../../../lib
 import {
   formatDaylightClock,
   makeDaylightAtom,
+  makeDaylightDarkAtom,
   msUntilDaylightChange,
   type DaylightClock,
 } from "./dayNight";
@@ -76,6 +77,11 @@ describe("formatDaylightClock", () => {
     expect(formatDaylightClock(19 * 60 + 48, "en-US")).toMatch(/^7:48\sPM$/u);
   });
 
+  it("follows the system's 24-hour setting over the locale's, as message timestamps do", () => {
+    expect(formatDaylightClock(19 * 60 + 48, "en-US", true)).toMatch(/^19:48$/u);
+    expect(formatDaylightClock(6 * 60 + 12, "en-GB", false)).toMatch(/^0?6:12\s?am$/iu);
+  });
+
   it("shows a gap for a minute the clock could not read", () => {
     expect(formatDaylightClock(Number.NaN, "en-US")).toBe("--:--");
     expect(formatDaylightClock(Number.POSITIVE_INFINITY, "en-US")).toBe("--:--");
@@ -108,12 +114,19 @@ function dayNight(initialMode: MobileThemeMode, clock: DaylightClock) {
       return () => foreground.delete(onForeground);
     },
   });
+  const dark = makeDaylightDarkAtom(daylight);
   const appearance = Atom.make((get) =>
-    resolveMobileThemeAppearance(get(mode), "light", get(daylight)),
+    resolveMobileThemeAppearance(get(mode), "light", get(dark)),
   );
   const { registry, flush } = makeRegistry();
   const unmount = registry.mount(appearance);
+  let darkNotices = 0;
+  const unsubscribe = registry.subscribe(dark, () => {
+    darkNotices += 1;
+  });
   return {
+    /** How often the provider's appearance input changed. */
+    darkNotices: () => darkNotices,
     appearance: () => registry.get(appearance),
     daylight: () => registry.get(daylight),
     setMode: (next: MobileThemeMode) => {
@@ -125,6 +138,7 @@ function dayNight(initialMode: MobileThemeMode, clock: DaylightClock) {
     },
     foregroundListeners: () => foreground.size,
     unmount: () => {
+      unsubscribe();
       unmount();
       flush();
     },
@@ -159,6 +173,25 @@ describe("Day and night", () => {
     vi.advanceTimersByTime(2000);
     expect(view.appearance()).toBe("dark");
     expect(view.daylight()!.dark).toBe(true);
+    view.unmount();
+  });
+
+  it("tells the appearance only at sunrise and sunset, not when a new day's times arrive", () => {
+    const view = dayNight("day-night", fakeClock());
+    const evening = view.daylight()!;
+    // Past sunset, through local midnight (new sunrise and sunset), to just before sunrise.
+    vi.advanceTimersByTime(3 * HOUR);
+    expect(view.appearance()).toBe("dark");
+    expect(view.darkNotices()).toBe(1);
+    vi.advanceTimersByTime(4 * HOUR);
+    expect(view.daylight()!.sunrise).not.toBe(evening.sunrise);
+    expect(view.darkNotices()).toBe(1);
+    // Sunrise.
+    vi.advanceTimersByTime(4 * HOUR);
+    expect(view.appearance()).toBe("light");
+    expect(view.darkNotices()).toBe(2);
+    view.setMode("light");
+    expect(view.darkNotices()).toBe(3);
     view.unmount();
   });
 

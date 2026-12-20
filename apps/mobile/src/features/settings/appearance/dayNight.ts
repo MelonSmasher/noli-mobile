@@ -81,8 +81,11 @@ export function msUntilDaylightChange(daylight: Daylight, now: Date, timeZone: s
   return Math.ceil(safeWait * MINUTE_MS) + 1000;
 }
 
-/** A local minute after midnight (sunrise or sunset) as a time of day in `locale`. */
-export function formatDaylightClock(minute: number, locale: string): string {
+/**
+ * A local minute after midnight (sunrise or sunset) as a time of day in `locale`, on the system's
+ * 24-hour setting when known (as message timestamps are).
+ */
+export function formatDaylightClock(minute: number, locale: string, is24Hour?: boolean): string {
   // An engine whose Intl gave no hour leaves a non-finite minute: show a gap, never throw.
   if (!Number.isFinite(minute)) return "--:--";
   const hours = Math.floor(minute / 60) % 24;
@@ -91,6 +94,7 @@ export function formatDaylightClock(minute: number, locale: string): string {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "UTC",
+    ...(is24Hour === undefined ? {} : { hourCycle: is24Hour ? "h23" : "h12" }),
   }).format(new Date(Date.UTC(2000, 0, 1, hours, minutes)));
 }
 
@@ -131,4 +135,19 @@ export function makeDaylightAtom(options: {
     return reading;
   });
   return Atom.make((get) => (get(options.mode) === "day-night" ? get(watched) : null));
+}
+
+/** Only whether it is dark, which flips at sunrise and sunset; a new day's times change nothing. */
+export function makeDaylightDarkAtom(
+  daylight: Atom.Atom<DaylightReading | null>,
+): Atom.Atom<{ readonly dark: boolean } | null> {
+  return Atom.make((get) => {
+    const reading = get(daylight);
+    return reading === null ? null : { dark: reading.dark };
+  }).pipe(
+    Atom.withEquality(
+      (left: { readonly dark: boolean } | null, right: { readonly dark: boolean } | null) =>
+        left?.dark === right?.dark,
+    ),
+  );
 }
