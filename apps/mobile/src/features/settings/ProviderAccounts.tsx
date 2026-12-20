@@ -12,6 +12,7 @@ import {
 import type { MenuAction } from "@react-native-menu/menu";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
+import { useRef } from "react";
 import { View } from "react-native";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -230,6 +231,8 @@ export function AddAccountRow(props: { readonly environment: SettingsTarget }) {
   const environmentId = props.environment.environmentId;
   const add = useAtomCommand(accounts.add, "account add");
   const canAdd = useAtomValue(accounts.add.permissionAtom(environmentId));
+  // Two quick picks before the first add lands must not add two accounts.
+  const adding = useRef(false);
   const drivers = [...ACCOUNT_DRIVERS].filter(
     (driver) =>
       signInKindForDriver(driver) !== undefined &&
@@ -249,7 +252,11 @@ export function AddAccountRow(props: { readonly environment: SettingsTarget }) {
       onPressAction={({ nativeEvent }) => {
         const driver = drivers.find((candidate) => candidate === nativeEvent.event);
         const kind = driver === undefined ? undefined : signInKindForDriver(driver);
-        if (kind !== undefined) void add({ environmentId, input: { kind } });
+        if (kind === undefined || adding.current) return;
+        adding.current = true;
+        void add({ environmentId, input: { kind } }).finally(() => {
+          adding.current = false;
+        });
       }}
     >
       <ListActionRow icon="plus" label={gt`Add account`} onPress={() => undefined} />
