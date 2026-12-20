@@ -121,6 +121,45 @@ describe("an installed variant's colour roles", () => {
     expect(installedPalette(pane!).colors.canvas).toBe("#000000");
   });
 
+  it("keeps borders and the switch's on-track visible when a theme's own would vanish", () => {
+    const colors = installedPalette({
+      label: "Borderless",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        "sideBar.background": "#252526",
+        // Transparent, then the canvas itself, then the side bar itself.
+        "panel.border": "#00000000",
+        "editorGroup.border": "#1e1e1e",
+        "sideBar.border": "#252526",
+        // A button as grey as the muted ink the switch's off-track is drawn in.
+        descriptionForeground: "#9d9d9d",
+        "button.background": "#9d9d9d",
+        focusBorder: "#0e639c",
+      },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    expect(apart(colors.border, colors.canvas)).toBe(true);
+    expect(apart(colors.sidebarBorder, colors.sidebar)).toBe(true);
+    expect(colors.messageAction).toBe("#0e639c");
+    expect(apart(colors.messageAction, colors.iconMuted)).toBe(true);
+  });
+
+  it("keeps a theme's own border when it shows", () => {
+    const colors = installedPalette({
+      label: "Bordered",
+      appearance: "dark",
+      colors: { "editor.background": "#1e1e1e", "panel.border": "#80808059" },
+    }).colors;
+    expect(colors.border).not.toBe(
+      installedPalette({
+        label: "Plain",
+        appearance: "dark",
+        colors: { "editor.background": "#1e1e1e" },
+      }).colors.border,
+    );
+  });
+
   it("works a variant out once", () => {
     const [dracula] = DRACULA.variants;
     expect(installedPalette(dracula!)).toBe(installedPalette(dracula!));

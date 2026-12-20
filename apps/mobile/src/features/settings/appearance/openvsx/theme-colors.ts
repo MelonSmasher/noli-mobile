@@ -355,9 +355,22 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     return readableColorOn(base, canvas, 4.5);
   };
   const surfaceRaised = raisedCandidate ?? rgbOf(derived.surfaceRaised);
+  const textMuted = readableOn(
+    canvas,
+    derived.textMuted,
+    "descriptionForeground",
+    "disabledForeground",
+  );
+  // The action is the switch's on-track, so it must also stand apart from the off-track's muted ink.
   const button = strong(canvas, "button.background");
   const action =
-    button && standsApart(button, canvas) && standsApart(button, surfaceRaised) ? button : accent;
+    [button, accent].find(
+      (color): color is Rgb =>
+        color !== null &&
+        standsApart(color, canvas) &&
+        standsApart(color, surfaceRaised) &&
+        standsApart(color, rgbOf(textMuted)),
+    ) ?? accent;
   const inputApart = (color: Rgb) => standsApart(color, canvas) && standsApart(color, action);
   const input =
     ["input.background", "input.border"]
@@ -372,12 +385,6 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   const searchMatchActive =
     solid(canvas, "editor.findMatchBackground") ?? rgbOf(derived.searchMatchActiveBackground);
   const text = readableOn(canvas, derived.text, "editor.foreground", "foreground");
-  const textMuted = readableOn(
-    canvas,
-    derived.textMuted,
-    "descriptionForeground",
-    "disabledForeground",
-  );
   const error = status(derived.error, "editorError.foreground", "errorForeground");
   const warning = status(derived.warning, "editorWarning.foreground");
   const errorFamily = statusFamily(canvas, error, error);
@@ -387,6 +394,14 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     rgbOf(derived.accentSurface);
   const pick = (base: Rgb, fallback: string, ...keys: string[]) => {
     const color = solid(base, ...keys);
+    return color ? hex(color) : fallback;
+  };
+  // A border that does not stand apart from what it edges (a transparent one, say) hides outlines
+  // and separators, so the derived one takes its place.
+  const pickApart = (base: Rgb, fallback: string, ...keys: string[]) => {
+    const color = keys
+      .map((key) => solid(base, key))
+      .find((candidate): candidate is Rgb => candidate !== null && standsApart(candidate, base));
     return color ? hex(color) : fallback;
   };
 
@@ -409,7 +424,13 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
       "quickInput.background",
       "dropdown.background",
     ),
-    border: pick(canvas, derived.border, "panel.border", "editorGroup.border", "contrastBorder"),
+    border: pickApart(
+      canvas,
+      derived.border,
+      "panel.border",
+      "editorGroup.border",
+      "contrastBorder",
+    ),
     input: hex(input),
     placeholder: readableOn(surfaceRaised, derived.placeholder, "input.placeholderForeground"),
     error: errorFamily.color,
@@ -444,7 +465,7 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     ),
     sidebar: hex(sidebar),
     sidebarForeground: readableOn(sidebar, derived.sidebarForeground, "sideBar.foreground"),
-    sidebarBorder: pick(sidebar, derived.sidebarBorder, "sideBar.border"),
+    sidebarBorder: pickApart(sidebar, derived.sidebarBorder, "sideBar.border"),
     sidebarRowHover: pick(sidebar, derived.sidebarRowHover, "list.hoverBackground"),
     sidebarRowActive: pick(
       sidebar,

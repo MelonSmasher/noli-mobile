@@ -2,7 +2,8 @@
 // installed themes are one size-capped mobile preference, `themes`; which one is in use is the
 // usual theme ids, with an installed variant named `openvsx:<extension id>/<variant label>`.
 import type { InstalledThemeId, InstalledThemeLookup } from "../../../../lib/mobileTheme";
-import { MAX_THEMES, OPEN_LICENSES, type Theme, type ThemeVariant } from "./core";
+import type { Theme, ThemeVariant } from "./core";
+import { MAX_THEMES, OPEN_LICENSES } from "./limits";
 import { isRecord, parseColor, USED_COLOR_KEYS } from "./palette";
 import { installedPalette } from "./theme-colors";
 

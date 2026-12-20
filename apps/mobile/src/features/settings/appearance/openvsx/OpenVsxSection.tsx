@@ -1,13 +1,14 @@
 import { formatBytes } from "@noli/shared/formatBytes";
 import { Image } from "expo-image";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
 
 import { AppText as Text } from "../../../../components/ui/AppText";
 import { Button } from "../../../../components/ui/Button";
 import { Chip } from "../../../../components/ui/Chip";
 import { ListChoiceRow } from "../../../../components/ui/ListChoiceRow";
+import { Notice } from "../../../../components/ui/Notice";
 import { SearchField } from "../../../../components/ui/SearchField";
 import { SegmentedControl } from "../../../../components/ui/SegmentedControl";
 import type { MobileThemeAppearance } from "../../../../lib/mobileTheme";
@@ -73,16 +74,29 @@ function InstalledThemeRows(props: {
     const installed = props.installed.get(installedVariantId(props.theme.id, variant.label));
     return installed ? [installed] : [];
   });
+  // The colour scheme a pick switched to, so the change is said here, beside the pick, and not
+  // only in the mode cards far above.
+  const [switchedTo, setSwitchedTo] = useState<MobileThemeAppearance | null>(null);
   const select = (variant: InstalledVariant) => {
     const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
-    if (mode !== null) setThemeMode(mode);
+    if (mode !== null) {
+      setThemeMode(mode);
+      setSwitchedTo(variant.appearance);
+    }
     setThemeIdForAppearance(variant.appearance, variant.id);
   };
+  // Shown while the scheme it set holds; choosing another mode clears it.
+  const switchNote =
+    switchedTo === null || themeMode !== switchedTo
+      ? null
+      : switchedTo === "light"
+        ? gt`Color scheme set to Light to show this theme.`
+        : gt`Color scheme set to Dark to show this theme.`;
   const appearanceLabel = (appearance: MobileThemeAppearance) =>
     appearance === "light"
       ? gt({ context: "light appearance" })`Light`
       : gt({ context: "dark appearance" })`Dark`;
-  return (
+  const section = (
     <SettingsSection
       title={props.theme.name}
       trailing={
@@ -109,6 +123,14 @@ function InstalledThemeRows(props: {
         />
       ))}
     </SettingsSection>
+  );
+  return switchNote === null ? (
+    section
+  ) : (
+    <>
+      {section}
+      <Notice message={switchNote} icon={switchedTo === "light" ? "sun.max" : "moon"} />
+    </>
   );
 }
 

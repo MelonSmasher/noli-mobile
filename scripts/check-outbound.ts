@@ -392,14 +392,32 @@ check(
   OPEN_VSX_CODE.some((file) => read(file).includes("https://open-vsx.org/")),
   `control: ${OPEN_VSX_CODE.length} Open VSX files read, and they name its API host (https://open-vsx.org/)`,
 );
+// A host named without a scheme (a redirect allow-list, say) is a destination too: any quoted
+// name ending in a public suffix is read as one.
+const bareHosts = (text: string) =>
+  [
+    ...text.matchAll(
+      /["'`]([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|app|codes|info|fm|co|me|example))["'`]/gi,
+    ),
+  ].map((match) => match[1]!.toLowerCase());
+check(
+  bareHosts('const HOSTS = ["open-vsx.org", "planted.example"];').join() ===
+    "open-vsx.org,planted.example" &&
+    bareHosts('read("package.json"); read("extension/package.json"); "1.0.0"').length === 0,
+  "control: a bare host name is read as a destination, and a file name or version is not",
+);
+check(
+  OPEN_VSX_CODE.some((file) => bareHosts(read(file)).includes("openvsx.eclipsecontent.org")),
+  "control: the Open VSX code's bare redirect host (openvsx.eclipsecontent.org) is read",
+);
 const unlistedOpenVsxHosts = OPEN_VSX_CODE.flatMap((file) =>
-  httpsHosts(read(file))
+  [...httpsHosts(read(file)), ...bareHosts(read(file))]
     .filter((host) => !openVsxHostAllowed(host))
     .map((host) => `${file}: ${host}`),
 );
 check(
   unlistedOpenVsxHosts.length === 0,
-  `Open VSX code names only the hosts listed for it${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
+  `Open VSX code names only the hosts listed for it, with or without a scheme${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
 if (failures.length > 0) {
