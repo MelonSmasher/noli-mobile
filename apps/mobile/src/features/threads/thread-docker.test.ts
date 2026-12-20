@@ -108,6 +108,10 @@ describe("the thread's Docker lane", () => {
     expect(
       shownDockerLane({ live: { lanes: [other] }, failed: false, kept, threadId, projectId }),
     ).toEqual({ lane: null, fresh: true });
+    // Failed while reconnecting, with an earlier answer still held: that answer's lane.
+    expect(
+      shownDockerLane({ live: { lanes: [now] }, failed: true, kept, threadId, projectId }),
+    ).toEqual({ lane: now, fresh: true });
     // The stream failed with nothing to show: no lane, rather than a stale one with no end.
     expect(shownDockerLane({ live: null, failed: true, kept, threadId, projectId })).toEqual({
       lane: null,

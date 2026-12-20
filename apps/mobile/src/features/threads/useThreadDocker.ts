@@ -19,7 +19,7 @@ import {
   threadDockerSignals,
   type ThreadDockerSignals,
 } from "./thread-docker";
-import { keptDockerLaneKey, keptDockerLanesAtom, withKeptDockerLane } from "./kept-docker-lanes";
+import { keptDockerLane, keptDockerLanesAtom, withKeptDockerLane } from "./kept-docker-lanes";
 
 const NO_STRUCTURE = Atom.make<EnvironmentThreadStructure | null>(null);
 const NO_ITEMS: EnvironmentThreadStructure["projection"]["visibleTurnItems"] = [];
@@ -38,20 +38,22 @@ export function useThreadDockerLane(input: {
 }): DockerLane | null {
   const query = threadDockerResourcesQuery(input);
   const resources = useEnvironmentQuery(query === null ? null : dockerEnvironment.resources(query));
-  const key = keptDockerLaneKey(input.environmentId, input.threadId);
   const shown = shownDockerLane({
     live: query === null ? null : resources.data,
     failed: query !== null && resources.failure !== null,
-    kept: useAtomValue(keptDockerLanesAtom, (lanes) => lanes.get(key) ?? null),
+    kept: useAtomValue(keptDockerLanesAtom, (lanes) =>
+      keptDockerLane(lanes, input.environmentId, input.threadId),
+    ),
     threadId: input.threadId,
     projectId: input.projectId,
   });
   const setKept = useAtomSet(keptDockerLanesAtom);
   const { lane, fresh } = shown;
+  const { environmentId, threadId } = input;
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- remembers the stream's last answer outside the stream, which closes whenever no view watches, so the next view shows it until the stream answers again
   useEffect(() => {
-    if (fresh) setKept((lanes) => withKeptDockerLane(lanes, key, lane));
-  }, [fresh, key, lane, setKept]);
+    if (fresh) setKept((lanes) => withKeptDockerLane(lanes, environmentId, threadId, lane));
+  }, [fresh, environmentId, threadId, lane, setKept]);
   return lane;
 }
 
