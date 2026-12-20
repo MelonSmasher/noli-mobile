@@ -29,7 +29,12 @@ export function AppText({ className, textRole, ...props }: AppTextProps) {
     <RNText
       // Without hyphenation, Android breaks a word too long for its line at any letter. With it, it
       // may also hyphenate an ordinary word where that evens out the lines.
-      android_hyphenationFrequency={androidHyphenation(className, styleFontFamily(props.style))}
+      android_hyphenationFrequency={
+        // Worked out only where it applies: AppText draws most of the thread feed.
+        Platform.OS === "android"
+          ? androidHyphenation(className, styleFontFamily(props.style))
+          : undefined
+      }
       textBreakStrategy={BALANCED_ROLES.has(textRole) ? "balanced" : undefined}
       className={cn(
         "font-sans text-foreground",

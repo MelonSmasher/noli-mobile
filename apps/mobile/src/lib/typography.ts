@@ -40,11 +40,12 @@ export const MOBILE_TEXT_CLASSES = {
   display: "text-3xl",
 } as const satisfies Record<keyof typeof MOBILE_TYPOGRAPHY, string>;
 
-// Code and chrome (paths, branches, commands, counts) are monospace identifiers: a hyphen Android
-// adds inside one reads as part of the name, so they keep Android's default of no hyphenation.
-// The font family classes, of which the last one Android applies (not an `ios:` one) wins.
+// Code and chrome are monospace identifiers, which a hyphen would misread, so they're never
+// hyphenated. Font family classes (global.css): mono and chrome are monospace; sans, medium, bold
+// and the noli- weights are Inter. On Android an `android:` one wins over a plain one, then the
+// last one; an `ios:` one never applies.
 const FONT_CLASS =
-  /(?<=^|\s)(?:android:)?font-(mono|chrome(?:-medium|-bold)?|sans|noli-[a-z]+)(?=\s|$)/g;
+  /(?:^|\s)(android:)?font-(mono|chrome(?:-medium|-bold)?|sans|medium|bold|noli-[a-z]+)(?=\s|$)/g;
 // Chrome's JetBrains Mono, the system "monospace", and the code font a user picks (Meslo).
 const MONOSPACE_FAMILY = /mono|^MesloLGS/i;
 
@@ -57,25 +58,33 @@ export function androidHyphenation(
   fontFamily?: string,
 ): "none" | "normal" {
   if (fontFamily !== undefined) return MONOSPACE_FAMILY.test(fontFamily) ? "none" : "normal";
-  const family =
-    className === undefined ? undefined : [...className.matchAll(FONT_CLASS)].at(-1)?.[1];
-  return family === undefined || family === "sans" || family.startsWith("noli-")
-    ? "normal"
-    : "none";
+  if (className === undefined || !className.includes("font-")) return "normal";
+  let plain: string | undefined;
+  let android: string | undefined;
+  FONT_CLASS.lastIndex = 0;
+  for (let match = FONT_CLASS.exec(className); match; match = FONT_CLASS.exec(className)) {
+    if (match[1]) android = match[2];
+    else plain = match[2];
+  }
+  const family = android ?? plain;
+  return family === "mono" || family?.startsWith("chrome") ? "none" : "normal";
 }
 
 /** The `fontFamily` a style sets, the last one winning as React Native flattens it. */
 export function styleFontFamily(style: unknown): string | undefined {
+  return lastFontFamily(style) ?? undefined;
+}
+
+// Null when a style sets `fontFamily: undefined`, which clears an earlier one as flattening does;
+// undefined when it doesn't set one at all.
+function lastFontFamily(style: unknown): string | null | undefined {
   if (Array.isArray(style)) {
     for (let index = style.length - 1; index >= 0; index -= 1) {
-      const family = styleFontFamily(style[index]);
+      const family = lastFontFamily(style[index]);
       if (family !== undefined) return family;
     }
     return undefined;
   }
-  return typeof style === "object" && style !== null && "fontFamily" in style
-    ? typeof style.fontFamily === "string"
-      ? style.fontFamily
-      : undefined
-    : undefined;
+  if (typeof style !== "object" || style === null || !("fontFamily" in style)) return undefined;
+  return typeof style.fontFamily === "string" ? style.fontFamily : null;
 }

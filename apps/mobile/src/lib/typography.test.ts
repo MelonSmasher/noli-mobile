@@ -27,6 +27,9 @@ describe("androidHyphenation", () => {
     expect(androidHyphenation("font-mono text-sm font-sans")).toBe("normal");
     expect(androidHyphenation("font-noli-medium font-chrome")).toBe("none");
     expect(androidHyphenation("font-sans android:font-mono")).toBe("none");
+    expect(androidHyphenation("android:font-mono font-sans")).toBe("none");
+    expect(androidHyphenation("font-chrome font-bold")).toBe("normal");
+    expect(androidHyphenation("font-mono font-medium")).toBe("normal");
     expect(androidHyphenation("font-mono ios:font-sans")).toBe("none");
   });
 
@@ -50,5 +53,9 @@ describe("styleFontFamily", () => {
         null,
       ]),
     ).toBe("monospace");
+    // A later `fontFamily: undefined` clears an earlier family, as flattening does.
+    expect(
+      styleFontFamily([{ fontFamily: "JetBrainsMono-Bold" }, { fontFamily: undefined }]),
+    ).toBeUndefined();
   });
 });
