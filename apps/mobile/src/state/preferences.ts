@@ -57,11 +57,20 @@ export function createMobilePreferencesState(
       return;
     }
     failedReads += 1;
-    console.warn("[mobile-preferences] could not read the stored preferences", stored.cause);
+    if (failedReads === 1) {
+      console.warn("[mobile-preferences] could not read the stored preferences", stored.cause);
+    }
     if (!reported && failedReads >= retry.reportAfter) {
       reported = true;
-      // Outside this computation: an alert that throws must not fail every preferences reader.
-      queueMicrotask(() => retry.report());
+      // Outside this computation, and caught: an alert that throws must not fail every
+      // preferences reader, nor reach the global error handler.
+      queueMicrotask(() => {
+        try {
+          retry.report();
+        } catch (error) {
+          console.warn("[mobile-preferences] could not report unreadable preferences", error);
+        }
+      });
     }
     const read = () => get.refresh(storedPreferencesAtom);
     const timer = setTimeout(read, retry.delayMs(failedReads));
