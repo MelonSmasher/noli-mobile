@@ -106,17 +106,25 @@ export function makeRoutingWriteQueue(machine: {
     unconfirmed?.unwatch();
     unconfirmed = undefined;
   };
+  /**
+   * The policy a write refused as changed was built on, held until fresh settings came: another
+   * refused on the same one, with those settings still showing it, means the machine holds a
+   * policy this device cannot read whole. The machine is newer. Cleared once the machine shows
+   * another policy, or takes a write.
+   */
+  let refusedOn: string | undefined;
+  const delivered = () => {
+    const shown = machine.read();
+    if (refusedOn !== undefined && (shown === undefined || routingPolicyKey(shown) !== refusedOn)) {
+      refusedOn = undefined;
+    }
+    confirm();
+  };
   const hold = (kind: Hold) => {
     confirm();
     // A refusal was said already; an unconfirmed write is said by its caller.
-    unconfirmed = { unwatch: machine.watch(confirm), kind, told: kind !== "unconfirmed" };
+    unconfirmed = { unwatch: machine.watch(delivered), kind, told: kind !== "unconfirmed" };
   };
-  /**
-   * The policy the last write refused as changed was built on. Another refused on the same one is
-   * built on fresh settings (sending again needs a delivery since), which this device cannot read
-   * whole: the machine is newer.
-   */
-  let refusedOn: string | undefined;
   const settle = (change: 1 | -1) => {
     pending += change;
     // Each burst of edits made while refused is told once, the next burst again.
@@ -142,21 +150,29 @@ export function makeRoutingWriteQueue(machine: {
           unconfirmed.told = true;
           return;
         }
-        let delivered = false;
-        const unwatch = machine.watch(() => (delivered = true));
+        let fresh = false;
+        const unwatch = machine.watch(() => (fresh = true));
         let outcome: RoutingSendOutcome;
         const base = routingPolicyKey(current);
         let newer = false;
         try {
           outcome = await write.send(next, current);
           if (outcome._tag === "changed") {
-            newer = refusedOn === base;
-            refusedOn = base;
-            // A newer machine refuses every edit: held, and said once per burst. Otherwise, with
-            // nothing fresh while it was in flight, this device's copy is behind: later edits
-            // wait for a fresh one rather than each being refused on the same base.
-            if (newer) hold("newer");
-            else if (!delivered) hold("changed");
+            const shown = machine.read();
+            // Refused again on what fresh settings still show: a newer machine, which refuses
+            // every edit, so held and said once per burst.
+            newer = refusedOn === base && shown !== undefined && routingPolicyKey(shown) === base;
+            if (newer) {
+              hold("newer");
+            } else if (!fresh) {
+              // Nothing fresh while it was in flight, so this device's copy is behind: later
+              // edits wait for fresh settings rather than each being refused on the same base.
+              refusedOn = base;
+              hold("changed");
+            } else {
+              // Settings arrived meanwhile (perhaps before the refusal): not counted.
+              refusedOn = undefined;
+            }
           } else if (outcome._tag !== "refused") {
             refusedOn = undefined;
           }
