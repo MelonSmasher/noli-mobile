@@ -39,16 +39,23 @@ export interface RoutingWrite {
 export function makeRoutingWriteQueue(machine: {
   /** The policy the machine shows now; undefined before it loads. */
   readonly read: () => RoutingPolicy | undefined;
-  /** What the machine last sent: a new value each time it sends its settings or its config. */
-  readonly delivery: () => unknown;
+  /**
+   * Calls `onDelivery` on each fresh account of the machine's settings (their content changing,
+   * or the machine connecting again); returns the unsubscribe. Watched only while edits are refused.
+   */
+  readonly watch: (onDelivery: () => void) => () => void;
   /** True once the machine shows the policy with this key; false if it has not after a while. */
   readonly shows: (key: string) => Promise<boolean>;
   readonly onPending: (count: number) => void;
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  /** What the machine had last sent when a write went unconfirmed. */
-  let unconfirmed: { readonly delivery: unknown } | undefined;
+  /** Set while edits are refused after an unconfirmed write: the watch that ends it. */
+  let unconfirmed: { readonly unwatch: () => void } | undefined;
+  const confirm = () => {
+    unconfirmed?.unwatch();
+    unconfirmed = undefined;
+  };
   const settle = (change: 1 | -1) => {
     pending += change;
     machine.onPending(pending);
@@ -59,9 +66,6 @@ export function makeRoutingWriteQueue(machine: {
     settle(1);
     tail = tail
       .then(async () => {
-        if (unconfirmed !== undefined && machine.delivery() !== unconfirmed.delivery) {
-          unconfirmed = undefined;
-        }
         const current = machine.read();
         if (current === undefined || unconfirmed !== undefined) return write.dropped();
         const next = write.change(current);
@@ -72,11 +76,13 @@ export function makeRoutingWriteQueue(machine: {
           outcome._tag === "unknown" ||
           !(await machine.shows(routingPolicyKey(outcome.stored)))
         ) {
-          unconfirmed = { delivery: machine.delivery() };
+          confirm();
+          unconfirmed = { unwatch: machine.watch(confirm) };
           write.unconfirmed();
         }
       })
-      .catch(() => undefined)
+      // A fault of its own loses the edit: said to be, and the queue goes on.
+      .catch(() => write.dropped())
       .finally(() => settle(-1))
       .catch(() => undefined);
     return true;

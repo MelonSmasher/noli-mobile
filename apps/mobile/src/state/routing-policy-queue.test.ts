@@ -33,7 +33,10 @@ function machine(
 ) {
   let stored: RoutingPolicy | undefined = initial;
   let shown: RoutingPolicy | undefined = initial;
-  let delivery = 0;
+  const deliveryWatchers = new Set<() => void>();
+  const deliver = () => {
+    for (const watcher of deliveryWatchers) watcher();
+  };
   let dropped = 0;
   let unconfirmed = 0;
   const sent: RoutingPolicy[] = [];
@@ -46,8 +49,8 @@ function machine(
       policy === undefined || shown === undefined
         ? policy !== shown
         : routingPolicyKey(policy) !== routingPolicyKey(shown);
-    if (changed) delivery += 1;
     shown = policy;
+    if (changed) deliver();
     for (const wait of waiting.splice(0)) {
       if (showsKey(wait.key)) wait.resolve(true);
       else waiting.push(wait);
@@ -55,7 +58,10 @@ function machine(
   };
   const queue = makeRoutingWriteQueue({
     read: () => shown,
-    delivery: () => delivery,
+    watch: (onDelivery) => {
+      deliveryWatchers.add(onDelivery);
+      return () => deliveryWatchers.delete(onDelivery);
+    },
     shows: (key) =>
       showsKey(key)
         ? Promise.resolve(true)
@@ -96,9 +102,9 @@ function machine(
       stored = policy;
       show(policy);
     },
-    reconnect: () => {
-      delivery += 1;
-    },
+    reconnect: deliver,
+    /** How many watches for a fresh account of the settings are open. */
+    watching: () => deliveryWatchers.size,
     /** Once the queue waits for the machine to show a write, ends that wait unanswered. */
     expire: async () => {
       if (waiting.length === 0) await new Promise<void>((resolve) => onWait.push(resolve));
@@ -174,8 +180,10 @@ describe("routing policy writes", () => {
     m.write(setAuto("on"));
     await m.settled();
     expect(m.dropped()).toBe(2);
-    // Once the machine connects again, edits start from what it shows.
+    expect(m.watching()).toBe(1);
+    // Once the machine connects again, edits start from what it shows, and the watch ends.
     m.reconnect();
+    expect(m.watching()).toBe(0);
     m.write(setAuto("on"));
     await m.sentCount(2);
     expect(m.sent[1]).toEqual(withAuto(initial, "on"));

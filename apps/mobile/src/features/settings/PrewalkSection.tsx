@@ -232,6 +232,8 @@ export function SettingsPrewalkModelRouteScreen({
         ? {
             accountChoice: {
               choice: accountChoice,
+              // The queue drops a pick that changes nothing against the machine's latest policy.
+              repeatPicks: true,
               onPick: (instanceId: ProviderInstanceId) =>
                 setSelection((current) =>
                   current === null ? null : selectionOnAccount(config, current, instanceId),

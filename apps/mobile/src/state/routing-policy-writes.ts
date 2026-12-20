@@ -56,35 +56,42 @@ const machineShows = (environmentId: EnvironmentId, key: string) =>
   });
 
 /**
- * Counts each fresh account of a machine's settings: their content changing (the config keeps the
- * settings object while only other parts change), or the machine connecting again.
+ * Calls `onDelivery` on each fresh account of a machine's settings: their content changing (the
+ * config keeps the settings object while only other parts change), or the machine connecting again.
  */
-const deliveries = new Map<EnvironmentId, number>();
-const countDeliveries = (environmentId: EnvironmentId) => {
-  const count = () => deliveries.set(environmentId, (deliveries.get(environmentId) ?? 0) + 1);
+const watchDeliveries = (environmentId: EnvironmentId, onDelivery: () => void) => {
   let settings = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings;
-  appAtomRegistry.subscribe(serverEnvironment.configValueAtom(environmentId), (config) => {
-    if (config?.settings === settings) return;
-    settings = config?.settings;
-    count();
-  });
+  const unwatchSettings = appAtomRegistry.subscribe(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => {
+      if (config?.settings === settings) return;
+      settings = config?.settings;
+      onDelivery();
+    },
+  );
   let phase = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId))
     ?.connection.phase;
-  appAtomRegistry.subscribe(environmentPresentations.presentationAtom(environmentId), (shown) => {
-    const next = shown?.connection.phase;
-    if (next === "connected" && phase !== "connected") count();
-    phase = next;
-  });
+  const unwatchConnection = appAtomRegistry.subscribe(
+    environmentPresentations.presentationAtom(environmentId),
+    (shown) => {
+      const next = shown?.connection.phase;
+      if (next === "connected" && phase !== "connected") onDelivery();
+      phase = next;
+    },
+  );
+  return () => {
+    unwatchSettings();
+    unwatchConnection();
+  };
 };
 
 const queues = new Map<EnvironmentId, ReturnType<typeof makeRoutingWriteQueue>>();
 const queueFor = (environmentId: EnvironmentId) => {
   let queue = queues.get(environmentId);
   if (queue === undefined) {
-    countDeliveries(environmentId);
     queue = makeRoutingWriteQueue({
       read: () => shownPolicy(environmentId),
-      delivery: () => deliveries.get(environmentId) ?? 0,
+      watch: (onDelivery) => watchDeliveries(environmentId, onDelivery),
       shows: (key) => machineShows(environmentId, key),
       onPending: (count) => {
         const next = new Map(appAtomRegistry.get(routingWritesAtom));

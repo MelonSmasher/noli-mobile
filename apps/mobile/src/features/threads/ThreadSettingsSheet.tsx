@@ -345,6 +345,8 @@ type ThreadSettingsSessionProps = {
   readonly accountChoice?: {
     readonly choice: AccountChoice;
     readonly onPick: (instanceId: ProviderInstanceId) => void;
+    /** Also the account shown: a pick whose write has not shown yet may have changed it. */
+    readonly repeatPicks?: boolean;
   };
 };
 
@@ -1293,7 +1295,11 @@ function ThreadSettingsOptionsItem(props: {
                         .filter((account) => !account.disabled)
                         .map((account) => account.instanceId),
                     ].find((instanceId) => instanceId === nativeEvent.event);
-                    if (picked !== undefined && picked !== accountChoice.choice.current) {
+                    if (
+                      picked !== undefined &&
+                      (accountChoice.repeatPicks === true ||
+                        picked !== accountChoice.choice.current)
+                    ) {
                       accountChoice.onPick(picked);
                       // The picked entry replaces the one the list is filtered to, as the desktop's
                       // tab follows it; a filter on another provider stays.
