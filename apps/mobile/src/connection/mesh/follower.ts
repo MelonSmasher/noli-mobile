@@ -1374,9 +1374,40 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   });
 
   /** Holds a machine for a command: under the loop lock, so no loop starts between the two. */
-  const hold = (instanceId: string) =>
+  /**
+   * How many commands hold each machine. Held while any does: one command letting go never ends
+   * another's hold, which would follow the machine again mid-command.
+   */
+  const holds = new Map<string, number>();
+
+  /** Holds a machine for a command, recorded in `mine` in the same step, so only a hold taken is let go. */
+  const hold = (instanceId: string, mine: Set<string>) =>
     loopLock.withPermits(1)(
-      toggle(held, instanceId, true).pipe(Effect.andThen(FiberMap.remove(loops, instanceId))),
+      Effect.uninterruptible(
+        Effect.suspend(() => {
+          if (mine.has(instanceId)) return Effect.void;
+          mine.add(instanceId);
+          holds.set(instanceId, (holds.get(instanceId) ?? 0) + 1);
+          return toggle(held, instanceId, true);
+        }),
+      ).pipe(Effect.andThen(FiberMap.remove(loops, instanceId))),
+    );
+
+  /** Lets go of every hold a command took; a machine stays held while another command holds it. */
+  const release = (mine: ReadonlySet<string>) =>
+    Effect.forEach(
+      mine,
+      (instanceId) =>
+        Effect.suspend(() => {
+          const left = (holds.get(instanceId) ?? 0) - 1;
+          if (left > 0) {
+            holds.set(instanceId, left);
+            return Effect.void;
+          }
+          holds.delete(instanceId);
+          return toggle(held, instanceId, false);
+        }),
+      { discard: true },
     );
 
   const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
@@ -1856,8 +1887,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   ) {
     let holder = yield* holderOf(environmentId);
     while (holder !== undefined && !holding.has(holder.instanceId)) {
-      holding.add(holder.instanceId);
-      yield* hold(holder.instanceId);
+      yield* hold(holder.instanceId, holding);
       holder = yield* holderOf(environmentId);
     }
     const machine = holder;
@@ -2033,7 +2063,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     return forgetHeld(environmentId, holding, instanceId).pipe(
       Effect.ensuring(
         Effect.gen(function* () {
-          for (const instanceId of holding) yield* toggle(held, instanceId, false);
+          yield* release(holding);
           // A machine still stored (it moved away) follows again; one whose Forget is still to
           // finish (Mesh Core kept it) does not.
           for (const instanceId of holding) {
@@ -2123,12 +2153,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (!enabled) {
         // Still on afterwards (not saved, interrupted, or it moved to another environment while
         // held): followed again. `startLoop` leaves it alone if it is off.
-        return yield* hold(machine.instanceId).pipe(
+        const mine = new Set<string>();
+        return yield* hold(machine.instanceId, mine).pipe(
           Effect.andThen(switchOff(machine, environmentId)),
           Effect.ensuring(
-            toggle(held, machine.instanceId, false).pipe(
-              Effect.andThen(startLoop(machine.instanceId, machine.label)),
-            ),
+            release(mine).pipe(Effect.andThen(startLoop(machine.instanceId, machine.label))),
           ),
         );
       }
@@ -2181,12 +2210,15 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const holdingAll = <A, E>(
     instanceIds: ReadonlyArray<string>,
     command: Effect.Effect<A, E>,
-  ): Effect.Effect<A, E> =>
-    Effect.forEach(instanceIds, hold, { discard: true }).pipe(
+  ): Effect.Effect<A, E> => {
+    const mine = new Set<string>();
+    return Effect.forEach(instanceIds, (instanceId) => hold(instanceId, mine), {
+      discard: true,
+    }).pipe(
       Effect.andThen(command),
       Effect.ensuring(
         Effect.gen(function* () {
-          for (const instanceId of instanceIds) yield* toggle(held, instanceId, false);
+          yield* release(mine);
           const paired = yield* Ref.get(pairedNames);
           for (const instanceId of instanceIds) {
             if ((yield* machineFor(instanceId)) !== undefined || paired.has(instanceId)) {
@@ -2196,6 +2228,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         }),
       ),
     );
+  };
 
   const forgetPaired: MeshFollower["forgetPaired"] = Effect.fn("mobile.mesh.forgetPaired")(
     function* (instanceId) {

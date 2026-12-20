@@ -2289,6 +2289,30 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect("keeps a machine held while another command still holds it", () => {
+    const save = heldSave();
+    return run(fake({ beforeSave: save.beforeSave }), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        // Switching it off holds it, and waits in its save.
+        const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+        yield* Effect.promise(() => save.started);
+        const sessions = driver.calls.filter((call) => call === "session a").length;
+        // A hand-over holds it too, and lets go at once: not a claim that stands.
+        const failed = yield* follower
+          .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+          .pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "not_waiting" });
+        for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+        // Still held by the switch: its loop did not start again mid-command.
+        expect(driver.calls.filter((call) => call === "session a")).toHaveLength(sessions);
+        save.release();
+        yield* Fiber.join(switching);
+        expect(driver.calls.filter((call) => call === "session a")).toHaveLength(sessions);
+      }),
+    );
+  });
+
   it.effect("keeps following a machine that moved while it was being switched off", () => {
     let descriptorsRead = 0;
     const save = heldSave();
