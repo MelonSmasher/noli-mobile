@@ -197,7 +197,7 @@ export function machineDescription(
         if (row.afterReset === true) {
           return resolve(
             msg(
-              "Paired with this phone's old identity. Pair it again to keep what this phone holds for it.",
+              "Paired with this device's old identity. Pair it again to keep what this device holds for it.",
             ),
           );
         }
@@ -205,11 +205,11 @@ export function machineDescription(
         return row.claimant === undefined
           ? resolve(
               msg(
-                "No longer paired with this phone. Forget it to delete what this phone keeps of it.",
+                "No longer paired with this device. Forget it to delete what this device keeps of it.",
               ),
             )
           : resolve(
-              msg`No longer paired with this phone. ${{ machine: row.claimant }} can use what this phone keeps of it, if it is the same machine.`,
+              msg`No longer paired with this device. ${{ machine: row.claimant }} can use what this device keeps of it, if it is the same machine.`,
             );
       }
       return join(
@@ -221,19 +221,19 @@ export function machineDescription(
         row.claimant === undefined
           ? null
           : resolve(
-              msg`${{ machine: row.claimant }} reports the same environment and can use what this phone keeps of it, if it is the same machine.`,
+              msg`${{ machine: row.claimant }} reports the same environment and can use what this device keeps of it, if it is the same machine.`,
             ),
       );
     case "denied":
-      return join(presence, resolve(msg("This machine no longer accepts this phone.")));
+      return join(presence, resolve(msg("This machine no longer accepts this device.")));
     case "waiting": {
       // No holder: the environment is being removed by a Forget, and it is let in once it has.
       if (state.holder === null) {
-        return resolve(msg("Waiting while this phone deletes what it kept for this environment."));
+        return resolve(msg("Waiting while this device deletes what it kept for this environment."));
       }
       // Only the environment is known to match: whether it is the same machine is the user's call.
       const waiting = resolve(
-        msg`Waiting: it reports the same environment as ${{ holder: state.holder.label }}, which this phone keeps data for.`,
+        msg`Waiting: it reports the same environment as ${{ holder: state.holder.label }}, which this device keeps data for.`,
       );
       return state.holderOnline
         ? join(

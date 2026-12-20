@@ -1480,7 +1480,7 @@ function TaskForm({
         </SettingsSection>
         {draft.schedule.mode === "fixed_time" ? (
           <Text className="px-2 text-sm text-foreground-muted">
-            <T>Time uses the environment's time zone, which may differ from your phone's.</T>
+            <T>Time uses the environment's time zone, which may differ from your device's.</T>
           </Text>
         ) : null}
       </View>

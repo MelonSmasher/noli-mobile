@@ -103,12 +103,12 @@ export function ComparePanel(props: {
       )}
       {approved ? (
         <Text textRole="body" className="px-1 text-foreground">
-          {gt`${{ machine }} approved this phone. Check that the emoji there match these, in the same order, then confirm.`}
+          {gt`${{ machine }} approved this device. Check that the emoji there match these, in the same order, then confirm.`}
         </Text>
       ) : (
         <View className="gap-2 px-1">
           <Text textRole="body" className="text-foreground">
-            {gt`On ${{ machine }}, open Noli › Settings › Environments › Noli Mesh and approve ${{ phone: props.phoneName }}. It asks whether this phone gets Full control or Chat only.`}
+            {gt`On ${{ machine }}, open Noli › Settings › Environments › Noli Mesh and approve ${{ phone: props.phoneName }}. It asks whether this device gets Full control or Chat only.`}
           </Text>
           <Text textRole="footnote" className="text-foreground-muted">
             {gt`On a machine without the app, run this, with --chat-only for chat-only access:`}
@@ -187,7 +187,7 @@ export function EndedPanel(props: {
     },
     cancelled: {
       title: gt`Pairing cancelled`,
-      detail: gt`You cancelled it on this phone. Nothing was granted.`,
+      detail: gt`You cancelled it on this device. Nothing was granted.`,
     },
   }[outcome.kind];
   if (copy === null) return null;

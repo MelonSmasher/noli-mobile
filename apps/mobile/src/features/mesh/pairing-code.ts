@@ -79,13 +79,13 @@ export function refusalCopy(problem: MeshPairingHintProblem, resolve: MessageRes
     case "expired":
       return resolve(
         msg(
-          "That code has expired. Show a new one on the machine and scan that. If a new one is refused too, check that the date and time on this phone and on the machine are set automatically.",
+          "That code has expired. Show a new one on the machine and scan that. If a new one is refused too, check that the date and time on this device and on the machine are set automatically.",
         ),
       );
     case "future":
       return resolve(
         msg(
-          "That code isn't valid yet. Check that the date and time on this phone and on the machine are set automatically, then scan again.",
+          "That code isn't valid yet. Check that the date and time on this device and on the machine are set automatically, then scan again.",
         ),
       );
   }

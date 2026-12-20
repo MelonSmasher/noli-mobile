@@ -16,7 +16,7 @@ export function serverUpdateText(
   if (view._tag === "unanswered") {
     // Offline and the rest show on the row already.
     return view.code === "denied"
-      ? resolve(msg("That machine no longer accepts this phone."))
+      ? resolve(msg("That machine no longer accepts this device."))
       : null;
   }
   const status = view.status;

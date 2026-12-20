@@ -140,7 +140,7 @@ export function NodeSection(props: { readonly view: NodeView; readonly commands:
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt`This phone`} footer={copy.body}>
+      <SettingsSection title={gt`This device`} footer={copy.body}>
         <ListRowLayout
           icon="iphone"
           label={copy.title}

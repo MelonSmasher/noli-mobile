@@ -25,7 +25,7 @@ export function RadioDisclosure() {
   return (
     <View className="gap-2">
       <Text className="text-sm text-foreground-muted">
-        {gt`The radio connects from this phone directly to these hosts, outside Noli Mesh. Requests carry no cookies or credentials, and nothing about your threads or machines is sent. Nothing is contacted while the radio is off.`}
+        {gt`The radio connects from this device directly to these hosts, outside Noli Mesh. Requests carry no cookies or credentials, and nothing about your threads or machines is sent. Nothing is contacted while the radio is off.`}
       </Text>
       {RADIO_DESTINATIONS.map((item) => {
         return (
