@@ -8,12 +8,16 @@ class MemoryKeyStore : VaultKeyStore {
     var locked = false
     var failing = false
 
+    /** Only [load] fails, unavailable: a key that never loads again. */
+    var loadFailing = false
+
     /** Only [create] fails (load still succeeds): locked when true, unavailable when false. */
     var createFailure: Boolean? = null
     val issued = mutableListOf<ByteArray>()
 
     override fun load(): ByteArray? {
         check()
+        if (loadFailing) throw VaultKeyException(locked = false, "load failed")
         return stored?.copyOf()?.also { issued += it.copyOf() }
     }
 

@@ -43,6 +43,9 @@ class CacheVault(
         value: String,
     ) : Exception("'$value' is not a cache file name or directory")
 
+    /** A reset was refused: the key still loads, so the cache is readable. */
+    class KeyLoads : Exception("the cache key still loads")
+
     class NotReady : Exception("the cache is locked or unavailable")
 
     private val lock = Any()
@@ -122,11 +125,11 @@ class CacheVault(
     }
 
     /**
-     * Erases the cache because the user asked to, after it stayed closed: its
-     * keys first (a failing Keystore erases nothing and throws), then the
-     * database and the attachment files. The next [prepare] starts empty under
-     * new keys. Nothing else is touched: the Mesh identity and the paired
-     * machines live in other stores.
+     * Erases the cache because the user asked to, after it stayed closed on
+     * its key. Only while the key fails to load (not locked): otherwise the
+     * cache is still readable and this throws [KeyLoads] with nothing erased.
+     * Then the keys (a failing Keystore erases nothing and throws), the
+     * database and the attachment files. Nothing else is touched.
      */
     fun reset(
         directory: File,
@@ -137,11 +140,21 @@ class CacheVault(
             if (!isPlainName(name) || !isPlainName(folder) || !directory.isAbsolute) {
                 throw InvalidPath("$directory, $name, $folder")
             }
+            if (keyLoads()) throw KeyLoads()
             refuse(Outcome.Unavailable)
             keyStore.delete()
             erase(File(directory, name), File(directory, folder))
         }
     }
+
+    /** Whether the stored key loads, or may once unlocked: a reset would erase what is readable. */
+    private fun keyLoads(): Boolean =
+        try {
+            keyStore.load()?.fill(0)
+            true
+        } catch (error: VaultKeyException) {
+            error.locked
+        }
 
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
     private fun prepareLocked(

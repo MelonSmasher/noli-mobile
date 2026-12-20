@@ -151,7 +151,9 @@ class CacheVaultTest {
     @Test
     fun resetErasesTheKeysAndTheCacheThenStartsEmpty() {
         seed()
+        store.loadFailing = true
         vault.reset(directory, "noli-cache.db", "attachments")
+        store.loadFailing = false
         assertEquals("the cache keys were kept", null, store.stored)
         assertTrue(!database.exists())
         assertEquals(0, attachments.listFiles()!!.size)
@@ -169,6 +171,20 @@ class CacheVaultTest {
         assertTrue(keys.contentEquals(store.stored))
         assertTrue(database.exists())
         assertEquals(1, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun resetErasesNothingWhileTheKeyLoadsOrIsLocked() {
+        seed()
+        val keys = store.stored
+        for (locked in listOf(false, true)) {
+            store.locked = locked
+            assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
+            store.locked = false
+            assertTrue(keys.contentEquals(store.stored))
+            assertTrue(database.exists())
+            assertEquals(1, attachments.listFiles()!!.size)
+        }
     }
 
     @Test

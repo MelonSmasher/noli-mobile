@@ -25,10 +25,10 @@ export interface NoliVaultModule {
    */
   prepareCache(directory: string, database: string, attachments: string): Promise<CacheState>;
   /**
-   * Erases the cache in `directory` at the user's request, after it stayed closed: its keys
-   * first, then the database and attachment files. Rejects (`ERR_CACHE_RESET`) when the keys could
-   * not be removed, so nothing was erased, or a file could not be. The next `prepareCache` starts
-   * empty.
+   * Erases the cache in `directory` at the user's request, after it stayed closed on its key: the
+   * keys, then the database and attachment files. Rejects with nothing erased while the key still
+   * loads (`ERR_CACHE_READABLE`) or can't be removed (`ERR_CACHE_RESET`, also when a file can't
+   * be). The next `prepareCache` starts empty.
    */
   resetCache(directory: string, database: string, attachments: string): Promise<void>;
   /** Seals `bytes` into the attachment file `name`, replacing it unless `append`. */
@@ -51,6 +51,7 @@ export const VAULT_ERRORS = {
   unreadable: "ERR_SEALED_FILE_UNREADABLE",
   io: "ERR_SEALED_FILE_IO",
   reset: "ERR_CACHE_RESET",
+  readable: "ERR_CACHE_READABLE",
 } as const;
 
 let native: NoliVaultModule | null = null;

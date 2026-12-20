@@ -4,19 +4,28 @@ import { m, type MessageResolver } from "../i18n/messages";
 import type { LocalDataReset } from "./localDataReset";
 
 /**
- * What the stuck-storage screen offers after a reset, or before one: the reset again until one
- * has succeeded, and a note on what happened.
+ * What the stuck-storage screen offers after a reset, or before one: the reset, while `resettable`
+ * (storage stays closed on the vault's key), until one has succeeded; and a note on what happened.
  */
 export function stuckScreenState(
   outcome: LocalDataReset | null,
+  resettable: boolean,
   resolve: MessageResolver = m,
 ): { readonly offersReset: boolean; readonly note: string | null } {
   switch (outcome) {
     case null:
-      return { offersReset: true, note: null };
+      return { offersReset: resettable, note: null };
+    case "declined":
+      // The vault's key still loads (or storage opened meanwhile, and the app replaces this screen).
+      return {
+        offersReset: false,
+        note: resolve(
+          msg("Noli can still read its data, so nothing was erased. Close Noli and open it again."),
+        ),
+      };
     case "failed":
       return {
-        offersReset: true,
+        offersReset: resettable,
         note: resolve(msg("Noli couldn’t reset its data. Close Noli and open it again.")),
       };
     case "relaunch":

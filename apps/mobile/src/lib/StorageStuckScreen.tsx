@@ -1,10 +1,11 @@
 import { msg, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, StyleSheet, Text, useColorScheme } from "react-native";
 
-import { resetLocalData } from "./bootStorage";
+import { canResetLocalData, resetLocalData } from "./bootStorage";
 import type { LocalDataReset } from "./localDataReset";
 import { StillScreen, stillColors } from "./StillScreen";
+import { storageStuckFailures, subscribeStorageStuck } from "./storageStuck";
 import { resetConfirmation, stuckScreenState } from "./stuckScreen";
 
 /**
@@ -16,7 +17,10 @@ export function StorageStuckScreen() {
   const m = useMessages();
   const colors = stillColors(useColorScheme() === "dark");
   const [resetting, setResetting] = useState(false);
-  const [outcome, setOutcome] = useState<LocalDataReset | null>(null);
+  // A reset's outcome holds until the gate fails again, say after "opening it again".
+  const failures = useSyncExternalStore(subscribeStorageStuck, storageStuckFailures);
+  const [reset, setReset] = useState<{ outcome: LocalDataReset; failures: number } | null>(null);
+  const outcome = reset !== null && reset.failures === failures ? reset.outcome : null;
 
   const confirmReset = () => {
     const confirmation = resetConfirmation(m);
@@ -29,14 +33,14 @@ export function StorageStuckScreen() {
           setResetting(true);
           void resetLocalData().then((result) => {
             setResetting(false);
-            setOutcome(result);
+            setReset({ outcome: result, failures: storageStuckFailures() });
           });
         },
       },
     ]);
   };
 
-  const { offersReset, note } = stuckScreenState(outcome, m);
+  const { offersReset, note } = stuckScreenState(outcome, canResetLocalData(), m);
 
   return (
     <StillScreen

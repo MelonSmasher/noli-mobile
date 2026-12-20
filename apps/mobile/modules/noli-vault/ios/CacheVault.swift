@@ -63,16 +63,17 @@ final class CacheVault: @unchecked Sendable {
         }
     }
 
-    /// Erases the cache because the user asked to, after it stayed closed:
-    /// its keys first (a failing Keychain erases nothing and throws), then the
-    /// database and the attachment files. The next `prepare` starts empty under
-    /// new keys. Nothing else is touched: the Mesh identity and the paired
-    /// machines live in other stores.
+    /// Erases the cache because the user asked to, after it stayed closed on
+    /// its key. Only while the key fails to load (not locked): otherwise the
+    /// cache is still readable and this throws `keyLoads` with nothing erased.
+    /// Then the keys (a failing Keychain erases nothing and throws), the
+    /// database and the attachment files. Nothing else is touched.
     func reset(directory: URL, database name: String, attachments folder: String) throws {
         try lock.withLock {
             guard Self.isPlainName(name), Self.isPlainName(folder), directory.isFileURL else {
                 throw VaultFailure.invalidPath
             }
+            guard !keyLoads() else { throw VaultFailure.keyLoads }
             _ = refuse(.unavailable)
             do {
                 try keyStore.delete()
@@ -83,6 +84,19 @@ final class CacheVault: @unchecked Sendable {
                 database: directory.appendingPathComponent(name, isDirectory: false),
                 attachments: directory.appendingPathComponent(folder, isDirectory: true)
             )
+        }
+    }
+
+    /// Whether the stored key loads, or may once the device unlocks: a reset
+    /// would then erase what is still readable. Only a failing keystore is not.
+    private func keyLoads() -> Bool {
+        do {
+            if var keys = try keyStore.load() { keys.resetBytes(in: 0..<keys.count) }
+            return true
+        } catch VaultKeyError.unavailable {
+            return false
+        } catch {
+            return true
         }
     }
 
@@ -270,4 +284,6 @@ enum VaultFailure: Error {
     case invalidPath
     case notReady
     case storage
+    /// A reset was refused: the key still loads, so the cache is readable.
+    case keyLoads
 }

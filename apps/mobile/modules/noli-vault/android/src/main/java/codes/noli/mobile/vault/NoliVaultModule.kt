@@ -39,7 +39,7 @@ class NoliVaultModule : Module() {
             }
 
             // Erases the cache at the user's request: its keys, then the database and attachment files.
-            // Rejects if the keys could not be removed (then nothing was erased) or a file could not be.
+            // Rejects with nothing erased while the key still loads (ERR_CACHE_READABLE) or can't be removed.
             AsyncFunction("resetCache") { directory: String, database: String, attachments: String ->
                 val uri = Uri.parse(directory)
                 val path = uri.path
@@ -50,6 +50,10 @@ class NoliVaultModule : Module() {
                     @Suppress("SwallowedException") error: CacheVault.InvalidPath,
                 ) {
                     throw InvalidVaultPathException("$database, $attachments")
+                } catch (
+                    @Suppress("SwallowedException") error: CacheVault.KeyLoads,
+                ) {
+                    throw CacheReadableException()
                 } catch (
                     @Suppress("TooGenericExceptionCaught", "SwallowedException") error: Exception,
                 ) {
@@ -138,6 +142,9 @@ class NoliVaultModule : Module() {
 }
 
 class CacheResetException : CodedException("ERR_CACHE_RESET", "The cache could not be reset.", null)
+
+class CacheReadableException :
+    CodedException("ERR_CACHE_READABLE", "The cache is still readable, so it was not reset.", null)
 
 class InvalidVaultPathException(
     value: String,

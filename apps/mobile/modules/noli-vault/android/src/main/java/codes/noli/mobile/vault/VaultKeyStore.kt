@@ -101,13 +101,19 @@ class KeystoreVaultKeyStore(
             keys
         } ?: throw VaultKeyException(locked = false, "the new key was invalidated")
 
+    /**
+     * The Keystore first: if it can't be reached, nothing is deleted. Then the
+     * slot not in use, the one in use and the wrapped file, so a failure part
+     * way leaves either working keys or none.
+     */
     override fun delete() {
         keystoreCall {
-            if (wrapped.exists() && !wrapped.delete()) throw IOException("could not delete the cache keys")
             val keystore = keystore()
-            for (slot in 0..1) {
+            val current = if (wrapped.isFile) wrapped.readBytes().firstOrNull()?.toInt() else null
+            for (slot in if (current == 0) listOf(1, 0) else listOf(0, 1)) {
                 if (keystore.containsAlias(slotAlias(slot))) keystore.deleteEntry(slotAlias(slot))
             }
+            if (wrapped.exists() && !wrapped.delete()) throw IOException("could not delete the cache keys")
         }
     }
 

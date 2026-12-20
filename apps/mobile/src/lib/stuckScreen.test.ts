@@ -4,18 +4,27 @@ import { resetConfirmation, stuckScreenState } from "./stuckScreen";
 
 describe("the screen shown when storage stays closed", () => {
   it("offers the reset until one has succeeded, and says what happened", () => {
-    expect(stuckScreenState(null)).toEqual({ offersReset: true, note: null });
-    expect(stuckScreenState("failed")).toEqual({
+    expect(stuckScreenState(null, true)).toEqual({ offersReset: true, note: null });
+    expect(stuckScreenState("failed", true)).toEqual({
       offersReset: true,
       note: "Noli couldn’t reset its data. Close Noli and open it again.",
     });
-    expect(stuckScreenState("relaunch")).toEqual({
+    expect(stuckScreenState("relaunch", true)).toEqual({
       offersReset: false,
       note: "Noli reset its data. Close Noli and open it again to continue.",
     });
-    expect(stuckScreenState("retrying")).toEqual({
+    expect(stuckScreenState("retrying", true)).toEqual({
       offersReset: false,
       note: "Noli reset its data and is opening it again.",
+    });
+  });
+
+  it("offers no reset where storage stays closed for a reason other than the vault's key", () => {
+    expect(stuckScreenState(null, false)).toEqual({ offersReset: false, note: null });
+    expect(stuckScreenState("failed", false).offersReset).toBe(false);
+    expect(stuckScreenState("declined", true)).toEqual({
+      offersReset: false,
+      note: "Noli can still read its data, so nothing was erased. Close Noli and open it again.",
     });
   });
 

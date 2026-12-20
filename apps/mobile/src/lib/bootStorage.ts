@@ -1,8 +1,8 @@
-import { msg } from "gt-react-native";
+import { getCurrentMessages, msg, onCurrentMessagesChange } from "gt-react-native";
 import { Alert, AppState } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
-import { type CacheDiscard, noliVault } from "../../modules/noli-vault";
+import { type CacheDiscard, noliVault, VAULT_ERRORS } from "../../modules/noli-vault";
 import { m } from "../i18n/messages";
 import { waitForProtectedData } from "./protectedData";
 import {
@@ -12,7 +12,7 @@ import {
   type StorageOpening,
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
-import { type LocalDataReset, resetThenRetry } from "./localDataReset";
+import { createLocalDataReset, type LocalDataReset } from "./localDataReset";
 import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
@@ -54,13 +54,22 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
 const retryNow = new Set<() => void>();
 /** Whether the gate stopped for good this launch: only a relaunch can open storage then. */
 let gateStopped = false;
+/** Keeps a reset and the gate's attempts apart, and allows it only after the vault's key failed. */
+const localData = createLocalDataReset();
 
 function nativeSteps(): StorageGateSteps<OpenedStorage> {
   return {
     waitForProtectedData,
     whenBackstopHolds: whenStorageProtected,
     runLegacyWipe: () => noliStorage().runLegacyWipe(),
-    openStorage,
+    openStorage: () =>
+      localData.opening(openStorage, (opening) =>
+        opening.state === "ready"
+          ? "opened"
+          : opening.state === "locked"
+            ? "locked"
+            : "vault-unavailable",
+      ),
     onRetrySignal: (listener) => {
       const unlock = noliStorage().addListener("protectedDataAvailable", listener);
       const foreground = AppState.addEventListener("change", (state) => {
@@ -101,15 +110,30 @@ export function bootStorage(): Promise<void> {
 }
 
 /**
+ * Whether storage stays closed because the vault could not use its key, so a reset erases only
+ * what that key already made unreadable. A lock, a failed migration or the 0.1.x wipe isn't that.
+ */
+export function canResetLocalData(): boolean {
+  return localData.allowed();
+}
+
+/**
  * Erases what storage that stays closed holds, at the user's confirmed request: the vault's keys,
  * then the encrypted database (cached chats, drafts, the outbox, settings) and the sealed files.
  * The Mesh identity and the paired machines are other stores, and stay. Then the gate tries again.
+ * Declined if storage opened meanwhile, or no longer fails on the key (see createLocalDataReset).
  */
 export function resetLocalData(): Promise<LocalDataReset> {
-  return resetThenRetry({
+  return localData.reset({
     resetCache: async () => {
       const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
-      await noliVault().resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+      try {
+        await noliVault().resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+        return true;
+      } catch (cause) {
+        if ((cause as { code?: unknown } | null)?.code === VAULT_ERRORS.readable) return false;
+        throw cause;
+      }
     },
     gateStopped: () => gateStopped,
     retry: () => {
@@ -124,6 +148,19 @@ export function resetLocalData(): Promise<LocalDataReset> {
  * and replaced it with an empty one. What the machines hold comes back; what was only here is lost.
  */
 function noticeDiscardedStorage(): void {
+  // Storage opens before the app's I18nProvider mounts: wait for it, so the notice is translated.
+  if (getCurrentMessages() !== undefined) {
+    showDiscardedStorage();
+    return;
+  }
+  const stop = onCurrentMessagesChange(() => {
+    if (getCurrentMessages() === undefined) return;
+    stop();
+    showDiscardedStorage();
+  });
+}
+
+function showDiscardedStorage(): void {
   Alert.alert(
     m(msg("Noli started over on this device")),
     m(
