@@ -132,6 +132,7 @@ jobs:
           NOLI_ANDROID_KEY_PASSWORD: ${{ env.PROJECT_KEY == 'true' && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
         run: |
           mkdir -p dist
+          umask 077
           if [ "$PROJECT_KEY" = true ]; then
             for name in NOLI_ANDROID_RELEASE_KEYSTORE NOLI_ANDROID_KEYSTORE_PASSWORD NOLI_ANDROID_KEY_PASSWORD; do
               test -n "${!name}" || { echo "$name is not set; $GITHUB_REF builds sign with the project key."; exit 1; }
@@ -139,14 +140,16 @@ jobs:
             # The secret holds the base64 of the PKCS12 keystore; the alias names the key in it.
             export NOLI_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
             export NOLI_ANDROID_KEY_ALIAS=noli
+            trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
             printf '%s' "$NOLI_ANDROID_RELEASE_KEYSTORE" | base64 -d > "$NOLI_ANDROID_KEYSTORE"
             suffix=release
           else
             echo "NOTICE: $GITHUB_EVENT_NAME runs on $GITHUB_REF are signed with a throwaway key, not the project key."
-            eval "$(.github/scripts/throwaway-keystore.sh)"
+            exports="$(.github/scripts/throwaway-keystore.sh)"
+            eval "$exports"
+            trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
             suffix=release-throwaway-key
           fi
-          trap 'rm -f "$NOLI_ANDROID_KEYSTORE"' EXIT
           tasks=(assembleRelease)
           if [ "$APP_VARIANT" = production ]; then tasks+=(bundleRelease); fi
           (cd apps/mobile/android && ./gradlew --no-daemon --stacktrace --max-workers=4 "${tasks[@]}")

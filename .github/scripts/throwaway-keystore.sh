@@ -8,6 +8,7 @@
 # so it never goes to a phone that has the store app. The key lasts two days; the keystore is
 # written to RUNNER_TEMP, or a new temporary directory, never the checkout.
 set -euo pipefail
+umask 077
 
 dir="${RUNNER_TEMP:-$(mktemp -d)}"
 keystore="$dir/throwaway-release.keystore"

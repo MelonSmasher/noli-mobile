@@ -6,9 +6,9 @@ name: Release
 # A store upload failing never holds back the GitHub release. Submitting a build for store review
 # stays manual, in App Store Connect and Play Console.
 #
-# A manual run is a dry run, from any branch: the same jobs and builds, with the Android builds
-# signed by a throwaway key and the iOS archive unsigned. It gets no signing or store credential,
-# and publishes and uploads nothing.
+# A manual run is a dry run, from any branch: the same builds, with the Android builds signed by a
+# throwaway key and the iOS archive unsigned. It gets no signing or store credential and no OIDC
+# token, and publishes and uploads nothing.
 on:
   push:
     tags: ["v*"]
@@ -124,10 +124,10 @@ jobs:
       - name: App Store Connect secrets are set
         if: env.RELEASE == 'true'
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_API_KEY || '' }}
         run: |
           for name in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY; do
             test -n "${!name}" || { echo "$name is not set."; exit 1; }
@@ -197,9 +197,9 @@ jobs:
         if: env.RELEASE == 'true'
         working-directory: apps/mobile
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
         run: |
           umask 077
           key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
@@ -231,19 +231,22 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/app-store-connect"
 
-  # The project key is the upload key Play App Signing expects. A dry run checks the throwaway-key
-  # bundle and says what it would upload.
+  # The project key is the upload key Play App Signing expects. Only a tag release may mint the
+  # GitHub OIDC token Google's workload identity federation takes, so the dry run is its own job.
   play-internal:
     needs: ci
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
     steps:
+      # app.config.ts, which play-upload reads the package and versionCode from, imports noli/.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -258,13 +261,11 @@ jobs:
           path: dist
       - name: Verify the bundle
         run: |
-          if [ "$RELEASE" = true ]; then aab=noli-production-release.aab; else aab=noli-production-release-throwaway-key.aab; fi
-          test -f "dist/$aab" || { echo "dist/$aab is missing"; ls dist; exit 1; }
-          (cd dist && sha256sum -c "$aab.sha256")
-          if [ "$RELEASE" = true ]; then .github/scripts/verify-release-signer.sh "dist/$aab"; fi
-          echo "AAB=dist/$aab" >> "$GITHUB_ENV"
+          aab=dist/noli-production-release.aab
+          test -f "$aab" || { echo "$aab is missing: the production build was not signed with the project key"; ls dist; exit 1; }
+          (cd dist && sha256sum -c noli-production-release.aab.sha256)
+          .github/scripts/verify-release-signer.sh "$aab"
       - name: Google Cloud credentials
-        if: env.RELEASE == 'true'
         id: auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -275,10 +276,33 @@ jobs:
           # Only the access token is used; no credentials file in the workspace.
           create_credentials_file: false
       - name: Upload to the internal testing track
-        if: env.RELEASE == 'true'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: node apps/mobile/scripts/play-upload.mts "$AAB"
-      - name: What the upload would do
-        if: env.RELEASE != 'true'
-        run: node apps/mobile/scripts/play-upload.mts --dry-run "$AAB"
+        run: node apps/mobile/scripts/play-upload.mts dist/noli-production-release.aab
+
+  # A dry run's bundle, signed with a throwaway key: checked, and what the upload would do printed.
+  play-internal-dry-run:
+    needs: ci
+    if: "!(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-production
+          path: dist
+      - name: Verify the bundle and say what the upload would do
+        run: |
+          aab=dist/noli-production-release-throwaway-key.aab
+          test -f "$aab" || { echo "$aab is missing"; ls dist; exit 1; }
+          test ! -e dist/noli-production-release.aab || { echo "a dry run built a project-key bundle"; exit 1; }
+          (cd dist && sha256sum -c noli-production-release-throwaway-key.aab.sha256)
+          node apps/mobile/scripts/play-upload.mts --dry-run "$aab"
