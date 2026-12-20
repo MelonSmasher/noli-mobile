@@ -12550,5 +12550,15 @@
   "daf81eb83d3cd3db": "Öppna Inställningar › Miljöer › Noli Mesh på datorn och välj Visa koden under Parkoppla en telefon. Koden väljer bara datorn: du jämför fortfarande emojin, och datorn godkänner den här telefonen.",
   "e1e5d6850e7c8e98": "Det är ingen parkopplingskod för Noli. Öppna Inställningar › Miljöer › Noli Mesh på datorn och visa koden under Parkoppla en telefon.",
   "b33b6ee36f00a7b7": "Inga datorer hittades. En dator visas här bara medan Noli körs på den och Noli Mesh är på i Inställningar › Miljöer › Noli Mesh. Kontrollera också att ditt tailnet låter den här telefonen nå den.",
-  "c691e323bc18d000": "Har du tappat bort telefonen? Återkalla den på varje dator i Noli › Inställningar › Miljöer › Noli Mesh och ta sedan bort den i Tailscales administratörskonsol. En telefon som är offline kan inte raderas härifrån."
+  "c691e323bc18d000": "Har du tappat bort telefonen? Återkalla den på varje dator i Noli › Inställningar › Miljöer › Noli Mesh och ta sedan bort den i Tailscales administratörskonsol. En telefon som är offline kan inte raderas härifrån.",
+  "177f6aed9d1a6e1f": "Planera först bekräftades inte, så den här turen fortsätter. Planen kan fortfarande ligga i kö.",
+  "1da1a979da47466f": "Planera först ligger i kö, men den här turen kunde inte stoppas. Planen körs efter den.",
+  "915007daf5e77657": "automatiskt val",
+  "c58deb995721a707": "automatisk nivå",
+  "802a40081ee472f3": "högsta automatiska nivå",
+  "4ab9ec65cb0a19f1": "auto för nya trådar",
+  "51db79fc9b7da78f": "automatisk prewalk",
+  "da111477a25b7396": "planera först",
+  "a3ea4b616efe92a7": "planera med",
+  "b5a143f0e5c3bd45": "genomför med"
 }

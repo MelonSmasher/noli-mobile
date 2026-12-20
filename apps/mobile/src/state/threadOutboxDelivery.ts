@@ -1006,11 +1006,19 @@ export function createThreadOutboxDelivery(): {
       );
       return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
     }
-    const sendSettings = resolveQueuedThreadSettings(
-      queuedMessage,
-      settings,
-      currentConfig.providers,
-    );
+    // Auto can settle on the thread's model during the slow steps (the upload, a compaction, the
+    // grants), so each send reads the thread's model again just before it goes.
+    const settledSettings = () => {
+      const settledThread = isAutoModelSelection(settings.modelSelection)
+        ? findThread(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), queuedMessage)
+        : undefined;
+      return resolveQueuedThreadSettings(
+        queuedMessage,
+        settledThread ? { ...settings, modelSelection: settledThread.modelSelection } : settings,
+        currentConfig.providers,
+      );
+    };
+    const sendSettings = settledSettings();
     if (queuedMessage.compactBeforeSend === true) {
       if (!hasAccess()) return;
       // Queued, since steering a running turn with a compaction is rejected.
@@ -1056,6 +1064,7 @@ export function createThreadOutboxDelivery(): {
       if (references.reason === "unavailable") return yield* retryDelivery;
       return yield* restoreQueuedMessage(persistedMessage, references.message);
     }
+    const turnSettings = settledSettings();
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: {
@@ -1075,13 +1084,13 @@ export function createThreadOutboxDelivery(): {
           ),
           attachments: prepared.attachments,
         },
-        modelSelection: sendSettings.modelSelection,
+        modelSelection: turnSettings.modelSelection,
         titleSeed: deriveThreadTitleSeed(
           { text: queuedMessage.text, attachments: queuedMessage.attachments },
           m,
         ),
-        runtimeMode: sendSettings.runtimeMode,
-        interactionMode: sendSettings.interactionMode,
+        runtimeMode: turnSettings.runtimeMode,
+        interactionMode: turnSettings.interactionMode,
         createdAt: queuedMessage.createdAt,
         dispatchMode: queuedMessage.dispatchMode ?? "start",
         ...(queuedMessage.freshContext ? { freshContext: true } : {}),

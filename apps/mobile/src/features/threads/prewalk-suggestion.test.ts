@@ -1,8 +1,14 @@
 import type { ThreadStructure } from "@noli/client-runtime/state/models";
 import { MessageId, RunId, ThreadId } from "@noli/contracts";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { prewalkRestartInputs, prewalkSuggestionFor } from "./prewalk-suggestion";
+import {
+  prewalkRestartInputs,
+  prewalkRestartProblem,
+  prewalkSuggestionFor,
+} from "./prewalk-suggestion";
 
 type Projection = Pick<ThreadStructure, "runs" | "turnItems" | "messages" | "checkpoints">;
 
@@ -122,5 +128,27 @@ describe("prewalkRestartInputs", () => {
       },
       interrupt: { threadId, runId },
     });
+  });
+});
+
+describe("what a Plan first restart leaves to tell", () => {
+  const done = AsyncResult.success(undefined);
+  const refusal = new Error("This thread is archived.");
+  const refused = AsyncResult.failure(Cause.fail(refusal));
+  // The socket closing interrupts the request, so its reply is lost.
+  const lost = AsyncResult.failure(Cause.interrupt());
+
+  it("says nothing when the plan queued and the turn stopped, or only the stop's reply was lost", () => {
+    expect(prewalkRestartProblem(done, done)).toBeNull();
+    expect(prewalkRestartProblem(done, lost)).toBeNull();
+  });
+
+  it("reports a refused plan with its reason, and a lost reply as unconfirmed", () => {
+    expect(prewalkRestartProblem(refused, undefined)).toEqual({ kind: "refused", error: refusal });
+    expect(prewalkRestartProblem(lost, undefined)).toEqual({ kind: "unconfirmed" });
+  });
+
+  it("reports a refused stop, as the queued plan then runs after the turn", () => {
+    expect(prewalkRestartProblem(done, refused)).toEqual({ kind: "not-stopped" });
   });
 });

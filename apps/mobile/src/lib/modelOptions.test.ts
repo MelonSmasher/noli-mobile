@@ -514,3 +514,36 @@ describe("the Account choice on a server config", () => {
     ]);
   });
 });
+
+describe("a new task's options when the usage fallback moves it", () => {
+  it("lists the account the fallback chose beside the picked one, with its controls", () => {
+    const anyClaude = ProviderInstanceId.make("claudeAgent");
+    const work = ProviderInstanceId.make("account-00000000-0000-4000-8000-00000000000a");
+    const personal = ProviderInstanceId.make("account-00000000-0000-4000-8000-00000000000b");
+    const account = (instanceId: ProviderInstanceId, displayName: string) => ({
+      instanceId,
+      driver: ProviderDriverKind.make("claudeAgent"),
+      displayName,
+      enabled: true,
+      installed: true,
+      auth: { status: "authenticated" },
+      models: [{ slug: "opus", name: "Opus", isDefault: true, capabilities: null }],
+    });
+    const config = {
+      providers: [
+        account(anyClaude, "Any Claude account"),
+        account(work, "Work"),
+        account(personal, "Personal"),
+      ],
+      settings: DEFAULT_SERVER_SETTINGS,
+    } as unknown as ServerConfig;
+    const picked = { instanceId: work, model: "opus" };
+    const providersOf = (options: ReadonlyArray<ModelOption>) =>
+      options.map((option) => option.providerKey);
+
+    expect(providersOf(buildModelOptions(config, picked, undefined, null))).toEqual([work]);
+    expect(
+      providersOf(buildModelOptions(config, picked, undefined, null, false, personal)),
+    ).toEqual([work, personal]);
+  });
+});

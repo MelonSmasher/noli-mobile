@@ -22,6 +22,7 @@ import {
   type RuntimeMode as RuntimeModeType,
   type ServerProvider,
   type ServerProviderModel,
+  isAutoModelSelection,
 } from "@noli/contracts";
 import {
   shouldRetryThreadOutboxDelivery,
@@ -160,8 +161,16 @@ export function resolveQueuedThreadSettings(
     }
   > = [],
 ): ThreadSettingsSnapshot {
+  // A follow-up queued while Auto chose the thread's first model carries Auto. Once the thread has
+  // its model, that is the one the follow-up means; Auto there would get the server's default.
+  const queued = message.modelSelection;
+  const followsAuto =
+    queued !== undefined &&
+    message.creation === undefined &&
+    isAutoModelSelection(queued) &&
+    !isAutoModelSelection(thread.modelSelection);
   const modelSelection = withImplicitFastModeSelection(
-    message.modelSelection ?? thread.modelSelection,
+    followsAuto ? thread.modelSelection : (queued ?? thread.modelSelection),
     providers,
   );
   const provider = providers.find(
