@@ -295,6 +295,8 @@ export const readAloudController = createReadAloudController(
         stopWatching();
         session.stop();
         disposeAudioPlayer(player);
+        // Nothing of Noli's holds focus until the next part's player plays: the held radio watches.
+        setReadAloudTakesFocus(false);
         done();
       },
       finished,

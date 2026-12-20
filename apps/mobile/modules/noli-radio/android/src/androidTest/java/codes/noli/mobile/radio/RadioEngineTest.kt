@@ -241,10 +241,9 @@ class RadioEngineTest {
     }
 
     /**
-     * The speech recognizer's transient focus request (what
-     * SpeechRecognizer's service does when it opens the microphone) does not
-     * pause the radio while dictation holds it, and the radio takes focus
-     * back and keeps playing once the hold ends.
+     * A transient focus request while a hold is set (a Noli player's, or a
+     * recorder's that takes focus) does not pause the radio, and it keeps
+     * playing once the hold ends.
      */
     @Test
     fun aDictationHoldKeepsPlayingThroughTransientFocusLoss() {
@@ -481,6 +480,33 @@ class RadioEngineTest {
             waitFor("paused by Media3 for the other app") { RadioEngine.state.status == RadioStatus.PAUSED }
         } finally {
             audio.abandonAudioFocusRequest(otherApp)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
+     * A generated reading starting just after dictation ends, inside the grace
+     * the radio keeps listening to its old request: the reading's own player
+     * taking focus does not pause the radio.
+     */
+    @Test
+    fun aHoldStartingInsideTheGraceIsNotPausedByNolisOwnPlayer() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val player = focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA)
+        hold(holder, watchFocus = true)
+        try {
+            onMain {
+                RadioEngine.setDictationHold(holder, false)
+                RadioEngine.setDictationHold(holder, true, watchFocus = false)
+            }
+            Thread.sleep(100)
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(player))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+        } finally {
+            audio.abandonAudioFocusRequest(player)
             onMain { RadioEngine.releaseDictationHold(holder) }
         }
     }
