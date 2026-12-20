@@ -74,11 +74,7 @@ export function PullRequestCompletionSuggestions({
   if (completions.kind === null) return null;
   const copy = COPY[completions.kind];
   return (
-    <GlassSurface
-      glassEffectStyle="clear"
-      tintColorClassName="accent-glass-surface"
-      style={{ borderRadius: NOLI_RADIUS.floating, overflow: "hidden" }}
-    >
+    <GlassSurface style={{ borderRadius: NOLI_RADIUS.floating, overflow: "hidden" }}>
       {completions.candidates.length > 0 ? (
         <ScrollView
           className="max-h-[180px]"

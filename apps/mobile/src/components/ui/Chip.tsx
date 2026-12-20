@@ -1,16 +1,8 @@
-import { GlassView } from "expo-glass-effect";
 import { Pressable, View } from "react-native";
-import { withUniwind } from "uniwind";
 
 import { cn } from "../../lib/cn";
-import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 import { AppText } from "./AppText";
 import { SymbolView, type AppSymbolName } from "./AppSymbol";
-
-const ChipGlass = withUniwind(GlassView, {
-  style: { fromClassName: "className" },
-  tintColor: { fromClassName: "tintColorClassName", styleProperty: "accentColor" },
-});
 
 export function Chip(props: {
   readonly label: string;
@@ -18,8 +10,6 @@ export function Chip(props: {
   readonly icon?: AppSymbolName;
   readonly trailingIcon?: AppSymbolName;
   readonly size?: "small" | "default";
-  readonly glass?: boolean;
-  readonly colorScheme?: "light" | "dark";
   readonly onPress?: () => void;
   readonly accessibilityLabel?: string;
   readonly disabled?: boolean;
@@ -52,26 +42,16 @@ export function Chip(props: {
       ) : null}
     </>
   );
-  const body =
-    props.glass && APP_DRAWN_LIQUID_GLASS ? (
-      <ChipGlass
-        isInteractive
-        colorScheme={props.colorScheme}
-        tintColorClassName={props.selected ? "accent-primary" : undefined}
-        className={layout}
-      >
-        {content}
-      </ChipGlass>
-    ) : (
-      <View
-        className={cn(
-          layout,
-          props.selected ? "bg-primary" : small ? "bg-grouped-card" : "bg-subtle",
-        )}
-      >
-        {content}
-      </View>
-    );
+  const body = (
+    <View
+      className={cn(
+        layout,
+        props.selected ? "bg-primary" : small ? "bg-grouped-card" : "bg-subtle",
+      )}
+    >
+      {content}
+    </View>
+  );
   return props.onPress ? (
     <Pressable
       accessibilityRole="button"

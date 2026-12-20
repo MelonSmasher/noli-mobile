@@ -218,9 +218,7 @@ export function ComposerSurface(props: {
         chrome="none"
         fallbackColor={colors["--color-composer-surface"]}
         fallbackClassName="border border-composer-border"
-        glassEffectStyle="regular"
         pointerEvents="none"
-        tintColor="transparent"
         layout={layoutTransition}
         style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
       >

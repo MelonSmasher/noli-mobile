@@ -539,7 +539,6 @@ function ThreadListSelectionBar(props: {
   const surface = (
     <GlassSurface
       chrome={Platform.OS === "ios" && colorScheme === "dark" ? "none" : undefined}
-      tintColor={Platform.OS === "ios" ? null : undefined}
       className={Platform.OS === "ios" ? "bg-transparent" : undefined}
       style={{ borderRadius }}
     >

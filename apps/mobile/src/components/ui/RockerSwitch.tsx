@@ -7,7 +7,7 @@ import { NOLI_RADIUS } from "../../lib/designLanguage";
 import { FocusMark, useFocusMark } from "./FocusMark";
 import { KeycapLip } from "./KeycapLip";
 import { createRockerTouch, rockerValueAfterDrag } from "./rockerTouch";
-import type { ThemedSwitchProps } from "./NativeSwitch.types";
+import type { ThemedSwitchProps } from "./ThemedSwitch.types";
 
 const THUMB = 24;
 const TRACK_WIDTH = THUMB * 2 - 2;

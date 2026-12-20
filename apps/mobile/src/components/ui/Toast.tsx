@@ -1,7 +1,7 @@
 import { useGT } from "gt-react-native";
 import { cn } from "../../lib/cn";
 import { MOBILE_MOTION, MOBILE_SHAPE } from "../../lib/designTokens";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Platform,
@@ -57,7 +57,7 @@ export function Toast(props: ToastProps) {
   );
 }
 
-function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
+function ToastContent(props: ToastProps) {
   const gt = useGT();
   const { fontScale } = useWindowDimensions();
   const borderRadius = MOBILE_SHAPE.toast;
@@ -81,9 +81,7 @@ function ToastContent(props: ToastProps & { readonly glassReady?: boolean }) {
   }, [props.message]);
   const surface = (
     <GlassSurface
-      key={props.glassReady === false ? "entering" : "settled"}
       // Opaque on the hard floating shadow in light and dark (Noli's design language).
-      tintColor={Platform.OS === "ios" ? null : undefined}
       className={Platform.OS === "ios" ? "bg-transparent p-2" : "p-3"}
       style={{ borderRadius }}
     >
@@ -244,17 +242,11 @@ function ToastExpansion(props: { readonly expanded: boolean; readonly children: 
 }
 function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) {
   const gt = useGT();
-  const [glassReady, setGlassReady] = useState(Platform.OS !== "ios");
-  const finishEntering = useCallback(() => setGlassReady(true), []);
-  // UIKit can skip glass on a moving host; remount the surface after entry so its blur installs.
   const toastEntering = (values: EntryAnimationsValues) => {
     "worklet";
     return {
       initialValues: { originY: values.targetOriginY + values.targetHeight + 12 },
       animations: { originY: withTiming(values.targetOriginY, ENTER_TIMING) },
-      callback: (finished: boolean) => {
-        if (finished) runOnJS(finishEntering)();
-      },
     };
   };
   const { onDismiss } = props;
@@ -327,7 +319,7 @@ function SwipeableToast(props: ToastProps & { readonly onDismiss: () => void }) 
               style={StyleSheet.absoluteFill}
             />
           ) : null}
-          <ToastContent {...props} glassReady={glassReady} />
+          <ToastContent {...props} />
         </Animated.View>
       </GestureDetector>
     </Animated.View>
