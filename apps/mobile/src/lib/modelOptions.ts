@@ -657,7 +657,10 @@ function computeModelOptions(
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,
         providerDriver,
-        providerBadge: providerBadgeFor(fallbackModelSelection.instanceId),
+        providerBadge: (() => {
+          const badge = providerBadgeFor(fallbackModelSelection.instanceId);
+          return badge && routed ? { ...badge, displayName: providerLabel } : badge;
+        })(),
         isDefault: false,
         isLegacy: model?.isLegacy === true,
         ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||

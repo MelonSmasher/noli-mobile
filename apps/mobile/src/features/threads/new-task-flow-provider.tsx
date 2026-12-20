@@ -637,7 +637,11 @@ export function NewTaskFlowProvider(
       selectedModel,
       instanceId,
     );
-    if (selection !== null) applyModelSelection(selection);
+    if (selection === null) return;
+    // A pick that lands on another model brings back that model's options, as a model pick does.
+    applyModelSelection(
+      selection.model === selectedModel.model ? selection : withRememberedModelOptions(selection),
+    );
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {

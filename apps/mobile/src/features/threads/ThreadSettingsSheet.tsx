@@ -1882,8 +1882,13 @@ export function ExistingThreadSettingsRouteScreen({
               choice: accountChoice,
               // A pick of an account, as on the desktop: the same model there, at once.
               onPick: (instanceId: ProviderInstanceId) => {
-                const selection = selectionOnAccount(serverConfig, modelSelection, instanceId);
-                if (selection === null) return;
+                const picked = selectionOnAccount(serverConfig, modelSelection, instanceId);
+                if (picked === null) return;
+                // A pick that lands on another model brings back that model's options, as a model pick does.
+                const selection =
+                  picked.model === modelSelection.model
+                    ? picked
+                    : withRememberedModelOptions(picked);
                 rememberModelOptions(
                   selection.instanceId,
                   selection.model,
