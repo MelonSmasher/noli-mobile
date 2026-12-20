@@ -89,6 +89,7 @@ export function meshMachines(input: {
 
   const rows = new Map<string, MeshMachineRow>();
   const retired: RetiredRow[] = [];
+  const deleting = new Set<string>();
   const environmentIds: EnvironmentId[] = [];
   for (const [environmentId, entry] of input.entries) {
     const connectionId = connectionIdOf(entry);
@@ -109,6 +110,7 @@ export function meshMachines(input: {
     environmentIds.push(environmentId);
     // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
     if (input.forgetting?.has(environmentId) === true) {
+      deleting.add(instanceId);
       retired.push({
         instanceId,
         environmentId,
@@ -135,7 +137,8 @@ export function meshMachines(input: {
     ...[...servers.values()].map((server) => [server.instance_id, server.name] as const),
   ]);
   for (const [instanceId, name] of unregistered) {
-    if (rows.has(instanceId)) continue;
+    // One being deleted, which Mesh Core may still pair, is listed only as that deletion.
+    if (rows.has(instanceId) || deleting.has(instanceId)) continue;
     const pending = input.pending.get(instanceId);
     rows.set(instanceId, {
       instanceId,
