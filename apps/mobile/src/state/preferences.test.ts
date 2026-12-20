@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as Exit from "effect/Exit";
 import { vi } from "vite-plus/test";
 import { ProviderInstanceId } from "@noli/contracts";
 import { RegistryContext } from "@effect/atom-react";
@@ -148,6 +149,83 @@ describe("mobile preferences state", () => {
       expect(persisted.streamingHapticsEnabled).toBe(false);
 
       unmountPreferences();
+      registry.dispose();
+    }),
+  );
+});
+
+describe("mobile preferences that can't be read", () => {
+  it.effect("stay unread rather than empty, refuse saves, and load intact once read again", () =>
+    Effect.gen(function* () {
+      const persisted: MobilePreferences.Preferences = {
+        firstRunCompleted: true,
+        streamingHapticsEnabled: true,
+      };
+      let readable = false;
+      let writes = 0;
+      let reports = 0;
+      let readOnReturn: (() => void) | null = null;
+      const service = MobilePreferences.MobilePreferencesStore.of({
+        load: Effect.suspend(() =>
+          readable
+            ? Effect.succeed(persisted)
+            : Effect.fail(new MobilePreferences.MobilePreferencesLoadError({ cause: "locked" })),
+        ),
+        savePatch: (patch) =>
+          Effect.sync(() => {
+            writes += 1;
+            return { ...persisted, ...patch };
+          }),
+        update: (transform) =>
+          Effect.sync(() => {
+            writes += 1;
+            return { ...persisted, ...transform(persisted) };
+          }),
+      });
+      const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
+      const state = createMobilePreferencesState(Atom.runtime(layer), {
+        // Only a return to the foreground reads again here; the backoff never comes due.
+        delayMs: () => 3_600_000,
+        onReturn: (read) => {
+          readOnReturn = read;
+          return () => {
+            if (readOnReturn === read) readOnReturn = null;
+          };
+        },
+        reportAfter: 1,
+        report: () => {
+          reports += 1;
+        },
+      });
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(state.preferencesAtom);
+      const settled = AtomRegistry.getResult(registry, state.preferencesAtom, {
+        suspendOnWaiting: true,
+      });
+
+      // Unreadable: a failure, never empty defaults that would read as a fresh install.
+      expect(Exit.isFailure(yield* Effect.exit(settled))).toBe(true);
+      expect(AsyncResult.isFailure(registry.get(state.preferencesAtom))).toBe(true);
+      expect(reports).toBe(1);
+
+      // A save meanwhile is refused and never reaches the store.
+      const saved = yield* Effect.exit(
+        state.save({ streamingHapticsEnabled: false }, registry).pipe(Effect.provide(layer)),
+      );
+      expect(Exit.isFailure(saved)).toBe(true);
+      expect(writes).toBe(0);
+
+      // Back in the foreground the read succeeds: everything stored is there, first run included.
+      readable = true;
+      expect(readOnReturn).not.toBeNull();
+      readOnReturn!();
+      expect(yield* settled).toEqual(persisted);
+
+      yield* state.save({ streamingHapticsEnabled: false }, registry).pipe(Effect.provide(layer));
+      expect(writes).toBe(1);
+      expect(reports).toBe(1);
+
+      unmount();
       registry.dispose();
     }),
   );

@@ -121,8 +121,8 @@ describe("mobile connection storage", () => {
     });
   });
 
-  it("falls back to secure storage when SQLite cannot save preferences", async () => {
-    mocks.setDatabaseFailures(true, true);
+  it("falls back to secure storage when SQLite can read but cannot save preferences", async () => {
+    mocks.setDatabaseFailures(false, true);
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({ baseFontSize: 19 });
     const fallback = JSON.parse(mocks.getStoredValue("noli.preferences.fallback") ?? "") as {
       readonly payload: string;
@@ -130,6 +130,35 @@ describe("mobile connection storage", () => {
     };
     expect(JSON.parse(fallback.payload)).toEqual({ baseFontSize: 19 });
     expect(fallback.updatedAt).toEqual(expect.any(Number));
+  });
+
+  it("refuses to save preferences it cannot read, and finds them intact once it can", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
+    mocks.setDatabaseFailures(true, true);
+    await expect(loadPreferences()).rejects.toBeDefined();
+    await expect(savePreferencesPatch({ baseFontSize: 19 })).rejects.toBeDefined();
+    // Nothing was written over them: not to SQLite, and no fallback to win on the next read.
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({
+      firstRunCompleted: true,
+      baseFontSize: 17,
+    });
+
+    mocks.setDatabaseFailures(false, false);
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 17 });
+    await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
+      firstRunCompleted: true,
+      baseFontSize: 19,
+    });
+  });
+
+  it("reads the fallback saved while SQLite could not be read", async () => {
+    mocks.setDatabaseFailures(true, false);
+    await mocks.setItemAsync(
+      "noli.preferences.fallback",
+      JSON.stringify({ payload: JSON.stringify({ baseFontSize: 23 }), updatedAt: 40 }),
+    );
+    await expect(loadPreferences()).resolves.toEqual({ baseFontSize: 23 });
   });
 
   it("discards malformed saved PR and issue views without discarding other preferences", async () => {

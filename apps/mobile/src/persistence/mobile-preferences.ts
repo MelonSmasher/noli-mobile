@@ -239,6 +239,19 @@ export class MobilePreferencesSaveError extends Schema.TaggedError<MobilePrefere
 
 const isMobilePreferencesSaveError = Schema.is(MobilePreferencesSaveError);
 
+/**
+ * The database could not be read and no fallback stands in for it, so what is stored is unknown:
+ * never read as empty, which a later save would write over the stored preferences with.
+ */
+export class MobilePreferencesUnreadable extends Schema.TaggedError<MobilePreferencesUnreadable>()(
+  "MobilePreferencesUnreadable",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Mobile preferences are stored but cannot be read now.";
+  }
+}
+
 interface PreferencesFallback {
   readonly payload: string;
   readonly updatedAt: number;
@@ -655,6 +668,12 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     }
 
     const fallback = parseFallback(fallbackJson);
+    // Unreadable, not absent: with no database read and no fallback, a load must fail. Empty
+    // preferences here would be saved over the stored ones by the next change. (The legacy key
+    // below is older than the database's copy, so it can't stand in for it either.)
+    if (databaseResult._tag === "Failure" && fallback === null) {
+      return yield* new MobilePreferencesUnreadable({ cause: databaseResult.failure });
+    }
     const storedPreferences = Option.isSome(storedJson)
       ? parsePayload(storedJson.value.payload)
       : null;
