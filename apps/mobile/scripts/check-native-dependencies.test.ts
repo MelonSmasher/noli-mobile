@@ -31,10 +31,11 @@ const attribute = (depth: number, name: string, value: string): [number, string]
 ];
 const permission = (value: string) => [element(1, "uses-permission"), named(1, value)];
 /** expo-image-picker's marker, enabled or not, as the merged manifest declares it. */
-const pickerMarker = (enabled: string) => [
+const pickerMarker = (enabled: string, ...extra: ReadonlyArray<[number, string]>) => [
   element(2, "service"),
   named(2, "com.google.android.gms.metadata.ModuleDependencies"),
   attribute(2, "enabled", enabled),
+  ...extra,
   element(3, "intent-filter"),
   element(4, "action"),
   named(4, "com.google.android.gms.metadata.MODULE_DEPENDENCIES"),
@@ -89,12 +90,15 @@ describe("the merged manifest", () => {
   it("allows Play services only as the disabled picker marker's own name", () => {
     expect(
       assessManifest(
-        dump(element(1, "application"), ...pickerMarker("false"), [
-          3,
-          `A: ${ANDROID}:permission(0x01010006)="com.google.android.gms.permission.AD_ID"`,
-        ]),
+        dump(
+          element(1, "application"),
+          ...pickerMarker("false", [
+            3,
+            `A: ${ANDROID}:permission(0x01010006)="com.google.android.gms.permission.AD_ID"`,
+          ]),
+        ),
       ),
-    ).toEqual(['action permission="com.google.android.gms.permission.AD_ID"']);
+    ).toEqual(['service permission="com.google.android.gms.permission.AD_ID"']);
   });
 
   it("reads the picker marker's enabled flag only in the android namespace", () => {
@@ -150,6 +154,20 @@ describe("the merged manifest", () => {
     ).toEqual([
       "uses-permission gives name twice, which would hide one of them",
       "service permission is a reference, not text: @0x7f120002",
+    ]);
+  });
+
+  it("reads a namespaced element by its local name, and fails a line it can't read", () => {
+    expect(
+      assessManifest(
+        dump(
+          [1, `E: ${ANDROID}:uses-permission (line=9)`],
+          named(1, "android.permission.READ_CONTACTS"),
+        ),
+      ),
+    ).toEqual(["permission android.permission.READ_CONTACTS is not on the allowed list"]);
+    expect(assessManifest(dump([1, "E: /x (line=9)"]))).toEqual([
+      "the manifest dump has a line this gate can't read: E: /x (line=9)",
     ]);
   });
 
@@ -259,6 +277,7 @@ describe("the Podfile.lock", () => {
 describe("Swift packages", () => {
   it("fails Firebase and Google's measurement packages an Xcode project names", () => {
     const project = [
+      "// !$*UTF8*$!",
       "/* Begin XCRemoteSwiftPackageReference section */",
       '    repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
       '    repositoryURL = "https://github.com/google/GoogleAppMeasurement.git";',
@@ -270,5 +289,6 @@ describe("Swift packages", () => {
       "Swift package https://github.com/google/GoogleAppMeasurement.git",
       "Swift package https://github.com/google/app-check",
     ]);
+    expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });
 });

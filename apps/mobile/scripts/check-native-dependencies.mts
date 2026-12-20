@@ -73,12 +73,18 @@ interface ManifestElement {
 const ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android";
 
 /** The element tree of `aapt2 dump xmltree` output, nested by indentation. */
-export function manifestElements(xmltree: string): ManifestElement[] {
+export function manifestElements(xmltree: string): {
+  readonly elements: ManifestElement[];
+  /** Element and attribute lines this parser can't read, which a gate must not skip. */
+  readonly unread: string[];
+} {
   const elements: ManifestElement[] = [];
   const open: ManifestElement[] = [];
+  const unread: string[] = [];
   for (const line of xmltree.split("\n")) {
     const depth = line.length - line.trimStart().length;
-    const element = /^\s*E: ([\w.-]+)/.exec(line);
+    // The local name, after any namespace: the system matches elements by it.
+    const element = /^\s*E: (?:\S+:)?([\w.-]+) \(line=\d+\)$/.exec(line);
     if (element) {
       while (open.length > 0 && open.at(-1)!.depth >= depth) open.pop();
       const node: ManifestElement = {
@@ -96,6 +102,10 @@ export function manifestElements(xmltree: string): ManifestElement[] {
     const attribute = /^\s*A: (?:(\S+?):)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
       line,
     );
+    if (/^\s*[EA]: /.test(line) && (attribute === null || open.length === 0)) {
+      unread.push(line.trim());
+      continue;
+    }
     if (attribute && open.length > 0) {
       const node = open.at(-1)!;
       const [, namespace, localName, value] = attribute as unknown as [
@@ -113,7 +123,7 @@ export function manifestElements(xmltree: string): ManifestElement[] {
       });
     }
   }
-  return elements;
+  return { elements, unread };
 }
 
 /** An attribute in the android namespace, the only one the system reads. */
@@ -137,9 +147,12 @@ function isPickerMarker(node: ManifestElement): boolean {
 }
 
 export function assessManifest(xmltree: string): string[] {
-  const elements = manifestElements(xmltree);
+  const { elements, unread } = manifestElements(xmltree);
   if (!elements.some((entry) => entry.element === "manifest")) {
     return ["the manifest dump has no manifest element"];
+  }
+  if (unread.length > 0) {
+    return unread.map((line) => `the manifest dump has a line this gate can't read: ${line}`);
   }
   // Also a control: if these aren't read, the dump wasn't understood.
   const problems: string[] = REQUIRED_PERMISSIONS.filter(
@@ -216,6 +229,7 @@ const DENIED_SWIFT_PACKAGE =
 
 /** Each denied Swift package an Xcode project names, which a Podfile.lock never lists. */
 export function assessSwiftPackages(pbxproj: string): string[] {
+  if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
   return [...pbxproj.matchAll(/repositoryURL\s*=\s*"?([^";\s]+)"?\s*;/g)]
     .map((match) => match[1]!)
     .filter((url) => DENIED_SWIFT_PACKAGE.test(url))
