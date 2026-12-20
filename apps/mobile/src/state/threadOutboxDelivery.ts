@@ -639,7 +639,7 @@ const KEPT_REFERENCE_GRANTS_MAX = 100;
 
 /** Each message's last grants, by the payload they were issued for, oldest first. */
 const keptReferenceGrants = new Map<
-  string,
+  MessageId,
   {
     readonly payload: string;
     readonly at: number;
@@ -1703,6 +1703,10 @@ export function createThreadOutboxDelivery(): {
     for (const messageId of launchedCreations.keys()) {
       if (!queuedMessageIds.has(messageId)) launchedCreations.delete(messageId);
     }
+    // A message delivered or removed needs its grants no longer.
+    for (const messageId of keptReferenceGrants.keys()) {
+      if (!queuedMessageIds.has(messageId)) keptReferenceGrants.delete(messageId);
+    }
     for (const [messageId, release] of familyMounts) {
       if (!queuedMessageIds.has(messageId)) {
         release();
@@ -1752,6 +1756,7 @@ export function createThreadOutboxDelivery(): {
     drain: wakeThreads,
     dispose: () => {
       disposed = true;
+      keptReferenceGrants.clear();
       stopDelivering();
       stopCollectingOutcomes();
       for (const { fiber } of threadFibers.values()) {
