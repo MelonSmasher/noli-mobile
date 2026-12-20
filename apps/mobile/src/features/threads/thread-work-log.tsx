@@ -1,6 +1,7 @@
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
+import { noticeSymbol } from "./background-work-symbol";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import {
   WorkLogLabel,
@@ -1304,15 +1305,14 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
   const item = row.projectedItem.item;
-  // A sub-agent's or delegated task's notice shows the ghost, as on web.
-  const subagentNotice =
-    item.type === "notification" &&
-    (item.source.kind === "subagent" || item.source.kind === "delegated_task");
+  const noticeIcon = item.type === "notification" ? noticeSymbol(item) : null;
   const icon = reasoning
     ? "brain"
-    : subagentNotice
-      ? "ghost"
-      : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+    : noticeIcon === "alert"
+      ? workRowSymbolName("alert")
+      : noticeIcon === "ghost"
+        ? "ghost"
+        : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
     <Animated.View

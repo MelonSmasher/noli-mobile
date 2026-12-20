@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { SymbolView } from "../ui/AppSymbol";
 import { brandClock } from "./clock";
+import { GHOST_DECORATION } from "./ghostShape";
 import { useMotif } from "./useMotif";
 
 /**
@@ -21,9 +22,7 @@ export function BobbingGhost(props: {
   return animate ? (
     <Bobbing size={props.size}>{ghost}</Bobbing>
   ) : (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {ghost}
-    </View>
+    <View {...GHOST_DECORATION}>{ghost}</View>
   );
 }
 
@@ -34,11 +33,7 @@ function Bobbing(props: { readonly size: number; readonly children: ReactNode })
   const offset = brandClock.ghost;
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value * size }] }));
   return (
-    <Animated.View
-      style={style}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
+    <Animated.View style={style} {...GHOST_DECORATION}>
       {props.children}
     </Animated.View>
   );

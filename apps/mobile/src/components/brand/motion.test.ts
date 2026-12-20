@@ -14,6 +14,7 @@ import {
   ghostBobFrame,
   ghostBobOffset,
   heldOpacity,
+  motifAnimates,
   spinnerFrame,
   stepBrandClock,
   taskFrame,
@@ -173,5 +174,38 @@ describe("the brand clock", () => {
     expect(controller.consumerCount).toBe(0);
     expect(controller.isRunning).toBe(false);
     expect(runs).toEqual([true, false, true, false, true, false]);
+  });
+});
+
+describe("whether a motif steps", () => {
+  const onScreen = {
+    active: true,
+    tabActive: true,
+    primaryColumn: null,
+    focused: true,
+    inSidebar: false,
+    reducedMotion: false,
+  };
+
+  it("steps while active on a focused screen", () => {
+    expect(motifAnimates(onScreen)).toBe(true);
+  });
+
+  it("holds still under reduced motion, when inactive, or on a tab that isn't selected", () => {
+    expect(motifAnimates({ ...onScreen, reducedMotion: true })).toBe(false);
+    expect(motifAnimates({ ...onScreen, active: false })).toBe(false);
+    expect(motifAnimates({ ...onScreen, tabActive: false })).toBe(false);
+  });
+
+  it("holds still on a screen that isn't focused, unless in a sidebar beside it", () => {
+    expect(motifAnimates({ ...onScreen, focused: false })).toBe(false);
+    expect(motifAnimates({ ...onScreen, focused: false, inSidebar: true })).toBe(true);
+  });
+
+  it("follows a primary column's presentation over the screen's focus", () => {
+    expect(motifAnimates({ ...onScreen, primaryColumn: { presented: false } })).toBe(false);
+    expect(motifAnimates({ ...onScreen, focused: false, primaryColumn: { presented: true } })).toBe(
+      true,
+    );
   });
 });

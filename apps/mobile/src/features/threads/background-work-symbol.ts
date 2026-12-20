@@ -1,4 +1,5 @@
 import type { PendingBackgroundWorkItem } from "@noli/client-runtime/state/thread-execution";
+import type { OrchestrationV2Notification } from "@noli/contracts";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 
@@ -12,4 +13,17 @@ export function backgroundWorkLineSymbol(
   items: ReadonlyArray<Pick<PendingBackgroundWorkItem, "kind">>,
 ): AppSymbolName {
   return items.some((item) => item.kind === "subagent") ? "ghost" : "terminal";
+}
+
+/**
+ * A notice's own symbol, as web picks it: the alert when it failed, before its source, and the
+ * ghost for a sub-agent's or delegated task's. Null leaves the feed's symbol.
+ */
+export function noticeSymbol(
+  notice: Pick<OrchestrationV2Notification, "outcome" | "source">,
+): "alert" | "ghost" | null {
+  if (notice.outcome === "failed") return "alert";
+  return notice.source.kind === "subagent" || notice.source.kind === "delegated_task"
+    ? "ghost"
+    : null;
 }
