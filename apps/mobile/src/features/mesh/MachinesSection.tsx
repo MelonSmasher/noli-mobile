@@ -24,6 +24,7 @@ import {
   retryPairedMachine,
   serverUpdateAtom,
   setMachineEnabled,
+  storedMachinesAtom,
 } from "../../connection/mesh/machines";
 import type { MessageResolver } from "../../i18n/messages";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
@@ -148,7 +149,8 @@ function MachineRow(props: {
         }),
     });
   }
-  if (state.kind === "registered" && props.showDetails) {
+  // Its page reads the registry's entry, which a stored machine may not have installed yet.
+  if (state.kind === "registered" && props.showDetails && props.summary !== undefined) {
     buttons.push({
       key: "details",
       label: gt`Details`,
@@ -336,6 +338,7 @@ export function MachinesSection(props: {
   const gt = useGT();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
+  const stored = useAtomValue(storedMachinesAtom);
   const environments = useWorkspaceEnvironments();
   const [notice, setNotice] = useState<string | null>(null);
   const online = props.status?.state === "online";
@@ -347,6 +350,7 @@ export function MachinesSection(props: {
   const list = meshMachines({
     status: props.status,
     entries: catalog.entries,
+    stored,
     pending,
     forgetting,
   });

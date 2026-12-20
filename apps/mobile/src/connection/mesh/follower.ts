@@ -308,6 +308,11 @@ export interface MeshFollower {
    */
   readonly confirmPairing: (requestId: string) => Effect.Effect<void, MeshNativeCallError>;
   readonly pending: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, PendingMachine>>;
+  /**
+   * The stored record's machines: those registered, whether or not the registry has installed
+   * them yet. Empty until startup reads the record.
+   */
+  readonly stored: SubscriptionRef.SubscriptionRef<ReadonlyArray<StoredMachine>>;
   /** Environments the stored record lists as being forgotten: a removal not finished yet. */
   readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
   /**
@@ -323,6 +328,20 @@ export class MeshFollowerService extends Context.Service<MeshFollowerService, Me
 ) {}
 
 const toMillis = (input: Duration.Input) => Duration.toMillis(Duration.fromInputUnsafe(input));
+
+const sameMachines = (a: ReadonlyArray<StoredMachine>, b: ReadonlyArray<StoredMachine>) =>
+  a.length === b.length &&
+  a.every((machine, index) => {
+    const other = b[index];
+    return (
+      other !== undefined &&
+      machine.instanceId === other.instanceId &&
+      machine.environmentId === other.environmentId &&
+      machine.label === other.label &&
+      machine.enabled === other.enabled &&
+      machine.forgetting === other.forgetting
+    );
+  });
 
 const EMPTY_ROUTE: MachineRoute = { port: 0, token: "", verdict: null };
 
@@ -343,12 +362,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   const document = yield* Ref.make<MeshMachinesDocument>({ machines: [], retired: [] });
   const forgetting = yield* SubscriptionRef.make<ReadonlySet<EnvironmentId>>(new Set());
+  const stored = yield* SubscriptionRef.make<ReadonlyArray<StoredMachine>>([]);
   /**
-   * The stored record as now, and the removals it lists or a Forget marked on a machine, which
-   * Settings shows as under way.
+   * The stored record as now, its machines, and the removals it lists or a Forget marked on a
+   * machine, which Settings shows as under way.
    */
   const setDocument = (next: MeshMachinesDocument) =>
     Ref.set(document, next).pipe(
+      Effect.andThen(
+        SubscriptionRef.updateSome(stored, (current) =>
+          sameMachines(current, next.machines) ? Option.none() : Option.some(next.machines),
+        ),
+      ),
       Effect.andThen(
         SubscriptionRef.updateSome(forgetting, (current) => {
           const listed = new Set([
@@ -2695,6 +2720,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     confirmPairing,
     start,
     pending,
+    stored,
     forgetting,
     hasMachines,
   } satisfies MeshFollower;

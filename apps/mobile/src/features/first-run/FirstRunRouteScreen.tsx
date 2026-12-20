@@ -10,7 +10,11 @@ import { IconButton } from "../../components/ui/IconButton";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { environmentCatalog } from "../../connection/catalog";
-import { pendingMachinesAtom, turnOnMesh } from "../../connection/mesh/machines";
+import {
+  pendingMachinesAtom,
+  storedMachinesAtom,
+  turnOnMesh,
+} from "../../connection/mesh/machines";
 import { useHardwareBack } from "../../lib/backHandler";
 import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -50,6 +54,7 @@ export function FirstRunRouteScreen() {
   // that shows up paired is this run's.
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const pending = useAtomValue(pendingMachinesAtom);
+  const stored = useAtomValue(storedMachinesAtom);
   const [paired, setPaired] = useState(false);
   const pairedSeen = useRef(false);
 
@@ -109,7 +114,7 @@ export function FirstRunRouteScreen() {
   const pairedAnyway = pairedDuringFirstRun(
     status?.pairings ?? [],
     pairedMachineCount(
-      meshMachines({ status, entries: catalog.entries, pending }).machines,
+      meshMachines({ status, entries: catalog.entries, stored, pending }).machines,
       status?.servers.length ?? 0,
     ),
   );

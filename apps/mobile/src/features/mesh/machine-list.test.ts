@@ -8,6 +8,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
+import type { StoredMachine } from "../../connection/mesh/machines-document";
 import { canHandOver, machineDescription, meshMachines } from "./machine-list";
 
 const A = "a".repeat(64);
@@ -28,6 +29,13 @@ const entry = (
   profile: Option.none(),
   enabled,
 });
+
+const stored = (
+  instanceId: string,
+  environmentId: EnvironmentId,
+  label: string,
+  enabled = true,
+): StoredMachine => ({ instanceId, environmentId, label, enabled });
 
 const status = (overrides: Partial<NodeStatus>): NodeStatus => ({
   enabled: true,
@@ -56,6 +64,7 @@ describe("the Noli Mesh machines in Settings", () => {
         [envA, entry(envA, `mesh:${A}`, "Studio label", false)],
         [envOther, entry(envOther, "saved-elsewhere", "Not Mesh")],
       ]),
+      stored: [stored(A, envA, "Studio label", false)],
       pending: NO_PENDING,
     });
     expect(list.machines).toEqual([
@@ -75,6 +84,7 @@ describe("the Noli Mesh machines in Settings", () => {
     const list = meshMachines({
       status: null,
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      stored: [stored(A, envA, "Studio")],
       pending: NO_PENDING,
     });
     expect(list.machines[0]).toMatchObject({ name: "Studio", presence: "unknown", paired: null });
@@ -85,6 +95,7 @@ describe("the Noli Mesh machines in Settings", () => {
     const list = meshMachines({
       status: status({}),
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      stored: [stored(A, envA, "Studio")],
       pending: NO_PENDING,
     });
     expect(list.machines[0]?.paired).toBe(false);
@@ -113,6 +124,7 @@ describe("the Noli Mesh machines in Settings", () => {
         ],
       }),
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Older studio")]]),
+      stored: [stored(A, envA, "Older studio")],
       pending,
     });
     expect(list.machines.map((row) => [row.name, row.state.kind])).toEqual([
@@ -159,6 +171,7 @@ describe("the Noli Mesh machines in Settings", () => {
         [envOld, entry(envOld, `mesh-retired:${A}:${envOld}`, "Old label")],
         [envA, entry(envA, `mesh:${A}`, "Studio")],
       ]),
+      stored: [stored(A, envA, "Studio")],
       pending: NO_PENDING,
     });
     expect(list.retired).toEqual([{ instanceId: A, environmentId: envOld, machineName: "studio" }]);
@@ -170,6 +183,7 @@ describe("the Noli Mesh machines in Settings", () => {
     const list = meshMachines({
       status: status({ servers: [] }),
       entries: new Map([[envOld, entry(envOld, `mesh-retired:${A}:${envOld}`, "Studio")]]),
+      stored: [],
       pending: NO_PENDING,
       forgetting: new Set([envOld]),
     });
@@ -182,6 +196,7 @@ describe("the Noli Mesh machines in Settings", () => {
     const list = meshMachines({
       status: status({ servers: [] }),
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
       pending: NO_PENDING,
       forgetting: new Set([envA]),
     });
@@ -197,6 +212,7 @@ describe("the Noli Mesh machines in Settings", () => {
       // Mesh Core still pairs it: its Forget did not get that far.
       status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      stored: [],
       pending: NO_PENDING,
       forgetting: new Set([envA]),
     });
@@ -210,6 +226,7 @@ describe("the Noli Mesh machines in Settings", () => {
     const list = meshMachines({
       status: status({ servers: [], state_reset: "protected_key_missing" }),
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      stored: [stored(A, envA, "Studio")],
       pending: NO_PENDING,
     });
     expect(machineDescription(list.machines[0]!, null)).toMatch(/Pair it again to keep/);
@@ -224,10 +241,75 @@ describe("the Noli Mesh machines in Settings", () => {
         ],
       }),
       entries: new Map(),
+      stored: [],
       pending: NO_PENDING,
     });
     expect(list.machines.map((row) => row.name).sort()).toEqual(
       [`studio (${B.slice(0, 8)})`, `studio (${C.slice(0, 8)})`].sort(),
     );
+  });
+
+  it("lists a stored machine as registered before the registry installs it, and Forget knows", () => {
+    // Its registration did not install, or a retired record still holds the environment there.
+    const servers = [{ instance_id: A, peer_id: "peer-a", name: "studio" }];
+    for (const entries of [
+      new Map<EnvironmentId, ConnectionCatalogEntry>(),
+      new Map([[envA, entry(envA, `mesh-retired:${B}:${envA}`, "Older studio")]]),
+    ]) {
+      const list = meshMachines({
+        status: status({ servers }),
+        entries,
+        stored: [stored(A, envA, "Studio", false)],
+        pending: NO_PENDING,
+      });
+      expect(list.machines).toEqual([
+        {
+          instanceId: A,
+          name: "studio",
+          presence: "unknown",
+          paired: true,
+          state: { kind: "registered", environmentId: envA, enabled: false },
+        },
+      ]);
+      expect(list.environmentIds).toEqual([envA]);
+    }
+    const on = meshMachines({
+      status: status({ servers }),
+      entries: new Map(),
+      stored: [stored(A, envA, "Studio")],
+      pending: NO_PENDING,
+    });
+    // Switched on, it says it is setting up until the registry has a status line for it.
+    expect(machineDescription(on.machines[0]!, null)).toBe("Setting up the connection.");
+    expect(machineDescription(on.machines[0]!, "Connected")).toBe("Connected");
+  });
+
+  it("follows the stored machine, not a registration the catalog still holds", () => {
+    // The stored record moved it to another environment; the registry has not caught up.
+    const list = meshMachines({
+      status: null,
+      entries: new Map([[envOld, entry(envOld, `mesh:${A}`, "Studio")]]),
+      stored: [stored(A, envA, "Studio")],
+      pending: NO_PENDING,
+    });
+    expect(list.machines.map((row) => row.state)).toEqual([
+      { kind: "registered", environmentId: envA, enabled: true },
+    ]);
+    expect(list.environmentIds).toEqual([envA]);
+  });
+
+  it("lists a Forget not finished once, whether or not the registry installed the machine", () => {
+    const list = meshMachines({
+      // Mesh Core still pairs it, and the registry never installed it.
+      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+      entries: new Map(),
+      stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
+      pending: NO_PENDING,
+      forgetting: new Set([envA]),
+    });
+    expect(list.machines).toEqual([]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+    ]);
   });
 });

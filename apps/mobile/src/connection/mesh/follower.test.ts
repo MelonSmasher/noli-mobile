@@ -666,10 +666,12 @@ describe("the Mesh route follower", () => {
     run(
       fake({ session: () => new Promise(() => undefined) }),
       stored(false),
-      ({ snapshots, changes }) =>
+      ({ follower, snapshots, changes }) =>
         Effect.gen(function* () {
           const seeded = machineIn(yield* Queue.take(snapshots), envA);
           expect(seeded?.suspended).toBe(true);
+          // Settings lists it from the stored record, installed or not.
+          expect(yield* SubscriptionRef.get(follower.stored)).toEqual(stored(false).machines);
           expect(seeded?.profile.httpBaseUrl).toBe("http://127.0.0.1:50001");
           expect(seeded?.credential.token).toBe("");
           expect(yield* Queue.take(changes)).toBe(`disable ${envA}`);
@@ -823,9 +825,10 @@ describe("the Mesh route follower", () => {
     run(
       fake({ descriptor: async () => descriptor(envB, "Laptop"), ports: new Map([[B, 50_002]]) }),
       { machines: [], retired: [] },
-      ({ driver, snapshots, stored: current }) =>
+      ({ follower, driver, snapshots, stored: current }) =>
         Effect.gen(function* () {
           expect(yield* Queue.take(snapshots)).toEqual([]);
+          expect(yield* SubscriptionRef.get(follower.stored)).toEqual([]);
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "laptop" }]);
           let latest = yield* Queue.take(snapshots);
@@ -834,6 +837,7 @@ describe("the Mesh route follower", () => {
           expect(current().machines).toEqual([
             { instanceId: B, environmentId: envB, label: "Laptop", enabled: true },
           ]);
+          expect(yield* SubscriptionRef.get(follower.stored)).toEqual(current().machines);
         }),
     ),
   );
