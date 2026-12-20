@@ -322,8 +322,9 @@ describe("the Noli Mesh machines in Settings", () => {
   it("lists a Forget not finished once, whether or not the registry installed the machine", () => {
     for (const entries of [
       new Map<EnvironmentId, ConnectionCatalogEntry>(),
-      // A stale retired entry for the same environment names neither the row nor its retry.
+      // A stale entry for the same environment names neither the row nor its retry.
       new Map([[envA, entry(envA, `mesh-retired:${B}:${envA}`, "Older studio")]]),
+      new Map([[envA, entry(envA, `mesh:${B}`, "Laptop")]]),
     ]) {
       const list = meshMachines({
         // Mesh Core still pairs it, and the registry never installed it.

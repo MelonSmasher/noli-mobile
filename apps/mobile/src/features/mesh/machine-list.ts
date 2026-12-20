@@ -131,7 +131,9 @@ export function meshMachines(input: {
       continue;
     }
     // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
+    // One a stored machine holds is that machine's, named by the stored loop below.
     if (!connectionId.startsWith(MESH) || input.forgetting?.has(environmentId) !== true) continue;
+    if (held.has(environmentId)) continue;
     const instanceId = connectionId.slice(MESH.length);
     environmentIds.push(environmentId);
     deleting.add(instanceId);

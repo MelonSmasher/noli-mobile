@@ -552,7 +552,14 @@ const run = <E>(
     refuse: (environmentId: EnvironmentId) => Effect.Effect<void>;
     /** The registry's entries, as the follower reads them. */
     entries: SubscriptionRef.SubscriptionRef<
-      ReadonlyMap<EnvironmentId, { readonly unsupportedReason?: string }>
+      ReadonlyMap<
+        EnvironmentId,
+        {
+          readonly target: { readonly connectionId: string };
+          readonly enabled: boolean;
+          readonly unsupportedReason?: string;
+        }
+      >
     >;
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
@@ -1095,22 +1102,57 @@ describe("the Mesh route follower", () => {
       ),
   );
 
-  it.effect("switches on a machine that is off and was never installed, then installs it", () => {
+  it.effect("switches on a machine that is off and was never installed, and installs it on", () => {
     let skipping = true;
     return run(
       fake({ skipsInstall: (environmentId) => skipping && environmentId === envA }),
       stored(false),
-      ({ follower, changes, stored: current }) =>
+      ({ follower, changes, stored: current, entries }) =>
         Effect.gen(function* () {
-          // The registry has nothing to switch: the choice is saved all the same.
+          skipping = false;
+          // The registry has nothing to switch: the choice is saved, and the loop installs it.
           yield* follower.setEnabled(envA, true);
           expect(current().machines.map((machine) => machine.enabled)).toEqual([true]);
-          skipping = false;
-          yield* follower.retry(envA);
           yield* until(changes, `resume ${envA}`);
+          // Not switched off as it went in by the launch's switch-off, which could not land then.
+          expect((yield* SubscriptionRef.get(entries)).get(envA)?.enabled).toBe(true);
         }),
     );
   });
+
+  it.effect("switches on, with the machine, a switched-off entry it has not replaced yet", () =>
+    run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => descriptor(envA, "Laptop"),
+        // Taking the retired environment over: the registry keeps the retired entry once.
+        keptReplacements: 1,
+      }),
+      {
+        machines: [],
+        retired: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: false }],
+      },
+      ({ follower, driver, changes, saves, entries }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          // B takes the environment over, off as the binding was; its install did not land.
+          let saved = yield* Queue.take(saves);
+          while (!saved.machines.some((machine) => machine.instanceId === B)) {
+            saved = yield* Queue.take(saves);
+          }
+          expect(saved.machines.map((machine) => machine.enabled)).toEqual([false]);
+          const held = (yield* SubscriptionRef.get(entries)).get(envA);
+          expect(held?.target.connectionId).toBe(`mesh-retired:${A}:${envA}`);
+          yield* follower.setEnabled(envA, true);
+          // The install that replaces the retired entry starts on, so B connects.
+          yield* until(changes, `resume ${envA}`);
+          const installed = (yield* SubscriptionRef.get(entries)).get(envA);
+          expect(installed?.target.connectionId).toBe(`mesh:${B}`);
+          expect(installed?.enabled).toBe(true);
+        }),
+    ),
+  );
 
   it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
     run(

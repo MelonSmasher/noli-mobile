@@ -369,25 +369,28 @@ export function MachinesSection(props: {
             : gt`Each machine approved this device in its own Noli app. Forget one to stop trusting it here.`
         }
       >
-        {list.machines.map((row) => (
-          <MachineRow
-            key={row.instanceId}
-            row={row}
-            summary={
-              row.state.kind === "registered" && ownEntry(catalog.entries, row) !== undefined
-                ? summaries.get(row.state.environmentId)
-                : undefined
-            }
-            skew={ownEntry(catalog.entries, row)?.versionSkew}
-            online={online}
-            commands={props.commands}
-            showDetails={props.showDetails ?? true}
-            onForgotten={setNotice}
-            nameOf={(instanceId) =>
-              list.machines.find((machine) => machine.instanceId === instanceId)?.name
-            }
-          />
-        ))}
+        {list.machines.map((row) => {
+          const own = ownEntry(catalog.entries, row);
+          return (
+            <MachineRow
+              key={row.instanceId}
+              row={row}
+              summary={
+                row.state.kind === "registered" && own !== undefined
+                  ? summaries.get(row.state.environmentId)
+                  : undefined
+              }
+              skew={own?.versionSkew}
+              online={online}
+              commands={props.commands}
+              showDetails={props.showDetails ?? true}
+              onForgotten={setNotice}
+              nameOf={(instanceId) =>
+                list.machines.find((machine) => machine.instanceId === instanceId)?.name
+              }
+            />
+          );
+        })}
         <ListActionRow
           icon="plus"
           label={list.machines.length === 0 ? gt`Pair a machine` : gt`Pair another machine`}
