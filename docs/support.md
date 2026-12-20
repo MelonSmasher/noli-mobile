@@ -21,7 +21,7 @@ A phone with full control acts as the machine's own user, so pair only phones yo
 
 ## Using the app
 
-- **Settings › Noli Mesh:** the machines this phone is paired with. **Forget** removes one from the phone; **Turn off Noli Mesh** disconnects it; **Reset this phone's identity** deletes its keys, every pairing and the Tailscale sign-in.
+- **Settings › Noli Mesh:** the machines this phone is paired with. **Forget** removes one from the phone, but the machine still lets the phone in until you revoke it there; **Turn off Noli Mesh** disconnects the phone; **Reset this phone's identity** deletes its keys, every pairing and the Tailscale sign-in.
 - **Settings › Voice:** where dictation runs. On iOS 26 or later it can run on the phone; otherwise choose a paired machine. Read aloud is under **Advanced**.
 - **Settings › Appearance:** themes, including VS Code themes from Open VSX.
 - **Settings › Labs › Radio:** the radio, off until you turn it on.
@@ -39,4 +39,4 @@ On the machine, `noli mesh status` lists paired devices and pairing requests. `n
 
 Revoke the phone on each machine: in the Noli desktop app under Settings › Environments › Noli Mesh (**Revoke**), or on a server with `noli mesh revoke <device id>` (`noli mesh status` lists the devices). Then remove the phone's node in the Tailscale admin console.
 
-See also the [privacy policy](../privacy/).
+See also the [privacy policy](privacy.md).

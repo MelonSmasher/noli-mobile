@@ -11,7 +11,7 @@ Noli Mobile is an open-source app ([source](https://github.com/MelonSmasher/noli
 
 ## The short version
 
-- The developer collects no data about you. There are no accounts with the developer, and no analytics, crash reporting, advertising or tracking. The developer runs no server for the app.
+- The developer collects no data about you. There are no accounts with the developer, and no analytics, crash reporting, advertising or tracking in the app. The developer runs no server for the app. (If you share crash data with Apple or Google in your phone's settings, they may pass the app's crash reports to the developer, under their own policies.)
 - Your threads, prompts, files and terminal sessions travel only between your phone and the Noli machines you pair, encrypted end to end over your own Tailscale network.
 - A few optional features contact other services. Each is described below, and none of them is used until you turn it on or start it.
 
@@ -48,17 +48,20 @@ These requests carry no cookies or credentials, and nothing about your threads o
 
 **Dictation** (Settings › Voice). You choose where dictation runs:
 
-- **On the phone,** on iOS 26 or later. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple.
-- **On a paired machine.** The app asks before it sends microphone audio there. Your recordings go to that machine over Noli Mesh, and the machine transcribes them as it is set up to, which may include a speech service configured on it.
+- **On the phone,** on iOS 26 or later. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple, unless it is already on the phone.
+- **On a paired machine.** The app asks before it sends microphone audio there, and your recordings go to that machine over Noli Mesh.
+- **With a speech service, through a paired machine.** If you pick one in Settings › Voice (the app names the company and asks first), your recordings go to the machine, which sends them to that service with the machine's API key.
 
-On earlier iOS versions and on Android, the phone has no recognizer of its own, so dictation stays off until you choose a machine. The app never sends audio to a speech service directly. Signing a machine in to OpenRouter from the phone opens OpenRouter's sign-in in your browser, and the key it makes is kept on the machine. The microphone is used only while you dictate.
+On earlier iOS versions and on Android, the phone has no recognizer of its own, so dictation stays off until you choose a machine. The phone never sends audio to a speech service directly. The microphone is used only while you dictate.
 
-**Read aloud** (Settings › Voice › Advanced). It uses a voice installed on the phone, or a paired machine's read aloud, which may use a voice service configured on that machine. On Android, the app uses only voices that work offline.
+**Read aloud** (Settings › Voice › Advanced). It uses a voice installed on the phone (on Android, only voices that work offline), or a paired machine. If you pick a voice service, the app names the company and asks first; the replies you play are then sent to it through the machine, with the machine's API key.
+
+**Sign-ins.** Signing a machine in to a service from the phone (a provider such as OpenRouter, an MCP server or a code forge) opens that service's sign-in in your browser. What it issues is kept on the machine.
 
 **Links and web content.**
 
 - A link opens in your browser only when you choose to open it.
-- Images in agents' replies are loaded only from your paired machines. An image from anywhere else shows as its link, because loading it would tell that host you read the reply.
+- Images in replies, pull requests, issues and Markdown previews are loaded only from your paired machines. An image from anywhere else shows as its link, because loading it would tell that host you read the page.
 - Pull requests and issues show initials, not avatars from the forge.
 - Web pages, file previews and MCP apps that an agent or a machine shows you load what their content asks for, as they do in the desktop app.
 
