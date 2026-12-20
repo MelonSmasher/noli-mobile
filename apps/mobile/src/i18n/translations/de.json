@@ -6494,7 +6494,7 @@
   "ad3c0a17df461bf9": "Diese Version der App kann gekoppelte Rechner noch nicht erreichen.",
   "05d5a6ba090590df": "Die ungesendeten Entwürfe und Einträge im Postausgang konnten nicht gezählt werden. Falls es welche gibt, werden sie ebenfalls gelöscht.",
   "191c32b636fe1b5d": [
-    "Damit ",
+    "Folgendes wird gelöscht: ",
     [
       "drafts",
       "plural",
@@ -6512,10 +6512,10 @@
         "other": [["outbox"], " Einträge im Postausgang"]
       }
     ],
-    " gelöscht."
+    "."
   ],
   "8c19f22c7255da6a": [
-    "Damit ",
+    "Folgendes wird gelöscht: ",
     [
       "drafts",
       "plural",
@@ -6524,10 +6524,10 @@
         "other": [["drafts"], " ungesendete Entwürfe"]
       }
     ],
-    " gelöscht."
+    "."
   ],
   "9132a112fcef48ea": [
-    "Damit ",
+    "Folgendes wird gelöscht: ",
     [
       "outbox",
       "plural",
@@ -6536,7 +6536,7 @@
         "other": [["outbox"], " Einträge im Postausgang"]
       }
     ],
-    " gelöscht."
+    "."
   ],
   "1999b49609d0f21e": "Es werden keine ungesendeten Entwürfe oder Einträge im Postausgang gelöscht.",
   "3ef2f40a87c9dfca": "Archivierte Threads",
@@ -7507,7 +7507,7 @@
   "7888e80493301c1e": "Dieses Telefon hat eine neue Identität",
   "473e0434ce89dbb6": "Mit der neuen Identität neu beginnen",
   "e408c57aea8cdeb9": "Identität",
-  "c691e323bc18d000": "Handy verloren? Widerrufe es auf jedem Rechner unter Noli › Einstellungen › Umgebungen › Noli Mesh und entferne es dann in der Tailscale-Admin-Konsole. Ein Handy, das offline ist, kann von hier aus nicht gelöscht werden.",
+  "c691e323bc18d000": "Telefon verloren? Widerrufe es auf jedem Rechner unter Noli › Einstellungen › Umgebungen › Noli Mesh und entferne es dann in der Tailscale-Admin-Konsole. Ein Telefon, das offline ist, kann von hier aus nicht gelöscht werden.",
   "37c9989bb9aa8e4f": "ID dieses Telefons",
   "f22d74816f4630ee": "Identität dieses Telefons zurücksetzen",
   "d3f3551e251174fe": "Die Identität dieses Telefons wurde zurückgesetzt",
@@ -7518,7 +7518,7 @@
   "57549333de9f92a6": "Im Tailnet nicht gesehen",
   "435a23dd00ac0041": "Gekoppelt",
   "40c22a888a8d427a": "Noli-Rechner in deinem Tailnet",
-  "b33b6ee36f00a7b7": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Handy erlaubt, ihn zu erreichen.",
+  "b33b6ee36f00a7b7": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Telefon erlaubt, ihn zu erreichen.",
   "7f702cb877486405": "Jeder Rechner genehmigt dieses Telefon in seiner eigenen Noli-App. Das Koppeln eines Rechners gewährt auf den anderen nichts.",
   "b4b61e98c362ee99": [
     "Gleicher Name oder gleiches Tailnet-Gerät wie der gekoppelte Rechner ",
@@ -7567,7 +7567,7 @@
   "4a24aac4e4388cf2": "Alle Rechner werden getrennt, bis du es wieder einschaltest.",
   "e9a2106deb26d981": "Zurück zur Liste",
   "2021f7ca005bffab": "Weiteren Code scannen",
-  "daf81eb83d3cd3db": "Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und wähle unter „Ein Handy koppeln“ die Option „Code anzeigen“. Der Code wählt nur den Rechner aus: Du vergleichst trotzdem die Emoji, und der Rechner genehmigt dieses Handy.",
+  "daf81eb83d3cd3db": "Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und wähle unter „Ein Handy koppeln“ die Option „Code anzeigen“. Der Code wählt nur den Rechner aus: Du vergleichst trotzdem die Emoji, und der Rechner genehmigt dieses Telefon.",
   "fafcf022ae34940d": "Erneut scannen",
   "fe3761e0e5f395b4": "Suche nach diesem Rechner in deinem Tailnet…",
   "495fbd38b1d65c3b": ["Dieses Telefon ist bereits mit ", ["machine"], " gekoppelt."],
@@ -7594,7 +7594,7 @@
     ["machine"],
     " Noli › Einstellungen › Umgebungen › Noli Mesh und genehmige ",
     ["phone"],
-    ". Dort wird gefragt, ob dieses Handy „Volle Kontrolle“ oder „Nur Chat“ erhält."
+    ". Dort wird gefragt, ob dieses Telefon „Volle Kontrolle“ oder „Nur Chat“ erhält."
   ],
   "5d4f2fc3b3dc0d95": "Führe dies auf einem Rechner ohne die App aus, mit --chat-only für reinen Chat-Zugriff:",
   "9af4167027ff5c8c": "Ich habe die Emojis auf beiden Geräten verglichen und sie stimmen in derselben Reihenfolge überein.",
