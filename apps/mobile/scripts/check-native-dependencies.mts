@@ -37,35 +37,74 @@ export const ALLOWED_PERMISSIONS = new Set([
 const RECEIVER_PERMISSION =
   /^codes\.noli\.mobile(\.dev|\.preview)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$/;
 
+/** Google's ML Kit, Firebase and datatransport: refused anywhere in the manifest. */
+const DENIED_MANIFEST_NAME = /com\.google\.(mlkit|firebase|android\.datatransport)/;
+
 /**
- * The Play services names the manifest may carry: expo-image-picker's disabled marker for the
- * photo picker backport (a service and its action), which asks Play services for the system
+ * The only Play services names the manifest may carry: expo-image-picker's photo-picker backport
+ * marker, a disabled service and its intent action, which asks Play services for the system
  * picker on Android 10 and older.
  */
-const ALLOWED_GMS_NAMES = new Set([
-  "com.google.android.gms.metadata.ModuleDependencies",
-  "com.google.android.gms.metadata.MODULE_DEPENDENCIES",
-]);
+const PICKER_MARKER = "com.google.android.gms.metadata.ModuleDependencies";
+const PICKER_MARKER_ACTION = "com.google.android.gms.metadata.MODULE_DEPENDENCIES";
 
-/** Every element with its `android:name`, from `aapt2 dump xmltree` output. */
-export function manifestElements(
-  xmltree: string,
-): Array<{ readonly element: string; readonly name: string | null }> {
-  const elements: Array<{ element: string; name: string | null }> = [];
+interface ManifestElement {
+  readonly element: string;
+  readonly parent: ManifestElement | null;
+  readonly depth: number;
+  /** Each attribute by its local name: a string's text, or aapt2's raw value otherwise. */
+  readonly attributes: Map<string, { readonly text: string; readonly quoted: boolean }>;
+}
+
+/** The element tree of `aapt2 dump xmltree` output, nested by indentation. */
+export function manifestElements(xmltree: string): ManifestElement[] {
+  const elements: ManifestElement[] = [];
+  const open: ManifestElement[] = [];
   for (const line of xmltree.split("\n")) {
-    const element = /^\s*E: ([\w-]+)/.exec(line);
+    const depth = line.length - line.trimStart().length;
+    const element = /^\s*E: ([\w.-]+)/.exec(line);
     if (element) {
-      elements.push({ element: element[1]!, name: null });
+      while (open.length > 0 && open.at(-1)!.depth >= depth) open.pop();
+      const node: ManifestElement = {
+        element: element[1]!,
+        parent: open.at(-1) ?? null,
+        depth,
+        attributes: new Map(),
+      };
+      elements.push(node);
+      open.push(node);
       continue;
     }
-    const name =
-      /^\s*A: (?:http:\/\/schemas\.android\.com\/apk\/res\/android:)?name\([^)]*\)="([^"]*)"/.exec(
+    const attribute =
+      /^\s*A: (?:http:\/\/schemas\.android\.com\/apk\/res\/android:)?([A-Za-z_]\w*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
         line,
       );
-    const last = elements.at(-1);
-    if (name && last && last.name === null) last.name = name[1]!;
+    if (attribute && open.length > 0) {
+      const value = attribute[2]!;
+      const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(value);
+      open.at(-1)!.attributes.set(attribute[1]!, {
+        text: quoted ? quoted[1]! : value.trim(),
+        quoted: quoted !== null,
+      });
+    }
   }
   return elements;
+}
+
+const nameOf = (node: ManifestElement | null) => node?.attributes.get("name")?.text;
+
+/** The picker marker as expo-image-picker declares it: a disabled service, or its action. */
+function isPickerMarker(node: ManifestElement): boolean {
+  if (node.element === "service" && nameOf(node) === PICKER_MARKER) {
+    return node.attributes.get("enabled")?.text === "false";
+  }
+  return (
+    node.element === "action" &&
+    nameOf(node) === PICKER_MARKER_ACTION &&
+    node.parent?.element === "intent-filter" &&
+    node.parent.parent !== null &&
+    isPickerMarker(node.parent.parent)
+  );
 }
 
 export function assessManifest(xmltree: string): string[] {
@@ -74,16 +113,29 @@ export function assessManifest(xmltree: string): string[] {
     return ["the manifest dump has no manifest element"];
   }
   const problems: string[] = [];
-  for (const { element, name } of elements) {
-    if (name === null) continue;
-    if (element.startsWith("uses-permission")) {
-      if (!ALLOWED_PERMISSIONS.has(name) && !RECEIVER_PERMISSION.test(name)) {
-        problems.push(`permission ${name} is not on the allowed list`);
+  for (const node of elements) {
+    const name = node.attributes.get("name");
+    if (node.element.startsWith("uses-permission")) {
+      if (name === undefined || !name.quoted) {
+        problems.push(`${node.element} with an unreadable name: ${name?.text ?? "none"}`);
+      } else if (!ALLOWED_PERMISSIONS.has(name.text) && !RECEIVER_PERMISSION.test(name.text)) {
+        problems.push(`permission ${name.text} is not on the allowed list`);
       }
     }
-    if (/com\.google\.(mlkit|firebase)/.test(name)) problems.push(`${element} ${name}`);
-    if (name.startsWith("com.google.android.gms") && !ALLOWED_GMS_NAMES.has(name)) {
-      problems.push(`${element} ${name}`);
+    // Mesh Core runs without a system VPN: nothing may offer or bind a VPN service.
+    if (node.attributes.get("permission")?.text === "android.permission.BIND_VPN_SERVICE") {
+      problems.push(`${node.element} ${name?.text ?? ""} is bound by BIND_VPN_SERVICE`.trim());
+    }
+    if (node.element === "action" && name?.text === "android.net.VpnService") {
+      problems.push(`${nameOf(node.parent?.parent ?? null) ?? "a component"} offers a VpnService`);
+    }
+    for (const [attribute, value] of node.attributes) {
+      if (!value.quoted) continue;
+      const label = `${node.element} ${attribute}="${value.text}"`;
+      if (DENIED_MANIFEST_NAME.test(value.text)) problems.push(label);
+      else if (value.text.includes("com.google.android.gms") && !isPickerMarker(node)) {
+        problems.push(label);
+      }
     }
   }
   return problems;

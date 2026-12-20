@@ -10,8 +10,8 @@ import { openZip } from "../modules/noli-mesh/scripts/go-runtimes.mts";
 
 export const PAGE_16K = 0x4000;
 
-/** An APK's or App Bundle's native libraries: `lib/<abi>/<name>.so`, or under `base/`. */
-const NATIVE_LIBRARY = /^(?:base\/)?lib\/[^/]+\/[^/]+\.so$/;
+/** Native libraries: `lib/<abi>/<name>.so` in an APK, under any module in an App Bundle. */
+const NATIVE_LIBRARY = /^(?:[^/]+\/)?lib\/[^/]+\/[^/]+\.so$/;
 
 const PT_LOAD = 1;
 
@@ -21,9 +21,12 @@ export function loadAlignments(elf: Buffer): number[] {
   const wide = elf[4] === 2;
   if (elf[4] !== 1 && !wide) throw new Error(`unknown ELF class ${String(elf[4])}`);
   if (elf[5] !== 1) throw new Error("not a little-endian ELF file");
+  if (wide && elf.length < 64) throw new Error("truncated ELF header");
   const phoff = wide ? Number(elf.readBigUInt64LE(32)) : elf.readUInt32LE(28);
   const entrySize = elf.readUInt16LE(wide ? 54 : 42);
   const count = elf.readUInt16LE(wide ? 56 : 44);
+  if (entrySize !== (wide ? 56 : 32))
+    throw new Error(`unexpected program header size ${entrySize}`);
   if (phoff + entrySize * count > elf.length) throw new Error("program headers past the end");
   const alignments: number[] = [];
   for (let index = 0; index < count; index += 1) {
@@ -59,7 +62,9 @@ export function assessPackage(file: string): { libraries: number; problems: stri
       if (alignments.length === 0) problems.push(`${entry.name}: no LOAD segments`);
       const lowest = Math.min(...alignments);
       if (lowest < PAGE_16K) {
-        problems.push(`${entry.name}: LOAD segment aligned to ${hex(lowest)}, below ${hex(PAGE_16K)}`);
+        problems.push(
+          `${entry.name}: LOAD segment aligned to ${hex(lowest)}, below ${hex(PAGE_16K)}`,
+        );
       }
       if (file.endsWith(".apk") && entry.method === 0 && zip.dataOffset(entry) % PAGE_16K !== 0) {
         problems.push(

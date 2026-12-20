@@ -25,16 +25,41 @@ function elf64(segments: ReadonlyArray<{ align: number; load?: boolean }>): Buff
   return Buffer.concat([header, ...programs]);
 }
 
-/** A zip whose stored entries start `padding` bytes after their local header and name. */
-function writeZip(file: string, entries: Record<string, Buffer>, padding = 0): void {
+/** A 32-bit little-endian ELF with one LOAD segment of this alignment. */
+function elf32(align: number): Buffer {
+  const header = Buffer.alloc(52);
+  header.writeUInt32BE(0x7f454c46, 0);
+  header[4] = 1;
+  header[5] = 1;
+  header.writeUInt32LE(52, 28);
+  header.writeUInt16LE(32, 42);
+  header.writeUInt16LE(1, 44);
+  const program = Buffer.alloc(32);
+  program.writeUInt32LE(1, 0);
+  program.writeUInt32LE(align, 28);
+  return Buffer.concat([header, program]);
+}
+
+/**
+ * A zip whose entries start `padding` bytes after their local header and name, stored, or
+ * deflated when `deflate` is set.
+ */
+function writeZip(
+  file: string,
+  entries: Record<string, Buffer>,
+  padding = 0,
+  deflate = false,
+): void {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const [name, data] of Object.entries(entries)) {
     const nameBytes = Buffer.from(name, "utf8");
+    const body = deflate ? NodeZlib.deflateRawSync(data) : data;
     const fields = (header: Buffer, at: number) => {
+      header.writeUInt16LE(deflate ? 8 : 0, at);
       header.writeUInt32LE(NodeZlib.crc32(data), at + 6);
-      header.writeUInt32LE(data.length, at + 10);
+      header.writeUInt32LE(body.length, at + 10);
       header.writeUInt32LE(data.length, at + 14);
       header.writeUInt16LE(nameBytes.length, at + 18);
     };
@@ -46,9 +71,9 @@ function writeZip(file: string, entries: Record<string, Buffer>, padding = 0): v
     central.writeUInt32LE(0x02014b50, 0);
     fields(central, 10);
     central.writeUInt32LE(offset, 42);
-    locals.push(local, nameBytes, Buffer.alloc(padding), data);
+    locals.push(local, nameBytes, Buffer.alloc(padding), body);
     centrals.push(central, nameBytes);
-    offset += 30 + nameBytes.length + padding + data.length;
+    offset += 30 + nameBytes.length + padding + body.length;
   }
   const directory = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
@@ -71,9 +96,16 @@ describe("loadAlignments", () => {
     expect(
       loadAlignments(elf64([{ align: PAGE_16K }, { align: 8, load: false }, { align: 0x1000 }])),
     ).toEqual([PAGE_16K, 0x1000]);
-    expect(() => loadAlignments(Buffer.from("not an elf, long enough to read a header from it at all"))).toThrow(
-      "not an ELF file",
-    );
+    expect(loadAlignments(elf32(0x1000))).toEqual([0x1000]);
+    expect(() =>
+      loadAlignments(Buffer.from("not an elf, long enough to read a header from it at all")),
+    ).toThrow("not an ELF file");
+    const stride = elf64([{ align: PAGE_16K }]);
+    stride.writeUInt16LE(64, 54);
+    expect(() => loadAlignments(stride)).toThrow("unexpected program header size 64");
+    const past = elf64([{ align: PAGE_16K }]);
+    past.writeUInt16LE(9, 56);
+    expect(() => loadAlignments(past)).toThrow("program headers past the end");
   });
 });
 
@@ -101,6 +133,21 @@ describe("assessPackage", () => {
     const bundle = NodePath.join(scratch, "app.aab");
     writeZip(bundle, { [`base/${name}`]: elf64([{ align: PAGE_16K }]) });
     expect(assessPackage(bundle).problems).toEqual([]);
+    // A deflated library is extracted at install, so where it starts doesn't matter.
+    writeZip(apk, { [name]: elf64([{ align: PAGE_16K }]) }, 0, true);
+    expect(assessPackage(apk).problems).toEqual([]);
+  });
+
+  it("checks every module of a bundle, not only base", () => {
+    const bundle = NodePath.join(scratch, "app.aab");
+    writeZip(bundle, {
+      [`base/${name}`]: elf64([{ align: PAGE_16K }]),
+      "feature/lib/arm64-v8a/libfoo.so": elf64([{ align: 0x1000 }]),
+    });
+    expect(assessPackage(bundle)).toEqual({
+      libraries: 2,
+      problems: ["feature/lib/arm64-v8a/libfoo.so: LOAD segment aligned to 0x1000, below 0x4000"],
+    });
   });
 
   it("fails a package with no native libraries", () => {

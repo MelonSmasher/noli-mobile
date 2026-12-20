@@ -6,50 +6,118 @@ import {
   assessPodfileLock,
 } from "./check-native-dependencies.mts";
 
-const attribute = (name: string) =>
-  `    A: http://schemas.android.com/apk/res/android:name(0x01010003)="${name}" (Raw: "${name}")`;
+const ANDROID = "http://schemas.android.com/apk/res/android";
 
-/** `aapt2 dump xmltree` output for a manifest with these elements and names. */
-const manifest = (...elements: ReadonlyArray<readonly [string, string]>) =>
+/** `aapt2 dump xmltree` output: each line is `[depth, "E: element"]` or an attribute. */
+const dump = (...lines: ReadonlyArray<readonly [number, string]>) =>
   [
-    "N: android=http://schemas.android.com/apk/res/android (line=2)",
+    `N: android=${ANDROID} (line=2)`,
     "  E: manifest (line=2)",
-    ...elements.flatMap(([element, name]) => [`    E: ${element} (line=3)`, attribute(name)]),
+    ...lines.map(([depth, text]) => `${"  ".repeat(depth + 2)}${text}`),
   ].join("\n");
+const element = (depth: number, name: string): [number, string] => [depth, `E: ${name} (line=3)`];
+const named = (depth: number, value: string): [number, string] => [
+  depth + 1,
+  `A: ${ANDROID}:name(0x01010003)="${value}" (Raw: "${value}")`,
+];
+const attribute = (depth: number, name: string, value: string): [number, string] => [
+  depth + 1,
+  `A: ${ANDROID}:${name}(0x0101000e)=${value}`,
+];
+const permission = (value: string) => [element(1, "uses-permission"), named(1, value)];
+/** expo-image-picker's marker, enabled or not, as the merged manifest declares it. */
+const pickerMarker = (enabled: string) => [
+  element(2, "service"),
+  named(2, "com.google.android.gms.metadata.ModuleDependencies"),
+  attribute(2, "enabled", enabled),
+  element(3, "intent-filter"),
+  element(4, "action"),
+  named(4, "com.google.android.gms.metadata.MODULE_DEPENDENCIES"),
+];
 
 describe("the merged manifest", () => {
-  it("passes the allowed permissions, each variant's receiver permission and the picker marker", () => {
+  it("passes the allowed permissions, each variant's receiver permission and the disabled picker marker", () => {
     expect(
       assessManifest(
-        manifest(
-          ["uses-permission", "android.permission.INTERNET"],
-          ["uses-permission", "codes.noli.mobile.preview.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"],
-          ["service", "com.google.android.gms.metadata.ModuleDependencies"],
-          ["action", "com.google.android.gms.metadata.MODULE_DEPENDENCIES"],
+        dump(
+          ...permission("android.permission.INTERNET"),
+          ...permission("codes.noli.mobile.preview.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"),
+          element(1, "application"),
+          ...pickerMarker("false"),
         ),
       ),
     ).toEqual([]);
   });
 
-  it("fails a new permission, ML Kit, Firebase and any other Play services name", () => {
+  it("fails a new or unreadable permission, and ML Kit, Firebase and datatransport anywhere", () => {
     expect(
       assessManifest(
-        manifest(
-          ["uses-permission", "android.permission.READ_CONTACTS"],
-          ["uses-permission", "com.example.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"],
-          ["meta-data", "com.google.mlkit.vision.DEPENDENCIES"],
-          ["service", "com.google.firebase.components.ComponentDiscoveryService"],
-          ["activity", "com.google.android.gms.common.api.GoogleApiActivity"],
+        dump(
+          ...permission("android.permission.READ_CONTACTS"),
+          ...permission("com.example.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"),
+          element(1, "uses-permission"),
+          [2, `A: ${ANDROID}:name(0x01010003)=@0x7f120001`],
+          element(1, "application"),
+          element(2, "meta-data"),
+          named(2, "com.google.mlkit.vision.DEPENDENCIES"),
+          element(2, "service"),
+          named(2, "com.google.firebase.components.ComponentDiscoveryService"),
+          element(2, "provider"),
+          named(2, "com.google.android.datatransport.runtime.Provider"),
         ),
       ),
     ).toEqual([
       "permission android.permission.READ_CONTACTS is not on the allowed list",
       "permission com.example.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is not on the allowed list",
-      "meta-data com.google.mlkit.vision.DEPENDENCIES",
-      "service com.google.firebase.components.ComponentDiscoveryService",
-      "activity com.google.android.gms.common.api.GoogleApiActivity",
+      "uses-permission with an unreadable name: @0x7f120001",
+      'meta-data name="com.google.mlkit.vision.DEPENDENCIES"',
+      'service name="com.google.firebase.components.ComponentDiscoveryService"',
+      'provider name="com.google.android.datatransport.runtime.Provider"',
     ]);
     expect(assessManifest("not a dump")).toEqual(["the manifest dump has no manifest element"]);
+  });
+
+  it("allows Play services only as the disabled picker marker", () => {
+    expect(assessManifest(dump(element(1, "application"), ...pickerMarker("true")))).toEqual([
+      'service name="com.google.android.gms.metadata.ModuleDependencies"',
+      'action name="com.google.android.gms.metadata.MODULE_DEPENDENCIES"',
+    ]);
+    expect(
+      assessManifest(
+        dump(
+          element(1, "application"),
+          element(2, "activity"),
+          named(2, "com.example.Picker"),
+          element(3, "intent-filter"),
+          element(4, "action"),
+          named(4, "com.google.android.gms.metadata.MODULE_DEPENDENCIES"),
+          element(2, "activity"),
+          named(2, "com.google.android.gms.common.api.GoogleApiActivity"),
+        ),
+      ),
+    ).toEqual([
+      'action name="com.google.android.gms.metadata.MODULE_DEPENDENCIES"',
+      'activity name="com.google.android.gms.common.api.GoogleApiActivity"',
+    ]);
+  });
+
+  it("fails anything that offers or binds a VPN service", () => {
+    expect(
+      assessManifest(
+        dump(
+          element(1, "application"),
+          element(2, "service"),
+          named(2, "com.example.Tunnel"),
+          [3, `A: ${ANDROID}:permission(0x01010006)="android.permission.BIND_VPN_SERVICE"`],
+          element(3, "intent-filter"),
+          element(4, "action"),
+          named(4, "android.net.VpnService"),
+        ),
+      ),
+    ).toEqual([
+      "service com.example.Tunnel is bound by BIND_VPN_SERVICE",
+      "com.example.Tunnel offers a VpnService",
+    ]);
   });
 });
 
