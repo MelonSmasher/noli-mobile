@@ -647,6 +647,15 @@ const keptReferenceGrants = new Map<
   }
 >();
 
+/** Counts the clears: a grant that was in flight across one is not kept. */
+let referenceGrantsCleared = 0;
+
+/** Forgets every kept grant, including any still being issued (delivery disposed, say). */
+function clearReferenceGrants(): void {
+  referenceGrantsCleared += 1;
+  keptReferenceGrants.clear();
+}
+
 /** What a message's grants were issued for: its thread, the threads it refers to, its context. */
 function referencePayload(queuedMessage: QueuedThreadMessage): string {
   return JSON.stringify([
@@ -687,19 +696,26 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
     if (age < 0 || age >= REFERENCE_GRANT_REUSE_MS) keptReferenceGrants.delete(messageId);
   }
   const kept = keptReferenceGrants.get(queuedMessage.messageId);
-  // Reused only while every machine still serves references; otherwise the grant below says why.
-  const stillServed = [
-    destination.environmentId,
-    ...sources.map((source) => source.environmentId),
-  ].every(machines.serves);
-  if (kept?.payload === payload && stillServed) {
-    if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
-    return { ok: true as const, context: kept.context };
+  if (kept?.payload === payload) {
+    // Reused only while every machine still serves references; otherwise the grant below says why.
+    const stillServed = [
+      destination.environmentId,
+      ...sources.map((source) => source.environmentId),
+    ].every(machines.serves);
+    if (stillServed) {
+      if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
+      return { ok: true as const, context: kept.context };
+    }
+  } else if (kept !== undefined) {
+    // The message changed: its earlier grants are for something it no longer says.
+    keptReferenceGrants.delete(queuedMessage.messageId);
   }
+  const clearsBefore = referenceGrantsCleared;
   const outcome = yield* Effect.promise(() =>
     machines.grant({ destination, sources, context: queuedMessage.context, isCurrent }),
   );
-  if (outcome.ok && sources.length > 0) {
+  // Not kept if the cache was cleared meanwhile, or the message is no longer the one sent.
+  if (outcome.ok && sources.length > 0 && clearsBefore === referenceGrantsCleared && isCurrent()) {
     keptReferenceGrants.delete(queuedMessage.messageId);
     const oldest = keptReferenceGrants.keys().next();
     if (keptReferenceGrants.size >= KEPT_REFERENCE_GRANTS_MAX && oldest.done !== true) {
@@ -1756,7 +1772,7 @@ export function createThreadOutboxDelivery(): {
     drain: wakeThreads,
     dispose: () => {
       disposed = true;
-      keptReferenceGrants.clear();
+      clearReferenceGrants();
       stopDelivering();
       stopCollectingOutcomes();
       for (const { fiber } of threadFibers.values()) {

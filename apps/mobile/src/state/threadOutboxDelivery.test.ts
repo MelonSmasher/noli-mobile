@@ -570,8 +570,9 @@ describe("thread outbox reference grants", () => {
             environmentId: changed.environmentId,
             threadId: changed.threadId,
           });
-          // Back to the original, which the changed attempt replaced.
+          // Back to the original, which the changed attempt replaced: granted again.
           yield* grantReferencesFor(message, () => true, fake);
+          expect(fake.issued).toHaveLength(before + 2);
         }
         // The same message read back from the outbox, an equal copy, reuses the last grants.
         const issued = fake.issued.length;
