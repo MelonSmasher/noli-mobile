@@ -7503,7 +7503,9 @@
   ],
   "e17cd3ba698ee307": "Usar los datos del registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar con ", ["machine"]],
+  "75e14d341dcf4c88": "Borrados sin terminar",
   "b109d886a5f7bffd": "Máquinas restablecidas",
+  "ac47e36da18d37a2": "Un borrado que confirmaste aún no ha terminado. Tócalo para intentarlo de nuevo.",
   "fafa03cfb7f1e4ab": "Este dispositivo conserva lo que guardó en caché del entorno anterior de una máquina hasta que lo sueltes.",
   "0933921f56d8faee": [
     "Entretanto ",
@@ -7511,6 +7513,7 @@
     " recuperó ese entorno, así que no se eliminó nada."
   ],
   "d3cdac60ca9e579f": "Entretanto ese entorno cambió, así que no se eliminó nada.",
+  "ad6e430ad308e6f3": ["Lo que este dispositivo guardó de ", ["machine"], " se ha borrado."],
   "28901dae7243fe26": [
     "Se elimina lo que este dispositivo conservaba de antes de que se restableciera ",
     ["machine"],

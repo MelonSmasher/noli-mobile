@@ -7374,13 +7374,16 @@
   ],
   "e17cd3ba698ee307": "Use the older record's data",
   "0dc6bc1ddbb98c3a": ["Connect to ", ["machine"]],
+  "75e14d341dcf4c88": "Unfinished deletions",
   "b109d886a5f7bffd": "Reset machines",
+  "ac47e36da18d37a2": "A deletion you confirmed has not finished yet. Tap it to try again.",
   "fafa03cfb7f1e4ab": "This device keeps what it cached from a machine's earlier environment until you let it go.",
   "0933921f56d8faee": [
     ["machine"],
     " took that environment back meanwhile, so nothing was deleted."
   ],
   "d3cdac60ca9e579f": "That environment changed meanwhile, so nothing was deleted.",
+  "ad6e430ad308e6f3": ["What this device kept from ", ["machine"], " is deleted."],
   "28901dae7243fe26": ["What this device kept from before ", ["machine"], " was reset is deleted."],
   "61e75b555840008b": ["Still deleting what this device kept from ", ["machine"]],
   "37e6f16500490065": [["machine"], " was reset"],

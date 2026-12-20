@@ -160,6 +160,18 @@ describe("the machine picker", () => {
   });
 });
 
+describe("the machine picker's look-alikes", () => {
+  it("matches no machine by an empty name or tailnet device", () => {
+    const list = pickerList(
+      status({
+        servers: [{ instance_id: A, peer_id: "", name: "" }],
+        peers: [peer({ peer_id: "", instance_id: B, name: "" })],
+      }),
+    );
+    expect(list.discovered.map((machine) => machine.matches)).toEqual([null]);
+  });
+});
+
 describe("the pairing flow", () => {
   const step = (
     outcomes: readonly PairingOutcome[],

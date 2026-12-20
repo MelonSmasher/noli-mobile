@@ -7443,13 +7443,16 @@
   ],
   "e17cd3ba698ee307": "Använd den äldre postens data",
   "0dc6bc1ddbb98c3a": ["Anslut till ", ["machine"]],
+  "75e14d341dcf4c88": "Ofärdiga borttagningar",
   "b109d886a5f7bffd": "Återställda datorer",
+  "ac47e36da18d37a2": "En borttagning du bekräftade är inte klar än. Tryck på den för att försöka igen.",
   "fafa03cfb7f1e4ab": "Den här enheten behåller det den cachade från en dators tidigare miljö tills du släpper det.",
   "0933921f56d8faee": [
     ["machine"],
     " tog tillbaka den miljön under tiden, så ingenting raderades."
   ],
   "d3cdac60ca9e579f": "Den miljön ändrades under tiden, så ingenting raderades.",
+  "ad6e430ad308e6f3": ["Det den här enheten sparade från ", ["machine"], " är borttaget."],
   "28901dae7243fe26": [
     "Det den här enheten behöll från innan ",
     ["machine"],

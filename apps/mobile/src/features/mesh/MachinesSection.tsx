@@ -256,8 +256,16 @@ function RetiredSection(props: {
       : retired;
   return (
     <SettingsSection
-      title={gt`Reset machines`}
-      footer={gt`This device keeps what it cached from a machine's earlier environment until you let it go.`}
+      title={
+        props.retired.every((retired) => retired.deleting === true)
+          ? gt`Unfinished deletions`
+          : gt`Reset machines`
+      }
+      footer={
+        props.retired.every((retired) => retired.deleting === true)
+          ? gt`A deletion you confirmed has not finished yet. Tap it to try again.`
+          : gt`This device keeps what it cached from a machine's earlier environment until you let it go.`
+      }
     >
       {props.retired.map(shown).map((retired) => {
         const acknowledge = async () => {
@@ -269,7 +277,9 @@ function RetiredSection(props: {
               ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
               : outcome === "changed"
                 ? gt`That environment changed meanwhile, so nothing was deleted.`
-                : gt`What this device kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+                : retired.deleting === true
+                  ? gt`What this device kept from ${{ machine: retired.machineName }} is deleted.`
+                  : gt`What this device kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
           );
         };
         return (

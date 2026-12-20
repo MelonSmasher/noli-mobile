@@ -107,6 +107,16 @@ export function meshMachines(input: {
     if (!connectionId.startsWith(MESH)) continue;
     const instanceId = connectionId.slice(MESH.length);
     environmentIds.push(environmentId);
+    // A Forget whose removal has not finished: no longer a paired machine, but a deletion to retry.
+    if (input.forgetting?.has(environmentId) === true) {
+      retired.push({
+        instanceId,
+        environmentId,
+        machineName: servers.get(instanceId)?.name ?? entry.target.label,
+        deleting: true,
+      });
+      continue;
+    }
     const claimant = [...input.pending.values()].find(
       (machine) => machine.holder?.instanceId === instanceId,
     );

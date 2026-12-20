@@ -117,8 +117,10 @@ export function pickerList(status: NodeStatus): PickerList {
   // Each candidate on its own: whether the paired key still answers proves nothing about it. The
   // same tailnet device is the stronger match, so it is looked for first.
   const matchOf = (peer: MeshPeer) =>
-    status.servers.find((server) => server.peer_id === peer.peer_id) ??
-    status.servers.find((server) => server.name === peer.name);
+    (peer.peer_id === ""
+      ? undefined
+      : status.servers.find((server) => server.peer_id === peer.peer_id)) ??
+    (peer.name === "" ? undefined : status.servers.find((server) => server.name === peer.name));
   const discovered = status.peers
     .filter(
       (peer) =>

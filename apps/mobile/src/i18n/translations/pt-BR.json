@@ -7496,13 +7496,16 @@
   ],
   "e17cd3ba698ee307": "Usar os dados do registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar a ", ["machine"]],
+  "75e14d341dcf4c88": "Exclusões não concluídas",
   "b109d886a5f7bffd": "Máquinas redefinidas",
+  "ac47e36da18d37a2": "Uma exclusão que você confirmou ainda não terminou. Toque nela para tentar de novo.",
   "fafa03cfb7f1e4ab": "Este dispositivo mantém o que guardou em cache de um ambiente anterior de uma máquina até você liberar.",
   "0933921f56d8faee": [
     ["machine"],
     " assumiu esse ambiente nesse meio-tempo, então nada foi excluído."
   ],
   "d3cdac60ca9e579f": "Esse ambiente mudou nesse meio-tempo, então nada foi excluído.",
+  "ad6e430ad308e6f3": ["O que este dispositivo guardou de ", ["machine"], " foi excluído."],
   "28901dae7243fe26": [
     "O que este dispositivo guardou de antes de ",
     ["machine"],

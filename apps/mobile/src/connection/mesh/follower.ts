@@ -745,6 +745,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* ensureBound(instanceId);
     // Checked in the save itself, so two reads that end together cannot both claim it.
     let claimed = false;
+    let moved = false;
     let holder: StoredMachine | undefined;
     yield* saveAndApply((latest) => {
       holder = latest.machines.find(
@@ -758,6 +759,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         return latest;
       }
       const previous = latest.machines.find((machine) => machine.instanceId === instanceId);
+      moved = previous !== undefined && previous.environmentId !== environmentId;
       // A retired binding the user switched off stays off when a machine takes it over.
       const switchedOn =
         latest.retired.find((binding) => binding.environmentId === environmentId)?.enabled ?? true;
@@ -812,9 +814,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }
     // Moved: its earlier environment is retired now, so a machine waiting for it is followed
     // again at once. Apart, as `settleRemovals` does: following takes the loop lock.
-    if (known !== undefined && known.environmentId !== environmentId) {
-      yield* Effect.forkIn(releaseClaims, scope);
-    }
+    if (moved) yield* Effect.forkIn(releaseClaims, scope);
     yield* unpend(instanceId);
     const learned = yield* machineFor(instanceId);
     if (learned !== undefined && !learned.enabled) {
@@ -901,15 +901,29 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   /**
    * Registers listed removals again, suspended, and marks those the registry took as being
-   * removed, in one hold of the apply lock: no snapshot in between removes one unmarked.
+   * removed, in one hold of the apply lock: no snapshot in between removes one unmarked. Only
+   * those the record still lists; answers which it marked.
    */
   const reattach = (bindings: ReadonlyArray<RetiredBinding>) =>
     applyLock.withPermits(1)(
       Effect.gen(function* () {
-        yield* registry.reconcilePlatform(yield* snapshotOf(bindings));
-        for (const binding of bindings) {
-          if (yield* registered(binding.environmentId)) removing.add(binding.environmentId);
+        const listed = forgettingOf(yield* Ref.get(document));
+        const still = bindings.filter((binding) =>
+          listed.some(
+            (other) =>
+              other.environmentId === binding.environmentId &&
+              other.instanceId === binding.instanceId,
+          ),
+        );
+        const marked = new Set<EnvironmentId>();
+        if (still.length === 0) return marked;
+        yield* registry.reconcilePlatform(yield* snapshotOf(still));
+        for (const binding of still) {
+          if (!(yield* registered(binding.environmentId))) continue;
+          removing.add(binding.environmentId);
+          marked.add(binding.environmentId);
         }
+        return marked;
       }).pipe(Effect.uninterruptible),
     );
 
@@ -1771,10 +1785,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // first if this process has not had it.
     const listed = current.forgetting?.find((binding) => binding.environmentId === environmentId);
     if (listed !== undefined) {
-      if (!removing.has(environmentId)) yield* reattach([listed]);
-      if (!removing.has(environmentId)) {
-        return yield* new PlatformEnvironmentRemovalError({ environmentId });
-      }
+      const begun = removing.has(environmentId) || (yield* reattach([listed])).has(environmentId);
+      yield* removalBegun(begun, environmentId);
       yield* applyRemoved(environmentId);
       return "forgotten" as const;
     }
@@ -1834,10 +1846,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         (binding) => binding.environmentId === environmentId && binding.instanceId === instanceId,
       );
       if (listed !== undefined && (yield* holderOf(environmentId)) === undefined) {
-        if (!removing.has(environmentId)) yield* reattach([listed]);
-        if (!removing.has(environmentId)) {
-          return yield* new PlatformEnvironmentRemovalError({ environmentId });
-        }
+        const begun = removing.has(environmentId) || (yield* reattach([listed])).has(environmentId);
+        yield* removalBegun(begun, environmentId);
         yield* applyRemoved(environmentId);
         return "forgotten" as const;
       }

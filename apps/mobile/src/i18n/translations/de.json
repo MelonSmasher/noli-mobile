@@ -7543,13 +7543,16 @@
   ],
   "e17cd3ba698ee307": "Daten des älteren Eintrags verwenden",
   "0dc6bc1ddbb98c3a": ["Mit ", ["machine"], " verbinden"],
+  "75e14d341dcf4c88": "Unvollständige Löschvorgänge",
   "b109d886a5f7bffd": "Zurückgesetzte Rechner",
+  "ac47e36da18d37a2": "Ein Löschvorgang, den du bestätigt hast, ist noch nicht abgeschlossen. Tippe darauf, um es erneut zu versuchen.",
   "fafa03cfb7f1e4ab": "Dieses Gerät behält, was es aus der früheren Umgebung eines Rechners zwischengespeichert hat, bis du es freigibst.",
   "0933921f56d8faee": [
     ["machine"],
     " hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht."
   ],
   "d3cdac60ca9e579f": "Diese Umgebung hat sich inzwischen geändert, daher wurde nichts gelöscht.",
+  "ad6e430ad308e6f3": ["Was dieses Gerät von ", ["machine"], " behalten hat, ist gelöscht."],
   "28901dae7243fe26": [
     "Was dieses Gerät von vor dem Zurücksetzen von ",
     ["machine"],

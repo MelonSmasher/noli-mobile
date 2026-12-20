@@ -178,6 +178,20 @@ describe("the Noli Mesh machines in Settings", () => {
     ]);
   });
 
+  it("shows a machine whose Forget has not finished as still deleting, not as paired", () => {
+    const list = meshMachines({
+      status: status({ servers: [] }),
+      entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
+      pending: NO_PENDING,
+      forgetting: new Set([envA]),
+    });
+    expect(list.machines).toEqual([]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
+    ]);
+    expect(list.environmentIds).toEqual([envA]);
+  });
+
   it("tells a machine from before this phone's reset to be paired again, not forgotten", () => {
     const list = meshMachines({
       status: status({ servers: [], state_reset: "protected_key_missing" }),
