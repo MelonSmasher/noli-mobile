@@ -5977,6 +5977,8 @@
   "78d84dfb70888176": "Falló la solicitud al entorno.",
   "7ecfc36e54bf413d": "Ese mensaje ya empezó. Tu edición ha vuelto al cuadro de mensaje.",
   "0bb45e49433354bd": "Ese mensaje ya empezó, así que se descartó la edición.",
+  "19c00dc24df5e198": "El enrutamiento cambió mientras tanto",
+  "1e34f8cad33634cd": "Los ajustes de enrutamiento de esta máquina cambiaron desde que este dispositivo los leyó, así que tu cambio no se guardó. Revísalos y vuelve a cambiarlos.",
   "719d5105db9c7521": "Cambio de enrutamiento sin confirmar",
   "460e61b4e53bfb0d": "Esta máquina aún no ha confirmado el cambio. Revisa los ajustes de enrutamiento antes de volver a cambiarlos.",
   "2766377be360c044": "No se pudieron guardar los ajustes",
