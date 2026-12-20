@@ -377,7 +377,14 @@ export function useComposerCommandMenu({
   // may leave out.
   useThreadSearch(
     trigger?.kind === "path" && environmentId
-      ? [environmentId, ...linkedEnvironments.keys(), ...referenceableEnvironments.keys()]
+      ? // A machine can be both linked and referenceable; it is searched once.
+        [
+          ...new Set([
+            environmentId,
+            ...linkedEnvironments.keys(),
+            ...referenceableEnvironments.keys(),
+          ]),
+        ]
       : [],
     trigger?.kind === "path" ? trigger.query : "",
     { titlesOnly: true },

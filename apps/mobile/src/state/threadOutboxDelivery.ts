@@ -1049,7 +1049,13 @@ export function createThreadOutboxDelivery(): {
       queuedMessage,
       () => isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) && hasAccess(),
     );
-    if (!references.ok) return yield* restoreQueuedMessage(persistedMessage, references.message);
+    if (!references.ok) {
+      // A message that changed, or a machine that didn't answer, is tried again later, as the
+      // outbox does for any send; only a refusal hands the message back.
+      if (references.reason === "cancelled") return;
+      if (references.reason === "unavailable") return yield* retryDelivery;
+      return yield* restoreQueuedMessage(persistedMessage, references.message);
+    }
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: {
@@ -1241,7 +1247,13 @@ export function createThreadOutboxDelivery(): {
       queuedMessage,
       () => isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision) && hasAccess(),
     );
-    if (!references.ok) return yield* restoreQueuedMessage(persistedMessage, references.message);
+    if (!references.ok) {
+      // A message that changed, or a machine that didn't answer, is tried again later, as the
+      // outbox does for any send; only a refusal hands the message back.
+      if (references.reason === "cancelled") return;
+      if (references.reason === "unavailable") return yield* retryDelivery;
+      return yield* restoreQueuedMessage(persistedMessage, references.message);
+    }
     launchedCreations.set(persistedMessage.messageId, { revision: deliveryRevision, workspace });
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,

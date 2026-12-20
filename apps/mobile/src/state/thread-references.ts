@@ -11,11 +11,22 @@ import { environmentServerConfigsAtom } from "./server";
 export const servesThreadReferences = (config: ServerConfig | null | undefined) =>
   config?.environment.capabilities.threadReferences === true;
 
-/** Whether a machine serves live thread references, read at the moment of the call. */
+/** What a machine's config says about live thread references; unknown before it loads. */
+export function threadReferenceSupport(
+  environmentId: EnvironmentId,
+): "serves" | "refuses" | "unknown" {
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
+  if (config === undefined) return "unknown";
+  return servesThreadReferences(config) ? "serves" : "refuses";
+}
+
+/**
+ * Whether a send may go on to the outbox with a reference to this machine's threads: only a
+ * machine known to refuse them stops it. One whose config hasn't loaded, offline say, is checked
+ * again at delivery.
+ */
 export function readServesThreadReferences(environmentId: EnvironmentId): boolean {
-  return servesThreadReferences(
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId),
-  );
+  return threadReferenceSupport(environmentId) !== "refuses";
 }
 
 /** A machine's name for a message about its threads. */

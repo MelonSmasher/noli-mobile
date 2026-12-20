@@ -15,7 +15,7 @@ import {
   type ThreadReferenceSource,
 } from "../lib/thread-references";
 import { appAtomRegistry } from "./atom-registry";
-import { threadReferenceMachineLabel } from "./thread-references";
+import { threadReferenceMachineLabel, threadReferenceSupport } from "./thread-references";
 import { threadReferenceCommands } from "./threads";
 
 function failureText(reason: ThreadReferenceFailure): string {
@@ -61,8 +61,28 @@ export async function grantQueuedThreadReferences(input: {
   readonly isCurrent: () => boolean;
 }): Promise<
   | { readonly ok: true; readonly context: OrchestrationMessageContext | undefined }
-  | { readonly ok: false; readonly message: string }
+  | { readonly ok: false; readonly reason: ThreadReferenceFailure; readonly message: string }
 > {
+  // Every machine involved must still serve references: no call goes to one that doesn't, and
+  // one whose config hasn't loaded yet is waited for.
+  if (input.sources.length > 0) {
+    for (const environmentId of [
+      input.destination.environmentId,
+      ...input.sources.map((source) => source.environmentId),
+    ]) {
+      const support = threadReferenceSupport(environmentId);
+      if (support === "unknown") return { ok: false, reason: "unavailable", message: "" };
+      if (support === "refuses") {
+        return {
+          ok: false,
+          reason: "capability",
+          message: m(
+            msg`Update ${{ machine: threadReferenceMachineLabel(environmentId) }} to reference its threads`,
+          ),
+        };
+      }
+    }
+  }
   const outcome = await prepareThreadReferences({
     destination: input.destination,
     sources: input.sources,
@@ -74,5 +94,5 @@ export async function grantQueuedThreadReferences(input: {
   const title = m(
     msg`Couldn't authorize ${{ title: outcome.source.title }} on ${{ machine: threadReferenceMachineLabel(outcome.source.environmentId) }}`,
   );
-  return { ok: false, message: `${title}. ${failureText(outcome.reason)}` };
+  return { ok: false, reason: outcome.reason, message: `${title}. ${failureText(outcome.reason)}` };
 }
