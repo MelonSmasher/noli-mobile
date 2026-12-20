@@ -353,6 +353,8 @@ it("pauses a reading something else stopped, lets the radio back up, and resumes
     boundaries.at(-1)!(4);
     stops.at(-1)!();
     expect(readAloudController.getSnapshot().status).toBe("paused");
+    // The radio comes back a microtask later, unless something ducks it again first.
+    await Promise.resolve();
     expect(isRadioDucked()).toBe(false);
     await readAloudController.resume();
     // Spoken again from the word it reached, not resumed: the system dropped the utterance.

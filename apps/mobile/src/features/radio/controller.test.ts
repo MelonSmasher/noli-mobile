@@ -13,6 +13,7 @@ import {
   readAloudDucks,
   setDictationRecording,
   setReadAloudReading,
+  subscribeRadioDuck,
 } from "./duck-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
@@ -53,9 +54,13 @@ function setup(
 }
 
 beforeEach(() => vi.useFakeTimers({ now: 10_000_000 }));
-afterEach(() => {
+/** Lets a release queued on a microtask reach the radio. */
+const settle = () => Promise.resolve();
+
+afterEach(async () => {
   setDictationRecording(false);
   setReadAloudReading(false);
+  await settle();
   vi.useRealTimers();
 });
 
@@ -277,7 +282,7 @@ describe("read aloud ducking", () => {
     ).toEqual([false, true, true, false, false]);
   });
 
-  it("ducks and holds like dictation, and fades back once read aloud is done", () => {
+  it("ducks and holds like dictation, and fades back once read aloud is done", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -289,6 +294,7 @@ describe("read aloud ducking", () => {
     expect(radio.getSnapshot()).toMatchObject({ ducked: true, status: "live" });
 
     setReadAloudReading(false);
+    await settle();
     expect(engine.holds.at(-1)).toBe(false);
     vi.advanceTimersByTime(DUCK_RECOVERY_MS);
     expect(engine.gains.at(-1)).toBe(0.8);
@@ -296,7 +302,7 @@ describe("read aloud ducking", () => {
     expect(engine.calls).toEqual(calls);
   });
 
-  it("follows a reader through its parts, a pause and a failure, and lets go when unsubscribed", () => {
+  it("follows a reader through its parts, a pause and a failure, and lets go when unsubscribed", async () => {
     let status: "idle" | "loading" | "playing" | "paused" | "error" = "idle";
     const listeners = new Set<() => void>();
     const reader = {
@@ -319,33 +325,37 @@ describe("read aloud ducking", () => {
     ] as const) {
       status = next;
       for (const listener of listeners) listener();
+      await settle();
       seen.push(isRadioDucked());
     }
     expect(seen).toEqual([true, true, true, true, false, true, false]);
     status = "playing";
     for (const listener of listeners) listener();
     release();
+    await settle();
     expect(isRadioDucked()).toBe(false);
     expect(listeners.size).toBe(0);
   });
 
-  it("stays ducked until both dictation and read aloud are done", () => {
+  it("stays ducked until both dictation and read aloud are done", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
     setDictationRecording(true);
     setReadAloudReading(true);
     setDictationRecording(false);
+    await settle();
     vi.advanceTimersByTime(DUCK_RECOVERY_MS);
     expect(engine.gains.at(-1)).toBeCloseTo(0.1);
     expect(radio.getSnapshot().ducked).toBe(true);
     setReadAloudReading(false);
+    await settle();
     vi.advanceTimersByTime(DUCK_RECOVERY_MS);
     expect(engine.gains.at(-1)).toBe(0.8);
     expect(radio.getSnapshot().ducked).toBe(false);
   });
 
-  it("lets go of the hold when a hot reload replaces it mid-reading, and stops following the signal", () => {
+  it("lets go of the hold when a hot reload replaces it mid-reading, and stops following the signal", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -355,14 +365,16 @@ describe("read aloud ducking", () => {
     radio.dispose();
     expect(engine.holds.at(-1)).toBe(false);
     const holds = engine.holds.length;
+    // Each reaches the listeners: a controller still subscribed would hold and release again.
     setReadAloudReading(false);
+    await settle();
     setReadAloudReading(true);
     expect(engine.holds).toHaveLength(holds);
   });
 });
 
 describe("dictation ducking", () => {
-  it("drops to min(volume, 50)/100 × 0.2 at once and fades back over 3 s without touching the stream", () => {
+  it("drops to min(volume, 50)/100 × 0.2 at once and fades back over 3 s without touching the stream", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -373,6 +385,7 @@ describe("dictation ducking", () => {
     expect(radio.getSnapshot()).toMatchObject({ ducked: true, settings: { volume: 80 } });
 
     setDictationRecording(false);
+    await settle();
     vi.advanceTimersByTime(DUCK_RECOVERY_MS / 2);
     expect(engine.gains.at(-1)!).toBeGreaterThan(0.4);
     expect(engine.gains.at(-1)!).toBeLessThan(0.5);
@@ -394,7 +407,7 @@ describe("dictation ducking", () => {
     expect(radio.getSnapshot().settings.volume).toBe(30);
   });
 
-  it("holds the stream through the recognizer's audio focus while recording, then lets go", () => {
+  it("holds the stream through the recognizer's audio focus while recording, then lets go", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 60 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -402,10 +415,64 @@ describe("dictation ducking", () => {
     setDictationRecording(true);
     expect(engine.holds).toEqual([false, true]);
     setDictationRecording(false);
+    await settle();
     expect(engine.holds).toEqual([false, true, false]);
     // Ducked and restored, never paused or restarted for the microphone.
     expect(engine.calls).toEqual(calls);
     expect(radio.getSnapshot().status).toBe("live");
+  });
+
+  it("tells no listener of a release a listener before it already undid", async () => {
+    const heard: boolean[] = [];
+    const reDuck = subscribeRadioDuck((ducked) => {
+      if (!ducked) setDictationRecording(true);
+    });
+    const record = subscribeRadioDuck((ducked) => heard.push(ducked));
+    setReadAloudReading(true);
+    setReadAloudReading(false);
+    await settle();
+    reDuck();
+    record();
+    expect(heard).not.toContain(false);
+    expect(heard.at(-1)).toBe(true);
+    expect(isRadioDucked()).toBe(true);
+  });
+
+  it("tells the other listeners when one throws, and skips one another removed", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const heard: boolean[] = [];
+    let removeLast = () => {};
+    const throwing = subscribeRadioDuck(() => {
+      throw new Error("listener failed");
+    });
+    const removing = subscribeRadioDuck(() => removeLast());
+    const recording = subscribeRadioDuck((ducked) => heard.push(ducked));
+    const removed: boolean[] = [];
+    removeLast = subscribeRadioDuck((ducked) => removed.push(ducked));
+    expect(() => setReadAloudReading(true)).not.toThrow();
+    setReadAloudReading(false);
+    await settle();
+    for (const unsubscribe of [throwing, removing, recording, removeLast]) unsubscribe();
+    expect(heard).toEqual([true, false]);
+    expect(removed).toEqual([]);
+    expect(warn).toHaveBeenCalledWith("A radio duck listener failed", expect.any(Error));
+    warn.mockRestore();
+  });
+
+  it("never lets the radio up when one reason ends and another starts in the same call stack", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    // Read aloud restarting publishes idle then loading; dictation pauses read aloud and then ducks.
+    setReadAloudReading(true);
+    setReadAloudReading(false);
+    setReadAloudReading(true);
+    setReadAloudReading(false);
+    setDictationRecording(true);
+    await settle();
+    expect(engine.holds).toEqual([false, true]);
+    expect(engine.gains.at(-1)).toBeCloseTo(0.1);
+    expect(radio.getSnapshot().ducked).toBe(true);
   });
 
   it("releases a hold a surviving player kept from a runtime that reloaded mid-dictation", () => {
