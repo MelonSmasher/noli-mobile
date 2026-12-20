@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 
 import { NoliMesh, type NodeStatus, type Pairing } from "../../../modules/noli-mesh";
@@ -19,6 +19,7 @@ import {
   pairingOwnership,
   pairingStep,
   requestIdOf,
+  sharedPairingOwners,
   type PairingFlowStep,
   type PairingOutcome,
 } from "./pairing";
@@ -66,10 +67,22 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   const view = useNodeView();
   const commands = useMeshCommands();
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
-  const [started, setStarted] = useState<ReadonlySet<string>>(new Set());
   const [confirmed, setConfirmed] = useState<string | null>(null);
-  const [againStarted, setAgainStarted] = useState(false);
+  // The Pair again target whose own start is used up: a new one, while the sheet is open, starts.
+  const [againUsed, setAgainUsed] = useState<string | undefined>(undefined);
+  const againStarted = again !== undefined && againUsed === again;
+  /** The peer whose pairing is starting, so only its own button says so. */
+  const [pairingPeer, setPairingPeer] = useState<string | null>(null);
+  /**
+   * A pairing this flow started that status has not reported yet: the list waits rather than
+   * probe, whose discovery would hold up the comparison about to show.
+   */
+  const [unreported, setUnreported] = useState<string | null>(null);
   const [ownership] = useState(() => pairingOwnership(cancel));
+  // Read from the owners every flow shares: this flow's own (started or taken over) show how they
+  // ended, and no flow takes another's as left over.
+  useSyncExternalStore(sharedPairingOwners.subscribe, sharedPairingOwners.version);
+  const started = ownership.owned();
   const status = view.status;
   const outcomes = pairingOutcomes(status?.pairings ?? [], dismissed);
   const step = pairingStep({ stage: view.stage, outcomes, started, confirmed });
@@ -108,7 +121,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     return () => ownership.leave();
   }, [ownership]);
 
-  const leftover = leftoverOf(step, started);
+  const leftover = leftoverOf(step, sharedPairingOwners.all());
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- takes a pairing on screen that this flow did not start as its own, so leaving cancels it
   useEffect(() => {
     if (leftover !== null) ownership.started(leftover);
@@ -116,20 +129,49 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
 
   const dismiss = (requestId: string) =>
     setDismissed((current) => new Set([...current, requestId]));
-  /** `starting` runs once the command is under way, before the machine answers. */
-  const pair = (peerId: string, starting?: () => void) =>
-    commands.run("pair", async () => {
+  /**
+   * `starting` runs once the command is under way, before the machine answers; `started` with the
+   * pairing's request, or null if there is none (it failed, or the flow went meanwhile).
+   */
+  const pair = async (
+    peerId: string,
+    starting?: () => void,
+    started?: (requestId: string | null) => void,
+  ) => {
+    let kept: string | null = null;
+    await commands.run("pair", async () => {
       // Any pairing started here, by hand or not, uses up a Pair again's own start.
-      setAgainStarted(true);
+      setAgainUsed(again);
+      setPairingPeer(peerId);
       starting?.();
-      const requestId = requestIdOf(await NoliMesh.pairStart(peerId));
-      if (requestId === null || !ownership.started(requestId)) return;
-      setStarted((current) => new Set([...current, requestId]));
+      const requestId = requestIdOf(
+        await NoliMesh.pairStart(peerId).finally(() => setPairingPeer(null)),
+      );
+      if (requestId !== null && ownership.started(requestId)) {
+        kept = requestId;
+        setUnreported(requestId);
+      }
     });
+    started?.(kept);
+  };
   const confirm = (requestId: string) => setConfirmed(requestId);
 
   // A scan replaces the machine list until its code picked a machine, which is then paired.
-  const [scan, setScan] = useState<ScanState>({ kind: "off" });
+  const [scanState, setScan] = useState<ScanState>({ kind: "off" });
+  // A scanned pairing status reports (on screen to compare, or ended) is the scan's end, for good:
+  // ended while rendering, so a dismissed ending or a dropped request never brings it back.
+  const scannedRequest = scanState.kind === "pairing" ? scanState.requestId : null;
+  const scanReported =
+    scannedRequest !== null &&
+    outcomes.some((outcome) => outcome.pairing.request_id === scannedRequest);
+  if (scanReported) setScan({ kind: "off" });
+  const scan: ScanState = scanReported ? { kind: "off" } : scanState;
+  if (
+    unreported !== null &&
+    outcomes.some((outcome) => outcome.pairing.request_id === unreported)
+  ) {
+    setUnreported(null);
+  }
   const discover = () => void commands.run("discover", () => NoliMesh.discover());
   const scanned = (text: string) => {
     const code = readPairingCode(text, Date.now());
@@ -159,10 +201,22 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     );
     return () => clearTimeout(timer);
   }, [lookingUntil]);
-  // The scan ends as its pairing starts: once the command settles, its machine must not read as
-  // found again and start a second one.
+  // The scan becomes its pairing as that starts: its machine must not read as found again and
+  // start a second one, and the machine list waits until status reports the pairing.
   const pairScanned = useEffectEvent((peerId: string) => {
-    void pair(peerId, () => setScan({ kind: "off" }));
+    void pair(
+      peerId,
+      () => setScan({ kind: "pairing", requestId: null }),
+      // Only the scan still waiting for this start: Back or a newer scan meanwhile stays.
+      (requestId) =>
+        setScan((current) =>
+          current.kind !== "pairing" || current.requestId !== null
+            ? current
+            : requestId === null
+              ? { kind: "off" }
+              : { kind: "pairing", requestId },
+        ),
+    );
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- pairs the machine a scanned code named once discovery reports it
   useEffect(() => {
@@ -192,6 +246,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
           status={status}
           started={againStarted}
           busy={commands.busy !== null}
+          pairingPeer={pairingPeer}
           onPair={(peerId) => void pair(peerId)}
         />
       ) : null}
@@ -199,11 +254,24 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
         <MachinePicker
           status={status}
           commands={commands}
+          lookFirst={
+            unreported === null && (againStarted || pairAgainTarget(again, status, false) === null)
+          }
           onPair={(peerId) => void pair(peerId)}
           onScanCode={scanCodes === true ? () => setScan({ kind: "camera" }) : undefined}
         />
       ) : null}
-      {step.step === "pick" && scan.kind !== "off" ? (
+      {step.step === "pick" && scan.kind === "pairing" ? (
+        <View className="items-center gap-4 py-8">
+          <AppActivityIndicator />
+          <Button
+            tone="secondary"
+            label={gt`Back to the list`}
+            onPress={() => setScan({ kind: "off" })}
+          />
+        </View>
+      ) : null}
+      {step.step === "pick" && scan.kind !== "off" && scan.kind !== "pairing" ? (
         <ScanPanel
           state={scan}
           match={match}
@@ -259,22 +327,36 @@ function PairAgainNotice(props: {
   readonly status: NodeStatus;
   readonly started: boolean;
   readonly busy: boolean;
+  /** The peer whose pairing is starting, if one is. */
+  readonly pairingPeer: string | null;
   readonly onPair: (peerId: string) => void;
 }) {
   const gt = useGT();
   const target = pairAgainTarget(props.again, props.status, false);
+  const server = props.status.servers.find((candidate) => candidate.instance_id === props.again);
   const machine =
-    props.status.servers.find((server) => server.instance_id === props.again)?.name ||
+    server?.name ||
+    props.status.peers.find((peer) => peer.instance_id === props.again)?.name ||
     props.again.slice(0, 8);
   if (target === null) {
     return (
       <Text textRole="body" className="text-foreground-muted">
-        {gt`Waiting for ${{ machine }} to come online.`}
+        {server === undefined
+          ? gt`${{ machine }} isn't paired with this device any more. It's paired again once it's online.`
+          : gt`Waiting for ${{ machine }} to come online.`}
       </Text>
     );
   }
   if (!props.started) return null;
   return (
-    <Button label={gt`Pair again`} disabled={props.busy} onPress={() => props.onPair(target)} />
+    <Button
+      label={
+        props.pairingPeer === target
+          ? gt`Pairing ${{ machine }} again…`
+          : gt`Pair ${{ machine }} again`
+      }
+      disabled={props.busy}
+      onPress={() => props.onPair(target)}
+    />
   );
 }

@@ -11,6 +11,7 @@ import {
   type AtomCommand,
   type AtomCommandResult,
   awaitAtomResult,
+  isAtomCommandOutcomeUnknown,
   reportAtomCommandResult,
 } from "@noli/client-runtime/state/runtime";
 import { threadFamilyRead, type ThreadFamilyRead } from "@noli/client-runtime/state/threads";
@@ -34,6 +35,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
+import { EnvironmentRpcUnavailableError } from "@noli/client-runtime/rpc";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -656,14 +658,57 @@ function clearReferenceGrants(): void {
   keptReferenceGrants.clear();
 }
 
-/** What a message's grants were issued for: its thread, the threads it refers to, its context. */
+/** Raised only by this client: the send got no answer in time, or was never sent. */
+const isRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
+
+/**
+ * A message whose send failed with an answer (refused by the server, say): its grants are not
+ * reused, since the machine may have refused or dropped them. A send that got no answer keeps
+ * them: lost on the way (the transport, the session closing), or never answered in time or not
+ * sent at all (`EnvironmentRpcUnavailableError`, which only this client raises).
+ */
+export function forgetGrantsAfter(
+  messageId: MessageId,
+  result: AtomCommandResult<unknown, unknown>,
+): void {
+  if (!AsyncResult.isFailure(result)) return;
+  if (isAtomCommandOutcomeUnknown(result)) return;
+  const unanswered = result.cause.reasons.some(
+    (reason) => reason._tag === "Fail" && isRpcUnavailable(reason.error),
+  );
+  if (!unanswered) keptReferenceGrants.delete(messageId);
+}
+
+/**
+ * The same text for the same value, whatever order a plain object's keys came in. Anything else
+ * (a date, a class) is left as it is, for `JSON.stringify` to write as it would.
+ */
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : typeof value === "object" &&
+        value !== null &&
+        Object.getPrototypeOf(value) === Object.prototype
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, canonical(Reflect.get(value, key))]),
+        )
+      : value;
+
+/**
+ * What a message's grants were issued for: its thread, the threads it refers to, its context.
+ * Canonical, so a copy rebuilt with its keys in another order reuses them.
+ */
 function referencePayload(queuedMessage: QueuedThreadMessage): string {
-  return JSON.stringify([
-    queuedMessage.environmentId,
-    queuedMessage.threadId,
-    queuedMessage.threadReferences ?? [],
-    queuedMessage.context ?? null,
-  ]);
+  return JSON.stringify(
+    canonical([
+      queuedMessage.environmentId,
+      queuedMessage.threadId,
+      queuedMessage.threadReferences ?? [],
+      queuedMessage.context ?? null,
+    ]),
+  );
 }
 
 /**
@@ -706,6 +751,8 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
       if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
       return { ok: true as const, context: kept.context };
     }
+    // A machine no longer serves references: these are not reused once it does again.
+    keptReferenceGrants.delete(queuedMessage.messageId);
   } else if (kept !== undefined) {
     // The message changed: its earlier grants are for something it no longer says.
     keptReferenceGrants.delete(queuedMessage.messageId);
@@ -953,6 +1000,8 @@ export function createThreadOutboxDelivery(): {
     queuedMessage: QueuedThreadMessage,
     message: string,
   ) {
+    // Refused: if it is sent again (once a draft frees up, say), its grants are asked for afresh.
+    keptReferenceGrants.delete(queuedMessage.messageId);
     const result = yield* restoreRejectedQueuedMessage(queuedMessage, message);
     if (result === "retry") return yield* retryDelivery;
     if (result !== "blocked" || disposed || blockedRecoveries.has(queuedMessage.messageId)) {
@@ -1187,6 +1236,8 @@ export function createThreadOutboxDelivery(): {
         resendAfterSocketLoss: false,
       },
     });
+    // Before the access check: a definite failure is so whether or not access is still there.
+    forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {
@@ -1386,6 +1437,8 @@ export function createThreadOutboxDelivery(): {
         ...(queuedMessage.planFirst ? { planFirst: true } : {}),
       }),
     });
+    // Before the access check: a definite failure is so whether or not access is still there.
+    forgetGrantsAfter(queuedMessage.messageId, deliveryResult);
     if (AsyncResult.isFailure(deliveryResult) && !hasAccess()) return;
     const failure = reportCommandFailure(queuedMessage, deliveryResult, "start-turn");
     if (failure?.action === "retry") {

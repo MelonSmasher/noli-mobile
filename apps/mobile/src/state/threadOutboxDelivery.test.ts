@@ -2,7 +2,11 @@ import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
 } from "./acknowledged-thread-messages";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import { AsyncResult } from "effect/reactivity";
+import { RpcClientError } from "effect/rpc";
+import { EnvironmentRpcUnavailableError } from "@noli/client-runtime/rpc";
 import * as TestClock from "effect/testing/TestClock";
 import {
   CommandId,
@@ -183,6 +187,7 @@ import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 import type { grantQueuedThreadReferences } from "./thread-reference-grants";
 import {
   completeQueuedMessageDelivery,
+  forgetGrantsAfter,
   grantReferencesFor,
   prepareQueuedMessageAttachments,
   REFERENCE_GRANT_REUSE_MS,
@@ -548,6 +553,81 @@ describe("thread outbox reference grants", () => {
       yield* TestClock.adjust(REFERENCE_GRANT_REUSE_MS);
       yield* grantReferencesFor(edited, () => true, fake);
       expect(fake.issued).toHaveLength(5);
+    }),
+  );
+
+  it.effect("grants again after a send the server answered with a failure, not one lost", () =>
+    Effect.gen(function* () {
+      const fake = machines();
+      const message = referring("message-answered");
+      yield* grantReferencesFor(message, () => true, fake);
+      // The answer was lost (the session closed on it, or the transport): the machine may hold
+      // them, so kept.
+      forgetGrantsAfter(message.messageId, AsyncResult.failure(Cause.interrupt()));
+      forgetGrantsAfter(
+        message.messageId,
+        AsyncResult.failure(
+          Cause.fail(
+            new RpcClientError.RpcClientError({
+              reason: new RpcClientError.RpcClientDefect({
+                message: "socket closed",
+                cause: new Error("socket closed"),
+              }),
+            }),
+          ),
+        ),
+      );
+      // Never answered in time, or never sent: kept too.
+      forgetGrantsAfter(
+        message.messageId,
+        AsyncResult.failure(
+          Cause.fail(
+            new EnvironmentRpcUnavailableError({
+              environmentId: message.environmentId,
+              message: "no answer in time",
+            }),
+          ),
+        ),
+      );
+      yield* grantReferencesFor(message, () => true, fake);
+      expect(fake.issued).toHaveLength(1);
+      // The server answered with a failure: the machine may have refused or lost them.
+      forgetGrantsAfter(message.messageId, AsyncResult.failure(Cause.fail(new Error("refused"))));
+      yield* grantReferencesFor(message, () => true, fake);
+      expect(fake.issued).toHaveLength(2);
+    }),
+  );
+
+  it.effect("reuses grants for a copy whose keys came back in another order", () =>
+    Effect.gen(function* () {
+      const fake = machines();
+      const record = {
+        kind: "thread",
+        contextId: "ctx-1",
+        label: "Elsewhere",
+        threadId: "thread-2",
+      };
+      const message: QueuedThreadMessage = {
+        ...referring("message-reordered"),
+        context: { version: 1, records: [record], note: "kept" } as never,
+      };
+      yield* grantReferencesFor(message, () => true, fake);
+      const reordered = {
+        ...message,
+        threadReferences: [
+          { title: source.title, threadId: source.threadId, environmentId: source.environmentId },
+        ],
+        // Nested too: a record read back with its keys in another order.
+        context: {
+          note: "kept",
+          records: [
+            { threadId: "thread-2", label: "Elsewhere", contextId: "ctx-1", kind: "thread" },
+          ],
+          version: 1,
+        } as never,
+      };
+      yield* grantReferencesFor(reordered, () => true, fake);
+      expect(fake.issued).toHaveLength(1);
     }),
   );
 

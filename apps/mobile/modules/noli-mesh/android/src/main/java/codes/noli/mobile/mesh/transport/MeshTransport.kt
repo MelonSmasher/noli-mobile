@@ -129,6 +129,9 @@ class MeshTransport(
     get() = synchronized(lock) { beforeClosing }
     set(value) = synchronized(lock) { beforeClosing = value }
 
+  /** Tests only: runs on a connection's lane just before its forwarded dial is checked and made. */
+  @Volatile internal var beforeForwardedDialForTests: (() -> Unit)? = null
+
   /** Tests only: runs after each listener a foreground rebound, outside the transport's lock. */
   private var afterRebind: ((String) -> Unit)? = null
 
@@ -314,6 +317,8 @@ class MeshTransport(
         for (machine in synchronized(lock) { machines.values.toList() }) {
           // A background that came meanwhile wins: no more listeners are touched for a stale resume.
           if (!foregroundWouldCommit(requestedAt)) return null
+          // Interrupted: the rest keep their ports; one left unbound is bound again when asked.
+          if (Thread.currentThread().isInterrupted) break
           // An unbound listener's previous port is the one it last had.
           val previous = machine.listener.port.takeIf { it != 0 } ?: machine.listener.lastBoundPort
           val now =
@@ -458,12 +463,18 @@ class MeshTransport(
     machines[instanceId]?.listener
   }
 
-  /** Closes every listener and connection (tests: the app keeps them for the process). */
+  /**
+   * Closes every listener and connection (tests: the app keeps them for the process). Under
+   * [bindLock], so no bind or rebind is creating a socket meanwhile, and a second call waits for
+   * the first to have closed and joined everything.
+   */
   fun shutdown() {
-    val all = synchronized(lock) { machines.values.toList().also { machines.clear() } }
-    for (machine in all) {
-      machine.listener.cancel()
-      synchronized(lock) { openForwarders(machine) }.forEach { it.close() }
+    synchronized(bindLock) {
+      val all = synchronized(lock) { machines.values.toList().also { machines.clear() } }
+      for (machine in all) {
+        machine.listener.cancel()
+        synchronized(lock) { openForwarders(machine) }.forEach { it.close() }
+      }
     }
   }
 
@@ -679,6 +690,7 @@ class MeshTransport(
     generation: Long
   ) {
     val dialer = dialerRef.get() ?: return forwarder.close()
+    beforeForwardedDialForTests?.invoke()
     // Nothing is dialled for a connection that closed while it waited for a lane, or once its
     // grant is gone (a background, a refusing listener, a forget or a denial): the stream would
     // only be closed again.

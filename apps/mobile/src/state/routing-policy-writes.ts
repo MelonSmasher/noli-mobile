@@ -157,6 +157,11 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
         call,
       ),
     );
+  const newer = () =>
+    Dialog.alert(
+      gt`Update this app to change routing`,
+      gt`This machine runs a newer Noli. Update the app to change routing here.`,
+    );
   const unconfirmed = () =>
     Dialog.alert(
       gt`Routing change not confirmed`,
@@ -168,6 +173,6 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
       gt`This machine has not confirmed an earlier routing change, so this one was not sent. Check the routing settings and try again.`,
     );
   const write = (change: (current: RoutingPolicy) => RoutingPolicy) =>
-    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped, changed });
+    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped, changed, newer });
   return { saving, write };
 }
