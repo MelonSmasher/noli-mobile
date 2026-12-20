@@ -12637,5 +12637,13 @@
   "e76b32ba7c1949a0": "L’accès en direct n’est pas disponible",
   "77197d669e96cf98": "Accès en direct",
   "20bccd2f2ce30845": "Révoquer l’accès en direct",
-  "ba0b22698dcfc325": ["Mettez à jour ", ["machine"], " pour référencer ses fils"]
+  "ba0b22698dcfc325": ["Mettez à jour ", ["machine"], " pour référencer ses fils"],
+  "730c223883093527": "Le fil joint se trouve sur une autre machine",
+  "c23bff417172c50d": [
+    "L’agent de cette machine ne peut pas lire « ",
+    ["title"],
+    " ». Retirez-le, ou revenez à ",
+    ["owner"],
+    " pour envoyer."
+  ]
 }

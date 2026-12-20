@@ -12509,5 +12509,13 @@
   "e76b32ba7c1949a0": "Liveåtkomst är inte tillgänglig",
   "77197d669e96cf98": "Liveåtkomst",
   "20bccd2f2ce30845": "Återkalla liveåtkomst",
-  "ba0b22698dcfc325": ["Uppdatera ", ["machine"], " för att referera till dess trådar"]
+  "ba0b22698dcfc325": ["Uppdatera ", ["machine"], " för att referera till dess trådar"],
+  "730c223883093527": "Den bifogade tråden finns på en annan dator",
+  "c23bff417172c50d": [
+    "Den här datorns agent kan inte läsa ”",
+    ["title"],
+    "”. Ta bort den eller byt tillbaka till ",
+    ["owner"],
+    " för att skicka."
+  ]
 }

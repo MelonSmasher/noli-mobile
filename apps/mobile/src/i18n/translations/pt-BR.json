@@ -12609,5 +12609,13 @@
   "e76b32ba7c1949a0": "O acesso ao vivo não está disponível",
   "77197d669e96cf98": "Acesso ao vivo",
   "20bccd2f2ce30845": "Revogar acesso ao vivo",
-  "ba0b22698dcfc325": ["Atualize ", ["machine"], " para referenciar as conversas dela"]
+  "ba0b22698dcfc325": ["Atualize ", ["machine"], " para referenciar as conversas dela"],
+  "730c223883093527": "A thread anexada está em outra máquina",
+  "c23bff417172c50d": [
+    "O agente desta máquina não consegue ler \"",
+    ["title"],
+    "\". Remova-a ou volte para ",
+    ["owner"],
+    " para enviar."
+  ]
 }

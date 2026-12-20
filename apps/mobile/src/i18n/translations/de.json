@@ -12624,5 +12624,13 @@
   "e76b32ba7c1949a0": "Live-Zugriff ist nicht verfügbar",
   "77197d669e96cf98": "Live-Zugriff",
   "20bccd2f2ce30845": "Live-Zugriff widerrufen",
-  "ba0b22698dcfc325": ["Aktualisiere ", ["machine"], ", um auf seine Threads zu verweisen"]
+  "ba0b22698dcfc325": ["Aktualisiere ", ["machine"], ", um auf seine Threads zu verweisen"],
+  "730c223883093527": "Angehängter Thread liegt auf einem anderen Rechner",
+  "c23bff417172c50d": [
+    "Der Agent dieses Rechners kann „",
+    ["title"],
+    "“ nicht lesen. Entferne es oder wechsle zum Senden zurück zu ",
+    ["owner"],
+    "."
+  ]
 }

@@ -82,6 +82,7 @@ import {
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { messageThreadReferences } from "../lib/thread-references";
+import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
 import { useLinkedEnvironments } from "./peerLinks";
 import { readServesThreadReferences, threadReferenceMachineLabel } from "./thread-references";
 import {
@@ -727,6 +728,15 @@ export function useThreadComposerState(input: {
 
     // A redirect's text answers its approval, so `/side` there is that text, not the command.
     const sideChatCommand = beforeDispatch === undefined ? parseSideChatCommand(text) : null;
+    const strandedSideThread =
+      sideChatCommand === null
+        ? undefined
+        : threadContextsOutsideEnvironment({
+            text: sideChatCommand.prompt,
+            records: draft.context?.records ?? [],
+            environmentId: thread.environmentId,
+            linkedEnvironments,
+          })[0];
     if (sideChatCommand) {
       if (sideChatUnavailableReason !== null) {
         Dialog.alert(m(msg("Side chat not started")), sideChatUnavailableReason);
@@ -741,6 +751,17 @@ export function useThreadComposerState(input: {
         );
       } else if (modelUnavailable) {
         alertModelUnavailable();
+      } else if (strandedSideThread !== undefined) {
+        // A side chat sends no live access, so its agent can't read a thread on another machine,
+        // as on the desktop.
+        const stranded = strandedSideThread;
+        const owner = threadReferenceMachineLabel(stranded.environmentId);
+        Dialog.alert(
+          m(msg("Attached thread is on another machine")),
+          m(
+            msg`This machine's agent can't read "${{ title: stranded.title }}". Remove it, or switch back to ${{ owner }} to send.`,
+          ),
+        );
       } else {
         startingSideChatRef.current = true;
         // Cleared at send, like a queued message, so nothing in it can vanish mid-start. The

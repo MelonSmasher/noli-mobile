@@ -12609,5 +12609,13 @@
   "e76b32ba7c1949a0": "El acceso en vivo no está disponible",
   "77197d669e96cf98": "Acceso en vivo",
   "20bccd2f2ce30845": "Revocar el acceso en vivo",
-  "ba0b22698dcfc325": ["Actualiza ", ["machine"], " para hacer referencia a sus hilos"]
+  "ba0b22698dcfc325": ["Actualiza ", ["machine"], " para hacer referencia a sus hilos"],
+  "730c223883093527": "El hilo adjunto está en otra máquina",
+  "c23bff417172c50d": [
+    "El agente de esta máquina no puede leer \"",
+    ["title"],
+    "\". Quítalo o vuelve a ",
+    ["owner"],
+    " para enviar."
+  ]
 }
