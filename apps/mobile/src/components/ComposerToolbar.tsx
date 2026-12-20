@@ -42,6 +42,8 @@ export function ComposerInlineControl(props: {
   readonly suffixWidth?: number;
   /** Show only the icon and chevron; the label still names the control for accessibility. */
   readonly iconOnly?: boolean;
+  /** A mark kept beside the icon when icon-only, for state the dropped suffix would have shown. */
+  readonly iconOnlyMark?: ReactNode;
   readonly maxWidth?: ViewStyle["maxWidth"];
   readonly onPress?: () => void;
   readonly selected?: boolean;
@@ -117,6 +119,7 @@ export function ComposerInlineControl(props: {
             </Text>
           </Animated.View>
         )}
+        {props.iconOnly && props.iconOnlyMark ? props.iconOnlyMark : null}
         {!props.iconOnly && props.suffix ? (
           <View
             className={cn("min-w-0", props.suffixWidth === undefined ? "shrink" : "shrink-0")}

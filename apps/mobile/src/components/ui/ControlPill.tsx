@@ -40,8 +40,8 @@ export function ControlPill(props: {
     isCircle
       ? "h-[44px] w-[44px] items-center justify-center rounded-sm android:h-[48px] android:w-[48px]"
       : variant === "primary"
-        ? "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-5 android:h-[48px]"
-        : "h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-3.5 android:h-[48px]",
+        ? "min-h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-5 py-1.5 android:min-h-[48px]"
+        : "min-h-[44px] flex-row items-center justify-center gap-2 rounded-sm px-3.5 py-1.5 android:min-h-[48px]",
     variant === "primary"
       ? props.disabled
         ? "bg-subtle-strong"
@@ -52,7 +52,7 @@ export function ControlPill(props: {
     props.className,
   );
   const labelClassName = cn(
-    "text-center text-chrome-sm font-chrome-bold",
+    "shrink text-center text-chrome-sm font-chrome-bold",
     variant === "primary"
       ? props.disabled
         ? "text-foreground-muted"
