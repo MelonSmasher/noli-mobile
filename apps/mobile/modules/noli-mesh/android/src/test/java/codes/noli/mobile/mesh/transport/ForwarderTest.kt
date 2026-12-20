@@ -487,7 +487,7 @@ class ForwarderTest {
       // and the client's connection is closed.
       runCatching { forwarder.close() }
       assertTrue(closed.await(5, TimeUnit.SECONDS))
-      assertNotNull(client.readToEnd())
+      assertTrue("the client's connection is closed", accepted.isClosed)
       // A second close returns at once rather than waiting on one that never finished.
       val second = Thread { forwarder.close() }.apply {
         isDaemon = true

@@ -409,9 +409,10 @@ class TransportTest {
     val resume = CountDownLatch(1)
     // The listener stops forwarding as the connection's lane starts, and its connections are not
     // closed yet: the grant is gone while the connection itself is still open.
+    // Held well past the checks below, which must see the lane's own close, not this one's.
     transport.beforeClosingForTests = {
       revoked.countDown()
-      resume.await(5, TimeUnit.SECONDS)
+      resume.await(30, TimeUnit.SECONDS)
     }
     transport.beforeForwardedDialForTests = {
       Thread { transport.setForwarding(MACHINE_A, false) }.apply { isDaemon = true }.start()
@@ -423,7 +424,7 @@ class TransportTest {
         assertTrue(eventually { transport.inFlight(MACHINE_A) == 0 })
         assertEquals("never dialled", 0, dialer.dials.count { it.forwarded })
         // Closed by its own lane, before the paused revocation would have closed it.
-        assertNotNull(client.readToEnd())
+        assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
       }
     } finally {
       resume.countDown()
