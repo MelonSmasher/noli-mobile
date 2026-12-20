@@ -76,6 +76,11 @@ describe("formatDaylightClock", () => {
     expect(formatDaylightClock(19 * 60 + 48, "en-US")).toMatch(/^7:48\sPM$/u);
   });
 
+  it("follows the system's 24-hour setting over the locale's, as message timestamps do", () => {
+    expect(formatDaylightClock(19 * 60 + 48, "en-US", true)).toMatch(/^19:48$/u);
+    expect(formatDaylightClock(6 * 60 + 12, "en-GB", false)).toMatch(/^0?6:12\s?am$/iu);
+  });
+
   it("shows a gap for a minute the clock could not read", () => {
     expect(formatDaylightClock(Number.NaN, "en-US")).toBe("--:--");
     expect(formatDaylightClock(Number.POSITIVE_INFINITY, "en-US")).toBe("--:--");

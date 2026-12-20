@@ -1,6 +1,6 @@
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
-import { memo, useId } from "react";
-import { Pressable, View } from "react-native";
+import { memo, useId, useState } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import { ScopedTheme, ScopedVariables } from "uniwind";
 
@@ -20,7 +20,8 @@ import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
 import { useFormattingLocale } from "../../../../i18n/formattingLocale";
 import type { MessageResolver } from "../../../../i18n/messages";
 import { cn } from "../../../../lib/cn";
-import { useAppearancePreferences } from "../AppearancePreferencesProvider";
+import { useSystem24HourClock } from "../../../../lib/systemClock";
+import { useAppearancePreferences, useDaylightEstimate } from "../AppearancePreferencesProvider";
 import { formatDaylightClock, type DaylightReading } from "../dayNight";
 
 const THEME_NAMES: Readonly<Record<string, string | Msg>> = {
@@ -281,7 +282,19 @@ function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds:
   );
 }
 
+/** A mode card's least width at text scale 1: its 56pt preview, padding and border, and a label. */
+const MODE_CARD_MIN_WIDTH = 80;
+const MODE_CARD_GAP = 8;
+
+/** Four mode cards across when each gets its least width at the text scale, else two by two. */
+function modeCardColumns(rowWidth: number, fontScale: number): 2 | 4 {
+  const across = (rowWidth - 3 * MODE_CARD_GAP) / 4;
+  return across >= MODE_CARD_MIN_WIDTH * Math.max(1, fontScale) ? 4 : 2;
+}
+
 function ModeCard(props: {
+  /** A card's width two by two; four across share the row. */
+  readonly width: number | undefined;
   readonly disabled: boolean;
   readonly label: string;
   readonly mode: MobileThemeMode;
@@ -298,8 +311,10 @@ function ModeCard(props: {
         : {})}
       accessibilityRole="radio"
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}
+      style={props.width === undefined ? undefined : { width: props.width }}
       className={cn(
-        "min-w-0 flex-1 gap-2 rounded-xl p-2 active:scale-[0.97]",
+        "min-w-0 gap-2 rounded-xl p-2 active:scale-[0.97]",
+        props.width === undefined && "flex-1",
         props.selected
           ? "border-2 border-primary bg-subtle"
           : "border border-border bg-grouped-card",
@@ -326,8 +341,9 @@ function DaylightEstimate(props: { readonly daylight: DaylightReading }) {
   const gt = useGT();
   const locale = useFormattingLocale();
   const { polar, basis, sunrise, sunset, timeZone } = props.daylight;
-  const from = formatDaylightClock(sunrise, locale);
-  const to = formatDaylightClock(sunset, locale);
+  const is24Hour = useSystem24HourClock();
+  const from = formatDaylightClock(sunrise, locale, is24Hour);
+  const to = formatDaylightClock(sunset, locale, is24Hour);
   const estimate =
     polar === "day"
       ? gt`Daylight all day, ${{ timeZone }}`
@@ -353,8 +369,8 @@ function SectionLabel({ children }: { readonly children: string }) {
 export function ThemeAppearanceSection() {
   const gt = useGT();
   const m = useMessages();
+  const daylight = useDaylightEstimate();
   const {
-    daylight,
     isReady,
     setThemeIdForAppearance,
     setThemeIdForBothAppearances,
@@ -362,14 +378,25 @@ export function ThemeAppearanceSection() {
     themeIds,
     themeMode,
   } = useAppearancePreferences();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // The settings page's side padding stands in until the row reports its own width.
+  const [modeRowWidth, setModeRowWidth] = useState(windowWidth - 40);
+  const modeColumns = modeCardColumns(modeRowWidth, fontScale);
+  const modeCardWidth =
+    modeColumns === 4 ? undefined : Math.floor((modeRowWidth - MODE_CARD_GAP) / 2);
 
   return (
     <View className="gap-6">
       <View className="gap-2">
         <SectionLabel>{gt`Color scheme`}</SectionLabel>
-        <View accessibilityRole="radiogroup" className="flex-row gap-2">
+        <View
+          accessibilityRole="radiogroup"
+          className="flex-row flex-wrap gap-2"
+          onLayout={(event) => setModeRowWidth(event.nativeEvent.layout.width)}
+        >
           {APPEARANCE_MODES.map((mode) => (
             <ModeCard
+              width={modeCardWidth}
               disabled={!isReady}
               key={mode.id}
               label={m(mode.label)}

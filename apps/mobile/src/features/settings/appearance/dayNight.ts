@@ -81,8 +81,11 @@ export function msUntilDaylightChange(daylight: Daylight, now: Date, timeZone: s
   return Math.ceil(safeWait * MINUTE_MS) + 1000;
 }
 
-/** A local minute after midnight (sunrise or sunset) as a time of day in `locale`. */
-export function formatDaylightClock(minute: number, locale: string): string {
+/**
+ * A local minute after midnight (sunrise or sunset) as a time of day in `locale`, on the system's
+ * 24-hour setting when known (as message timestamps are).
+ */
+export function formatDaylightClock(minute: number, locale: string, is24Hour?: boolean): string {
   // An engine whose Intl gave no hour leaves a non-finite minute: show a gap, never throw.
   if (!Number.isFinite(minute)) return "--:--";
   const hours = Math.floor(minute / 60) % 24;
@@ -91,6 +94,7 @@ export function formatDaylightClock(minute: number, locale: string): string {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "UTC",
+    ...(is24Hour === undefined ? {} : { hourCycle: is24Hour ? "h23" : "h12" }),
   }).format(new Date(Date.UTC(2000, 0, 1, hours, minutes)));
 }
 
