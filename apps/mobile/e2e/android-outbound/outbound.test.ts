@@ -76,7 +76,7 @@ const base: Packet = {
   syn: false,
   ack: false,
   close: false,
-  alert: false,
+  tls: false,
   query: null,
   answer: null,
   sni: null,
@@ -162,13 +162,15 @@ const connect = (
     { ...out, time: time + 0.4, payload: 0, ack: true },
   ];
 };
-/** Data on an open connection at `time`: `out` bytes sent, `inBytes` received, then a FIN if `close`. */
+/** Data on an open connection at `time`: `out` bytes sent, `inBytes` received, then a FIN if `close`.
+ * Sent as TLS records unless `tls` is false. */
 const more = (
   flow: Packet[],
   time: number,
   out: number,
   inBytes: number,
   close = false,
+  tls = true,
 ): Packet[] => {
   const sent = flow[0]!;
   const fin = {
@@ -183,7 +185,7 @@ const more = (
   };
   return [
     ...(close ? [fin] : []),
-    { ...sent, time, syn: false, ack: true, payload: out, sni: null, host: null },
+    { ...sent, time, syn: false, ack: true, payload: out, tls, sni: null, host: null },
     {
       ...sent,
       src: sent.dst,
@@ -195,6 +197,7 @@ const more = (
       syn: false,
       ack: true,
       payload: inBytes,
+      tls,
       sni: null,
       host: null,
     },
@@ -541,12 +544,40 @@ describe("round three: what the gate still let through", () => {
     ).toEqual([]);
   });
 
-  it("counts a packet of TLS alerts as data once it is larger than a goodbye", () => {
-    const alerts = more(stream, 330, 2_000, 0).map((packet, index) =>
-      index === 0 ? { ...packet, alert: true } : packet,
+  it("counts small TLS records past the phase as data, unless one is the goodbye beside a close", () => {
+    const records = [...more(stream, 330, 31, 0), ...more(stream, 340, 31, 0)];
+    expect(run([...passing, ...records]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 2 packet(s) of data out, 0 bytes in",
+    ]);
+  });
+
+  it("never takes a cleartext request for a goodbye", () => {
+    const plain = connect(250, "51.81.80.92", { host: "stream.nightride.fm", dstPort: 80 });
+    expect(run([...passing, ...plain, ...more(plain, 330, 78, 200, true, false)]).failures).toEqual(
+      [
+        "browse: the app kept using stream.nightride.fm (tcp/80, 51.81.80.92), opened in radio: 1 packet(s) of data out, 200 bytes in",
+      ],
     );
-    expect(run([...passing, ...alerts]).failures).toEqual([
-      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 0 bytes in",
+  });
+
+  it("lets a later phase carry a connection's data only if every name it was looked up by is listed there", () => {
+    const lenient = {
+      ...allowlist,
+      hosts: [
+        ...allowlist.hosts,
+        { phase: "browse", name: "stream.nightride.fm", transport: ["tcp" as const], why: "test" },
+      ],
+    };
+    const shared = [
+      ...lookup("de9.api.radio-browser.info", 230, ["51.81.80.99"]),
+      ...lookup("stream.nightride.fm", 230.5, ["51.81.80.99"]),
+    ];
+    const flow = connect(231, "51.81.80.99");
+    const packets = [...passing, ...shared, ...flow, ...more(flow, 330, 200, 500)].sort(
+      (a, b) => a.time - b.time,
+    );
+    expect(judge({ packets, unreadable: 0 }, lenient).failures).toEqual([
+      "browse: the app kept using de9.api.radio-browser.info / stream.nightride.fm (tcp/443, 51.81.80.99), opened in radio: 1 packet(s) of data out, 500 bytes in",
     ]);
   });
 
@@ -608,7 +639,7 @@ describe("reading tshark's fields", () => {
   const row = (values: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
     TSHARK_FIELDS.map((field) => values[field] ?? "").join("\t");
 
-  it("reads marks, payloads, TLS alerts, HTTP hosts and every answer, and counts what it can't read", () => {
+  it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {
     const { packets, unreadable } = packetsFrom(
       [
         row({
@@ -634,7 +665,7 @@ describe("reading tshark's fields", () => {
           "tcp.len": "24",
           "tcp.flags.ack": "1",
           "tcp.flags.fin": "1",
-          "tls.record.content_type": "21",
+          "tls.record.opaque_type": "23",
         }),
         row({
           "frame.time_epoch": "1797788017",
@@ -674,11 +705,11 @@ describe("reading tshark's fields", () => {
       payload: 517,
       syn: false,
       ack: true,
-      alert: false,
+      tls: true,
       sni: "stream.nightride.fm",
     });
-    expect(packets[1]).toMatchObject({ payload: 24, alert: true, close: true });
-    expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com" });
+    expect(packets[1]).toMatchObject({ payload: 24, tls: true, close: true });
+    expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com", tls: false });
     expect(packets[3]).toMatchObject({
       payload: 112,
       answer: { name: "open-vsx.org", addresses: ["151.101.1.242", "151.101.65.242"] },

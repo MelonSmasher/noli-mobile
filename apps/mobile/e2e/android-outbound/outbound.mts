@@ -59,8 +59,8 @@ export interface Packet {
   readonly ack: boolean;
   /** A FIN or RST: the connection closing. */
   readonly close: boolean;
-  /** Carries only TLS alerts (a close_notify): a connection's goodbye, not data. */
-  readonly alert: boolean;
+  /** Carries TLS records, as a goodbye must: a cleartext request is never one. */
+  readonly tls: boolean;
   /** The question of a DNS query; null for a response. */
   readonly query: string | null;
   /** A DNS response's question and every address it answered. */
@@ -92,6 +92,8 @@ export interface Flow {
     readonly time: number;
     readonly out: number;
     readonly in: number;
+    /** It carried TLS records. */
+    readonly tls: boolean;
   }>;
   /** When it sent or received a FIN or RST. */
   readonly closes: ReadonlyArray<number>;
@@ -138,6 +140,8 @@ export const TSHARK_FIELDS = [
   "tcp.flags.fin",
   "tcp.flags.reset",
   "tls.record.content_type",
+  // TLS 1.3 shows its encrypted records' type here instead.
+  "tls.record.opaque_type",
   "dns.flags.response",
   "dns.qry.name",
   "dns.a",
@@ -192,7 +196,10 @@ export function packetsFrom(output: string): {
     const port = (value: string) => (value === "" ? null : Number(value));
     const name = field("dns.qry.name").toLowerCase();
     const response = truthy(field("dns.flags.response"));
-    const contentTypes = values("tls.record.content_type").filter((value) => value !== "");
+    const contentTypes = [
+      ...values("tls.record.content_type"),
+      ...values("tls.record.opaque_type"),
+    ].filter((value) => value !== "");
     packets.push({
       time,
       src,
@@ -210,7 +217,7 @@ export function packetsFrom(output: string): {
       syn: truthy(field("tcp.flags.syn")),
       ack: truthy(field("tcp.flags.ack")),
       close: truthy(field("tcp.flags.fin")) || truthy(field("tcp.flags.reset")),
-      alert: contentTypes.length > 0 && contentTypes.every((type) => type === "21"),
+      tls: contentTypes.length > 0,
       query: name !== "" && !response ? name : null,
       answer:
         name !== "" && response
@@ -232,8 +239,6 @@ export function packetsFrom(output: string): {
   return { packets, unreadable };
 }
 
-// A packet of TLS alerts alone is a goodbye, not data, while it is goodbye-sized.
-const smallAlert = (packet: Packet) => packet.alert && packet.payload <= CLOSE_RECORD_BYTES;
 const partyOf = (dscp: number): Party | "control" =>
   dscp === APP_DSCP
     ? "app"
@@ -448,9 +453,9 @@ export function judge(
       if (packet.close) flow.closes.push(packet.time);
       flow.sni ??= packet.sni;
       flow.host ??= packet.host;
-      if (packet.payload > 0 && !smallAlert(packet)) {
+      if (packet.payload > 0) {
         flow.bytesOut += packet.payload;
-        flow.pieces.push({ time: packet.time, out: packet.payload, in: 0 });
+        flow.pieces.push({ time: packet.time, out: packet.payload, in: 0, tls: packet.tls });
       }
       continue;
     }
@@ -459,9 +464,9 @@ export function judge(
         tuple(packet.protocol, packet.dst, packet.dstPort, packet.src, packet.srcPort),
       );
       if (flow !== undefined && packet.close) flow.closes.push(packet.time);
-      if (flow !== undefined && packet.payload > 0 && !smallAlert(packet)) {
+      if (flow !== undefined && packet.payload > 0) {
         flow.bytesIn += packet.payload;
-        flow.pieces.push({ time: packet.time, out: 0, in: packet.payload });
+        flow.pieces.push({ time: packet.time, out: 0, in: packet.payload, tls: packet.tls });
       }
     }
   }
@@ -500,16 +505,20 @@ export function judge(
   });
 
   for (const failure of routerFailures) failures.push(failure);
-  // One small record the app sends past its phase, next to a FIN or RST, is the connection's
-  // goodbye, not a request.
+  // One small TLS record the app sends where the connection may no longer carry data, next to a
+  // FIN or RST, is its goodbye (a close_notify), not a request. Cleartext is never a goodbye.
   const goodbye = (flow: Flow, phase: string) =>
-    flow.pieces.find(
-      (piece) =>
+    flow.pieces.find((piece) => {
+      const where = phaseAt(piece.time) ?? END_PHASE;
+      return (
         piece.out > 0 &&
         piece.out <= CLOSE_RECORD_BYTES &&
-        phaseAt(piece.time) !== phase &&
-        flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS),
-    );
+        piece.tls &&
+        where !== phase &&
+        !stillAllowed(where, flow) &&
+        flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS)
+      );
+    });
   // Names from lookups are only candidates: an address can serve several hosts. A connection that
   // carried data must be allowed under each; one that sent none revealed only the address.
   const permitted = (phase: string, flow: Flow) =>
@@ -518,6 +527,9 @@ export function judge(
       : listed(phase, flow.names).length > 0;
   const carries = (phase: string, flow: Flow) =>
     listed(phase, flow.names).some((host) => host.transport.includes(flow.protocol));
+  // A later phase lets a connection carry data only if it would let it open there.
+  const stillAllowed = (phase: string, flow: Flow) =>
+    phase !== END_PHASE && permitted(phase, flow) && carries(phase, flow);
   const describe = (flow: Flow) =>
     `${flow.names.join(" / ") || flow.dst} (${flow.protocol}/${flow.dstPort}, ${flow.dst})`;
   for (const flow of flows) {
@@ -565,7 +577,7 @@ export function judge(
     for (const piece of flow.pieces) {
       const where = phaseAt(piece.time) ?? END_PHASE;
       if (where === phase || piece === farewell) continue;
-      if (where !== END_PHASE && permitted(where, flow) && carries(where, flow)) continue;
+      if (stillAllowed(where, flow)) continue;
       if (piece.in > 0 && piece.time < graceEnd) continue;
       const sum = later.get(where) ?? { out: 0, in: 0 };
       sum.out += piece.out > 0 ? 1 : 0;
