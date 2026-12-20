@@ -58,6 +58,8 @@ export function makeRoutingWriteQueue(machine: {
   };
   const settle = (change: 1 | -1) => {
     pending += change;
+    // Each burst of edits made while refused is told once, the next burst again.
+    if (pending === 0 && unconfirmed !== undefined) unconfirmed.told = false;
     machine.onPending(pending);
   };
   /** False, with nothing queued, while the machine's policy has not loaded. */

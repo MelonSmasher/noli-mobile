@@ -181,11 +181,13 @@ describe("routing policy writes", () => {
     expect(m.sent).toHaveLength(1);
     expect(m.unconfirmed()).toBe(1);
     expect(m.dropped()).toBe(1);
-    // A later edit is refused too, without a second alert: the policy shown may lack the first.
+    // A later edit is refused too, and said to be again, once per burst: the policy shown may
+    // lack the first.
     m.write(setAuto("suggest"));
+    m.write(forNewThreads);
     await m.settled();
     expect(m.sent).toHaveLength(1);
-    expect(m.dropped()).toBe(1);
+    expect(m.dropped()).toBe(2);
     expect(m.pending()).toBe(0);
     expect(m.watching()).toBe(1);
     // Once the machine connects again, edits start from what it shows, and the watch ends.

@@ -64,7 +64,8 @@ const watchDeliveries = (environmentId: EnvironmentId, onDelivery: () => void) =
   const unwatchSettings = appAtomRegistry.subscribe(
     serverEnvironment.settingsValueAtom(environmentId),
     (next) => {
-      if (next === settings) return;
+      // Settings unloaded are no fresh account of them.
+      if (next === null || next === settings) return;
       settings = next;
       onDelivery();
     },
