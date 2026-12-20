@@ -97,16 +97,24 @@ it("blocks Gradle's plugin portal before the Android build first runs Gradle", (
   expect(step).toContain("https://plugins.gradle.org/m2/");
 });
 
-it("keeps Gradle's downloads between Android builds, written by every run", () => {
+it("keeps Gradle's downloads between Android builds, written by every run but a tag's", () => {
   const workflow = NodeFS.readFileSync(CI, "utf8");
-  const setup = workflow.indexOf("gradle/actions/setup-gradle@");
-  expect(setup).toBeGreaterThan(-1);
+  const job = workflow.indexOf("\n  build-android:");
+  expect(job).toBeGreaterThan(-1);
+  const setup = workflow.indexOf("gradle/actions/setup-gradle@", job);
+  expect(setup).toBeGreaterThan(job);
   // Before Gradle first runs or anything writes to its home: it restores into a fresh one.
-  expect(setup).toBeLessThan(workflow.indexOf("- name: Gradle's settings"));
-  expect(setup).toBeLessThan(workflow.indexOf("./gradlew"));
-  const step = workflow.slice(setup, workflow.indexOf("- name:", setup));
-  // Not only the default branch's runs: promotions and dry runs run on staging.
-  expect(step).toContain("cache-read-only: false");
+  expect(setup).toBeLessThan(workflow.indexOf("- name: Gradle's settings", job));
+  expect(setup).toBeLessThan(workflow.indexOf("./gradlew", job));
+  const next = workflow.indexOf("\n      - ", setup);
+  const step = workflow
+    .slice(setup, next === -1 ? undefined : next)
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  // Not only the default branch's runs write: a staging push or dispatch, and a PR's later pushes,
+  // reuse their own. A tag's run only reads, since nothing could read what it wrote.
+  expect(step).toContain("cache-read-only: ${{ startsWith(github.ref, 'refs/tags/') }}");
   expect(step).toContain("cache-cleanup: on-success");
   // One cache only: setup-java's would race it for the same files.
   expect(workflow).not.toContain("cache: gradle");
