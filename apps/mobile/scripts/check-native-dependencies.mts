@@ -63,6 +63,8 @@ interface ManifestElement {
   readonly depth: number;
   /** Each attribute by its local name: a string's text, or aapt2's raw value otherwise. */
   readonly attributes: Map<string, { readonly text: string; readonly quoted: boolean }>;
+  /** Local names given twice (in two namespaces, say), which would hide one value. */
+  readonly repeated: Set<string>;
 }
 
 /** The element tree of `aapt2 dump xmltree` output, nested by indentation. */
@@ -79,20 +81,21 @@ export function manifestElements(xmltree: string): ManifestElement[] {
         parent: open.at(-1) ?? null,
         depth,
         attributes: new Map(),
+        repeated: new Set(),
       };
       elements.push(node);
       open.push(node);
       continue;
     }
-    const attribute =
-      /^\s*A: (?:(?:http:\/\/schemas\.android\.com\/apk\/res\/)?android:)?([A-Za-z_]\w*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
-        line,
-      );
+    // Any namespace, or none: `A: <namespace>:<name>(<id>)=<value>`.
+    const attribute = /^\s*A: (?:\S+?:)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(line);
     if (attribute && open.length > 0) {
+      const node = open.at(-1)!;
       const value = attribute[2]!;
       const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(value);
-      open.at(-1)!.attributes.set(attribute[1]!, {
-        text: quoted ? quoted[1]! : value.trim(),
+      if (node.attributes.has(attribute[1]!)) node.repeated.add(attribute[1]!);
+      node.attributes.set(attribute[1]!, {
+        text: quoted ? quoted[1]! : value.replace(/\s*\(Raw: .*\)$/, "").trim(),
         quoted: quoted !== null,
       });
     }
@@ -132,6 +135,16 @@ export function assessManifest(xmltree: string): string[] {
   ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
     const name = node.attributes.get("name");
+    for (const repeated of node.repeated) {
+      problems.push(`${node.element} gives ${repeated} twice, which would hide one of them`);
+    }
+    // A name or permission given by reference is resolved only on the phone: refuse it unread.
+    for (const attribute of ["name", "permission"]) {
+      const value = node.attributes.get(attribute);
+      if (value !== undefined && !value.quoted && !node.element.startsWith("uses-permission")) {
+        problems.push(`${node.element} ${attribute} is a reference, not text: ${value.text}`);
+      }
+    }
     if (node.element.startsWith("uses-permission")) {
       if (name === undefined || !name.quoted) {
         problems.push(`${node.element} with an unreadable name: ${name?.text ?? "none"}`);
@@ -180,6 +193,18 @@ export function assessGradleDependencies(report: string): string[] {
   return [...coordinates].sort().map((coordinate) => `dependency ${coordinate}`);
 }
 
+/** Swift packages from Google's Firebase, App Check, ML Kit or measurement families. */
+const DENIED_SWIFT_PACKAGE =
+  /firebase|GoogleUtilities|GoogleAppMeasurement|GoogleDataTransport|app-check|mlkit|recaptcha/i;
+
+/** Each denied Swift package an Xcode project names, which a Podfile.lock never lists. */
+export function assessSwiftPackages(pbxproj: string): string[] {
+  return [...pbxproj.matchAll(/repositoryURL = "?([^";\s]+)"?;/g)]
+    .map((match) => match[1]!)
+    .filter((url) => DENIED_SWIFT_PACKAGE.test(url))
+    .map((url) => `Swift package ${url}`);
+}
+
 /** Each denied pod in a Podfile.lock's PODS section. */
 export function assessPodfileLock(lock: string): string[] {
   const pods = lock.split(/^DEPENDENCIES:/m)[0] ?? "";
@@ -196,7 +221,7 @@ export function assessPodfileLock(lock: string): string[] {
 }
 
 const USAGE = `usage: node apps/mobile/scripts/check-native-dependencies.mts android <manifest.txt> <dependencies.txt>
-       node apps/mobile/scripts/check-native-dependencies.mts ios <Podfile.lock>`;
+       node apps/mobile/scripts/check-native-dependencies.mts ios <Podfile.lock> [project.pbxproj...]`;
 
 export function main(argv: ReadonlyArray<string>): number {
   const [platform, ...files] = argv;
@@ -204,8 +229,11 @@ export function main(argv: ReadonlyArray<string>): number {
   let problems: string[];
   if (platform === "android" && files.length === 2) {
     problems = [...assessManifest(read(files[0]!)), ...assessGradleDependencies(read(files[1]!))];
-  } else if (platform === "ios" && files.length === 1) {
-    problems = assessPodfileLock(read(files[0]!));
+  } else if (platform === "ios" && files.length >= 1) {
+    problems = [
+      ...assessPodfileLock(read(files[0]!)),
+      ...files.slice(1).flatMap((file) => assessSwiftPackages(read(file))),
+    ];
   } else {
     console.error(USAGE);
     return 2;
@@ -217,7 +245,7 @@ export function main(argv: ReadonlyArray<string>): number {
   console.log(
     platform === "android"
       ? "PASS android: no denied native dependency or manifest name, and only allowed permissions"
-      : "PASS ios: no denied pod",
+      : "PASS ios: no denied pod or Swift package",
   );
   return 0;
 }

@@ -308,7 +308,7 @@ jobs:
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --platform ios
       - name: Denied pods
-        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock
+        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock apps/mobile/ios/*.xcodeproj/project.pbxproj apps/mobile/ios/Pods/Pods.xcodeproj/project.pbxproj
       # Signed ad hoc ("Sign to Run Locally", no team): the simulator gives an unsigned app no
       # Keychain access, and the Mesh node would refuse to open.
       - name: Build

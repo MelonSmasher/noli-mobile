@@ -173,7 +173,7 @@ jobs:
         run: ./node_modules/.bin/expo prebuild --clean --platform ios
       # The pods this archive resolved, not the promotion build's.
       - name: Denied pods
-        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock
+        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock apps/mobile/ios/*.xcodeproj/project.pbxproj apps/mobile/ios/Pods/Pods.xcodeproj/project.pbxproj
       - name: Archive
         working-directory: apps/mobile
         env:

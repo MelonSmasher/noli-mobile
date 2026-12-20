@@ -781,8 +781,8 @@ So both wait behind one gate, which runs in order:
   - This is a mobile port of `noli:.noli-prototype/checks/gate.mjs`'s `removal` gate.
 - **Native dependencies (at promotion, and once in M1a).** They need native resolution, so they are not checked per PR:
   - the resolved Gradle dependency tree must not contain `com.google.mlkit`, `com.google.firebase`, `com.google.android.gms` or `com.google.android.datatransport`;
-  - `Podfile.lock` must not contain Firebase, GoogleUtilities or App Check pods.
-  - the merged release manifest must not name `com.google.mlkit` or `com.google.firebase`. In M1a its one Play services entry is expo-image-picker's disabled photo-picker backport marker (`com.google.android.gms.metadata.ModuleDependencies`), which asks Play services for the system photo picker on Android 10 and below.
+  - `Podfile.lock` must not contain Firebase, GoogleUtilities, GoogleDataTransport, App Measurement, ML Kit or App Check pods, and no Xcode project may name a Swift package from those families;
+  - the merged release manifest must not name `com.google.mlkit`, `com.google.firebase` or `com.google.android.datatransport`, nor offer or bind a VPN service, and its permissions must be on the allowlist in `check-native-dependencies.mts`. In M1a its one Play services entry is expo-image-picker's disabled photo-picker backport marker (`com.google.android.gms.metadata.ModuleDependencies`), which asks Play services for the system photo picker on Android 10 and below.
 - **Dynamic (at each promotion, starting in M1a):**
   - Capture a scripted session on the Android emulator (`-tcpdump`) and on the iOS Simulator on the Mac (pf or `nettop`). The script opens Chats, a thread, PRs and Issues, sends an attachment, uses the share sheet and walks Settings.
   - Compare the capture with `.noli-port/outbound-allowed.json`, which uses the schema of `noli:.noli-prototype/checks/outbound-allowed.json`. Allowed:

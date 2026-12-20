@@ -4,6 +4,7 @@ import {
   assessGradleDependencies,
   assessManifest,
   assessPodfileLock,
+  assessSwiftPackages,
 } from "./check-native-dependencies.mts";
 
 const ANDROID = "http://schemas.android.com/apk/res/android";
@@ -120,6 +121,25 @@ describe("the merged manifest", () => {
     ]);
   });
 
+  it("fails an attribute given twice, and a name or permission given by reference", () => {
+    expect(
+      assessManifest(
+        dump(
+          element(1, "uses-permission"),
+          named(1, "android.permission.READ_CONTACTS"),
+          [2, `A: name="android.permission.INTERNET"`],
+          element(1, "application"),
+          element(2, "service"),
+          named(2, "com.example.Tunnel"),
+          [3, `A: ${ANDROID}:permission(0x01010006)=@0x7f120002`],
+        ),
+      ),
+    ).toEqual([
+      "uses-permission gives name twice, which would hide one of them",
+      "service permission is a reference, not text: @0x7f120002",
+    ]);
+  });
+
   it("fails anything that offers or binds a VPN service", () => {
     expect(
       assessManifest(
@@ -219,6 +239,21 @@ describe("the Podfile.lock", () => {
     expect(assessPodfileLock("not a lock")).toEqual(["not a Podfile.lock"]);
     expect(assessPodfileLock("PODS: []\n\nDEPENDENCIES:\n")).toEqual([
       "control: ExpoModulesCore was not read from the lock",
+    ]);
+  });
+});
+
+describe("Swift packages", () => {
+  it("fails Firebase and Google's measurement packages an Xcode project names", () => {
+    const project = [
+      "/* Begin XCRemoteSwiftPackageReference section */",
+      '    repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
+      '    repositoryURL = "https://github.com/google/GoogleAppMeasurement.git";',
+      "    repositoryURL = https://github.com/apple/swift-collections;",
+    ].join("\n");
+    expect(assessSwiftPackages(project)).toEqual([
+      "Swift package https://github.com/firebase/firebase-ios-sdk",
+      "Swift package https://github.com/google/GoogleAppMeasurement.git",
     ]);
   });
 });
