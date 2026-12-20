@@ -10,7 +10,7 @@ import type {
 import { artistHost, artistLink, type ArtistCache } from "./artists";
 import { GainFader, outputGain, type FadeClock } from "./ducking";
 import { fetchTrack, NO_CREDIT, NOW_PLAYING_POLL_MS, type TrackCredit } from "./now-playing";
-import { isRadioDucked, subscribeRadioDuck } from "./recording-signal";
+import { isRadioDucked, subscribeRadioDuck } from "./duck-signal";
 import type { RadioSettings, SettingsStore } from "./settings";
 import {
   cleanStation,
@@ -40,8 +40,8 @@ export interface RadioEngine {
   state(): NativeState;
   setDiagnostics(heartbeat: boolean, failTap: boolean): void;
   /**
-   * Dictation holds the microphone: keep playing (at the ducked gain) through
-   * the speech recognizer's transient audio focus instead of pausing for it.
+   * The radio is ducked for dictation or read aloud: keep playing (at the ducked gain) through
+   * their audio focus requests instead of pausing for them.
    */
   setDictationHold(active: boolean): void;
   addListener(
@@ -62,7 +62,7 @@ export interface RadioSnapshot {
   readonly credit: TrackCredit;
   /** A profile link for `credit.artist`, when exactly one artist matched. */
   readonly artistUrl: string | null;
-  /** Dictation is recording and the output is ducked. */
+  /** Dictation is recording or read aloud is reading, and the output is ducked. */
   readonly ducked: boolean;
   /** Development builds: the tap is being forced to fail. */
   readonly tapFailureForced: boolean;
@@ -92,7 +92,7 @@ function nativeStation(station: Station): NativeStation {
 
 /**
  * The radio's state and controls: settings, the native engine, Now Playing
- * metadata and dictation ducking. React reads it through `subscribe` and
+ * metadata and ducking for dictation and read aloud. React reads it through `subscribe` and
  * `getSnapshot`. Nothing touches the network or the audio session until the
  * radio is enabled.
  */
@@ -106,7 +106,7 @@ export class RadioController {
   private metadata: AbortController | null = null;
   private metadataTimer: unknown = null;
   private metadataStation: Station | null = null;
-  private readonly unsubscribeRecording: () => void;
+  private readonly unsubscribeDuck: () => void;
 
   constructor(private readonly deps: RadioDependencies) {
     const settings = deps.settings.get();
@@ -128,7 +128,7 @@ export class RadioController {
       (gain) => this.engineInstance?.setGain(gain),
       deps.clock,
     );
-    this.unsubscribeRecording = subscribeRadioDuck((ducked) => this.setDucked(ducked));
+    this.unsubscribeDuck = subscribeRadioDuck((ducked) => this.setDucked(ducked));
     if (settings.enabled) this.attach();
   }
 
@@ -260,7 +260,8 @@ export class RadioController {
   }
 
   dispose(): void {
-    this.unsubscribeRecording();
+    this.unsubscribeDuck();
+    this.engineInstance?.setDictationHold(false);
     this.fader.cancel();
     this.stopMetadata();
     this.engineSubscription?.remove();
@@ -279,8 +280,10 @@ export class RadioController {
     }
     this.engineInstance = engine;
     if (this.deps.development) engine.setDiagnostics(true, false);
-    // Reconciled both ways: a player that outlived a reload mid-dictation may still be held.
+    // Reconciled both ways: a player that outlived a reload mid-duck may still be held, and
+    // still be playing at the ducked gain.
     engine.setDictationHold(this.snapshot.ducked);
+    engine.setGain(this.fader.gain);
     this.engineSubscription = engine.addListener("onState", (event) => this.onEngine(event));
     // A JavaScript reload finds the process's player as it was.
     this.onEngine(engine.state());

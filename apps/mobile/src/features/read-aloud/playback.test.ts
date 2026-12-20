@@ -5,6 +5,7 @@ import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from "expo-audio";
 import { acquireAudioSession, releaseAudioSession } from "../../lib/audioSession";
+import { isRadioDucked } from "../radio/duck-signal";
 import { readAloudController } from "./playback";
 
 vi.mock("react-native", () => ({
@@ -299,3 +300,60 @@ it.each(["system", "xai"] as const)(
     }
   },
 );
+
+it("ducks the radio while it reads, and lets it back up once the reading is done", async () => {
+  vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue([]);
+  let finish: () => void = () => {};
+  vi.mocked(Speech.speak).mockImplementation((_text, options) => {
+    finish = () => options?.onDone?.();
+  });
+  const speaking = Promise.withResolvers<void>();
+  const unsubscribe = readAloudController.subscribe(() => {
+    if (readAloudController.getSnapshot().status === "playing") speaking.resolve();
+  });
+  try {
+    const reading = readAloudController.start("system", "reply", {
+      ...DEFAULT_READ_ALOUD_SETTINGS,
+      provider: "system",
+    });
+    await speaking.promise;
+    expect(isRadioDucked()).toBe(true);
+    finish();
+    await reading;
+    expect(readAloudController.getSnapshot().status).toBe("idle");
+    expect(isRadioDucked()).toBe(false);
+  } finally {
+    unsubscribe();
+    readAloudController.stop();
+  }
+});
+
+it("pauses a reading something else stopped, lets the radio back up, and resumes where it was", async () => {
+  vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue([]);
+  const stops: Array<() => void> = [];
+  vi.mocked(Speech.speak).mockImplementation((_text, options) => {
+    stops.push(() => options?.onStopped?.());
+  });
+  const speaking = Promise.withResolvers<void>();
+  const unsubscribe = readAloudController.subscribe(() => {
+    if (readAloudController.getSnapshot().status === "playing") speaking.resolve();
+  });
+  try {
+    void readAloudController.start("system", "reply", {
+      ...DEFAULT_READ_ALOUD_SETTINGS,
+      provider: "system",
+    });
+    await speaking.promise;
+    const spoken = vi.mocked(Speech.speak).mock.calls.length;
+    stops.at(-1)!();
+    expect(readAloudController.getSnapshot().status).toBe("paused");
+    expect(isRadioDucked()).toBe(false);
+    await readAloudController.resume();
+    // Spoken again from where it stopped, not resumed: the system dropped the utterance.
+    expect(vi.mocked(Speech.speak).mock.calls.length).toBe(spoken + 1);
+    expect(isRadioDucked()).toBe(true);
+  } finally {
+    unsubscribe();
+    readAloudController.stop();
+  }
+});

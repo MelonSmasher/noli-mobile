@@ -7,7 +7,13 @@ import { ArtistCache } from "./artists";
 import { RadioController } from "./controller";
 import { DUCK_RECOVERY_MS } from "./ducking";
 import { NOW_PLAYING_POLL_MS } from "./now-playing";
-import { readAloudDucks, setDictationRecording, setReadAloudReading } from "./recording-signal";
+import {
+  duckRadioWhileReading,
+  isRadioDucked,
+  readAloudDucks,
+  setDictationRecording,
+  setReadAloudReading,
+} from "./duck-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
 
@@ -106,7 +112,8 @@ describe("playback", () => {
     const { radio, engine } = setup({ settings: { enabled: true, station: KEXP, volume: 40 } });
     radio.toggle();
     expect(engine.calls).toEqual(["play:kexp"]);
-    expect(engine.gains).toEqual([0.4]);
+    // Set when the engine attaches, then with the station.
+    expect(engine.gains).toEqual([0.4, 0.4]);
     expect(engine.queue.map((item) => item.id)).toEqual(
       stationQueue([], KEXP).map((item) => item.id),
     );
@@ -238,6 +245,20 @@ describe("playback", () => {
     expect(radio.getSnapshot()).toMatchObject({ status: "live", station: KEXP });
   });
 
+  it("brings a player a reload left ducked back to the selected gain", () => {
+    // The runtime that ducked it went away mid-dictation or mid-read; nothing ducks now.
+    const engine = new FakeEngine();
+    engine.current = {
+      status: "live",
+      station: { id: KEXP.id, name: KEXP.name, url: KEXP.url },
+      error: null,
+      tapError: null,
+    };
+    setup({ settings: { enabled: true, volume: 80 }, engine });
+    expect(engine.gains.at(-1)).toBe(0.8);
+    expect(engine.holds.at(-1)).toBe(false);
+  });
+
   it("mutes and restores the previous volume", () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 70 } });
     radio.mute();
@@ -275,6 +296,39 @@ describe("read aloud ducking", () => {
     expect(engine.calls).toEqual(calls);
   });
 
+  it("follows a reader through its parts, a pause and a failure, and lets go when unsubscribed", () => {
+    let status: "idle" | "loading" | "playing" | "paused" | "error" = "idle";
+    const listeners = new Set<() => void>();
+    const reader = {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getSnapshot: () => ({ status }),
+    };
+    const seen: boolean[] = [];
+    const release = duckRadioWhileReading(reader);
+    for (const next of [
+      "loading",
+      "playing",
+      "loading",
+      "playing",
+      "paused",
+      "playing",
+      "error",
+    ] as const) {
+      status = next;
+      for (const listener of listeners) listener();
+      seen.push(isRadioDucked());
+    }
+    expect(seen).toEqual([true, true, true, true, false, true, false]);
+    status = "playing";
+    for (const listener of listeners) listener();
+    release();
+    expect(isRadioDucked()).toBe(false);
+    expect(listeners.size).toBe(0);
+  });
+
   it("stays ducked until both dictation and read aloud are done", () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
@@ -289,6 +343,21 @@ describe("read aloud ducking", () => {
     vi.advanceTimersByTime(DUCK_RECOVERY_MS);
     expect(engine.gains.at(-1)).toBe(0.8);
     expect(radio.getSnapshot().ducked).toBe(false);
+  });
+
+  it("lets go of the hold when a hot reload replaces it mid-reading, and stops following the signal", () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setReadAloudReading(true);
+    expect(engine.holds.at(-1)).toBe(true);
+
+    radio.dispose();
+    expect(engine.holds.at(-1)).toBe(false);
+    const holds = engine.holds.length;
+    setReadAloudReading(false);
+    setReadAloudReading(true);
+    expect(engine.holds).toHaveLength(holds);
   });
 });
 

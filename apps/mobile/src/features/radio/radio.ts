@@ -5,6 +5,10 @@ import { AppState } from "react-native";
 
 import { loadNoliRadio } from "../../../modules/noli-radio";
 import { setAudioSessionHolder } from "../../lib/audioSession";
+import {
+  disposeOnFoundationReplace,
+  type FoundationHotModule,
+} from "../../lib/foundation-fast-refresh";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { saveMobilePreferences } from "../../state/preferences";
 import { ArtistCache } from "./artists";
@@ -44,7 +48,14 @@ function preferenceFile(saved: string | null): TextFile {
   };
 }
 
+declare const module: { readonly hot?: FoundationHotModule } | undefined;
+
 let instance: RadioController | null = null;
+
+// A hot reload replaces this module, and the next radio attaches to the same native player.
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () =>
+  instance?.dispose(),
+);
 
 const instanceListeners = new Set<() => void>();
 

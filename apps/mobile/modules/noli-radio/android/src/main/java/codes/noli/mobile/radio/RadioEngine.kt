@@ -298,11 +298,12 @@ object RadioEngine {
     }
 
     /**
-     * Dictation opens the microphone through the platform
-     * SpeechRecognizer, whose service requests transient audio focus; with
-     * ExoPlayer handling focus that would pause the radio until it ends. While
-     * the hold is set the player stops handling focus (giving it up) and plays
-     * on at the ducked gain JavaScript sets; releasing it requests focus again.
+     * Dictation opens the microphone through the platform SpeechRecognizer,
+     * whose service requests transient audio focus, and read aloud's player
+     * requests focus too; with ExoPlayer handling focus either would pause the
+     * radio until it ends. While the hold is set the player stops handling
+     * focus (giving it up) and plays on at the ducked gain JavaScript sets;
+     * releasing it requests focus again.
      */
     fun setDictationHold(
         holder: Any,

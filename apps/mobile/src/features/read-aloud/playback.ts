@@ -20,8 +20,14 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { readAloudDucks, setReadAloudReading } from "../radio/recording-signal";
+import { duckRadioWhileReading } from "../radio/duck-signal";
+import {
+  disposeOnFoundationReplace,
+  type FoundationHotModule,
+} from "../../lib/foundation-fast-refresh";
 import { systemVoiceFor } from "./systemVoices";
+
+declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
 /**
  * The language read aloud picks a system voice for: the chosen one, or the device's, which the
@@ -77,6 +83,14 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
         },
         onDone: () => {
           if (current === generation) done();
+        },
+        // Stopped by something else (another app's speech, the system), not by Noli, which moves
+        // the generation on first: pause, so the reading resumes from where it was and the radio
+        // comes back up rather than waiting on a part that will not finish.
+        onStopped: () => {
+          if (current !== generation) return;
+          started = false;
+          readAloudController.pause();
         },
         onError: (error) => {
           // Android reports a failed synthesis without a message, and the patch refuses in English.
@@ -292,7 +306,10 @@ export const readAloudController = createReadAloudController(
 );
 
 // The radio ducks while read aloud reads, as it does for dictation, and comes back once it pauses,
-// stops or fails; it is never paused.
-readAloudController.subscribe(() =>
-  setReadAloudReading(readAloudDucks(readAloudController.getSnapshot().status)),
-);
+// stops or fails; it is never paused. A hot reload replaces this module and its controller, so
+// the old one stops reading and lets the radio go.
+const releaseRadio = duckRadioWhileReading(readAloudController);
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
+  releaseRadio();
+  readAloudController.stop();
+});
