@@ -4201,6 +4201,27 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect(
+    "fails a confirm Mesh Core refused at once, and lets the acknowledgement go ahead",
+    () =>
+      run(
+        fake({
+          pairConfirm: () => Promise.reject(nativeFailure("state")),
+          // Never settles: a refused confirm must not wait for it.
+          pairingSettled: () => new Promise(() => undefined),
+        }),
+        stored(),
+        ({ follower, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            const failed = yield* follower.confirmPairing("request-1").pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "state" });
+            yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
+            expect(current()).toEqual({ machines: [], retired: [] });
+          }),
+      ),
+  );
+
   it.effect("starts no pairing confirm while a state-reset acknowledgement deletes", () => {
     const save = heldSave();
     return run(fake({ beforeSave: save.beforeSave }), stored(), ({ follower, driver, changes }) =>

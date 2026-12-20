@@ -14,6 +14,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
 import * as FiberMap from "effect/FiberMap";
 import * as Option from "effect/Option";
@@ -1405,24 +1406,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
    * Under the loop lock and in one step, as `hold` is, so the count and `held` never disagree.
    */
   const release = (mine: ReadonlySet<string>) =>
-    loopLock.withPermits(1)(
-      Effect.uninterruptible(
-        Effect.forEach(
-          mine,
-          (instanceId) =>
-            Effect.suspend(() => {
-              const left = (holds.get(instanceId) ?? 0) - 1;
-              if (left > 0) {
-                holds.set(instanceId, left);
-                return Effect.void;
-              }
-              holds.delete(instanceId);
-              return toggle(held, instanceId, false);
-            }),
-          { discard: true },
-        ),
-      ),
-    );
+    mine.size === 0
+      ? Effect.void
+      : loopLock.withPermits(1)(
+          Effect.uninterruptible(
+            Effect.forEach(
+              mine,
+              (instanceId) =>
+                Effect.suspend(() => {
+                  const left = (holds.get(instanceId) ?? 0) - 1;
+                  if (left > 0) {
+                    holds.set(instanceId, left);
+                    return Effect.void;
+                  }
+                  holds.delete(instanceId);
+                  return toggle(held, instanceId, false);
+                }),
+              { discard: true },
+            ),
+          ),
+        );
 
   const restartLoop = Effect.fnUntraced(function* (instanceId: string, name: string) {
     // A loop already running ends first (a turn under way stops itself): two turns never run
@@ -2804,7 +2807,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const confirmPairing: MeshFollower["confirmPairing"] = Effect.fn("mobile.mesh.confirmPairing")(
     function* (requestId) {
       const confirmed = yield* Deferred.make<void, MeshNativeCallError>();
-      yield* Effect.forkIn(
+      const confirming = yield* Effect.forkIn(
         pairingGate
           .withPermits(1)(
             Effect.uninterruptible(
@@ -2822,7 +2825,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           .pipe(Effect.ensuring(Deferred.interrupt(confirmed))),
         scope,
       );
-      return yield* Deferred.await(confirmed);
+      // A fiber that ended before it ran (the follower closing as it was forked) never reached
+      // its `ensuring`: the command ends with it all the same.
+      return yield* Deferred.await(confirmed).pipe(
+        Effect.raceFirst(
+          Fiber.await(confirming).pipe(
+            Effect.andThen(Deferred.interrupt(confirmed)),
+            Effect.andThen(Deferred.await(confirmed)),
+          ),
+        ),
+      );
     },
   );
 
