@@ -1,4 +1,4 @@
-import { THEME_COLOR_ROLES } from "@noli/shared/themePalettes";
+import { NOLI_CODE_DARK_THEME_COLORS, THEME_COLOR_ROLES } from "@noli/shared/themePalettes";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createMobileThemeVariables, themeColorContrastRatio } from "../../../../lib/mobileTheme";
@@ -158,6 +158,50 @@ describe("an installed variant's colour roles", () => {
     expect(themeColorContrastRatio(colors.messageAction, colors.iconMuted)).toBeGreaterThanOrEqual(
       1.1,
     );
+  });
+
+  it("keeps the canvas border apart from the cards it also edges", () => {
+    const colors = installedPalette({
+      label: "Card-coloured border",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#1e1e1e",
+        "editorWidget.background": "#3c3c3c",
+        // Apart from the canvas, but the cards' own colour.
+        "panel.border": "#3c3c3c",
+      },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    expect(colors.surface).toBe("#3c3c3c");
+    expect(apart(colors.border, colors.canvas)).toBe(true);
+    expect(apart(colors.border, colors.surface)).toBe(true);
+  });
+
+  it("gives the switch's on-track the best contrast left when nothing stands apart from everything", () => {
+    // A black canvas, white raised surfaces, and the stock accent as the muted ink and the button:
+    // no candidate stands apart from all three.
+    const accent = NOLI_CODE_DARK_THEME_COLORS.accent;
+    const colors = installedPalette({
+      label: "Contrived",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#ffffff",
+        "dropdown.background": "#ffffff",
+        descriptionForeground: accent,
+        "button.background": accent,
+        focusBorder: accent,
+      },
+    }).colors;
+    const worst = (color: string) =>
+      Math.min(
+        ...[colors.canvas, colors.surfaceRaised, colors.iconMuted].map((surface) =>
+          themeColorContrastRatio(color, surface),
+        ),
+      );
+    expect(worst(colors.messageAction)).toBeGreaterThan(worst(accent));
+    for (const candidate of ["#ffffff", "#000000", accent])
+      expect(worst(colors.messageAction)).toBeGreaterThanOrEqual(worst(candidate));
   });
 
   it("keeps the side bar's border visible on a side bar of the theme's own", () => {

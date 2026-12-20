@@ -361,15 +361,22 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   );
   // The action is the switch's on-track, so it must also stand apart from the off-track's muted
   // ink; when the theme's button and accent both fail, the stock accent, then black or white.
+  // When none stands apart from all three (a contrived palette), the one, or a midtone, that comes
+  // closest: the best of its worst contrasts.
   const button = strong(canvas, "button.background");
+  const actionAgainst = [canvas, surfaceRaised, rgbOf(textMuted)];
+  const actionCandidates = [button, accent, rgbOf(standard.accent), WHITE, BLACK].filter(
+    (color): color is Rgb => color !== null,
+  );
+  const worstContrast = (color: Rgb) =>
+    Math.min(...actionAgainst.map((surface) => contrast(color, surface)));
   const action =
-    [button, accent, rgbOf(standard.accent), WHITE, BLACK].find(
-      (color): color is Rgb =>
-        color !== null &&
-        standsApart(color, canvas) &&
-        standsApart(color, surfaceRaised) &&
-        standsApart(color, rgbOf(textMuted)),
-    ) ?? accent;
+    actionCandidates.find((color) =>
+      actionAgainst.every((surface) => standsApart(color, surface)),
+    ) ??
+    [...actionCandidates, rgbOf("#808080")].reduce((best, color) =>
+      worstContrast(color) > worstContrast(best) ? color : best,
+    );
   const inputApart = (color: Rgb) => standsApart(color, canvas) && standsApart(color, action);
   const input =
     ["input.background", "input.border"]
@@ -395,16 +402,22 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     const color = solid(base, ...keys);
     return color ? hex(color) : fallback;
   };
-  // A border that does not stand apart from what it edges (a transparent one, say) hides outlines
-  // and separators, so the derived one takes its place.
-  // The derived border is made for the canvas, so on a side bar of the theme's own it may vanish
-  // too; then the base itself, a fifth of the way to white or black, stands in.
-  const pickApart = (base: Rgb, fallback: string, ...keys: string[]) => {
-    const color = [...keys.map((key) => solid(base, key)), rgbOf(fallback)].find(
-      (candidate): candidate is Rgb => candidate !== null && standsApart(candidate, base),
-    );
-    return hex(color ?? mix(base, isDark(base) ? WHITE : BLACK, 0.2));
+  // A border must stand apart from all it edges (the canvas border edges cards too), or outlines
+  // vanish: the theme's, then the derived one, then the base moved a fifth, then a third, of the way
+  // to white or black.
+  const pickApart = (base: Rgb, also: Rgb[], fallback: string, ...keys: string[]) => {
+    const apart = (candidate: Rgb) =>
+      [base, ...also].every((edged) => standsApart(candidate, edged));
+    const toward = isDark(base) ? WHITE : BLACK;
+    const color = [
+      ...keys.map((key) => solid(base, key)),
+      rgbOf(fallback),
+      mix(base, toward, 0.2),
+      mix(base, toward, 0.35),
+    ].find((candidate): candidate is Rgb => candidate !== null && apart(candidate));
+    return hex(color ?? mix(base, toward, 0.2));
   };
+  const surface = pick(canvas, derived.surface, "editorWidget.background");
 
   const colors: ThemeColors = {
     ...derived,
@@ -416,7 +429,7 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     textMuted,
     secondaryLabel: textMuted,
     iconMuted: textMuted,
-    surface: pick(canvas, derived.surface, "editorWidget.background"),
+    surface,
     surfaceRaised: hex(surfaceRaised),
     surfaceOverlay: pick(
       canvas,
@@ -427,6 +440,7 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     ),
     border: pickApart(
       canvas,
+      [rgbOf(surface)],
       derived.border,
       "panel.border",
       "editorGroup.border",
@@ -466,7 +480,7 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     ),
     sidebar: hex(sidebar),
     sidebarForeground: readableOn(sidebar, derived.sidebarForeground, "sideBar.foreground"),
-    sidebarBorder: pickApart(sidebar, derived.sidebarBorder, "sideBar.border"),
+    sidebarBorder: pickApart(sidebar, [], derived.sidebarBorder, "sideBar.border"),
     sidebarRowHover: pick(sidebar, derived.sidebarRowHover, "list.hoverBackground"),
     sidebarRowActive: pick(
       sidebar,

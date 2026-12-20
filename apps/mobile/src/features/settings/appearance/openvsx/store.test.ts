@@ -201,6 +201,24 @@ describe("installing and removing", () => {
     expect(renamed).not.toHaveProperty("lightThemeId");
   });
 
+  it("moves a variant an update turned light to the light slot, unless another theme is chosen there", () => {
+    const turnedLight = {
+      ...DRACULA,
+      version: "2.26.0",
+      variants: DRACULA.variants.map((v) =>
+        v.label === "Dracula Theme Soft" ? { ...v, appearance: "light" as const } : v,
+      ),
+    };
+    const current = { themes: serializeInstalledThemes([DRACULA]), darkThemeId: SOFT_ID };
+    expect(installThemePatch(current, turnedLight)).toMatchObject({
+      darkThemeId: "evergruv",
+      lightThemeId: SOFT_ID,
+    });
+    const chosen = installThemePatch({ ...current, lightThemeId: "grove" }, turnedLight);
+    expect(chosen).toMatchObject({ darkThemeId: "evergruv" });
+    expect(chosen).not.toHaveProperty("lightThemeId");
+  });
+
   it("removes a theme, and the variants in use fall back to the default", () => {
     const current = {
       themes: serializeInstalledThemes([DRACULA, CATPPUCCIN]),

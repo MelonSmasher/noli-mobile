@@ -55,16 +55,31 @@ export function sanitizeThemePreferences(parsed: {
   return kept;
 }
 
-/** `themes` saved, with every theme id that no longer names one of them back on the default. */
+/**
+ * `themes` saved, with every theme id that no longer names one of them back on the default. A
+ * variant an update turned to the other appearance moves to that appearance's slot, unless the
+ * user chose another theme there.
+ */
 function savedWith(current: ThemePreferences, themes: readonly InstalledTheme[]): ThemePreferences {
   const text = themes.length === 0 ? undefined : serializeInstalledThemes(themes);
   const installed = readInstalledThemes(text);
   const patch: { -readonly [K in keyof ThemePreferences]: ThemePreferences[K] } = { themes: text };
+  const holdsChoice = (key: "lightThemeId" | "darkThemeId", appearance: MobileThemeAppearance) => {
+    const value = key in patch ? patch[key] : current[key];
+    return (
+      value !== undefined &&
+      value !== DEFAULT_MOBILE_THEME_ID &&
+      isAvailableMobileThemeId(value, installed, appearance)
+    );
+  };
   for (const [key, appearance] of SLOTS) {
     const value = current[key];
-    if (value !== undefined && !isAvailableMobileThemeId(value, installed, appearance)) {
-      patch[key] = DEFAULT_MOBILE_THEME_ID;
-    }
+    if (value === undefined || isAvailableMobileThemeId(value, installed, appearance)) continue;
+    patch[key] = DEFAULT_MOBILE_THEME_ID;
+    const turned = appearance === "light" ? "dark" : appearance === "dark" ? "light" : null;
+    if (turned === null || !isAvailableMobileThemeId(value, installed, turned)) continue;
+    const other = turned === "light" ? "lightThemeId" : "darkThemeId";
+    if (!holdsChoice(other, turned)) patch[other] = value;
   }
   return patch;
 }

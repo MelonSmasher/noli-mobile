@@ -25,6 +25,29 @@ const withoutWebRules = <Rules extends object>(rules: Rules): Rules =>
 /** Upstream's rules for its phone app, which Noli's plugin dropped; ./oxlint-plugin-noli-mobile. */
 const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> = [
   {
+    // Loading preferences reads installed themes through these; they must not pull the installer in.
+    files: [
+      "apps/mobile/src/features/settings/appearance/openvsx/store.ts",
+      "apps/mobile/src/features/settings/appearance/openvsx/selection.ts",
+      "apps/mobile/src/features/settings/appearance/openvsx/palette.ts",
+      "apps/mobile/src/features/settings/appearance/openvsx/theme-colors.ts",
+      "apps/mobile/src/features/settings/appearance/openvsx/limits.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: ["./core", "./errors", "./jsonc", "fflate", "jsonc-parser"].map((name) => ({
+            name,
+            message:
+              "The installer stays out of what loading preferences reads: import types only.",
+            allowTypeImports: true,
+          })),
+        },
+      ],
+    },
+  },
+  {
     files: ["apps/mobile/src/**"],
     rules: {
       "noli-mobile/no-mobile-uniwind-theme-escape-hatches": "error",

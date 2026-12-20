@@ -331,6 +331,21 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
 );
 const httpsHosts = (text: string) =>
   [...text.matchAll(/https:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) => match[1]!.toLowerCase());
+// Any web or socket URL, and a quoted protocol-relative one ("//host/x"), plain http:// included.
+// XML namespace declarations name a schema, not a destination, so they are left out.
+const webHosts = (text: string) =>
+  [
+    ...text
+      .replace(/\bxmlns(?::[\w-]+)?\s*=\s*"[^"]*"/g, "")
+      .matchAll(/(?:\b(?:https?|wss?):\/\/|["'`]\/\/)([a-z0-9*][a-z0-9.*-]*)/gi),
+  ].map((match) => match[1]!.toLowerCase());
+check(
+  webHosts(
+    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"',
+  ).join() === "a.example,b.example,c.example,d.example" &&
+    webHosts('<manifest xmlns:android="http://schemas.android.com/apk/res/android">').length === 0,
+  "control: http, https, ws, wss and protocol-relative URLs are read as destinations, and an XML namespace is not",
+);
 const radioHostAllowed = (host: string) =>
   RADIO_HOSTS.some((allowed) => hostMatches(allowed, host));
 check(
@@ -343,13 +358,13 @@ check(
   `control: ${RADIO_CODE.length} radio files read, and they name a real station host (stream.nightride.fm)`,
 );
 const unlistedRadioHosts = RADIO_CODE.flatMap((file) =>
-  httpsHosts(read(file))
+  webHosts(read(file))
     .filter((host) => !radioHostAllowed(host))
     .map((host) => `${file}: ${host}`),
 );
 check(
   unlistedRadioHosts.length === 0,
-  `radio code names only the hosts listed for it${unlistedRadioHosts.length ? `: ${unlistedRadioHosts.slice(0, 5).join(", ")}` : ""}`,
+  `radio code names only the hosts listed for it, over any scheme${unlistedRadioHosts.length ? `: ${unlistedRadioHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
 // Open VSX's destinations (scripts/lib/outbound-hosts.ts): its code names no others.
@@ -368,7 +383,7 @@ check(
 );
 // A quoted host without a scheme is a destination too, if it ends in a country code (bar common
 // file extensions) or a suffix below. Not seen, so review still counts: rarer suffixes, the
-// excluded codes (.so, .md, .rs, .py), protocol-relative or wss:// URLs, regex-written hosts.
+// excluded codes (.so, .md, .rs, .py), regex-written hosts.
 const GENERIC_SUFFIXES =
   "com|org|net|edu|gov|info|biz|dev|app|codes|xyz|cloud|tech|site|online|store|page|link|" +
   "example|test|invalid|localhost|website|space|live|digital|network|systems|software|run|sh";
@@ -393,15 +408,6 @@ check(
 check(
   OPEN_VSX_CODE.some((file) => bareHosts(read(file)).includes("openvsx.eclipsecontent.org")),
   "control: the Open VSX code's bare redirect host (openvsx.eclipsecontent.org) is read",
-);
-// Plain http:// too: the Open VSX code is TypeScript, with no XML namespaces to mistake for one.
-const webHosts = (text: string) =>
-  [...text.matchAll(/https?:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) =>
-    match[1]!.toLowerCase(),
-  );
-check(
-  webHosts('fetch("http://planted.example/x")').join() === "planted.example",
-  "control: a plain http:// host is read as a destination too",
 );
 const unlistedOpenVsxHosts = OPEN_VSX_CODE.flatMap((file) =>
   [...webHosts(read(file)), ...bareHosts(read(file))]
