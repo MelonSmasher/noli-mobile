@@ -174,6 +174,18 @@ class CacheVaultTest {
     }
 
     @Test
+    fun resetErasesNothingWhenTheKeyMayLoadLater() {
+        seed()
+        val keys = store.stored
+        store.loadFailing = true
+        store.loadCause = java.io.IOException("the wrapped keys could not be read")
+        assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
+        assertTrue(keys.contentEquals(store.stored))
+        assertTrue(database.exists())
+        assertEquals(1, attachments.listFiles()!!.size)
+    }
+
+    @Test
     fun resetErasesNothingWhileTheKeyLoadsOrIsLocked() {
         seed()
         val keys = store.stored

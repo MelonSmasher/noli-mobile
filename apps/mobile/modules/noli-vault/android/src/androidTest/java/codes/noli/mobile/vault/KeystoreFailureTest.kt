@@ -53,4 +53,13 @@ class KeystoreFailureTest {
     fun anythingElseLeavesTheCacheAlone() {
         assertEquals(KeystoreVaultKeyStore.UNAVAILABLE, classifyKeystoreFailure(IllegalStateException("keystore busy")))
     }
+
+    @Test
+    fun aResetWaitsOutFailuresThatMayPass() {
+        // Reading the wrapped keys failed: the key may load later, so nothing is erased.
+        assertEquals(true, mayLoadLater(VaultKeyException(locked = false, "io", java.io.IOException("read"))))
+        // The bare wrapper below API 33 (issue #76): the key may never load again.
+        val bare = UnrecoverableKeyException("Failed to obtain information about key")
+        assertEquals(false, mayLoadLater(VaultKeyException(locked = false, "x", bare)))
+    }
 }

@@ -205,6 +205,19 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
     }
 }
 
+/**
+ * Whether a key that failed to load may load later: a failure Android calls transient (API 33+), or
+ * reading the wrapped keys failed. A reset of the cache is refused then, since nothing is lost yet.
+ */
+internal fun mayLoadLater(error: Throwable): Boolean {
+    val chain = generateSequence(error) { it.cause }.toList()
+    if (chain.any { it is IOException }) return true
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let { return it.isTransientFailure }
+    }
+    return false
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun classifyKeystoreCode(error: AndroidKeyStoreException): Int =
     classifyKeystoreCode(error.numericErrorCode, error.isTransientFailure, error.requiresUserAuthentication())

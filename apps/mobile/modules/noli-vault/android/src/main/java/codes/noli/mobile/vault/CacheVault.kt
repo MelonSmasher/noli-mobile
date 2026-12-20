@@ -147,13 +147,13 @@ class CacheVault(
         }
     }
 
-    /** Whether the stored key loads, or may once unlocked: a reset would erase what is readable. */
+    /** Whether the stored key loads, or may later: a reset would erase what is readable. */
     private fun keyLoads(): Boolean =
         try {
             keyStore.load()?.fill(0)
             true
         } catch (error: VaultKeyException) {
-            error.locked
+            error.locked || mayLoadLater(error)
         }
 
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
