@@ -177,6 +177,17 @@ describe("an installed variant's colour roles", () => {
     expect(apart(colors.border, colors.surface)).toBe(true);
   });
 
+  it("keeps the canvas border apart from grouped and raised cards too (Dark Modern)", () => {
+    const colors = installedPalette({
+      label: "Dark Modern",
+      appearance: "dark",
+      colors: { "editor.background": "#1f1f1f", "panel.border": "#2b2b2b" },
+    }).colors;
+    const apart = (a: string, b: string) => themeColorContrastRatio(a, b) >= 1.1;
+    for (const card of [colors.canvas, colors.surface, colors.muted, colors.surfaceRaised])
+      expect(apart(colors.border, card), card).toBe(true);
+  });
+
   it("judges a border as shipped, in rounded hex", () => {
     // Composited, this border stands apart from the cards by a hair; rounded, it would not.
     const colors = installedPalette({

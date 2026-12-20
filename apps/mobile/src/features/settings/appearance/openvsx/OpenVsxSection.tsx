@@ -286,14 +286,21 @@ function OpenVsxSearch(props: {
         ? gt`1 theme found`
         : gt`${{ count: results.length }} themes found`
       : gt`Openly licensed VS Code color themes, checked and installed on this device.`;
-  const searchStatus = search.searching || results !== null ? status : null;
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces the search status to VoiceOver through AccessibilityInfo
+  const searchError =
+    search.error !== null
+      ? openVsxErrorMessage(search.error, () => m(msg("Open VSX search failed.")))
+      : null;
+  // What a search ended in, not "Searching…" on every keystroke.
+  const searchOutcome = search.searching
+    ? null
+    : (searchError ?? (results !== null ? status : null));
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- announces the search outcome to VoiceOver through AccessibilityInfo
   useEffect(() => {
     // The live region reaches TalkBack; VoiceOver needs an explicit announcement.
-    if (Platform.OS === "ios" && searchStatus !== null) {
-      AccessibilityInfo.announceForAccessibility(searchStatus);
+    if (Platform.OS === "ios" && searchOutcome !== null) {
+      AccessibilityInfo.announceForAccessibility(searchOutcome);
     }
-  }, [searchStatus]);
+  }, [searchOutcome]);
   return (
     <View className="gap-3">
       <Text className="px-2 font-chrome-medium text-chrome text-foreground-muted">
@@ -342,7 +349,7 @@ function OpenVsxSearch(props: {
       </Text>
       {search.error !== null ? (
         <Text textRole="footnote" className="px-2 text-danger-foreground">
-          {openVsxErrorMessage(search.error, () => m(msg("Open VSX search failed.")))}
+          {searchError}
         </Text>
       ) : null}
       {results && results.length === 0 ? (

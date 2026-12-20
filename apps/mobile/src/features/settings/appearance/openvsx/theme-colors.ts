@@ -441,9 +441,10 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
       "quickInput.background",
       "dropdown.background",
     ),
+    // It edges every card: the surface, grouped cards (muted) and raised ones.
     border: pickApart(
       canvas,
-      [rgbOf(surface)],
+      [rgbOf(surface), rgbOf(derived.muted), surfaceRaised],
       derived.border,
       "panel.border",
       "editorGroup.border",

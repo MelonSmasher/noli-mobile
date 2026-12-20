@@ -331,20 +331,24 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
 );
 const httpsHosts = (text: string) =>
   [...text.matchAll(/https:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) => match[1]!.toLowerCase());
-// Any web or socket URL, and a quoted protocol-relative one ("//host/x"), plain http:// included.
-// XML namespace declarations name a schema, not a destination, so they are left out.
-const webHosts = (text: string) =>
+// Any web or socket URL (past any user@), and a quoted protocol-relative one with a dotted host
+// ("//host.example/x", not a "//" comment), plain http:// included. In XML only, namespace
+// declarations name a schema, not a destination, and are left out.
+const webHosts = (text: string, xml = false) =>
   [
-    ...text
-      .replace(/\bxmlns(?::[\w-]+)?\s*=\s*"[^"]*"/g, "")
-      .matchAll(/(?:\b(?:https?|wss?):\/\/|["'`]\/\/)([a-z0-9*][a-z0-9.*-]*)/gi),
+    ...(xml ? text.replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g, "") : text).matchAll(
+      /(?:\b(?:https?|wss?):\/\/(?:[^\s/@"'`]+@)?|["'`]\/\/(?=[a-z0-9-]+\.))([a-z0-9*][a-z0-9.*-]*)/gi,
+    ),
   ].map((match) => match[1]!.toLowerCase());
 check(
   webHosts(
-    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"',
-  ).join() === "a.example,b.example,c.example,d.example" &&
-    webHosts('<manifest xmlns:android="http://schemas.android.com/apk/res/android">').length === 0,
-  "control: http, https, ws, wss and protocol-relative URLs are read as destinations, and an XML namespace is not",
+    'fetch("http://a.example/x"); new WebSocket("wss://b.example/s"); "ws://c.example"; src="//d.example/x"; "https://user@e.example"',
+  ).join() === "a.example,b.example,c.example,d.example,e.example" &&
+    webHosts('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', true)
+      .length === 0 &&
+    webHosts('foo("x")//note; "//*[@id]"').length === 0 &&
+    webHosts('const xmlns = "wss://planted.example"').join() === "planted.example",
+  "control: http, https, ws, wss and protocol-relative URLs are read as destinations; an XML namespace, a comment or an XPath is not; code's own xmlns is",
 );
 const radioHostAllowed = (host: string) =>
   RADIO_HOSTS.some((allowed) => hostMatches(allowed, host));
@@ -358,7 +362,7 @@ check(
   `control: ${RADIO_CODE.length} radio files read, and they name a real station host (stream.nightride.fm)`,
 );
 const unlistedRadioHosts = RADIO_CODE.flatMap((file) =>
-  webHosts(read(file))
+  webHosts(read(file), file.endsWith(".xml"))
     .filter((host) => !radioHostAllowed(host))
     .map((host) => `${file}: ${host}`),
 );

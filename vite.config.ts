@@ -37,12 +37,23 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
       "no-restricted-imports": [
         "error",
         {
-          paths: ["./core", "./errors", "./jsonc", "fflate", "jsonc-parser"].map((name) => ({
+          paths: ["fflate", "jsonc-parser"].map((name) => ({
             name,
             message:
               "The installer stays out of what loading preferences reads: import types only.",
             allowTypeImports: true,
           })),
+          // However the specifier is spelled: ./core, ./core.ts, ../openvsx/core.
+          patterns: [
+            {
+              group: ["core", "errors", "jsonc", "io", "native-io", "useOpenVsx"].flatMap(
+                (name) => [`**/${name}`, `**/${name}.*`],
+              ),
+              message:
+                "The installer stays out of what loading preferences reads: import types only.",
+              allowTypeImports: true,
+            },
+          ],
         },
       ],
     },
