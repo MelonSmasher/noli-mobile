@@ -26,6 +26,8 @@ export interface UnsentSources {
   readonly triage: ReadonlyArray<{ readonly environmentId: EnvironmentId }>;
   /** An environment's issue-comment drafts with text to post: its removal deletes them too. */
   readonly issueComments: (environmentId: EnvironmentId) => number;
+  /** An environment's pull-request review drafts with something to send, as for comments. */
+  readonly reviewDrafts: (environmentId: EnvironmentId) => number;
 }
 
 // A queued new task keeps its editor draft under this prefix; its outbox message counts for it.
@@ -34,8 +36,8 @@ const PENDING_TASK_DRAFT = "pending-task:";
 /**
  * Counts what `EnvironmentOwnedDataCleanup` would delete for these environments: the drafts it
  * matches as `removeComposerDraftsForEnvironment` does, when they hold words or attachments, its
- * issue-comment drafts, and both outboxes. A draft holding only a model or mode choice, or only
- * whitespace, is no unsent message.
+ * issue-comment and review drafts, and both outboxes. A draft holding only a model or mode
+ * choice, or only whitespace, is no unsent message.
  */
 export function countUnsent(
   sources: UnsentSources,
@@ -52,11 +54,34 @@ export function countUnsent(
         (prefixes.some((prefix) => key.startsWith(prefix)) ||
           (draft.project !== undefined && ids.has(draft.project.environmentId))),
     ).length +
-    [...ids].reduce((sum, environmentId) => sum + sources.issueComments(environmentId), 0);
+    [...ids].reduce(
+      (sum, environmentId) =>
+        sum + sources.issueComments(environmentId) + sources.reviewDrafts(environmentId),
+      0,
+    );
   const outbox =
     sources.queued.filter((message) => ids.has(message.environmentId)).length +
     sources.triage.filter((entry) => ids.has(entry.environmentId)).length;
   return { drafts, outbox };
+}
+
+/** Each environment's review drafts; rejects when they could not be read. */
+async function reviewDraftCounts(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+): Promise<ReadonlyMap<EnvironmentId, number>> {
+  if (environmentIds.length === 0) return new Map();
+  // Loaded when used, as the cleanup loads it: the review drafts' module reaches the connection
+  // runtime.
+  const { countPullRequestReviewDraftsEnvironment } =
+    await import("../../features/pull-requests/usePullRequestReviewDraft");
+  return new Map(
+    await Promise.all(
+      environmentIds.map(
+        async (environmentId) =>
+          [environmentId, await countPullRequestReviewDraftsEnvironment(environmentId)] as const,
+      ),
+    ),
+  );
 }
 
 /** The counts as stored now, or null when a store could not be read. */
@@ -64,10 +89,12 @@ export async function readUnsentCounts(
   environmentIds: Iterable<EnvironmentId>,
 ): Promise<UnsentCounts | null> {
   try {
-    const [loaded, , triage] = await Promise.all([
+    const ids = [...new Set(environmentIds)];
+    const [loaded, , triage, reviews] = await Promise.all([
       threadOutboxManager.load(),
       waitForComposerDraftsLoaded(),
       Effect.runPromise(mobileThreadTriageOutboxStore.update((stored) => stored)),
+      reviewDraftCounts(ids),
     ]);
     // A partial outbox load would undercount what goes.
     if (!loaded) return null;
@@ -80,8 +107,14 @@ export async function readUnsentCounts(
         triage,
         issueComments: (environmentId) =>
           countIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
+        reviewDrafts: (environmentId) => {
+          const count = reviews.get(environmentId);
+          // Never read as none: an environment not counted makes the whole count unknown.
+          if (count === undefined) throw new Error("Review drafts were not counted.");
+          return count;
+        },
       },
-      environmentIds,
+      ids,
     );
   } catch {
     return null;
