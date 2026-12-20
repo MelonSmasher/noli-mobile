@@ -69,6 +69,7 @@ export function countUnsent(
 async function reviewDraftCounts(
   environmentIds: ReadonlyArray<EnvironmentId>,
 ): Promise<ReadonlyMap<EnvironmentId, number>> {
+  if (environmentIds.length === 0) return new Map();
   // Loaded when used, as the cleanup loads it: the review drafts' module reaches the connection
   // runtime.
   const { countPullRequestReviewDraftsEnvironment } =
