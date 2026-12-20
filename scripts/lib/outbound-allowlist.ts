@@ -106,9 +106,10 @@ const POLICY: ReadonlyArray<{
   { phase: "mesh", appTraffic: true, minSeconds: 50, minAppBytesIn: 1_000, hosts: [CONTROL_PLANE] },
 ];
 export type Platform = "android" | "ios";
-// Each platform's minimums where they differ from the allowlist's own. On iOS, Mesh Core can reuse
-// what it fetched before and receive under a kilobyte, so its floor is low, and a completed
-// exchange with the control plane, on either platform, keeps a SYN alone from passing.
+// Each platform's minimums where they differ from the allowlist's own, which they replace: the JSON
+// tightens Android's floors, and these pin iOS's. On iOS, Mesh Core can reuse what it fetched before
+// and receive under a kilobyte, so its floor is low, and a completed exchange with the control
+// plane, on either platform, keeps a SYN alone from passing.
 const PLATFORM_MINIMUMS: Readonly<
   Record<Platform, Readonly<Record<string, { minAppBytesIn?: number; exchange?: string }>>>
 > = {

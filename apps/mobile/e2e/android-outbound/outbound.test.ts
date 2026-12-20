@@ -718,6 +718,28 @@ describe("round three: what the gate still let through", () => {
     expect(judged([...passing, query])).toEqual([
       "radio: the app looked up beacon.example, not listed for radio",
     ]);
+    // Its answer, back to the port it asked from, is the lookup's: no local traffic.
+    const answer: Packet = {
+      ...base,
+      time: 251.1,
+      src: "127.0.2.2",
+      dst: "127.0.0.1",
+      srcPort: 53,
+      dstPort: 40000,
+      dscp: APP_DSCP,
+      answer: { name: "beacon.example", addresses: [] },
+    };
+    expect(judged([...passing, query, answer])).toEqual([
+      "radio: the app looked up beacon.example, not listed for radio",
+    ]);
+    // DNS-shaped but asked for by nothing, or not from port 53: the app's local traffic.
+    const unsolicited: Packet = { ...answer, time: 252, srcPort: 50001, dstPort: 5353 };
+    expect(judged([...passing, unsolicited])).toEqual([
+      "radio: the app sent udp/5353 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    expect(judged([...passing, { ...answer, time: 252 }])).toEqual([
+      "radio: the app sent udp/40000 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
   });
 
   it("takes an exchange only from a send in the phase and a reply after it", () => {

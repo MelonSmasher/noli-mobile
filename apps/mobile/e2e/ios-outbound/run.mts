@@ -167,7 +167,9 @@ async function watchProcesses(): Promise<void> {
         now,
       );
       // Found again whenever it's gone, so a restarted launchd_sim isn't lost.
-      if (simLaunchd === null || !rows.some((row) => row.pid === simLaunchd)) {
+      // Found again whenever its PID is gone, or no longer launchd_sim's (a PID the Mac reused).
+      const root = rows.find((row) => row.pid === simLaunchd);
+      if (simLaunchd === null || root === undefined || !root.path.endsWith("/launchd_sim")) {
         const { stdout: commands } = await exec("ps", ["-axo", "pid=,command="], {
           maxBuffer: 1 << 24,
           timeout: 10_000,
@@ -249,7 +251,7 @@ const lookups = (() => {
   };
 })();
 const isHost = (path: string) =>
-  path.includes("/Noli.app/Noli") || path.endsWith("/MobileSafari.app/MobileSafari");
+  path.endsWith("/Noli.app/Noli") || path.endsWith("/MobileSafari.app/MobileSafari");
 /**
  * A process's party from its path or its parent: "lookup" when its launchd domain decides, null
  * when its parent's isn't known (it's then unknown, the app's).
@@ -412,7 +414,7 @@ function coverage(): string | null {
   // The app's own executable, not a helper of its, must cover each launch.
   const app = [...processes.values()]
     .flat()
-    .filter((process) => process.party === "app" && process.path.includes("/Noli.app/Noli"));
+    .filter((process) => process.party === "app" && process.path.endsWith("/Noli.app/Noli"));
   for (const [index, { from, to }] of launches.entries()) {
     const covered = app.some((process) => process.from <= from + 5 && process.to >= to);
     if (!covered) return `no sighting of the app's process covered its launch ${index + 1}`;
@@ -420,11 +422,16 @@ function coverage(): string | null {
   return null;
 }
 
+let stopFailed: string | null = null;
 async function cleanUp(): Promise<void> {
   if (capturing) {
+    try {
+      await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000);
+    } catch (error) {
+      stopFailed = String(error);
+    }
     // The last stretch, from the last look to the capture's end, counts too.
     if (lastLook !== null) gaps.push(Date.now() / 1000 - lastLook);
-    await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000).catch(() => "");
     capturing = false;
   }
   if (udid !== null) {
@@ -434,8 +441,20 @@ async function cleanUp(): Promise<void> {
     await run("xcrun", ["simctl", "delete", owned]).catch(() => "");
   }
 }
-const clean = () =>
-  NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], { timeout: 30_000 });
+/**
+ * Deletes the capture, and confirms it's gone: the whole Mac's traffic never outlives a run
+ * unnoticed. Returns why it couldn't, if it couldn't.
+ */
+function clean(): string | null {
+  const result = NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  if (NodeFS.existsSync(CAPTURED)) {
+    return `the capture ${CAPTURED} is still there (clean: ${result.error?.message ?? (result.stderr.trim() || `exit ${result.status}`)}): delete it with sudo -n ${WRAPPER} clean ${CAPTURE}`;
+  }
+  return null;
+}
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
@@ -443,7 +462,8 @@ for (const [signal, code] of [
 ] as const) {
   process.once(signal, () => {
     void cleanUp().then(() => {
-      clean();
+      const left = clean();
+      if (left !== null) console.error(left);
       process.exit(code);
     });
   });
@@ -494,38 +514,51 @@ try {
   // Lookups still running settle or give up; whatever is left stays unknown, the app's.
   for (let wait = 0; looking.size > 0 && wait < 30; wait += 1) await sleep(500);
 }
-NodeFS.writeFileSync(
-  NodePath.join(OUT, "processes.json"),
-  `${JSON.stringify([...processes.values()].flat(), null, 2)}\n`,
-);
-if (network !== null) {
-  NodeFS.writeFileSync(NodePath.join(OUT, "network.json"), `${JSON.stringify(network, null, 2)}\n`);
-}
-// A run whose watcher missed the app, or looked away too long, can't have judged it.
-if (failed === null) {
-  const missed = coverage();
-  if (missed !== null) failed = new Error(missed);
-}
-if (failed !== null || network === null) {
-  clean();
-  console.error(`the session did not finish, so its capture proves nothing: ${String(failed)}`);
-  process.exit(1);
-}
+// Everything after the capture, under one guard: whatever happens, the capture is deleted and
+// confirmed gone, unless kept to debug, and a run that can't confirm that fails.
 let code = 1;
 try {
-  code = analyzeAndReport(
-    CAPTURED,
-    [...processes.values()].flat(),
-    network,
-    NodePath.join(OUT, "session-report.md"),
-    options.allowlist ?? ALLOWLIST,
+  NodeFS.writeFileSync(
+    NodePath.join(OUT, "processes.json"),
+    `${JSON.stringify([...processes.values()].flat(), null, 2)}\n`,
   );
+  if (network !== null) {
+    NodeFS.writeFileSync(
+      NodePath.join(OUT, "network.json"),
+      `${JSON.stringify(network, null, 2)}\n`,
+    );
+  }
+  // A run whose watcher missed the app, or looked away too long, can't have judged it.
+  if (failed === null && stopFailed !== null)
+    failed = new Error(`the capture didn't stop: ${stopFailed}`);
+  if (failed === null) {
+    const missed = coverage();
+    if (missed !== null) failed = new Error(missed);
+  }
+  if (failed !== null || network === null) {
+    console.error(`the session did not finish, so its capture proves nothing: ${String(failed)}`);
+  } else {
+    code = analyzeAndReport(
+      CAPTURED,
+      [...processes.values()].flat(),
+      network,
+      NodePath.join(OUT, "session-report.md"),
+      options.allowlist ?? ALLOWLIST,
+    );
+  }
+} catch (error) {
+  console.error(`the judgement failed: ${String(error)}`);
+  code = 1;
 } finally {
   // The capture holds all of the Mac's traffic: it never outlives its judgement, unless kept to debug.
-  if (options["keep-capture"]) {
+  if (options["keep-capture"] && failed === null) {
     console.error(`kept ${CAPTURED}: clean it with sudo -n ${WRAPPER} clean ${CAPTURE}`);
   } else {
-    clean();
+    const left = clean();
+    if (left !== null) {
+      console.error(left);
+      code = 1;
+    }
   }
 }
 process.exit(code);

@@ -191,6 +191,25 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
     );
   });
 
+  it("on UDP, where the Mac shares tuples, never hands the Mac's packets a simulator process's party", () => {
+    const mdns = (pid: string): Fields => ({
+      "frame.time_epoch": "1797788000",
+      "ip.src": MAC,
+      "ip.dst": "224.0.0.251",
+      "ip.dsfield.dscp": "0",
+      "ip.proto": "17",
+      "udp.srcport": "5353",
+      "udp.dstport": "5353",
+      "udp.length": "60",
+      "frame.darwin.process_info.pid": pid,
+    });
+    // The simulator's daemon and the app share the tuple with the Mac's mDNSResponder.
+    expect(read(mdns("4300"), mdns("4100"), mdns("9001")).map((packet) => packet.party)).toEqual([
+      "system",
+      "app",
+    ]);
+  });
+
   it("counts unreadable rows", () => {
     const { unreadable } = pktapPacketsFrom(
       ["not\ta\trow", row(tcp({ "ip.dsfield.dscp": "" }))].join("\n"),

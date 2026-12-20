@@ -31,7 +31,7 @@ Then, from a checkout:
 node apps/mobile/e2e/ios-outbound/run.mts --app <Release-iphonesimulator/Noli.app> [--out <dir>]
 ```
 
-It takes about fifteen minutes and writes the report, a screenshot per phase, Maestro's output, `processes.json` and `network.json` to `--out`. It exits 1 on any failure. `processes.json` holds simulator paths, which name the Mac's user, and `network.json` the Mac's addresses: keep both on the Mac, and never attach them to a pull request.
+It takes about fifteen minutes and writes the report, a screenshot per phase, Maestro's output, `processes.json` and `network.json` to `--out`. It exits 1 on any failure. `processes.json` holds simulator paths, which name the Mac's user, and `network.json` the Mac's addresses: keep both on the Mac, and never attach them to a pull request. A failing report can name the Mac's LAN address or gateway too (the app sending to the Mac itself, or to its router): trim those before quoting it.
 
 It refuses to run if the Mac uses a system proxy (`scutil --proxy`: HTTP, HTTPS, SOCKS or a PAC file). The app's traffic would then go through a local process the gate can't follow.
 
@@ -87,7 +87,7 @@ The judgement is Android's ([`../android-outbound/outbound.mts`](../android-outb
 ## Limits
 
 - **A process seen too briefly.** A simulator process that starts and exits between two looks, half a second apart, is never listed. Its packets count as the Mac's, and are dropped, unless it acts for the app (its packets then name the app). The app itself, Safari and their WebKit processes live far longer.
-- **A connection that names no process at all.** PKTAP leaves some packets unattributed, or gives them to the kernel (PID 0): mostly acks, closes and replies. Such a packet takes its connection's party from the connection's other packets, within a minute. A Mac process reusing the same five-tuple within that minute would be taken for it; ephemeral ports make that unlikely. A connection none of whose packets names a process can't be told from the Mac's, and is dropped. In the capture checked for this, only one connection naming any of the app's hosts was like that: Safari racing a second connection to the sign-in page and closing it at once.
+- **A connection that names no process at all.** PKTAP leaves some packets unattributed, or gives them to the kernel (PID 0): mostly acks, closes and replies. Such a packet takes its connection's party from the connection's other packets, within a minute. On UDP, where the Mac shares tuples (mDNS's port 5353), a packet naming one of the Mac's processes never does. A Mac process reusing the same five-tuple within that minute would be taken for it; ephemeral ports make that unlikely. A connection none of whose packets names a process can't be told from the Mac's, and is dropped. In the capture checked for this, only one connection naming any of the app's hosts was like that: Safari racing a second connection to the sign-in page and closing it at once.
 - **The simulator is not a device.** Its networking is the Mac's: no cellular, and fewer system daemons. The app's code and SDKs are the same, which is what the gate is about. The device run below covers the rest.
 - **Not judged at all:** traffic the app could cause through another process that names neither it nor its domain.
 

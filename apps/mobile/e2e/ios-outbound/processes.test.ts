@@ -82,6 +82,8 @@ describe("the iOS gate's process watcher", () => {
     expect(domainOf("\tdomain = user/501\n")).toBe("system");
     // An error printed with success, or a format this doesn't know: a failed read.
     expect(domainOf("Could not find service in domain\n")).toBeNull();
+    expect(domainOf("\tdomain = com.apple.xpc.launchd.domain.pid.Noli.79574\n")).toBeNull();
+    expect(domainOf("\tdomain = pid/unknown\n")).toBeNull();
     expect(domainOf("")).toBeNull();
   });
 });

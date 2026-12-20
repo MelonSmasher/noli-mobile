@@ -103,7 +103,7 @@ export function pktapPacketsFrom(
   const mac = new Set(network.guests);
   let unreadable = 0;
   const at = (name: (typeof PKTAP_FIELDS)[number]) => PKTAP_FIELDS.indexOf(name);
-  const rows: Array<{ packet: Packet; party: Party | null; name: string }> = [];
+  const rows: Array<{ packet: Packet; party: Party | null; name: string; unlisted: boolean }> = [];
   for (const line of output.split("\n")) {
     if (line === "") continue;
     const columns = line.split("\t");
@@ -134,7 +134,9 @@ export function pktapPacketsFrom(
         : parties.includes("system")
           ? "system"
           : null;
-    rows.push({ packet, party, name });
+    // It names a process the run never listed: in practice, one of the Mac's.
+    const unlisted = party === null && pid !== null;
+    rows.push({ packet, party, name, unlisted });
   }
 
   // A packet that names no listed process takes its connection's party, where the connection's
@@ -164,7 +166,10 @@ export function pktapPacketsFrom(
     const { packet, name } = row;
     // A 5-tuple is one socket's: a packet naming no process, the kernel, or one the run never
     // listed on the simulator's connection is the simulator's.
-    const party = row.party ?? connectionParty(packet);
+    // A 5-tuple is one socket's on TCP; on UDP the Mac shares tuples (mDNS's 5353), so there only
+    // a packet naming no process, or the kernel, takes its connection's party.
+    const party =
+      row.party ?? (row.unlisted && packet.protocol !== "tcp" ? null : connectionParty(packet));
     const local = mac.has(packet.src) && mac.has(packet.dst);
     if (party === "app") packets.push({ ...packet, party });
     // The simulator's own chatter with the Mac (Maestro's driver, say) goes nowhere.

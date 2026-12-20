@@ -388,6 +388,8 @@ export function judge(
   const portMappings: Array<{ readonly time: number; readonly opcode: number }> = [];
   const routerFailures = new Set<string>();
   const local = new Set<string>();
+  // Where the app asked a resolver from: the ports its answers may come back to.
+  const askedFrom = new Set<string>();
   const lastPhase = markers.at(-2)!;
   const done: Building[] = [];
   const open = new Map<string, Building>();
@@ -409,11 +411,17 @@ export function judge(
     // Marked from any address is the guest's own; to the guest is a reply, whatever DSCP it carries.
     // A lookup to a resolver on the device itself (a VPN's, on a Mac) is outgoing too.
     const toDevice =
-      isGuest(packet.dst) && !(packet.query !== null && network.resolvers.includes(packet.dst));
+      isGuest(packet.dst) &&
+      !(packet.query !== null && packet.dstPort === 53 && network.resolvers.includes(packet.dst));
     const outgoing = !toDevice && (isGuest(packet.src) || party !== "system");
     // The app talking to the device itself (a local proxy or forwarder, say) goes where the gate
     // can't follow, over any protocol. Only its lookups to a resolver there, and their answers, may.
-    const fromResolver = packet.answer !== null && network.resolvers.includes(packet.src);
+    // An answer is exempt only from a resolver's port 53, to a port the app asked it from.
+    const fromResolver =
+      packet.answer !== null &&
+      packet.srcPort === 53 &&
+      network.resolvers.includes(packet.src) &&
+      askedFrom.has(`${packet.src} ${packet.dstPort}`);
     if (party === "app" && toDevice && isGuest(packet.src) && !fromResolver) {
       local.add(
         `${phaseAt(packet.time) ?? "outside every phase"}: the app sent ${packet.protocol}${packet.dstPort === null ? "" : `/${packet.dstPort}`} to the device itself (${packet.dst}), where the gate can't follow its traffic`,
@@ -431,6 +439,7 @@ export function judge(
     if (outgoing && packet.query !== null) {
       if (party === "app") {
         appLookups.push({ time: packet.time, name: packet.query });
+        askedFrom.add(`${packet.dst} ${packet.srcPort}`);
         if (!network.resolvers.includes(packet.dst)) {
           failures.push(
             `${phaseAt(packet.time) ?? "outside every phase"}: the app asked ${packet.dst}, not the device's resolver, for ${packet.query}`,
