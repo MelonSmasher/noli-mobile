@@ -392,28 +392,29 @@ check(
   OPEN_VSX_CODE.some((file) => read(file).includes("https://open-vsx.org/")),
   `control: ${OPEN_VSX_CODE.length} Open VSX files read, and they name its API host (https://open-vsx.org/)`,
 );
-// A host named without a scheme (a redirect allow-list, say) is a destination too: a quoted name
-// that ends in a two-letter country code (but not a common two-letter file extension) or a
-// generic suffix is read as one.
+// A quoted host without a scheme is a destination too, if it ends in a country code (bar common
+// file extensions) or a suffix below. Not seen, so review still counts: rarer suffixes, the
+// excluded codes (.so, .md, .rs, .py), protocol-relative or wss:// URLs, regex-written hosts.
 const GENERIC_SUFFIXES =
   "com|org|net|edu|gov|info|biz|dev|app|codes|xyz|cloud|tech|site|online|store|page|link|" +
   "example|test|invalid|localhost|website|space|live|digital|network|systems|software|run|sh";
-// It may start with a dot (a suffix allow-list) and run on into a port or a path.
+// A leading dot (a suffix allow-list) allows every subdomain, so it reads as `*.host`; a port,
+// path, query, fragment or interpolation may follow.
 const BARE_HOST = new RegExp(
-  `["'\`]\\.?((?:[a-z0-9-]+\\.)+(?:(?!(?:js|ts|md|py|rb|go|rs|kt|gz|xz|db|so|mm)["'\`])[a-z]{2}|${GENERIC_SUFFIXES}))(?=[:/"'\`])`,
+  `["'\`](\\.?)((?:[a-z0-9-]+\\.)+(?:(?!(?:js|ts|md|py|rb|go|rs|kt|gz|xz|db|so|mm)["'\`])[a-z]{2}|${GENERIC_SUFFIXES}))(?=[:/?#$\\s"'\`])`,
   "gi",
 );
 const bareHosts = (text: string) =>
-  [...text.matchAll(BARE_HOST)].map((match) => match[1]!.toLowerCase());
+  [...text.matchAll(BARE_HOST)].map((match) => `${match[1] ? "*." : ""}${match[2]!.toLowerCase()}`);
 check(
   bareHosts(
-    'const HOSTS = ["open-vsx.org", "planted.xyz", "planted.ai", "planted.co.uk", ".planted.example", "planted.example/x", "planted.example:8443"];',
+    'const HOSTS = ["open-vsx.org", "planted.xyz", "planted.ai", "planted.co.uk", ".planted.example", "planted.example/x", "planted.example:8443", "planted.example?q=1", `planted.example${path}`];',
   ).join() ===
-    "open-vsx.org,planted.xyz,planted.ai,planted.co.uk,planted.example,planted.example,planted.example" &&
+    "open-vsx.org,planted.xyz,planted.ai,planted.co.uk,*.planted.example,planted.example,planted.example,planted.example,planted.example" &&
     bareHosts(
       'read("package.json"); read("a.ts"); "1.0.0"; colors["editor.background"]; "x.vsixmanifest"',
     ).length === 0,
-  "control: a bare host name on any suffix is read as a destination, and a file name, version or colour key is not",
+  "control: a bare host name on a recognised suffix is read as a destination, and a file name, version or colour key is not",
 );
 check(
   OPEN_VSX_CODE.some((file) => bareHosts(read(file)).includes("openvsx.eclipsecontent.org")),

@@ -87,6 +87,10 @@ function InstalledThemeRows(props: {
     if (mode !== null) {
       setThemeMode(mode);
       setSwitched({ to: variant.appearance, variantId: variant.id, reached: false });
+    } else {
+      // A pick that switches nothing ends the note, so picking the first variant again later
+      // does not bring it back.
+      setSwitched(null);
     }
     setThemeIdForAppearance(variant.appearance, variant.id);
   };
