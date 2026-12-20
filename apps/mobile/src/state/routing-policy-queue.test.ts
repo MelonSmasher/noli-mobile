@@ -38,6 +38,8 @@ function machine(
     readonly answer?: (policy: RoutingPolicy) => "taken" | "refused" | "unknown";
     readonly lagging?: boolean;
     readonly compares?: boolean;
+    /** A newer machine: its policy has a field this build cannot read, so every write is refused. */
+    readonly newer?: boolean;
   } = {},
 ) {
   let stored: RoutingPolicy | undefined = initial;
@@ -49,6 +51,7 @@ function machine(
   let dropped = 0;
   let unconfirmed = 0;
   let changed = 0;
+  let newer = 0;
   let pending = 0;
   const sent: RoutingPolicy[] = [];
   /** What each write was built on, as the machine showed it. */
@@ -86,17 +89,20 @@ function machine(
       pending = count;
     },
   });
+  let onSend: (() => void) | undefined;
   const send = async (policy: RoutingPolicy, base: RoutingPolicy) => {
     sent.push(policy);
     basedOn.push(base);
+    onSend?.();
     for (const wait of sends.splice(0)) {
       if (sent.length >= wait.count) wait.resolve();
       else sends.push(wait);
     }
     if (
-      options.compares === true &&
-      stored !== undefined &&
-      routingPolicyKey(base) !== routingPolicyKey(stored)
+      options.newer === true ||
+      (options.compares === true &&
+        stored !== undefined &&
+        routingPolicyKey(base) !== routingPolicyKey(stored))
     ) {
       return { _tag: "changed" as const };
     }
@@ -115,6 +121,7 @@ function machine(
         unconfirmed: () => (unconfirmed += 1),
         dropped: () => (dropped += 1),
         changed: () => (changed += 1),
+        newer: () => (newer += 1),
       }),
     sent,
     basedOn,
@@ -123,6 +130,7 @@ function machine(
     dropped: () => dropped,
     unconfirmed: () => unconfirmed,
     changed: () => changed,
+    newer: () => newer,
     /** The machine sends the settings it stores. */
     echo: () => show(stored),
     /** Another device's write, which the machine sends at once. */
@@ -135,6 +143,10 @@ function machine(
       stored = policy;
     },
     reconnect: deliver,
+    /** Runs as each write is sent, while it is in flight. */
+    onSend: (hook: () => void) => {
+      onSend = hook;
+    },
     /** How many watches for a fresh account of the settings are open. */
     watching: () => deliveryWatchers.size,
     /** Once the queue waits for the machine to show a write, ends that wait unanswered. */
@@ -253,7 +265,8 @@ describe("routing policy writes", () => {
     await m.settled();
     expect(m.sent).toHaveLength(1);
     expect(m.changed()).toBe(2);
-    expect(m.watching()).toBe(1);
+    // The hold's watch, and the refused policy's until fresh settings show another.
+    expect(m.watching()).toBe(2);
     // Once the machine sends its settings, edits build on them and are taken.
     m.echo();
     expect(m.watching()).toBe(0);
@@ -278,6 +291,122 @@ describe("routing policy writes", () => {
     expect(m.changed()).toBe(1);
     expect(m.watching()).toBe(0);
     expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
+  it("say a machine is newer once it refuses again what fresh settings showed unchanged", async () => {
+    const m = machine({ newer: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    // Once: taken as this device's copy being behind.
+    expect(m.changed()).toBe(1);
+    expect(m.newer()).toBe(0);
+    // Fresh settings, the same policy, and refused again: the machine runs a newer Noli.
+    m.reconnect();
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.newer()).toBe(1);
+    expect(m.changed()).toBe(1);
+    expect(m.sent).toHaveLength(2);
+    // Held: a later burst sends nothing, and is said once.
+    m.write(setAuto("on"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.sent).toHaveLength(2);
+    expect(m.newer()).toBe(2);
+    // The hold's watch, and the refused policy's, which the machine still shows.
+    expect(m.watching()).toBe(2);
+    expect(m.pending()).toBe(0);
+  });
+
+  it("count no refusal as a newer machine's once the machine shows another policy", async () => {
+    const m = machine({ compares: true });
+    const elsewhere = withAuto(initial, "suggest");
+    m.unseen(elsewhere);
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    expect(m.changed()).toBe(1);
+    // Fresh settings show another device's policy, and back again; then refused once more on it.
+    m.echo();
+    m.elsewhere(initial);
+    m.unseen(withAuto(initial, "on"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.newer()).toBe(0);
+    expect(m.changed()).toBe(2);
+  });
+
+  it("count no refusal as a newer machine's when fresh settings came while it was in flight", async () => {
+    let refusals = 0;
+    const m = machine({
+      answer: () => "taken",
+      compares: true,
+    });
+    const elsewhere = withAuto(initial, "suggest");
+    // Each send is refused as changed while an unrelated delivery comes in flight.
+    m.unseen(elsewhere);
+    m.onSend(() => {
+      refusals += 1;
+      m.reconnect();
+    });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(refusals).toBe(2);
+    expect(m.newer()).toBe(0);
+    expect(m.changed()).toBe(2);
+  });
+
+  it("count no refusal as a newer machine's when another policy shows while it is refused", async () => {
+    const m = machine({ compares: true });
+    m.unseen(withAuto(initial, "suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    // Fresh settings, the same policy shown; then, as the next write is out, another device's.
+    m.reconnect();
+    m.onSend(() => m.elsewhere(withAuto(initial, "on")));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.newer()).toBe(0);
+    expect(m.changed()).toBe(2);
+  });
+
+  it("forget a refusal once the machine shows another policy, however briefly", async () => {
+    const m = machine({ compares: true });
+    m.unseen(withAuto(initial, "suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    // Fresh settings, still the same policy; then another device's, and back, before any write.
+    m.unseen(initial);
+    m.reconnect();
+    m.elsewhere(withAuto(initial, "on"));
+    m.elsewhere(initial);
+    m.unseen(withAuto(initial, "suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.newer()).toBe(0);
+    expect(m.changed()).toBe(2);
+  });
+
+  it("forget a refusal once a write is taken", async () => {
+    const m = machine({ compares: true });
+    m.unseen(withAuto(initial, "suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    // Fresh settings showing the same policy (a reconnect), and the machine back on it meanwhile:
+    // the next write is taken.
+    m.unseen(initial);
+    m.reconnect();
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    expect(m.sent).toHaveLength(2);
+    // Another device puts the first policy back, then changes it unseen: refused once, as changed.
+    m.elsewhere(initial);
+    m.unseen(withAuto(initial, "on"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.changed()).toBe(2);
+    expect(m.newer()).toBe(0);
   });
 
   it("refuse, and say so, edits after a write the machine never shows, until it connects again", async () => {

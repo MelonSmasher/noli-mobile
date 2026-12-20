@@ -5863,6 +5863,8 @@
   "0bb45e49433354bd": "That message already started, so the edit was discarded.",
   "19c00dc24df5e198": "Routing changed meanwhile",
   "1e34f8cad33634cd": "This machine's routing settings changed since this device read them, so your change was not saved. Check them and change them again.",
+  "227429c1ed6776c2": "Update this app to change routing",
+  "2c986675ebc883bb": "This machine runs a newer Noli. Update the app to change routing here.",
   "719d5105db9c7521": "Routing change not confirmed",
   "460e61b4e53bfb0d": "This machine has not confirmed the change yet. Check the routing settings before changing them again.",
   "2766377be360c044": "Could not save settings",
