@@ -181,6 +181,9 @@ function CameraStage(props: {
               onPress={() => void Linking.openSettings()}
             />
           ) : null}
+          {failed ? (
+            <Button tone="primary" label={gt`Scan again`} onPress={() => setFailed(false)} />
+          ) : null}
           <Button tone="secondary" label={gt`Back to the list`} onPress={props.onClose} />
         </View>
       </View>

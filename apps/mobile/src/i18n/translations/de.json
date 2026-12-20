@@ -7600,9 +7600,9 @@
   "9fa06d30167925ae": "Kamerasucher. Richte ihn auf den Kopplungscode auf dem Bildschirm des Rechners; er wird automatisch gelesen.",
   "4e8cd5d0917d4178": "dieses Gerät",
   "1cc56541697daee4": ["Mit ", ["machine"], " gekoppelt."],
-  "3ba4dacdb43c1296": [
+  "160c08e77439bdaa": [
     ["machine"],
-    " ist nicht mehr mit diesem Gerät gekoppelt. Wähle es aus der Liste, sobald es online ist."
+    " ist nicht mehr mit diesem Gerät gekoppelt. Es wird erneut gekoppelt, sobald es online ist."
   ],
   "9107195b8b301a1c": ["Warte, bis ", ["machine"], " online ist."],
   "6b1ca150ad07a73c": [["machine"], " wird erneut gekoppelt…"],

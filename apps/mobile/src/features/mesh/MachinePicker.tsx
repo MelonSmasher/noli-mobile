@@ -38,12 +38,13 @@ export function MachinePicker(props: {
   const discover = () =>
     void commands.run("discover", () => NoliMesh.discover()).then((ok) => ok && setSearched(true));
   const lookOnce = useEffectEvent(() => {
-    if (props.lookFirst !== false) discover();
+    if (!searched) discover();
   });
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once when the list opens
+  const lookFirst = props.lookFirst !== false;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet when the list opens, or once a Pair again it waited on is no longer about to start
   useEffect(() => {
-    lookOnce();
-  }, []);
+    if (lookFirst) lookOnce();
+  }, [lookFirst]);
 
   const presence = (online: boolean | null) =>
     online === true

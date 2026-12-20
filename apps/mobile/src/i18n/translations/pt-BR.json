@@ -7553,9 +7553,9 @@
   "9fa06d30167925ae": "Visor da câmera. Aponte para o código de pareamento na tela da máquina; ele é lido automaticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Pareado com ", ["machine"], "."],
-  "3ba4dacdb43c1296": [
+  "160c08e77439bdaa": [
     ["machine"],
-    " não está mais pareada com este dispositivo. Escolha-a na lista quando estiver online."
+    " não está mais pareada com este dispositivo. Ela será pareada novamente quando estiver online."
   ],
   "9107195b8b301a1c": ["Aguardando ", ["machine"], " ficar online."],
   "6b1ca150ad07a73c": ["Pareando ", ["machine"], " novamente…"],

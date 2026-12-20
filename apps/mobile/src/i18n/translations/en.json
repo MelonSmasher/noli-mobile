@@ -7427,9 +7427,9 @@
   "9fa06d30167925ae": "Camera viewfinder. Point it at the pairing code on the machine's screen; it is read automatically.",
   "4e8cd5d0917d4178": "this device",
   "1cc56541697daee4": ["Paired with ", ["machine"], "."],
-  "3ba4dacdb43c1296": [
+  "160c08e77439bdaa": [
     ["machine"],
-    " isn't paired with this device any more. Pick it from the list once it's online."
+    " isn't paired with this device any more. It's paired again once it's online."
   ],
   "9107195b8b301a1c": ["Waiting for ", ["machine"], " to come online."],
   "6b1ca150ad07a73c": ["Pairing ", ["machine"], " again…"],

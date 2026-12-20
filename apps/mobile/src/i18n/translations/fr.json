@@ -7575,9 +7575,9 @@
   "9fa06d30167925ae": "Viseur de l’appareil photo. Pointez-le vers le code d’appairage affiché sur l’écran de la machine ; il est lu automatiquement.",
   "4e8cd5d0917d4178": "cet appareil",
   "1cc56541697daee4": ["Appairé avec ", ["machine"], "."],
-  "3ba4dacdb43c1296": [
+  "160c08e77439bdaa": [
     ["machine"],
-    " n'est plus associée à cet appareil. Choisissez-la dans la liste dès qu'elle est en ligne."
+    " n'est plus associée à cet appareil. Elle sera associée à nouveau dès qu'elle sera en ligne."
   ],
   "9107195b8b301a1c": ["En attente que ", ["machine"], " soit en ligne."],
   "6b1ca150ad07a73c": ["Nouvel appairage de ", ["machine"], "…"],

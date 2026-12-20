@@ -7500,9 +7500,9 @@
   "9fa06d30167925ae": "Kamerasökare. Rikta den mot parkopplingskoden på datorns skärm; den läses av automatiskt.",
   "4e8cd5d0917d4178": "den här enheten",
   "1cc56541697daee4": ["Parkopplad med ", ["machine"], "."],
-  "3ba4dacdb43c1296": [
+  "160c08e77439bdaa": [
     ["machine"],
-    " är inte längre parkopplad med den här enheten. Välj den i listan när den är online."
+    " är inte längre parkopplad med den här enheten. Den parkopplas igen när den är online."
   ],
   "9107195b8b301a1c": ["Väntar på att ", ["machine"], " ska bli online."],
   "6b1ca150ad07a73c": ["Parkopplar ", ["machine"], " igen…"],

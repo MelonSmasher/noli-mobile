@@ -321,7 +321,7 @@ function PairAgainNotice(props: {
     return (
       <Text textRole="body" className="text-foreground-muted">
         {server === undefined
-          ? gt`${{ machine }} isn't paired with this device any more. Pick it from the list once it's online.`
+          ? gt`${{ machine }} isn't paired with this device any more. It's paired again once it's online.`
           : gt`Waiting for ${{ machine }} to come online.`}
       </Text>
     );
