@@ -58,6 +58,7 @@ describe("unsent counts", () => {
     expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 8, outbox: 5 });
     // An environment named twice is counted once.
     expect(countUnsent(sources, [studio, studio])).toEqual({ drafts: 5, outbox: 3 });
+    expect(countUnsent(sources, [laptop, laptop])).toEqual({ drafts: 3, outbox: 2 });
   });
 
   it("counts nothing for no environment, or one with nothing unsent", () => {

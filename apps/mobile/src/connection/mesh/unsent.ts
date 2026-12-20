@@ -69,7 +69,8 @@ export function countUnsent(
 async function reviewDraftCounts(
   environmentIds: ReadonlyArray<EnvironmentId>,
 ): Promise<ReadonlyMap<EnvironmentId, number>> {
-  // Loaded when used, as the cleanup loads it: the review drafts' module reaches the connection runtime.
+  // Loaded when used, as the cleanup loads it: the review drafts' module reaches the connection
+  // runtime.
   const { countPullRequestReviewDraftsEnvironment } =
     await import("../../features/pull-requests/usePullRequestReviewDraft");
   return new Map(
@@ -105,7 +106,12 @@ export async function readUnsentCounts(
         triage,
         issueComments: (environmentId) =>
           countIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
-        reviewDrafts: (environmentId) => reviews.get(environmentId) ?? 0,
+        reviewDrafts: (environmentId) => {
+          const count = reviews.get(environmentId);
+          // Never read as none: an environment not counted makes the whole count unknown.
+          if (count === undefined) throw new Error("Review drafts were not counted.");
+          return count;
+        },
       },
       ids,
     );

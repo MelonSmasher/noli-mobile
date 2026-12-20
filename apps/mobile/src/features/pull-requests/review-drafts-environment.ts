@@ -11,7 +11,7 @@ export function reviewDraftEnvironment(key: string): string | undefined {
 }
 
 /** A summary, a comment or an inline comment: something the review would send. */
-export const reviewDraftHasContent = (draft: ReviewDraft): boolean =>
+const reviewDraftHasContent = (draft: ReviewDraft): boolean =>
   draft.summary.trim().length > 0 || draft.comment.trim().length > 0 || draft.comments.length > 0;
 
 /** The environment's review drafts with something to send: what removing it deletes unsent. */
