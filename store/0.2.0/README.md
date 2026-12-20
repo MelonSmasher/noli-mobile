@@ -15,7 +15,7 @@ This folder sits outside `docs/` on purpose: `docs/` is the published GitHub Pag
 | `ios-6.9/`       | iPhone 17 Pro Max simulator     | 1320 × 2868 | App Store, 6.9" iPhone                                 |
 | `ios-6.5/`       | iPhone 11 Pro Max simulator     | 1242 × 2688 | App Store, 6.5" iPhone                                 |
 | `ipad-13/`       | iPad Pro 13-inch (M5) simulator | 2064 × 2752 | App Store, 13" iPad (required: 0.2 keeps iPad support) |
-| `android-phone/` | Pixel emulator, Android 16      | 1080 × 2160 | Google Play, phone                                     |
+| `android-phone/` | Pixel emulator, Android 16      | 1080 × 2160 | Google Play, phone (pairing is 1080 × 2140)            |
 
 Each folder has the same six screens, numbered in the order to upload them:
 
@@ -39,17 +39,18 @@ All of them use the dark appearance and the default Evergruv theme.
   - one machine, "studio", with the projects harbor, field-notes and tidepool;
   - nine threads, one of them working and one waiting on an approval;
   - two more machines, "build-box" and "laptop", to pair with;
-  - the phone is named "iPhone" or "Pixel".
+  - the phone is named "iPhone", "iPad" or "Pixel";
+  - the ids on screen are made up: the pairing request id `a7f3c9e2` and the phone's id, which shows dimmed behind the iPad's pairing sheet.
 
   The patch stands in for the machine's connection and for the Noli Mesh node, so no real machine, tailnet, hostname, path, person or account appears.
 
-- **Status bars.** On iOS, `simctl status_bar` override: full Wi-Fi, full battery, the time of capture. Android's status bar was set the same way in SystemUI demo mode, then cropped off (see below).
+- **Status bars.** Full Wi-Fi, full battery and the time of capture: `simctl status_bar` on iOS, SystemUI demo mode on Android.
 - **Radio.** The player is shown stopped. While a station plays, it names the artist of the track playing, a real person.
 - **Image files.** 24-bit PNGs, with no alpha channel and no text or EXIF metadata. Both stores refuse alpha.
-- **Android's crop.** Google Play allows a long side of at most twice the short side. The emulator's 1080 × 2400 is 2.2 : 1, so the status bar (top 130 px) and the strip below the tab bar (bottom 110 px) were cropped off, leaving 1080 × 2160.
+- **Android's 2 : 1.** Google Play allows a long side of at most twice the short side, and the emulator's 1080 × 2400 is 2.2 : 1. So the screens were taken with the display set to 1080 × 2160 (`wm size`), uncropped. Pairing is the exception: at 2 : 1 the floating "New thread" button covers its Cancel pairing button (an app bug, #166). So pairing was taken at full height and cropped just above the tab bar, at 1080 × 2140.
 
 ## Before uploading
 
 - The 6.9" set is the one App Store Connect scales down for smaller iPhones. The 6.5" set is here because it was asked for.
-- The iPad set shows the split view the app uses on iPad: the thread list beside the open thread.
+- The iPad set shows the split view the app uses on iPad: the thread list beside the open thread. iPadOS draws its window-resize grip in the bottom-right corner.
 - Optional extras not made here: App Store app previews (video), a Play feature graphic (1024 × 500), and tablet screenshots for Play.
