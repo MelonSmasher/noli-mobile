@@ -214,20 +214,18 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
 }
 
 /**
- * Whether a key that failed to load will not load again (issue #76), so a reset erases only what is
- * already unreadable: the Keystore refusing the key (`getKey`'s UnrecoverableKeyException) with no
- * transient or authentication code. Anything else, unknown failures and file errors included, may
- * pass, and a reset is refused.
+ * Whether a key that failed to load will not load again (issue #76, Android 8–12), so a reset erases
+ * only what is already unreadable: below API 33, getKey's UnrecoverableKeyException with no file
+ * error. From API 33 the Keystore's code says when a key is gone (MISSING, replaced by `prepare`),
+ * so no other failure is taken as permanent.
  */
-internal fun keyNeverLoads(error: Throwable): Boolean {
+internal fun keyNeverLoads(
+    error: Throwable,
+    sdk: Int,
+): Boolean {
+    if (sdk >= Build.VERSION_CODES.TIRAMISU) return false
     val chain = generateSequence(error) { it.cause }.toList()
-    if (chain.none { it is UnrecoverableKeyException } || chain.any { it is IOException }) return false
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        chain.firstNotNullOfOrNull { it as? AndroidKeyStoreException }?.let {
-            return !it.isTransientFailure && !it.requiresUserAuthentication()
-        }
-    }
-    return true
+    return chain.any { it is UnrecoverableKeyException } && chain.none { it is IOException }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

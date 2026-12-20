@@ -75,7 +75,8 @@ class CacheVaultTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         directory = File(context.cacheDir, "noli-vault-tests-${UUID.randomUUID()}").apply { mkdirs() }
         store = MemoryKeyStore()
-        vault = CacheVault(store)
+        // Issue #76's Android 8–12: a reset is possible there, never from API 33.
+        vault = CacheVault(store, sdk = android.os.Build.VERSION_CODES.S_V2)
     }
 
     @After
@@ -181,6 +182,18 @@ class CacheVaultTest {
         vault.reset(directory, "noli-cache.db", "attachments")
         assertTrue(!database.exists())
         assertEquals(0, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun resetErasesNothingFromApi33() {
+        seed()
+        val keys = store.stored
+        store.loadFailing = true
+        val api33 = CacheVault(store, sdk = android.os.Build.VERSION_CODES.TIRAMISU)
+        assertThrows<CacheVault.KeyLoads> { api33.reset(directory, "noli-cache.db", "attachments") }
+        assertTrue(keys.contentEquals(store.stored))
+        assertTrue(database.exists())
+        assertEquals(1, attachments.listFiles()!!.size)
     }
 
     @Test

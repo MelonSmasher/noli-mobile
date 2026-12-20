@@ -16,12 +16,10 @@ export function stuckScreenState(
     case null:
       return { offersReset: resettable, note: null };
     case "declined":
-      // The vault's key still loads (or storage opened meanwhile, and the app replaces this screen).
+      // The vault refused (the key may load later), or storage opened and the app replaces this.
       return {
         offersReset: false,
-        note: resolve(
-          msg("Noli can still read its data, so nothing was erased. Close Noli and open it again."),
-        ),
+        note: resolve(msg("Noli couldn’t reset its data. Close Noli and open it again.")),
       };
     case "failed":
       return {

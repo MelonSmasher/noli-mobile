@@ -112,10 +112,16 @@ export function bootStorage(): Promise<void> {
 /**
  * Whether storage stays closed because the vault could not use its key, so a reset erases only
  * what that key already made unreadable. A lock, a failed migration or the 0.1.x wipe isn't that.
- * Android only: iOS has no Keychain failure known to be permanent (modules/noli-vault).
+ * Android 8–12 only (issue #76): elsewhere no keystore failure is known to be permanent, and the
+ * vault refuses the reset (modules/noli-vault).
  */
 export function canResetLocalData(): boolean {
-  return Platform.OS === "android" && localData.allowed();
+  return resetSupported() && localData.allowed();
+}
+
+/** API 33 is Android 13, where the Keystore's codes tell a gone key apart. */
+function resetSupported(): boolean {
+  return Platform.OS === "android" && Number(Platform.Version) < 33;
 }
 
 /**
@@ -129,7 +135,7 @@ export function resetLocalData(): Promise<LocalDataReset> {
     resetCache: async () => {
       const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
       const vault = noliVault();
-      if (Platform.OS !== "android" || vault.resetCache === undefined) return false;
+      if (!resetSupported() || vault.resetCache === undefined) return false;
       try {
         await vault.resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
         return true;

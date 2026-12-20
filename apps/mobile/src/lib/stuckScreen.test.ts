@@ -24,7 +24,7 @@ describe("the screen shown when storage stays closed", () => {
     expect(stuckScreenState("failed", false).offersReset).toBe(false);
     expect(stuckScreenState("declined", true)).toEqual({
       offersReset: false,
-      note: "Noli can still read its data, so nothing was erased. Close Noli and open it again.",
+      note: "Noli couldn’t reset its data. Close Noli and open it again.",
     });
   });
 

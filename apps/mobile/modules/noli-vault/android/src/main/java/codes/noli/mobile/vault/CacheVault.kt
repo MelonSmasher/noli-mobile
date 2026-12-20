@@ -21,6 +21,8 @@ import java.io.IOException
  */
 class CacheVault(
     private val keyStore: VaultKeyStore,
+    /** The device's API level, for [keyNeverLoads]; tests pick one. */
+    private val sdk: Int = android.os.Build.VERSION.SDK_INT,
 ) {
     enum class Discard(
         val wire: String,
@@ -157,7 +159,7 @@ class CacheVault(
             keys?.fill(0)
             keys != null
         } catch (error: VaultKeyException) {
-            error.locked || !keyNeverLoads(error)
+            error.locked || !keyNeverLoads(error, sdk)
         }
 
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
