@@ -21,7 +21,6 @@ const KEPT_WORDS = new Set([
   "codex",
   "claude",
   "openai",
-  "open",
   "vsx",
   "mcp",
   "url",
@@ -38,6 +37,8 @@ const KEPT_WORDS = new Set([
   "android",
   "bluetooth",
   "meslolgs",
+  "nf",
+  "prewalk",
   "linear",
   "jira",
   "git",
@@ -72,7 +73,11 @@ type Message = string | ReadonlyArray<unknown> | { readonly [key: string]: unkno
 
 /** The message's own words: its text, without variables, numbers and punctuation. */
 function words(message: unknown): string[] {
-  if (typeof message === "string") return message.toLowerCase().match(/\p{L}{2,}/gu) ?? [];
+  if (typeof message === "string") {
+    // Names of more than one word, whose parts can be ordinary words elsewhere ("Open").
+    const text = message.toLowerCase().replaceAll("open vsx", " ");
+    return text.match(/\p{L}{2,}/gu) ?? [];
+  }
   if (Array.isArray(message)) {
     // A variable is `["name"]` or `["name", "plural" | "select", branches]`: only its branches count.
     if (
@@ -109,6 +114,16 @@ const PLANTED: ReadonlyArray<readonly [Message, unknown, boolean]> = [
     [["count", "plural", { one: [["count"], " draft"], other: [["count"], " drafts"] }]],
     true,
   ],
+  [
+    [["state", "select", { open: "open", other: "closed" }]],
+    [["state", "select", { open: "open", other: "closed" }]],
+    true,
+  ],
+  [["Version ", { i: 1, v: "v" }], ["Version ", { i: 1, v: "v" }], true],
+  [[{ i: 1, v: "v" }, " MB"], [{ i: 1, v: "v" }, " MB"], false],
+  ["Open", "Open", true],
+  ["Open VSX", "Open VSX", false],
+  ["MesloLGS NF", "MesloLGS NF", false],
 ];
 
 let selfCheckFailed = false;
