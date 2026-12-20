@@ -231,7 +231,7 @@ function PreviewPane(props: { readonly compact?: boolean }) {
 
 function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds: MobileThemeIds }) {
   const { themeVariablesByAppearance } = useAppearancePreferences();
-  if (props.mode === "system") {
+  if (props.mode === "system" || props.mode === "day-night") {
     return (
       <View className="h-24 w-14 self-center rounded-xl border-[1.5px] border-border bg-drawer p-[3px]">
         <View className="flex-1 flex-row overflow-hidden rounded-xl">

@@ -80,7 +80,12 @@ export function createMobileThemeRuntimeOperations(
     }
   }
 
-  if (previous === null || previous.themeMode !== next.themeMode) {
+  // Day and night changes the forced scheme at sunrise and sunset, within one mode.
+  if (
+    previous === null ||
+    previous.themeMode !== next.themeMode ||
+    (next.themeMode === "day-night" && previous.themeAppearance !== next.themeAppearance)
+  ) {
     operations.push({
       kind: "set-appearance-mode",
       appearance: next.themeAppearance,

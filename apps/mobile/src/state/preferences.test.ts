@@ -66,6 +66,17 @@ describe("stored mobile preferences", () => {
     // A fresh install or the wipe stores nothing, so the first run reads as not done.
     expect(MobilePreferences.sanitizePreferences({}).firstRunCompleted).toBeUndefined();
   });
+
+  it("keep every appearance mode, Day and night included, and drop an unknown one", () => {
+    for (const themeMode of ["system", "light", "dark", "day-night"] as const) {
+      expect(MobilePreferences.sanitizePreferences({ themeMode })).toEqual({ themeMode });
+    }
+    expect(
+      MobilePreferences.sanitizePreferences({
+        themeMode: "dusk",
+      } as unknown as MobilePreferences.Preferences),
+    ).toEqual({});
+  });
 });
 
 describe("mobile preferences state", () => {
