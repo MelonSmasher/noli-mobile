@@ -466,6 +466,8 @@ export interface ThreadFeedProps {
   readonly pendingHandoff?: HandoffEndpoints | null;
   /** Thread states that close the feed: background work, then snooze or settle. */
   readonly statusLines?: ReadonlyArray<ThreadStatusLineModel>;
+  /** The thread's Docker line, which watches its own lane; shown before `statusLines`. */
+  readonly dockerStatusLine?: ReactNode;
   readonly footer?: ReactNode;
   readonly contentPresentation: ThreadContentPresentation;
   readonly latestRun: ThreadFeedLatestRun | null;
@@ -5157,6 +5159,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }
             ListFooterComponent={
               props.pendingHandoff ||
+              props.dockerStatusLine ||
               props.statusLines?.length ||
               gapSeamsByRow.has(null) ||
               props.footer ? (
@@ -5171,8 +5174,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                       label={gt`Context handoff pending`}
                     />
                   ) : null}
+                  {props.dockerStatusLine}
                   {props.statusLines?.map((line) => (
-                    <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
+                    <ThreadStatusLine key={line.key} line={line} />
                   ))}
                   {props.footer}
                 </>

@@ -202,6 +202,7 @@ import { PendingApprovalCard } from "./PendingApprovalCard";
 import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
+import { ThreadDockerStatusLine } from "./ThreadDockerStatusLine";
 import { PrewalkSuggestionCard } from "./PrewalkSuggestionCard";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
@@ -481,6 +482,9 @@ function ThreadDetailBody(
   const openInspector = useOpenThreadInspector();
   const { session: voiceInputSession } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
+  // A Docker machine's thread gets a Docker line when nothing else runs in the background.
+  const servesDocker =
+    !props.draftMode && props.serverConfig?.environment.capabilities.docker === true;
   const deviceSupportEnabled =
     !props.draftMode && props.serverConfig?.settings.enableDeviceSupport === true;
   const devicePreviewCount = useThreadDevicePreviewCount({
@@ -1703,6 +1707,19 @@ function ThreadDetailBody(
                     feed={props.selectedThreadFeed}
                     pendingHandoff={props.pendingHandoff}
                     statusLines={statusLines}
+                    dockerStatusLine={
+                      servesDocker &&
+                      backgroundLine === null &&
+                      contentPresentationKind === "ready" ? (
+                        <ThreadDockerStatusLine
+                          environmentId={props.environmentId}
+                          threadId={props.selectedThread.id}
+                          projectId={props.selectedThread.projectId}
+                          detailRef={props.selectedThreadDetailRef}
+                          latestRunId={props.selectedThread.latestRun?.runId ?? null}
+                        />
+                      ) : null
+                    }
                     footer={
                       props.missingWorkspace ? (
                         <MissingWorkspaceCard
