@@ -20,7 +20,11 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { duckRadioWhileReading, yieldRadioToOtherAudio } from "../radio/duck-signal";
+import {
+  duckRadioWhileReading,
+  setReadAloudTakesFocus,
+  yieldRadioToOtherAudio,
+} from "../radio/duck-signal";
 import {
   disposeOnFoundationReplace,
   type FoundationHotModule,
@@ -127,6 +131,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   return {
     play: async () => {
       if (pauseInBackground(settings)) return;
+      // The system voice takes no audio focus: the held radio watches for another app's instead.
+      setReadAloudTakesFocus(false);
       if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
     },
     pause: () => session.pause(),
@@ -277,6 +283,8 @@ export const readAloudController = createReadAloudController(
     return {
       play: async () => {
         if (pauseInBackground(settings)) return;
+        // This player takes focus: its own pause tells the radio when another app's audio took over.
+        setReadAloudTakesFocus(true);
         if (settings.backgroundPlayback)
           player.setActiveForLockScreen(true, { title: "Noli", artist: "Read aloud" });
         if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
@@ -287,6 +295,8 @@ export const readAloudController = createReadAloudController(
         stopWatching();
         session.stop();
         disposeAudioPlayer(player);
+        // Nothing of Noli's holds focus until the next part's player plays: the held radio watches.
+        setReadAloudTakesFocus(false);
         done();
       },
       finished,

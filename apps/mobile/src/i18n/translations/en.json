@@ -7513,6 +7513,7 @@
     " reports the same environment and can use what this device keeps of it, if it is the same machine."
   ],
   "242c9674c9ed0b2a": "This machine no longer accepts this device.",
+  "0a1d6f122320c25d": "This machine runs an older Noli. Update Noli on it to use it here.",
   "4526dfaf9af1970d": "Waiting while this device deletes what it kept for this environment.",
   "90a6105d25eefdc6": [
     "Waiting: it reports the same environment as ",

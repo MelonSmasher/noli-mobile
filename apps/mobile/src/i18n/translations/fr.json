@@ -7665,6 +7665,7 @@
     " signale le même environnement et peut utiliser ce que cet appareil conserve d’elle, s’il s’agit de la même machine."
   ],
   "242c9674c9ed0b2a": "Cette machine n’accepte plus cet appareil.",
+  "0a1d6f122320c25d": "Cette machine utilise une ancienne version de Noli. Mettez Noli à jour sur celle-ci pour l’utiliser ici.",
   "4526dfaf9af1970d": "En attente pendant que cet appareil supprime ce qu’il conservait pour cet environnement.",
   "90a6105d25eefdc6": [
     "En attente : elle signale le même environnement que ",

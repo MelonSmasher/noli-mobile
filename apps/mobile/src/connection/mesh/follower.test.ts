@@ -59,6 +59,8 @@ interface Fake {
   descriptor: (instanceId: string) => Promise<ExchangeAnswer>;
   forget: (instanceId: string) => Promise<void>;
   pairConfirm: (requestId: string) => Promise<void>;
+  /** Settles once the confirmed pairing is stored; at once unless a test holds it. */
+  pairingSettled?: (requestId: string) => Promise<void>;
   setForwarding: (instanceId: string, forwarding: boolean) => Promise<unknown>;
   ports: Map<string, number>;
   /** How many reads of the stored machines fail first (a locked phone). */
@@ -165,6 +167,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push(`confirm ${requestId}`);
       return fake.pairConfirm(requestId);
     },
+    pairingSettled: (requestId) => fake.pairingSettled?.(requestId) ?? Promise.resolve(),
     onPairedMachines: (listener, onClosed) => {
       pairedListener = listener;
       closedListener = onClosed;
@@ -2360,6 +2363,30 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect("keeps a machine held while another command still holds it", () => {
+    const save = heldSave();
+    return run(fake({ beforeSave: save.beforeSave }), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        // Switching it off holds it, and waits in its save.
+        const switching = yield* follower.setEnabled(envA, false).pipe(Effect.forkChild);
+        yield* Effect.promise(() => save.started);
+        const sessions = driver.calls.filter((call) => call === "session a").length;
+        // A hand-over holds it too, and lets go at once: not a claim that stands.
+        const failed = yield* follower
+          .handOver({ instanceId: B, holderInstanceId: A, environmentId: envA })
+          .pipe(Effect.flip);
+        expect(failed).toMatchObject({ _tag: "MeshHandOverError", reason: "not_waiting" });
+        for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+        // Still held by the switch: its loop did not start again mid-command.
+        expect(driver.calls.filter((call) => call === "session a")).toHaveLength(sessions);
+        save.release();
+        yield* Fiber.join(switching);
+        expect(driver.calls.filter((call) => call === "session a")).toHaveLength(sessions);
+      }),
+    );
+  });
+
   it.effect("keeps following a machine that moved while it was being switched off", () => {
     let descriptorsRead = 0;
     const save = heldSave();
@@ -3888,6 +3915,76 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.effect(
+    "lists a machine on a Noli older than 0.2 as such, stops asking it, and asks on Retry",
+    () => {
+      let older = true;
+      let reads = 0;
+      return run(
+        fake({
+          ports: new Map([[B, 50_002]]),
+          descriptor: async () => {
+            reads += 1;
+            return older ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+          },
+        }),
+        { machines: [], retired: [] },
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+            const listed = yield* pendingWhen(follower, (all) => all.has(B));
+            expect(listed.get(B)).toEqual({ instanceId: B, name: "laptop", reason: "older" });
+            // Settled: no timer asks again, however long it waits.
+            const asked = reads;
+            yield* TestClock.adjust("10 minutes");
+            expect(reads).toBe(asked);
+            // Updated, then Retry: learned and followed.
+            older = false;
+            yield* follower.retryMachine(B);
+            yield* until(changes, `resume ${envB}`);
+            yield* pendingWhen(follower, (all) => !all.has(B));
+          }),
+      );
+    },
+  );
+
+  it.effect(
+    "does not ask a machine on an older Noli again when another machine is forgotten",
+    () => {
+      let readsOfB = 0;
+      return run(
+        fake({
+          ports: new Map([
+            [A, 50_001],
+            [B, 50_002],
+          ]),
+          descriptor: async (instanceId) => {
+            if (instanceId === A) return descriptor(envA, "Studio");
+            readsOfB += 1;
+            return { status: 404, body: "" };
+          },
+        }),
+        stored(),
+        ({ follower, driver, changes }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            yield* Effect.promise(() => driver.pairedReady);
+            driver.emitPaired([
+              { instanceId: A, name: "studio" },
+              { instanceId: B, name: "laptop" },
+            ]);
+            yield* pendingWhen(follower, (all) => all.get(B)?.reason === "older");
+            const asked = readsOfB;
+            // A Forget lets go of claims machines waited on; an older Noli waits on none.
+            yield* follower.forget(envA);
+            yield* TestClock.adjust("1 minute");
+            expect(readsOfB).toBe(asked);
+          }),
+      );
+    },
+  );
+
   /** What a hand-over's registry cleared: a hand-over keeps the data, so nothing. */
   const handedCleaned = new Set<EnvironmentId>();
 
@@ -4145,6 +4242,56 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect("acknowledges a state reset only once a confirmed pairing is stored", () => {
+    let store: () => void = () => undefined;
+    const stored_ = new Promise<void>((resolve) => (store = resolve));
+    return run(
+      // The confirm returns at once; Mesh Core stores the pairing when the server acknowledges.
+      fake({ pairingSettled: () => stored_ }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          const confirming = yield* follower.confirmPairing("request-1").pipe(Effect.forkChild);
+          for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+          expect(driver.calls).toContain("confirm request-1");
+          const acknowledging = yield* follower
+            .acknowledgeStateReset([{ instanceId: A, environmentId: envA }])
+            .pipe(Effect.forkChild);
+          for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+          // The user's confirm has answered, but the pairing is not stored yet: nothing is
+          // deleted until it is.
+          yield* Fiber.join(confirming);
+          expect(current().machines).toHaveLength(1);
+          expect(driver.calls).not.toContain("acknowledge");
+          store();
+          yield* Fiber.join(acknowledging);
+          expect(current()).toEqual({ machines: [], retired: [] });
+        }),
+    );
+  });
+
+  it.effect(
+    "fails a confirm Mesh Core refused at once, and lets the acknowledgement go ahead",
+    () =>
+      run(
+        fake({
+          pairConfirm: () => Promise.reject(nativeFailure("state")),
+          // Never settles: a refused confirm must not wait for it.
+          pairingSettled: () => new Promise(() => undefined),
+        }),
+        stored(),
+        ({ follower, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            const failed = yield* follower.confirmPairing("request-1").pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "MeshNativeCallError", code: "state" });
+            yield* follower.acknowledgeStateReset([{ instanceId: A, environmentId: envA }]);
+            expect(current()).toEqual({ machines: [], retired: [] });
+          }),
+      ),
+  );
 
   it.effect("starts no pairing confirm while a state-reset acknowledgement deletes", () => {
     const save = heldSave();

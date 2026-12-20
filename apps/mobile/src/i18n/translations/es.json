@@ -7651,6 +7651,7 @@
     " informa del mismo entorno y puede usar lo que este dispositivo conserva de ella, si es la misma máquina."
   ],
   "242c9674c9ed0b2a": "Esta máquina ya no acepta este dispositivo.",
+  "0a1d6f122320c25d": "Esta máquina ejecuta una versión anterior de Noli. Actualiza Noli en ella para usarla aquí.",
   "4526dfaf9af1970d": "Esperando a que este dispositivo elimine lo que conservaba de este entorno.",
   "90a6105d25eefdc6": [
     "En espera: informa del mismo entorno que ",
