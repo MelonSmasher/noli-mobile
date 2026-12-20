@@ -101,6 +101,11 @@ describe("the Account choice", () => {
     ];
     const always = () => true;
     expect(accountChoiceFor(one, { instanceId: anyClaude, model: "opus" }, always)).toBeNull();
+    // Pinned to the one account still on, the thread can go back to Automatic.
+    expect(accountChoiceFor(one, { instanceId: work, model: "opus" }, always)).toMatchObject({
+      automatic: anyClaude,
+      current: work,
+    });
     expect(
       accountChoiceFor(
         providers,
@@ -129,6 +134,15 @@ describe("the Account choice", () => {
       selectionOnInstance(
         providers,
         { instanceId: anyClaude, model: "haiku" },
+        work,
+        new Set(["opus"]),
+      ),
+    ).toEqual({ instanceId: work, model: "sonnet" });
+    // A model the account hides isn't kept, even when it is the current one.
+    expect(
+      selectionOnInstance(
+        providers,
+        { instanceId: anyClaude, model: "opus" },
         work,
         new Set(["opus"]),
       ),

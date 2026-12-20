@@ -466,7 +466,10 @@ export function buildAccountChoice(
   const isOffered = offeredProvider(config, providerInstanceId, projectId);
   return accountChoiceFor(config.providers, selection, (instanceId) => {
     const provider = config.providers.find((candidate) => candidate.instanceId === instanceId);
-    return provider !== undefined && provider.models.length > 0 && isOffered(provider);
+    if (provider === undefined || !isOffered(provider)) return false;
+    // The same models a pick chooses among: an account that hides all of them has none to offer.
+    const hidden = new Set(config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels);
+    return provider.models.some((model) => !hidden.has(model.slug));
   });
 }
 

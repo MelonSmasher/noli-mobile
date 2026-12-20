@@ -90,7 +90,9 @@ export function accountChoiceFor(
   const accounts = providers.filter(
     (provider) => provider.driver === current.driver && isAccount(provider) && provider.enabled,
   );
-  if (accounts.length < 2) return null;
+  // With one account on, there is no account to choose, but a selection pinned to an account can
+  // still go back to Automatic.
+  if (accounts.length < 2 && !isAccount(current)) return null;
   // The account the thread is on stays listed, checked, even once it is turned off.
   if (isAccount(current) && !accounts.includes(current)) accounts.push(current);
   const choice: AccountChoice = {
@@ -126,7 +128,7 @@ export function selectionOnInstance(
   if (target === undefined) return null;
   const shown = target.models.filter((candidate) => !hiddenSlugs.has(candidate.slug));
   const model =
-    target.models.find((candidate) => candidate.slug === selection.model) ??
+    shown.find((candidate) => candidate.slug === selection.model) ??
     shown.find((candidate) => candidate.isDefault === true) ??
     shown.find((candidate) => candidate.isLegacy !== true) ??
     shown[0];
