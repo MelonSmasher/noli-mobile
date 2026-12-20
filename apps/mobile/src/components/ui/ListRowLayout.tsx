@@ -110,11 +110,10 @@ export function ListRowLayout({
           {detail}
         </AppText>
       ) : null}
-      {accessory && wraps ? (
-        <View className="ml-auto max-w-full shrink">{accessory}</View>
-      ) : (
-        accessory
-      )}
+      {/* One wrapper either way, so the accessory (an open menu) survives the row changing shape. */}
+      {accessory ? (
+        <View className={wraps ? "ml-auto max-w-full shrink" : undefined}>{accessory}</View>
+      ) : null}
     </View>
   );
 }

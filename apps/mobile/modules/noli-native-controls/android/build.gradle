@@ -25,9 +25,11 @@ android {
 
 dependencies {
   implementation project(':expo-modules-core')
-  implementation 'androidx.compose.ui:ui-android:1.10.6'
+  implementation 'androidx.compose.ui:ui-android:1.11.0-beta02'
   implementation 'androidx.activity:activity:1.8.2'
   implementation 'androidx.compose.material3:material3-android:1.5.0-alpha17'
+  // The text field imports foundation's text APIs directly; Material3 pulls the same version.
+  implementation 'androidx.compose.foundation:foundation-android:1.11.0-beta02'
   implementation 'androidx.window:window:1.5.1'
   testImplementation 'junit:junit:4.13.2'
 }

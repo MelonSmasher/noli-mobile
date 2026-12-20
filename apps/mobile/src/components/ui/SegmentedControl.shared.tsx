@@ -20,13 +20,13 @@ export function SegmentedControl<Value extends string | number>(
   props: SegmentedControlProps<Value>,
 ) {
   const { colorScheme, colors } = useControlTheme();
-  const [layout, setLayout] = useState({ width: 0, height: 0 });
+  // Only the width shapes the segments, so a height-only layout change doesn't render again.
+  const [width, setWidth] = useState(0);
   const optionsKey = `${props.size ?? "default"}\0${props.options.map((option) => option.label).join("\0")}`;
   const [measured, setMeasured] = useState<{
     readonly key: string;
     readonly widths: Readonly<Record<number, number>>;
   }>({ key: optionsKey, widths: {} });
-  const { width } = layout;
   const innerWidth = Math.max(0, width - 6);
   const reduceMotion = useReducedMotion();
   const selectedIndex = props.options.findIndex((option) => option.value === props.selected);
@@ -110,7 +110,7 @@ export function SegmentedControl<Value extends string | number>(
         ))}
       </View>
       <View
-        onLayout={(event) => setLayout(event.nativeEvent.layout)}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         className={cn("flex-row rounded-sm p-[3px]", wraps && "flex-wrap")}
         style={{
           minHeight,
@@ -142,7 +142,9 @@ export function SegmentedControl<Value extends string | number>(
               // px-2 is SEGMENT_PADDING, which the width maths keeps unshrunk.
               className={cn(
                 segmentWidth === undefined && !wraps && "flex-1",
-                "items-center justify-center rounded-xs px-2 py-1 active:opacity-70",
+                "items-center justify-center rounded-xs px-2 py-1",
+                // A wrapped selected segment carries its own fill, which pressing mustn't dim.
+                !(wraps && selected) && "active:opacity-70",
               )}
               style={{
                 minHeight: minHeight - 6,
