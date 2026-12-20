@@ -1,6 +1,7 @@
 package expo.modules.nolireviewdiff
 
 import android.graphics.Paint
+import android.graphics.Typeface
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,13 +62,16 @@ class ReviewDiffChromeFontTest {
       DiffStyle.defaults(1f),
       1f,
     )
-    fun family(weight: String): String {
+    fun face(weight: String): Pair<String, Int> {
       val paint = Paint()
       drawing.configureChromePaint(paint, 0, 10f, weight)
-      return shadowOf(paint.typeface).fontDescription.familyName
+      val description = shadowOf(paint.typeface).fontDescription
+      return description.familyName to description.style
     }
+    fun family(weight: String) = face(weight).first
     drawing.applyFonts(style("Chrome-Medium"))
-    assertEquals("Chrome-Medium", family("medium"))
+    // Asked for as a normal style: asking a 500-only family for bold would fake-bold the medium.
+    assertEquals("Chrome-Medium" to Typeface.NORMAL, face("medium"))
     assertEquals("Chrome-Bold", family("semibold"))
     assertEquals("Chrome-Regular", family("regular"))
     drawing.applyFonts(style("Chrome-Medium-2"))
