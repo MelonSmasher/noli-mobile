@@ -853,7 +853,8 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
     - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
     - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
-    - **Native module tests on iOS:** the Mesh module's Swift tests, run by `modules/noli-mesh/scripts/ios-tests.sh` (a simulator and XcodeGen), and the vault's and radio's hosted unit tests. The modules' JVM tests (Kotlin, with Robolectric where they need Android) run in CI's development release build; `scripts/ci.test.ts` keeps its list to every module with `android/src/test`.
+    - **Native module tests on iOS:** the Mesh module's and storage's Swift tests (`scripts/ios-tests.sh` in each, on a simulator; the Mesh one needs XcodeGen), review diff's (`tests/run-ios.sh`), and the vault's and radio's hosted unit tests. The modules' JVM tests (Kotlin, with Robolectric where they need Android) run in CI's development release build: every module with `android/src/test`, and review diff's own test project (`tests/run-android.sh`). `scripts/ci.test.ts` keeps that step whole.
+    - **Android instrumented module tests:** the `androidTest` suites of the Mesh module (its fd tests against the real library, section 10.4), storage, the vault, radio and the QR scanner, as `connectedDebugAndroidTest` on an emulator.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;
