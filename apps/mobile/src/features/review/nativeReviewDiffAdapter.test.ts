@@ -6,8 +6,11 @@ import { EnvironmentId, ProjectId, type PullRequestDiffResult } from "@noli/cont
 
 import { combinePullRequestDiffPages } from "../pull-requests/pullRequestDiffPages";
 import { createPullRequestDiffHighlightFiles } from "../pull-requests/pullRequestDiffHighlightFiles";
+import { resolveMobileCodeSurface } from "../../lib/appearancePreferences";
+import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import {
   buildNativeReviewDiffData,
+  createNativeReviewDiffStyle,
   getCachedNativeReviewDiffData,
 } from "./nativeReviewDiffAdapter";
 import {
@@ -280,5 +283,20 @@ describe("buildNativeReviewDiffData word comparison bound", () => {
     });
     expect(data.commentTargetsByRowId.size).toBe(40_000);
     expect(data.commentTargetsByRowId.get(lines.at(-1)!.id)?.lineIndex).toBe(39_999);
+  });
+});
+
+describe("createNativeReviewDiffStyle", () => {
+  it("names all three chrome faces, so Android draws a chrome medium in the bundled medium", () => {
+    const style = createNativeReviewDiffStyle(resolveMobileCodeSurface(12), false, {
+      code: "monospace",
+      ui: "Inter-Regular",
+      uiBold: "Inter-SemiBold",
+    });
+    expect(style).toMatchObject({
+      chromeFontFamily: CHROME_FONT_FAMILIES.regular,
+      chromeBoldFontFamily: CHROME_FONT_FAMILIES.bold,
+      chromeMediumFontFamily: CHROME_FONT_FAMILIES.medium,
+    });
   });
 });

@@ -66,4 +66,7 @@ PYTHON
   -F "$sdk/System/iOSSupport/System/Library/Frameworks" \
   "$module_dir/ios/ReviewDiffCodeLayout.swift" "$output/main.swift" \
   -o "$output/layout-tests"
-"$output/layout-tests"
+# The chrome faces the app bundles (app.config.ts), so the font checks draw the real JetBrains Mono.
+fonts=${NOLI_CHROME_FONTS_DIR:-$module_dir/../../node_modules/@expo-google-fonts/jetbrains-mono}
+NOLI_CHROME_FONTS="$fonts/400Regular/JetBrainsMono_400Regular.ttf:$fonts/500Medium/JetBrainsMono_500Medium.ttf:$fonts/700Bold/JetBrainsMono_700Bold.ttf" \
+  "$output/layout-tests"
