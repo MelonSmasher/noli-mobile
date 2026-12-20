@@ -19,7 +19,7 @@ import {
 } from "../android-outbound/outbound.mts";
 import { ALLOWLIST, analyzeAndReport, displayFilter, type Host } from "./analyze.mts";
 import type { Process } from "./pktap.mts";
-import { observe, parsePs, type PsRow, simulatorProcesses } from "./processes.mts";
+import { domainOf, observe, parsePs, type PsRow, simulatorProcesses } from "./processes.mts";
 
 const { values: options } = NodeUtil.parseArgs({
   options: {
@@ -158,45 +158,54 @@ async function watchProcesses(): Promise<void> {
     try {
       const now = Date.now() / 1000;
       const rows = parsePs(
-        (await exec("ps", ["-axo", "pid=,ppid=,etime=,comm="], { maxBuffer: 1 << 24 })).stdout,
+        (
+          await exec("ps", ["-axo", "pid=,ppid=,etime=,comm="], {
+            maxBuffer: 1 << 24,
+            timeout: 10_000,
+          })
+        ).stdout,
         now,
       );
       // Found again whenever it's gone, so a restarted launchd_sim isn't lost.
       if (simLaunchd === null || !rows.some((row) => row.pid === simLaunchd)) {
         const { stdout: commands } = await exec("ps", ["-axo", "pid=,command="], {
           maxBuffer: 1 << 24,
+          timeout: 10_000,
         });
         const line = commands
           .split("\n")
           .find((row) => row.includes("launchd_sim") && row.includes(owned));
         simLaunchd = line === undefined ? null : Number(line.trim().split(/\s+/)[0]);
       }
+      // A look without the simulator's launchd_sim sees only the app: it counts as no look.
+      if (simLaunchd === null) {
+        if (capturing) unrooted = true;
+        throw new Error("launchd_sim not found");
+      }
       // The look itself: what matters for a process coming and going unseen is how often ps runs.
       if (capturing && lastLook !== null) gaps.push(now - lastLook);
       lastLook = now;
-      const fresh = observe(
-        processes,
-        simulatorProcesses(rows, simLaunchd, `/Devices/${owned}/data/Containers/Bundle/`),
-        now,
-      ).filter((row) => !looking.has(row.pid));
-      // Hosts first, so a service seen in the same look finds its app; services whose launchd
-      // domain must be read go to the background, so the next look isn't held up.
-      for (const row of [
-        ...fresh.filter((r) => isHost(r.path)),
-        ...fresh.filter((r) => !isHost(r.path)),
-      ]) {
+      const seen = simulatorProcesses(
+        rows,
+        simLaunchd,
+        `/Devices/${owned}/data/Containers/Bundle/`,
+      );
+      const fresh = observe(processes, seen, now);
+      // Ancestors before their children, hosts before services; every process is recorded at
+      // once, those whose owner isn't known yet as unknown (judged as the app's) until it is.
+      const depth = (row: (typeof seen)[number]) =>
+        row.ancestor === null ? (isHost(row.path) ? 0 : 1) : 2;
+      for (const row of [...fresh].sort((a, b) => depth(a) - depth(b))) {
         const quick = quickParty(row);
-        if (quick !== "lookup") {
-          if (quick !== null) record(row, quick, now);
-          continue;
+        const entry = record(row, quick === "lookup" || quick === null ? "unknown" : quick, now);
+        if (quick === "lookup") void resolve(row, entry);
+      }
+      // Still unknown and still here: tried again.
+      for (const row of seen) {
+        const entry = current(row.pid);
+        if (entry?.party === "unknown" && !looking.has(row.pid) && quickParty(row) === "lookup") {
+          void resolve(row, entry);
         }
-        looking.add(row.pid);
-        void lookups.run(async () => {
-          const party = await domainParty(row);
-          looking.delete(row.pid);
-          // Not yet known: tried again at the next look that sees it.
-          if (party !== null) record(row, party, Date.now() / 1000);
-        });
       }
       sweeps += 1;
     } catch {
@@ -206,11 +215,21 @@ async function watchProcesses(): Promise<void> {
   }
 }
 const looking = new Set<number>();
-function record(row: PsRow, party: Process["party"], now: number): void {
-  processes.set(row.pid, [
-    ...(processes.get(row.pid) ?? []),
-    { pid: row.pid, path: row.path, party, from: row.started, to: now },
-  ]);
+let unrooted = false;
+function record(row: PsRow, party: Process["party"], now: number): Process {
+  const entry: Process = { pid: row.pid, path: row.path, party, from: row.started, to: now };
+  processes.set(row.pid, [...(processes.get(row.pid) ?? []), entry]);
+  return entry;
+}
+/** Reads a service's owner in the background; it stays unknown (the app's) until that succeeds. */
+async function resolve(row: PsRow, entry: Process): Promise<void> {
+  if ((tries.get(row.pid) ?? 0) >= OWNER_TRIES) return;
+  looking.add(row.pid);
+  await lookups.run(async () => {
+    const party = await domainParty(row);
+    if (party !== null) entry.party = party;
+  });
+  looking.delete(row.pid);
 }
 // At most a few launchctl lookups at once.
 const lookups = (() => {
@@ -231,7 +250,10 @@ const lookups = (() => {
 })();
 const isHost = (path: string) =>
   path.includes("/Noli.app/Noli") || path.endsWith("/MobileSafari.app/MobileSafari");
-/** A process's party from its path or its parent; "lookup" when its launchd domain decides. */
+/**
+ * A process's party from its path or its parent: "lookup" when its launchd domain decides, null
+ * when its parent's isn't known (it's then unknown, the app's).
+ */
 function quickParty(
   row: ReturnType<typeof simulatorProcesses>[number],
 ): Process["party"] | "lookup" | null {
@@ -240,33 +262,32 @@ function quickParty(
   // A process the app or the browser spawned is theirs.
   if (row.ancestor !== null) {
     const ancestor = current(row.ancestor);
-    if (ancestor === undefined) return null;
+    if (ancestor === undefined || ancestor.party === "unknown") return null;
     if (ancestor.party !== "system") return ancestor.party;
   }
   // Only an extension or an XPC service runs in another app's domain (a web view's WebKit
   // networking, say); daemons are the simulator's own.
   return /\.(appex|xpc)\/|com\.apple\.WebKit\./.test(row.path) ? "lookup" : "system";
 }
+/** The owner launchctl names for a service, or null while it can't be read (a failed try). */
 async function domainParty(row: PsRow): Promise<Process["party"] | null> {
+  const owned = udid;
+  tries.set(row.pid, (tries.get(row.pid) ?? 0) + 1);
+  if (owned === null) return null;
   try {
-    const { stdout } = await exec("xcrun", [
-      "simctl",
-      "spawn",
-      udid!,
-      "launchctl",
-      "procinfo",
-      String(row.pid),
-    ]);
-    const domain = /domain = pid\/(\d+)/.exec(stdout);
-    if (domain === null) return "system";
-    const owner = current(Number(domain[1]));
-    if (owner !== undefined) return owner.party;
+    const { stdout } = await exec(
+      "xcrun",
+      ["simctl", "spawn", owned, "launchctl", "procinfo", String(row.pid)],
+      { timeout: 10_000 },
+    );
+    // Only a domain line decides: another app's pid, or a domain that is no app's at all.
+    const domain = domainOf(stdout);
+    if (domain === null || domain === "system") return domain;
+    const owner = current(domain);
+    return owner === undefined || owner.party === "unknown" ? null : owner.party;
   } catch {
-    // Unread: tried again, then judged as the app's.
+    return null;
   }
-  const tried = (tries.get(row.pid) ?? 0) + 1;
-  tries.set(row.pid, tried);
-  return tried >= OWNER_TRIES ? "unknown" : null;
 }
 
 /** A phase starts at its marker: a lookup of a reserved name that never resolves (RFC 6761). */
@@ -386,7 +407,12 @@ function coverage(): string | null {
   if (longest > LONGEST_GAP_SECONDS) {
     return `the process watcher went ${longest.toFixed(1)} s between looks, so a process could have come and gone unseen`;
   }
-  const app = [...processes.values()].flat().filter((process) => process.party === "app");
+  if (unrooted)
+    return "a look while capturing found no launchd_sim, so the simulator's processes went unseen";
+  // The app's own executable, not a helper of its, must cover each launch.
+  const app = [...processes.values()]
+    .flat()
+    .filter((process) => process.party === "app" && process.path.includes("/Noli.app/Noli"));
   for (const [index, { from, to }] of launches.entries()) {
     const covered = app.some((process) => process.from <= from + 5 && process.to >= to);
     if (!covered) return `no sighting of the app's process covered its launch ${index + 1}`;
@@ -396,6 +422,8 @@ function coverage(): string | null {
 
 async function cleanUp(): Promise<void> {
   if (capturing) {
+    // The last stretch, from the last look to the capture's end, counts too.
+    if (lastLook !== null) gaps.push(Date.now() / 1000 - lastLook);
     await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000).catch(() => "");
     capturing = false;
   }
@@ -439,8 +467,8 @@ try {
   await simctl("install", udid, APP);
   watcher = watchProcesses();
   // The simulator's processes are all known before anything is judged.
-  for (let wait = 0; sweeps < 2; wait += 1) {
-    if (wait > 600) throw new Error("the process watcher never finished a look");
+  for (let wait = 0; sweeps < 2 || looking.size > 0; wait += 1) {
+    if (wait > 600) throw new Error("the process watcher never finished its first looks");
     await sleep(500);
   }
   await run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
@@ -463,15 +491,8 @@ try {
   }
   await cleanUp();
   await watcher;
-  // Lookups still running settle first (any left are the app's, unknown).
-  for (let wait = 0; looking.size > 0 && wait < 20; wait += 1) await sleep(500);
-  for (const pid of looking) {
-    record(
-      { pid, ppid: 0, started: started / 1000, path: "(unread)" },
-      "unknown",
-      Date.now() / 1000,
-    );
-  }
+  // Lookups still running settle or give up; whatever is left stays unknown, the app's.
+  for (let wait = 0; looking.size > 0 && wait < 30; wait += 1) await sleep(500);
 }
 NodeFS.writeFileSync(
   NodePath.join(OUT, "processes.json"),

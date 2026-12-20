@@ -95,3 +95,14 @@ export function observe<Row extends PsRow>(
   }
   return fresh;
 }
+
+/**
+ * The launchd domain `launchctl procinfo` names: another app's PID, "system" for a domain that is
+ * no app's, or null when no domain line says (a failed read, or a format this doesn't know).
+ */
+export function domainOf(procinfo: string): number | "system" | null {
+  const domain = /^\s*domain = (\S+)/m.exec(procinfo)?.[1];
+  if (domain === undefined) return null;
+  const pid = /^pid\/(\d+)$/.exec(domain);
+  return pid === null ? "system" : Number(pid[1]);
+}

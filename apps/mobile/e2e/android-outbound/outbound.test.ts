@@ -661,6 +661,13 @@ describe("round three: what the gate still let through", () => {
     expect(judged([...passing, ...shared]).failures).toEqual([
       "radio: the app reached 51.81.80.99 (tcp/443, 51.81.80.99), with no TLS server name, HTTP Host or lookup to name it",
     ]);
+    // A name a wildcard would match is still another host's: never shown, never a name.
+    const wild = [
+      ...lookup("private.api.radio-browser.info", 229, ["51.81.80.96"]),
+      ...connect(230, "51.81.80.96").slice(0, 1),
+    ];
+    const wildVerdict = judged([...passing, ...wild]);
+    expect(formatReport(wildVerdict)).not.toContain("private.api.radio-browser.info");
     // A SYN that got nowhere takes a listed name; another host's private name never shows.
     const private_ = [
       ...lookup("private-mac.example", 229, ["51.81.80.98"]),
@@ -686,7 +693,20 @@ describe("round three: what the gate still let through", () => {
       ).failures;
     const proxy = connect(250, "127.0.0.1", { dstPort: 8080 }).slice(0, 1);
     expect(judged([...passing, ...proxy])).toEqual([
-      "radio: the app connected to the device itself (127.0.0.1, tcp/8080), where the gate can't follow its traffic",
+      "radio: the app sent tcp/8080 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    // A datagram to a local forwarder, any address of the device's.
+    const datagram: Packet = {
+      ...base,
+      time: 252,
+      src: "127.0.0.1",
+      dst: "127.0.0.1",
+      dstPort: 8888,
+      dscp: APP_DSCP,
+      payload: 40,
+    };
+    expect(judged([...passing, datagram])).toEqual([
+      "radio: the app sent udp/8888 to the device itself (127.0.0.1), where the gate can't follow its traffic",
     ]);
     const query: Packet = {
       ...base,

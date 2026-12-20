@@ -32,7 +32,7 @@ export interface Process {
    * The app, the browser, or the simulator's own: by its executable, the app it runs for, or the
    * app that spawned it. "unknown" when its owner couldn't be read, and judged as the app's.
    */
-  readonly party: "app" | "browser" | "system" | "unknown";
+  party: "app" | "browser" | "system" | "unknown";
   readonly from: number;
   /** The last look that saw it, or the first that found it gone. */
   to: number;

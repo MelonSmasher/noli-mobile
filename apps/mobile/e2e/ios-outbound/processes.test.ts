@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Process } from "./pktap.mts";
-import { observe, parsePs, type PsRow, seconds, simulatorProcesses } from "./processes.mts";
+import {
+  domainOf,
+  observe,
+  parsePs,
+  type PsRow,
+  seconds,
+  simulatorProcesses,
+} from "./processes.mts";
 
 const LAUNCHD = 100;
 const HOME = "/Devices/SIM-1/data/Containers/Bundle/";
@@ -65,5 +72,16 @@ describe("the iOS gate's process watcher", () => {
     // The PID again, later: a new process.
     const reused = row(201, LAUNCHD, "/usr/libexec/other", 1500);
     expect(observe(processes, [reused], 1510)).toEqual([reused]);
+  });
+
+  it("takes a service's owner only from a domain line launchctl prints", () => {
+    expect(
+      domainOf("\tbundle id = com.apple.WebKit.Networking\n\tdomain = pid/79574 [MobileSafari]\n"),
+    ).toBe(79574);
+    expect(domainOf("\tdomain = system\n")).toBe("system");
+    expect(domainOf("\tdomain = user/501\n")).toBe("system");
+    // An error printed with success, or a format this doesn't know: a failed read.
+    expect(domainOf("Could not find service in domain\n")).toBeNull();
+    expect(domainOf("")).toBeNull();
   });
 });

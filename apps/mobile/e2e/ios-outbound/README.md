@@ -35,6 +35,15 @@ It takes about fifteen minutes and writes the report, a screenshot per phase, Ma
 
 It refuses to run if the Mac uses a system proxy (`scutil --proxy`: HTTP, HTTPS, SOCKS or a PAC file). The app's traffic would then go through a local process the gate can't follow.
 
+The same holds for a proxy `scutil` can't see. Turn these off for the run:
+
+- a Network Extension app proxy or transparent proxy;
+- iCloud Private Relay.
+
+A packet-tunnel VPN is fine: the app's packets still name it.
+
+The gate can't detect such a proxy itself. In every phase where the app must show traffic, its byte floors and exchanges then fail closed, because the app's traffic vanishes. In `launch` and `browse`, it would go unseen.
+
 The session owns what it makes, and only that:
 
 - It creates a simulator of its own, and shuts it down and deletes it at the end, also on failure or Ctrl-C.
@@ -48,10 +57,13 @@ Simulator apps are processes of the Mac, on the Mac's own network stack. PKTAP n
 - **The simulator's processes.** Every half second, the run lists every descendant of the simulator's `launchd_sim`.
   - **Window:** each process is kept from its start (`ps`'s elapsed time) to the first look that finds it gone. A packet counts as a process's only within that window, give or take five seconds, so a PID the Mac reuses later is not taken for it.
   - **Non-blocking:** every command the session runs (Maestro, `simctl`) runs without blocking the watcher.
-  - **Gaps:** a gap of more than four seconds between two looks fails the run, as does any launch of the app that no sighting of its process covered.
+  - **Gaps:** these fail the run:
+    - a gap of more than four seconds between two looks, including the last stretch before the capture stops;
+    - a look that can't find `launchd_sim`;
+    - any launch of the app that no sighting of its own executable covered.
 - **The app** is `Noli.app`'s executable, and anything it spawns or that runs for it:
   - **Its launchd domain:** any process in that domain, such as its web views' WebKit networking or an extension. The simulator's `launchctl procinfo` names that domain (`pid/<app>`).
-  - **Unread owner:** a service whose owner can't be read after five tries is judged as the app's.
+  - **Unread owner:** a service is recorded the moment a look sees it, as unknown, which is judged as the app's. Its owner is read in the background, and it becomes another's only if `launchctl` names an owner's domain. It stays the app's if that never succeeds (five tries), or if the service exits first. The capture starts only once the simulator's own services are all read.
   - **On its behalf:** a packet another process sends for the app, such as `nsurlsessiond`, names the app as the process it acts for, and counts as the app's too.
 - **The browser** is MobileSafari, and any process in its domain (its WebKit networking).
 - **The rest of the simulator** is reported as system traffic, but not judged.
@@ -66,9 +78,9 @@ The judgement is Android's ([`../android-outbound/outbound.mts`](../android-outb
 
 - **No lookup review, and no naming by lookup where it matters.** Lookups go through `mDNSResponder`, which carries no PID of the app's, and on the Mac they mix with all of the Mac's own.
   - **No review:** lookups nothing reached say nothing about the app, and are not listed.
-  - **Naming:** a connection that carried data must name itself, by its TLS server name or HTTP Host. A connection that carried none takes only names the allowlist lists, so no name the Mac looked up shows in a report.
+  - **Naming:** a connection that carried data must name itself, by its TLS server name or HTTP Host. A connection that carried none takes only names the allowlist lists word for word (a wildcard entry never names one), so no name the Mac looked up shows in a report.
   - **Its own lookups:** the app's own lookups, to a resolver on the Mac (a VPN's), are judged like any.
-- **The app may not connect to the Mac itself.** Such a connection goes where the gate can't follow, so it fails the gate.
+- **The app may not talk to the Mac itself,** over any protocol: a local proxy or forwarder would carry its traffic where the gate can't follow, so it fails the gate. The only exception is its lookups to a resolver on the Mac.
 - **The app is stopped at each phase's end.** URLSession answers a server's close of an idle HTTP/2 connection with a GOAWAY and a close_notify: two records, where the gate allows one, at whatever moment the server picks. So the session sends the app to the background inside each phase, then stops it, and launches it again in the next. What it does on leaving runs in the phase. Nothing pooled crosses a phase, the kernel closes the sockets with no record at all, and each phase starts the app cold. Android's check on connections kept across phases has nothing to catch here, by construction. No app process lives longer than a phase, so a long timer (a delayed flush, say) never fires here: that is left to Android's session, which keeps one process throughout, and to the device run.
 - **The network is the Mac's.** If the Mac runs a VPN, the app's traffic goes through it, and is still judged by process. Its port mapping requests go to the Mac's default gateway.
 

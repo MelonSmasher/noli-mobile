@@ -371,9 +371,10 @@ export function judge(
   };
   const phaseEnd = (name: string) =>
     markers[markers.findIndex((marker) => marker.name === name) + 1]!.time;
+  // A name another host's lookups may have given: only an allowlist entry, word for word, so no
+  // name they looked up (one a wildcard would match, say) can show.
   const listedAnywhere = (name: string) =>
-    allowlist.hosts.some((host) => hostMatches(host.name, name)) ||
-    allowlist.browser.some((host) => hostMatches(host.name, name));
+    [...allowlist.hosts, ...allowlist.browser].some((host) => host.name === name);
   const listed = (phase: string, names: ReadonlyArray<string>) =>
     allowlist.hosts.filter(
       (host) => host.phase === phase && names.some((name) => hostMatches(host.name, name)),
@@ -386,6 +387,7 @@ export function judge(
   const controls = { before: new Set<string>(), last: new Set<string>() };
   const portMappings: Array<{ readonly time: number; readonly opcode: number }> = [];
   const routerFailures = new Set<string>();
+  const local = new Set<string>();
   const lastPhase = markers.at(-2)!;
   const done: Building[] = [];
   const open = new Map<string, Building>();
@@ -409,10 +411,12 @@ export function judge(
     const toDevice =
       isGuest(packet.dst) && !(packet.query !== null && network.resolvers.includes(packet.dst));
     const outgoing = !toDevice && (isGuest(packet.src) || party !== "system");
-    // The app connecting to the device itself (a local proxy, say) goes where the gate can't follow.
-    if (party === "app" && toDevice && packet.protocol === "tcp" && packet.syn && !packet.ack) {
-      failures.push(
-        `${phaseAt(packet.time) ?? "outside every phase"}: the app connected to the device itself (${packet.dst}, tcp/${packet.dstPort}), where the gate can't follow its traffic`,
+    // The app talking to the device itself (a local proxy or forwarder, say) goes where the gate
+    // can't follow, over any protocol. Only its lookups to a resolver there, and their answers, may.
+    const fromResolver = packet.answer !== null && network.resolvers.includes(packet.src);
+    if (party === "app" && toDevice && isGuest(packet.src) && !fromResolver) {
+      local.add(
+        `${phaseAt(packet.time) ?? "outside every phase"}: the app sent ${packet.protocol}${packet.dstPort === null ? "" : `/${packet.dstPort}`} to the device itself (${packet.dst}), where the gate can't follow its traffic`,
       );
     }
     if (outgoing && party === "control") {
@@ -568,6 +572,7 @@ export function judge(
   });
 
   for (const failure of routerFailures) failures.push(failure);
+  for (const failure of local) failures.push(failure);
   // One small TLS record the app sends where the connection may no longer carry data, next to a
   // FIN or RST, is its goodbye (a close_notify), not a request. Cleartext is never a goodbye.
   const goodbye = (flow: Flow, phase: string) =>
