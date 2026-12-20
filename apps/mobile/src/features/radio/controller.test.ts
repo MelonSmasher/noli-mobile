@@ -9,7 +9,7 @@ import { DUCK_RECOVERY_MS } from "./ducking";
 import { NOW_PLAYING_POLL_MS } from "./now-playing";
 import { setDictationRecording } from "./recording-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
-import { PRESETS, stationQueue } from "./stations";
+import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
 
 const NIGHTRIDE = PRESETS[1]!;
 const KEXP = PRESETS.find((item) => item.id === "kexp")!;
@@ -173,6 +173,37 @@ describe("playback", () => {
     }
     expect(visited).toEqual([...PRESETS.map((item) => item.id), PRESETS[0]!.id]);
     expect(engine.queue.map((item) => item.id)).toEqual(PRESETS.map((item) => item.id));
+  });
+
+  it("says when there is no room for another favourite, and keeps the ones saved", () => {
+    const station = (index: number): Station => ({
+      id: `station-${index}`,
+      name: `Station ${index}`,
+      url: `https://radio.example/${index}`,
+    });
+    const favorites = Array.from({ length: MAX_FAVORITES }, (_, index) => station(index));
+    const { radio, engine } = setup({ settings: { enabled: true, favorites } });
+    expect(radio.favorite(station(MAX_FAVORITES))).toBe("full");
+    expect(radio.getSnapshot().settings.favorites).toHaveLength(MAX_FAVORITES);
+    expect(engine.queue.map((item) => item.id)).not.toContain(`station-${MAX_FAVORITES}`);
+    expect(radio.favorite(station(0))).toBe("removed");
+    expect(radio.favorite(station(MAX_FAVORITES))).toBe("added");
+  });
+
+  it("says a favourite the saved settings refused did not stick", () => {
+    const big = (index: number): Station => ({
+      id: `station-${index}`,
+      name: "N".repeat(120),
+      url: `https://radio.example/${"s".repeat(900)}/${index}`,
+      description: "D".repeat(200),
+      homepage: `https://radio.example/${"h".repeat(900)}/${index}`,
+    });
+    const { radio } = setup({ settings: { enabled: true } });
+    let index = 0;
+    while (radio.favorite(big(index)) === "added") index += 1;
+    expect(index).toBeGreaterThan(0);
+    expect(index).toBeLessThan(MAX_FAVORITES);
+    expect(radio.getSnapshot().settings.favorites).toHaveLength(index);
   });
 
   it("keeps the engine's queue in step with favourites", () => {

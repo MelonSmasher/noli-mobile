@@ -208,9 +208,14 @@ export class RadioController {
     } else this.setVolume(this.lastVolume);
   }
 
-  favorite(station: Station): void {
+  /**
+   * Adds `station` to the favourites, or removes it. "full" when there was no room for it: the
+   * list is at its 200, or the saved settings would pass their budget.
+   */
+  favorite(station: Station): "added" | "removed" | "full" | null {
     const clean = cleanStation(station);
-    if (!clean) return;
+    if (!clean) return null;
+    const was = this.snapshot.settings.favorites.some((item) => sameStation(item, clean));
     const { favorites } = this.updateSettings({
       favorites: toggleFavorite(this.snapshot.settings.favorites, clean),
     });
@@ -218,6 +223,8 @@ export class RadioController {
     this.engineInstance?.setQueue(
       stationQueue(favorites, this.snapshot.station).map(nativeStation),
     );
+    if (was) return "removed";
+    return favorites.some((item) => sameStation(item, clean)) ? "added" : "full";
   }
 
   clearFavorites(): void {
