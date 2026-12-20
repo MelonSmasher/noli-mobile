@@ -1,0 +1,368 @@
+// oxlint-disable effecttsgo/node-builtin-import -- A device script run by hand at promotion.
+/**
+ * The dynamic outbound gate's session on the Android emulator (README.md): a fresh read-only boot
+ * captured with -tcpdump, the production release installed, the app's and the browser's packets
+ * marked by UID, the phases of .noli-port/outbound-allowed.json walked, then the capture judged.
+ */
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeUtil from "node:util";
+
+import { analyzeAndReport } from "./analyze.mts";
+import { APP_DSCP, BROWSER_DSCP, END_PHASE, MARKER_PREFIX, MARKER_SUFFIX } from "./outbound.mts";
+
+const { values: options } = NodeUtil.parseArgs({
+  options: {
+    apk: { type: "string" },
+    avd: { type: "string" },
+    port: { type: "string", default: "5556" },
+    out: { type: "string" },
+    package: { type: "string", default: "codes.noli.mobile" },
+    scheme: { type: "string", default: "noli" },
+    browser: { type: "string", default: "com.android.chrome" },
+  },
+});
+if (options.apk === undefined || !NodeFS.existsSync(options.apk) || options.avd === undefined) {
+  console.error(
+    "usage: node apps/mobile/e2e/android-outbound/run.mts --apk <production release apk> --avd <name> [--port 5556] [--out <dir>]",
+  );
+  process.exit(2);
+}
+const APK = options.apk;
+const AVD = options.avd;
+const PACKAGE = options.package;
+const SERIAL = `emulator-${options.port}`;
+const OUT =
+  options.out ?? `/tmp/noli-android-outbound-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+const PCAP = NodePath.join(OUT, "session.pcap");
+const SDK = process.env.ANDROID_HOME ?? NodePath.join(process.env.HOME ?? "", "Android/Sdk");
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const log = (message: string) =>
+  console.log(`${new Date().toISOString().slice(11, 19)} ${message}`);
+
+function adb(...args: string[]): string {
+  return NodeChildProcess.execFileSync("adb", ["-s", SERIAL, ...args], {
+    encoding: "utf8",
+    timeout: 120_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+const shell = (command: string) => adb("shell", command);
+
+interface Node {
+  readonly label: string;
+  readonly className: string;
+  readonly clickable: boolean;
+  readonly checked: boolean;
+  readonly center: readonly [number, number];
+}
+
+const unescape = (value: string) =>
+  value
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+/** What uiautomator sees on screen: each node's text, or else its description. */
+async function screen(): Promise<Node[]> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      shell("uiautomator dump /sdcard/noli-gate-ui.xml");
+      const xml = adb("exec-out", "cat", "/sdcard/noli-gate-ui.xml");
+      return [...xml.matchAll(/<node ([^>]*?)\/?>/g)].map(([, attributes]) => {
+        const attribute = (name: string) =>
+          unescape(new RegExp(`\\b${name}="([^"]*)"`).exec(attributes!)?.[1] ?? "");
+        const [x1, y1, x2, y2] = (attribute("bounds").match(/\d+/g) ?? ["0", "0", "0", "0"]).map(
+          Number,
+        );
+        return {
+          label: attribute("text") || attribute("content-desc"),
+          className: attribute("class"),
+          clickable: attribute("clickable") === "true",
+          checked: attribute("checked") === "true",
+          center: [Math.round((x1! + x2!) / 2), Math.round((y1! + y2!) / 2)] as const,
+        };
+      });
+    } catch {
+      await sleep(1_000);
+    }
+  }
+  throw new Error("uiautomator could not read the screen");
+}
+
+/** Waits for a node, the clickable one first when several match. */
+async function find(
+  match: (node: Node) => boolean,
+  what: string,
+  timeoutMs = 15_000,
+): Promise<Node> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const nodes = (await screen())
+      .filter(match)
+      .sort((a, b) => Number(b.clickable) - Number(a.clickable));
+    if (nodes[0] !== undefined) return nodes[0];
+    if (Date.now() > deadline) throw new Error(`never on screen: ${what}`);
+    await sleep(1_000);
+  }
+}
+const press = (node: Node) => shell(`input tap ${node.center[0]} ${node.center[1]}`);
+async function tap(label: string, timeoutMs?: number): Promise<void> {
+  press(await find((node) => node.label === label, label, timeoutMs));
+  log(`tapped ${label}`);
+  await sleep(1_500);
+}
+const back = () => shell("input keyevent 4");
+function top(): void {
+  for (let swipe = 0; swipe < 5; swipe += 1) shell("input swipe 540 700 540 1900 200");
+}
+async function scrollTo(label: string): Promise<void> {
+  for (let swipe = 0; swipe < 10; swipe += 1) {
+    const node = (await screen()).find((candidate) => candidate.label === label);
+    if (node !== undefined) {
+      press(node);
+      log(`tapped ${label}`);
+      await sleep(1_500);
+      return;
+    }
+    shell("input swipe 540 1700 540 700 400");
+    await sleep(800);
+  }
+  throw new Error(`never on screen: ${label}`);
+}
+const screenshot = (name: string) =>
+  NodeFS.writeFileSync(
+    NodePath.join(OUT, `${name}.png`),
+    NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "exec-out", "screencap", "-p"], {
+      maxBuffer: 1 << 26,
+    }),
+  );
+
+/** A phase starts at its marker: a lookup of a reserved name that never resolves. */
+async function phase(name: string): Promise<void> {
+  try {
+    shell(`ping -c 1 -W 1 ${MARKER_PREFIX}${name}${MARKER_SUFFIX}`);
+  } catch {
+    // An unknown host is the point.
+  }
+  log(`phase ${name}`);
+  await sleep(1_000);
+}
+
+async function boot(): Promise<NodeChildProcess.ChildProcess> {
+  if (NodeChildProcess.execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(SERIAL)) {
+    throw new Error(`${SERIAL} is already running; pick a free --port`);
+  }
+  NodeFS.mkdirSync(OUT, { recursive: true });
+  const emulator = NodeChildProcess.spawn(
+    NodePath.join(SDK, "emulator/emulator"),
+    // Read-only: a fresh, throwaway data partition, and the AVD stays as it was.
+    [
+      "-avd",
+      AVD,
+      "-port",
+      options.port,
+      "-read-only",
+      "-no-snapshot",
+      "-no-window",
+      "-no-audio",
+      "-no-boot-anim",
+      "-memory",
+      "4096",
+      "-gpu",
+      "swiftshader_indirect",
+      "-tcpdump",
+      PCAP,
+    ],
+    { stdio: ["ignore", NodeFS.openSync(NodePath.join(OUT, "emulator.log"), "w"), "inherit"] },
+  );
+  for (let wait = 0; wait < 120; wait += 1) {
+    await sleep(2_000);
+    try {
+      if (shell("getprop sys.boot_completed").trim() === "1") return emulator;
+    } catch {
+      // Not up yet.
+    }
+  }
+  throw new Error(`${SERIAL} did not boot`);
+}
+
+async function prepare(): Promise<void> {
+  NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "root"]);
+  await sleep(2_000);
+  NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "wait-for-device"]);
+  // The emulator's -tcpdump sees only its mobile-data link; Wi-Fi goes through netsim, uncaptured.
+  shell("svc wifi disable");
+  shell("settings put global private_dns_mode off");
+  for (let wait = 0; !shell("ip route get 1.1.1.1").includes("dev eth0"); wait += 1) {
+    if (wait > 30) throw new Error("the default route never moved to the mobile-data link");
+    await sleep(1_000);
+  }
+  const installed = () =>
+    shell("pm list packages -U")
+      .split("\n")
+      .map((line) => line.trim());
+  if (installed().some((line) => line.startsWith(`package:${PACKAGE} `)))
+    shell(`pm uninstall ${PACKAGE}`);
+  adb("install", APK);
+  const uid = (name: string) => {
+    const line = installed().find((candidate) => candidate.startsWith(`package:${name} uid:`));
+    if (line === undefined) throw new Error(`${name} is not installed`);
+    return line.slice(line.lastIndexOf(":") + 1);
+  };
+  const app = uid(PACKAGE);
+  const browser = uid(options.browser);
+  for (const tables of ["iptables", "ip6tables"]) {
+    shell(
+      `${tables} -w -t mangle -I OUTPUT -m owner --uid-owner ${app} -j DSCP --set-dscp ${APP_DSCP}`,
+    );
+    shell(
+      `${tables} -w -t mangle -I OUTPUT -m owner --uid-owner ${browser} -j DSCP --set-dscp ${BROWSER_DSCP}`,
+    );
+  }
+  log(
+    `${PACKAGE} (uid ${app}) marked ${APP_DSCP}, ${options.browser} (uid ${browser}) marked ${BROWSER_DSCP}`,
+  );
+  await sleep(20_000);
+}
+
+async function session(): Promise<void> {
+  await phase("launch");
+  shell(`am start -W -n ${PACKAGE}/.MainActivity`);
+  await sleep(120_000);
+  screenshot("1-launch");
+
+  await phase("firstrun");
+  await tap("Get started");
+  // The button appears once the control plane hands out a sign-in link.
+  await tap("Sign in to Tailscale", 60_000);
+  // A fresh browser profile runs its own first run before the page.
+  const skips = new Set(["Use without an account", "No thanks", "No, thanks", "Accept & continue"]);
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const nodes = await screen();
+    if (nodes.some((node) => node.label.includes("login.tailscale.com"))) break;
+    if (Date.now() > deadline) throw new Error("the sign-in page never opened");
+    const skip = nodes.find((node) => node.clickable && skips.has(node.label));
+    if (skip !== undefined) press(skip);
+    await sleep(2_000);
+  }
+  await sleep(15_000);
+  screenshot("2-sign-in");
+  shell(`am start -n ${PACKAGE}/.MainActivity`);
+  await tap("Turn off Noli Mesh");
+  await find((node) => node.label === "Turn on Noli Mesh", "Noli Mesh off");
+  await tap("Back to Welcome");
+  await tap("Not now");
+
+  await phase("radio");
+  await tap("Settings");
+  await scrollTo("Labs");
+  const nodes = await screen();
+  const hint = nodes.find((node) => node.label.startsWith("Turning it on does not start playback"));
+  const toggle = nodes
+    .filter((node) => node.className === "android.widget.Switch" && !node.checked)
+    .sort(
+      (a, b) =>
+        Math.abs(a.center[1] - (hint?.center[1] ?? 0)) -
+        Math.abs(b.center[1] - (hint?.center[1] ?? 0)),
+    )[0];
+  if (hint === undefined || toggle === undefined)
+    throw new Error("never on screen: the Radio switch");
+  press(toggle);
+  await tap("Open the player");
+  // A preset only: a searched station streams from whatever host it names.
+  await tap("Play radio");
+  await find((node) => node.label === "Pause radio", "the radio playing", 30_000);
+  await sleep(40_000);
+  screenshot("3-radio");
+  await tap("Find a station");
+  shell("input text jazz");
+  shell("input keyevent 66");
+  await sleep(10_000);
+  await tap("Stop radio");
+  await tap("Close");
+  await sleep(5_000);
+
+  await phase("openvsx");
+  back();
+  await sleep(1_500);
+  top();
+  await tap("Appearance");
+  await scrollTo("Search for Dracula");
+  press(
+    await find(
+      (node) => node.clickable && node.label.startsWith("Install "),
+      "an Install button",
+      30_000,
+    ),
+  );
+  await find((node) => node.label.startsWith("Remove "), "the installed theme", 30_000);
+  await sleep(10_000);
+  screenshot("4-openvsx");
+
+  await phase("browse");
+  top();
+  for (const label of ["Ocean theme", "Dark appearance", "System appearance"]) await tap(label);
+  back();
+  await sleep(1_500);
+  for (const page of ["General", "Chat", "Thread rows", "Navigation tabs", "Keyboard", "Voice"]) {
+    top();
+    await scrollTo(page);
+    await sleep(2_000);
+    back();
+    await sleep(1_500);
+  }
+  // Without a machine the composer can't be reached; the new-chat flow's search is the nearest.
+  shell(`am start -a android.intent.action.VIEW -d ${options.scheme}://new ${PACKAGE}`);
+  await tap("Search projects");
+  shell("input text hello%sfrom%sthe%sgate");
+  back();
+  await sleep(1_000);
+  back();
+  await sleep(20_000);
+  screenshot("5-browse");
+
+  await phase("mesh");
+  await tap("Settings");
+  top();
+  press(
+    await find((node) => node.clickable && node.label.startsWith("Noli Mesh"), "the Noli Mesh row"),
+  );
+  await tap("Turn on Noli Mesh");
+  await sleep(60_000);
+  screenshot("6-mesh");
+  await phase(END_PHASE);
+}
+
+const emulator = await boot();
+let failed: unknown = null;
+try {
+  await prepare();
+  await session();
+} catch (error) {
+  failed = error;
+} finally {
+  try {
+    screenshot("last");
+  } catch {
+    // The device may be gone.
+  }
+  try {
+    adb("emu", "kill");
+  } catch {
+    emulator.kill();
+  }
+}
+// The capture is complete only once the emulator has exited.
+if (emulator.exitCode === null) await new Promise((resolve) => emulator.once("exit", resolve));
+if (failed !== null) {
+  console.error(`the session did not finish, so its capture proves nothing: ${String(failed)}`);
+  process.exit(1);
+}
+process.exit(analyzeAndReport(PCAP));

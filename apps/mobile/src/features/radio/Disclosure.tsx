@@ -5,7 +5,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 
 /**
  * The hosts the radio contacts, all outside Noli Mesh (the radio's privacy disclosure). The
- * outbound gate's RADIO_HOSTS (scripts/check-outbound.ts) lists every host its code names.
+ * outbound gates' RADIO_HOSTS (scripts/lib/outbound-hosts.ts) lists every host its code names.
  */
 const RADIO_DESTINATIONS = [
   // The stream host is whichever the station uses; the component names it.

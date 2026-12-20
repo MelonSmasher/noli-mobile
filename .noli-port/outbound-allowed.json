@@ -1,0 +1,234 @@
+{
+  "$comment": "The dynamic outbound gate's allowlist (PORT-PLAN.md §10.2), read by apps/mobile/e2e/android-outbound. Only the app's own traffic is judged: a connection it opens in a phase must reach a host listed for that phase over a listed transport. scripts/check-outbound.ts keeps the radio and openvsx entries equal to RADIO_HOSTS and OPEN_VSX_HOSTS (scripts/lib/outbound-hosts.ts).",
+  "phases": [
+    {
+      "phase": "launch",
+      "appTraffic": false,
+      "steps": "A fresh install launched to Welcome, then left idle for two minutes.",
+      "why": "PORT-PLAN.md §10.1 removed crash reports, traces, update checks, analytics and push: a launch sends nothing."
+    },
+    {
+      "phase": "firstrun",
+      "appTraffic": true,
+      "steps": "First run to Tailscale's sign-in page in the system browser, no sign-in; then Noli Mesh is turned off and the first run left.",
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    },
+    {
+      "phase": "radio",
+      "appTraffic": true,
+      "steps": "Settings › Labs › Radio on, a preset played for 40 s, a station search, stop.",
+      "why": "PORT-PLAN.md §10.2 allows radio hosts while the radio plays (§9.2)."
+    },
+    {
+      "phase": "openvsx",
+      "appTraffic": true,
+      "steps": "Settings › Appearance › Open VSX: a search, one theme installed.",
+      "why": "PORT-PLAN.md §10.2 allows Open VSX hosts while installing a theme (§9.2)."
+    },
+    {
+      "phase": "browse",
+      "appTraffic": false,
+      "steps": "Theme and color scheme picks, Settings pages, the new-chat flow's project search without a machine.",
+      "why": "PORT-PLAN.md §10.1: nothing in the app's own UI reaches out without a machine."
+    },
+    {
+      "phase": "mesh",
+      "appTraffic": true,
+      "steps": "Noli Mesh turned back on from Settings, then idle for a minute, before any sign-in.",
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination: the control plane's long poll is the only traffic."
+    }
+  ],
+  "hosts": [
+    {
+      "phase": "firstrun",
+      "name": "controlplane.tailscale.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.nightride.fm",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "nightride.fm",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.radioparadise.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "radioparadise.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "stream.surfernetwork.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "www.weqx.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "kexp.streamguys1.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "www.kexp.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "fluxfm.streamabc.net",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "www.fluxfm.de",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "media01.gamingnow.net",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "gamingnow.net",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "*.api.radio-browser.info",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "itunes.apple.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "music.apple.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "musicbrainz.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "open.spotify.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "*.bandcamp.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "radio",
+      "name": "github.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: a radio host (RADIO_HOSTS), contacted while the radio plays."
+    },
+    {
+      "phase": "openvsx",
+      "name": "open-vsx.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: an Open VSX host (OPEN_VSX_HOSTS), contacted while installing a theme."
+    },
+    {
+      "phase": "openvsx",
+      "name": "openvsx.eclipsecontent.org",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2: an Open VSX host (OPEN_VSX_HOSTS), contacted while installing a theme."
+    },
+    {
+      "phase": "mesh",
+      "name": "controlplane.tailscale.com",
+      "transport": [
+        "tcp"
+      ],
+      "why": "PORT-PLAN.md §10.2 allows Mesh Core's own traffic. Before sign-in that is the control plane alone: no DERP, STUN or log server until the device has a netmap, and §10.1 removed every other destination."
+    }
+  ],
+  "browser": [
+    {
+      "phase": "firstrun",
+      "name": "login.tailscale.com",
+      "why": "The sign-in page the first run opens in the system browser (PORT-PLAN.md §7). The browser's own traffic is reported, not judged."
+    }
+  ]
+}
