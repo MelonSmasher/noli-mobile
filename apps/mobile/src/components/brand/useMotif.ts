@@ -8,6 +8,7 @@ import {
 } from "../../native/v5-workspace-context";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { brandClockController } from "./clock";
+import { motifAnimates } from "./motion";
 
 /** Whether the screen that holds the caller is focused; true outside a navigator. */
 function useScreenFocused(): boolean {
@@ -40,9 +41,15 @@ export function useMotif(active = true): boolean {
   // whether it is presented, and a workspace tab that isn't selected shows nothing.
   const primaryColumn = useContext(NativePrimaryColumnContext);
   const tabActive = useContext(NativeWorkspaceTabActivityContext)?.active ?? true;
-  const onScreen = tabActive && (primaryColumn ? primaryColumn.presented : focused || inSidebar);
   const reducedMotion = useReduceMotionEnabled();
-  const animate = active && onScreen && !reducedMotion;
+  const animate = motifAnimates({
+    active,
+    tabActive,
+    primaryColumn,
+    focused,
+    inSidebar,
+    reducedMotion,
+  });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- holds the shared brand clock only while this motif animates on screen
   useEffect(() => (animate ? brandClockController.acquire() : undefined), [animate]);
   return animate;
