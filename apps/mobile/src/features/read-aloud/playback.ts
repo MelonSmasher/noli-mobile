@@ -267,7 +267,9 @@ export const readAloudController = createReadAloudController(
         ) {
           // Paused outside Noli: another app's audio took focus (or the lock screen or a headset
           // paused it). The radio, held through the reading, yields rather than taking focus back.
-          yieldRadioToOtherAudio();
+          // expo-audio's own pause on leaving the app, without background playback, is not that.
+          if (settings.backgroundPlayback || AppState.currentState === "active")
+            yieldRadioToOtherAudio();
           readAloudController.pause();
         }
       });

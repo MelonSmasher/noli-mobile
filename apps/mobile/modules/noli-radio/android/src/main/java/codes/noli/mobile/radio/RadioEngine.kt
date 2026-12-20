@@ -319,7 +319,11 @@ object RadioEngine {
         val before = dictationHold
         if (active) dictationHolders += holder else dictationHolders -= holder
         if (dictationHold == before) return
-        if (!dictationHold && yieldFocus) pause(StateReason.FOCUS)
+        if (!dictationHold && yieldFocus) {
+            pause(StateReason.FOCUS)
+            // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
+            exo?.takeIf { it.playWhenReady }?.pause()
+        }
         exo?.setAudioAttributes(attributes, !dictationHold)
     }
 

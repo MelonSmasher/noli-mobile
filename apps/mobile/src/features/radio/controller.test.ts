@@ -451,6 +451,22 @@ describe("dictation ducking", () => {
     expect(engine.holds).toEqual([false, true, false]);
     expect(engine.yields).toEqual([2]);
     expect(radio.getSnapshot().ducked).toBe(false);
+    // Paused, it takes its full gain at once rather than fading up unheard.
+    expect(engine.gains.at(-1)).toBe(0.8);
+  });
+
+  it("forgets a yield when the radio is ducked again in the same call stack", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setReadAloudReading(true);
+    yieldRadioToOtherAudio();
+    setReadAloudReading(true);
+    await settle();
+    setReadAloudReading(false);
+    await settle();
+    expect(engine.holds).toEqual([false, true, false]);
+    expect(engine.yields).toEqual([]);
   });
 
   it("lets the radio back up without yielding when a reading ends or the user pauses it", async () => {

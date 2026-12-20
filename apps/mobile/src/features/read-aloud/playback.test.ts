@@ -376,7 +376,7 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
 });
 
 /** Starts a generated reading on a fake player, resolving once it plays, with its status listener. */
-async function generatedReading() {
+async function generatedReading(overrides: { readonly backgroundPlayback?: boolean } = {}) {
   let emit: (status: Partial<AudioStatus>) => void = () => {};
   const player = {
     play: vi.fn(),
@@ -405,6 +405,7 @@ async function generatedReading() {
     ...DEFAULT_READ_ALOUD_SETTINGS,
     provider: "xai",
     environmentId: EnvironmentId.make("host"),
+    ...overrides,
   });
   await playing.promise;
   unsubscribe();
@@ -458,5 +459,34 @@ it("does not yield the radio when dictation takes the session from a reading", a
     unsubscribeDuck();
     readAloudController.stop();
     if (recorder) await releaseAudioSession(recorder);
+  }
+});
+
+it("does not yield the radio when expo-audio pauses a reading for leaving the app", async () => {
+  const state = vi.spyOn(AppState, "currentState", "get").mockReturnValue("active");
+  const releases: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+    if (!ducked) releases.push(yieldFocus);
+  });
+  try {
+    const reading = await generatedReading({ backgroundPlayback: false });
+    // Without background playback, expo-audio pauses the player as the app leaves the foreground.
+    state.mockReturnValue("background");
+    reading.emit({
+      isLoaded: true,
+      playing: false,
+      isBuffering: false,
+      timeControlStatus: "paused",
+      playbackState: "ready",
+      duration: 10,
+      currentTime: 1,
+      didJustFinish: false,
+    });
+    await Promise.resolve();
+    expect(releases).toEqual([false]);
+  } finally {
+    state.mockRestore();
+    unsubscribeDuck();
+    readAloudController.stop();
   }
 });

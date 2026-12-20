@@ -318,6 +318,7 @@ class RadioEngineTest {
         } finally {
             audio.abandonAudioFocusRequest(request)
             RadioEngine.removeObserver(holder)
+            onMain { RadioEngine.releaseDictationHold(holder) }
         }
     }
 
