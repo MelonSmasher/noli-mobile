@@ -48,7 +48,8 @@ export const E2E_STRINGS = {
   radio: "Radio",
   openPlayer: "Open the player",
   volume: "Volume",
-  nolimesh: "Noli Mesh",
+  // The product's name, which no catalog translates (features/mesh/product.ts).
+  nolimesh: { literal: "Noli Mesh" },
   pairMachine: "Pair a machine",
   pairedMachines: "Paired machines",
   noMachines: "No machines are paired with this device yet.",
@@ -62,7 +63,7 @@ export const E2E_STRINGS = {
   // A value in { translate } is itself a string of the catalogs (a theme's name).
   evergruvTheme: { text: "{theme} theme", theme: "Evergruv" },
   groveTheme: { text: "{theme} theme", theme: { translate: "Grove" } },
-} as const satisfies Record<string, string | TemplateSpec>;
+} as const satisfies Record<string, string | TemplateSpec | { readonly literal: string }>;
 
 type TemplateSpec = {
   readonly text: string;
@@ -127,6 +128,7 @@ export function translate(language: keyof typeof E2E_LANGUAGES): Record<string, 
   return Object.fromEntries(
     Object.entries(E2E_STRINGS).map(([key, spec]) => {
       if (typeof spec === "string") return [key, literal(lookUp(spec, {}))];
+      if ("literal" in spec) return [key, literal(spec.literal)];
       const { text, ...values } = spec as TemplateSpec;
       const resolved = Object.fromEntries(
         Object.entries(values).map(([name, value]) => [
