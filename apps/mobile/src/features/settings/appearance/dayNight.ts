@@ -81,6 +81,8 @@ export function msUntilDaylightChange(daylight: Daylight, now: Date, timeZone: s
 
 /** A local minute after midnight (sunrise or sunset) as a time of day in `locale`. */
 export function formatDaylightClock(minute: number, locale: string): string {
+  // An engine whose Intl gave no hour leaves a non-finite minute: show a gap, never throw.
+  if (!Number.isFinite(minute)) return "--:--";
   const hours = Math.floor(minute / 60) % 24;
   const minutes = Math.floor(minute % 60);
   return new Intl.DateTimeFormat(locale, {

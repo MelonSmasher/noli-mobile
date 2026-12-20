@@ -293,6 +293,9 @@ function ModeCard(props: {
   return (
     <Pressable
       accessibilityLabel={gt`${{ mode: props.label }} appearance`}
+      {...(props.mode === "day-night"
+        ? { accessibilityHint: gt`Follows daylight estimated from your time zone.` }
+        : {})}
       accessibilityRole="radio"
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}
       className={cn(
