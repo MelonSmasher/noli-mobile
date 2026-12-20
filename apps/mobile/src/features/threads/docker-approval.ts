@@ -48,6 +48,8 @@ const APPROVAL_FALLBACK = msg({ context: "thread status, waiting for approval" }
 
 /** What an approval asks, as desktop's approval row names it: never the raw request kind. */
 export function approvalLabel(requestKind: PendingApproval["requestKind"]): string | Msg {
-  const labels: Readonly<Partial<Record<string, string>>> = APPROVAL_LABELS;
-  return labels[requestKind] ?? APPROVAL_FALLBACK;
+  // Own keys only, so a kind named like an inherited property ("constructor") still falls back.
+  return Object.hasOwn(APPROVAL_LABELS, requestKind)
+    ? APPROVAL_LABELS[requestKind as keyof typeof APPROVAL_LABELS]
+    : APPROVAL_FALLBACK;
 }

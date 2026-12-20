@@ -42,9 +42,40 @@ export const MOBILE_TEXT_CLASSES = {
 
 // Code and chrome (paths, branches, commands, counts) are monospace identifiers: a hyphen Android
 // adds inside one reads as part of the name, so they keep Android's default of no hyphenation.
-const IDENTIFIER_FONT = /(?:^|\s)(?:android:)?font-(?:mono|chrome(?:-medium|-bold)?)(?:\s|$)/;
+// The font family classes, of which the last one Android applies (not an `ios:` one) wins.
+const FONT_CLASS =
+  /(?<=^|\s)(?:android:)?font-(mono|chrome(?:-medium|-bold)?|sans|noli-[a-z]+)(?=\s|$)/g;
+// Chrome's JetBrains Mono, the system "monospace", and the code font a user picks (Meslo).
+const MONOSPACE_FAMILY = /mono|^MesloLGS/i;
 
-/** Whether Android may hyphenate a text: prose and labels do, code and chrome (identifiers) never. */
-export function androidHyphenation(className: string | undefined): "none" | "normal" {
-  return className !== undefined && IDENTIFIER_FONT.test(className) ? "none" : "normal";
+/**
+ * Whether Android may hyphenate a text: prose and labels do, code and chrome (identifiers) never.
+ * A `fontFamily` set through `style` decides over the classes, as it draws over them.
+ */
+export function androidHyphenation(
+  className: string | undefined,
+  fontFamily?: string,
+): "none" | "normal" {
+  if (fontFamily !== undefined) return MONOSPACE_FAMILY.test(fontFamily) ? "none" : "normal";
+  const family =
+    className === undefined ? undefined : [...className.matchAll(FONT_CLASS)].at(-1)?.[1];
+  return family === undefined || family === "sans" || family.startsWith("noli-")
+    ? "normal"
+    : "none";
+}
+
+/** The `fontFamily` a style sets, the last one winning as React Native flattens it. */
+export function styleFontFamily(style: unknown): string | undefined {
+  if (Array.isArray(style)) {
+    for (let index = style.length - 1; index >= 0; index -= 1) {
+      const family = styleFontFamily(style[index]);
+      if (family !== undefined) return family;
+    }
+    return undefined;
+  }
+  return typeof style === "object" && style !== null && "fontFamily" in style
+    ? typeof style.fontFamily === "string"
+      ? style.fontFamily
+      : undefined
+    : undefined;
 }

@@ -7,7 +7,7 @@ import {
   type TextProps as RNTextProps,
 } from "react-native";
 
-import { androidHyphenation, MOBILE_TEXT_CLASSES } from "../../lib/typography";
+import { androidHyphenation, MOBILE_TEXT_CLASSES, styleFontFamily } from "../../lib/typography";
 
 import { cn } from "../../lib/cn";
 
@@ -29,7 +29,7 @@ export function AppText({ className, textRole, ...props }: AppTextProps) {
     <RNText
       // Without hyphenation, Android breaks a word too long for its line at any letter. With it, it
       // may also hyphenate an ordinary word where that evens out the lines.
-      android_hyphenationFrequency={androidHyphenation(className)}
+      android_hyphenationFrequency={androidHyphenation(className, styleFontFamily(props.style))}
       textBreakStrategy={BALANCED_ROLES.has(textRole) ? "balanced" : undefined}
       className={cn(
         "font-sans text-foreground",
