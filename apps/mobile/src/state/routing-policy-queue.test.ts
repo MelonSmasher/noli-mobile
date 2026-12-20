@@ -265,7 +265,8 @@ describe("routing policy writes", () => {
     await m.settled();
     expect(m.sent).toHaveLength(1);
     expect(m.changed()).toBe(2);
-    expect(m.watching()).toBe(1);
+    // The hold's watch, and the refused policy's until fresh settings show another.
+    expect(m.watching()).toBe(2);
     // Once the machine sends its settings, edits build on them and are taken.
     m.echo();
     expect(m.watching()).toBe(0);
@@ -313,7 +314,8 @@ describe("routing policy writes", () => {
     await m.settled();
     expect(m.sent).toHaveLength(2);
     expect(m.newer()).toBe(2);
-    expect(m.watching()).toBe(1);
+    // The hold's watch, and the refused policy's, which the machine still shows.
+    expect(m.watching()).toBe(2);
     expect(m.pending()).toBe(0);
   });
 
@@ -363,6 +365,23 @@ describe("routing policy writes", () => {
     // Fresh settings, the same policy shown; then, as the next write is out, another device's.
     m.reconnect();
     m.onSend(() => m.elsewhere(withAuto(initial, "on")));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.newer()).toBe(0);
+    expect(m.changed()).toBe(2);
+  });
+
+  it("forget a refusal once the machine shows another policy, however briefly", async () => {
+    const m = machine({ compares: true });
+    m.unseen(withAuto(initial, "suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    // Fresh settings, still the same policy; then another device's, and back, before any write.
+    m.unseen(initial);
+    m.reconnect();
+    m.elsewhere(withAuto(initial, "on"));
+    m.elsewhere(initial);
+    m.unseen(withAuto(initial, "suggest"));
     m.write(forNewThreads);
     await m.settled();
     expect(m.newer()).toBe(0);

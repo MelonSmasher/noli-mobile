@@ -107,23 +107,31 @@ export function makeRoutingWriteQueue(machine: {
     unconfirmed = undefined;
   };
   /**
-   * The policy a write refused as changed was built on, held until fresh settings came: another
-   * refused on the same one, with those settings still showing it, means the machine holds a
-   * policy this device cannot read whole. The machine is newer. Cleared once the machine shows
-   * another policy, or takes a write.
+   * The policy a write refused as changed was built on, kept while fresh settings still show it:
+   * another refused on the same one then means the machine holds a policy this device cannot read
+   * whole. The machine is newer. Forgotten as soon as the machine shows another policy, or takes
+   * a write.
    */
   let refusedOn: string | undefined;
-  const delivered = () => {
-    const shown = machine.read();
-    if (refusedOn !== undefined && (shown === undefined || routingPolicyKey(shown) !== refusedOn)) {
-      refusedOn = undefined;
-    }
-    confirm();
+  /** Watches every delivery while `refusedOn` is set: any showing another policy forgets it. */
+  let unwatchRefusal: (() => void) | undefined;
+  const forgetRefusal = () => {
+    unwatchRefusal?.();
+    unwatchRefusal = undefined;
+    refusedOn = undefined;
+  };
+  const rememberRefusal = (base: string) => {
+    forgetRefusal();
+    refusedOn = base;
+    unwatchRefusal = machine.watch(() => {
+      const shown = machine.read();
+      if (shown === undefined || routingPolicyKey(shown) !== base) forgetRefusal();
+    });
   };
   const hold = (kind: Hold) => {
     confirm();
     // A refusal was said already; an unconfirmed write is said by its caller.
-    unconfirmed = { unwatch: machine.watch(delivered), kind, told: kind !== "unconfirmed" };
+    unconfirmed = { unwatch: machine.watch(confirm), kind, told: kind !== "unconfirmed" };
   };
   const settle = (change: 1 | -1) => {
     pending += change;
@@ -167,14 +175,14 @@ export function makeRoutingWriteQueue(machine: {
             } else if (!fresh) {
               // Nothing fresh while it was in flight, so this device's copy is behind: later
               // edits wait for fresh settings rather than each being refused on the same base.
-              refusedOn = base;
+              rememberRefusal(base);
               hold("changed");
             } else {
               // Settings arrived meanwhile (perhaps before the refusal): not counted.
-              refusedOn = undefined;
+              forgetRefusal();
             }
           } else if (outcome._tag !== "refused") {
-            refusedOn = undefined;
+            forgetRefusal();
           }
         } finally {
           unwatch();
