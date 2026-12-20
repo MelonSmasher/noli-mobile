@@ -63,6 +63,7 @@ import {
 import { orchestrationEnvironment } from "./orchestration";
 import { armPlanFirst } from "./plan-first-arms";
 import { grantQueuedThreadReferences } from "./thread-reference-grants";
+import { threadReferenceSupport } from "./thread-references";
 import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { uploadComposerAttachmentShared } from "./composer-attachment-uploads";
@@ -664,7 +665,14 @@ function referencePayload(queuedMessage: QueuedThreadMessage): string {
 export const grantReferencesFor = Effect.fnUntraced(function* (
   queuedMessage: QueuedThreadMessage,
   isCurrent: () => boolean,
-  grant: typeof grantQueuedThreadReferences = grantQueuedThreadReferences,
+  machines: {
+    readonly grant: typeof grantQueuedThreadReferences;
+    /** Whether a machine is known to serve references now: a reused grant is checked again. */
+    readonly serves: (environmentId: EnvironmentId) => boolean;
+  } = {
+    grant: grantQueuedThreadReferences,
+    serves: (environmentId) => threadReferenceSupport(environmentId) === "serves",
+  },
 ) {
   const destination = {
     environmentId: queuedMessage.environmentId,
@@ -679,12 +687,17 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
     if (age < 0 || age >= REFERENCE_GRANT_REUSE_MS) keptReferenceGrants.delete(messageId);
   }
   const kept = keptReferenceGrants.get(queuedMessage.messageId);
-  if (kept?.payload === payload) {
+  // Reused only while every machine still serves references; otherwise the grant below says why.
+  const stillServed = [
+    destination.environmentId,
+    ...sources.map((source) => source.environmentId),
+  ].every(machines.serves);
+  if (kept?.payload === payload && stillServed) {
     if (!isCurrent()) return { ok: false as const, reason: "cancelled" as const, message: "" };
     return { ok: true as const, context: kept.context };
   }
   const outcome = yield* Effect.promise(() =>
-    grant({ destination, sources, context: queuedMessage.context, isCurrent }),
+    machines.grant({ destination, sources, context: queuedMessage.context, isCurrent }),
   );
   if (outcome.ok && sources.length > 0) {
     keptReferenceGrants.delete(queuedMessage.messageId);

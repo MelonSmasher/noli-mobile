@@ -85,7 +85,6 @@ import { messageThreadReferences } from "../lib/thread-references";
 import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
 import { useLinkedEnvironments } from "./peerLinks";
 import { readServesThreadReferences, threadReferenceMachineLabel } from "./thread-references";
-import { grantQueuedThreadReferences } from "./thread-reference-grants";
 import {
   armPlanFirst,
   canSendPlanFirstOn,
@@ -530,8 +529,6 @@ export function useThreadComposerState(input: {
     removeQueuedRunEditAttachment(selectedThreadKey, attachmentId);
   };
 
-  // Threads this one can read without a grant: its own machine's, and its linked machines'.
-  const linkedEnvironments = useLinkedEnvironments(selectedThreadShell?.environmentId ?? null);
   const saveQueuedRunEdit = async () => {
     const thread = selectedThreadShell;
     if (!thread || savingQueuedEditRef.current) return;
@@ -570,24 +567,6 @@ export function useThreadComposerState(input: {
           msg`A queued message can't move to a side chat. Remove ${{ side: "/side" }} or ${{ btw: "/btw" }} to save it.`,
         ),
       );
-      return;
-    }
-    // Threads on machines this thread can't read go with live grants, issued before the save, as
-    // at a send and on the desktop.
-    const references = messageThreadReferences({
-      environmentId: thread.environmentId,
-      text,
-      records: draft.context?.records ?? [],
-      linkedEnvironments,
-      serves: readServesThreadReferences,
-    });
-    if (references.blocked !== null) {
-      const machine = threadReferenceMachineLabel(
-        readServesThreadReferences(thread.environmentId)
-          ? references.blocked.environmentId
-          : thread.environmentId,
-      );
-      Dialog.alert(m(msg`Update ${{ machine }} to reference its threads`));
       return;
     }
     const finishSave = startQueuedRunEditSave(threadKey);
@@ -629,24 +608,6 @@ export function useThreadComposerState(input: {
       draftAttachments: draft.attachments,
       uploaded: prepared.value.attachments,
     });
-    // Called with no sources too, as a send does: a reference copied from an earlier message, or to
-    // a machine linked since, is dropped from the context rather than saved with a stale grant.
-    const granted = await grantQueuedThreadReferences({
-      destination: { environmentId: thread.environmentId, threadId: thread.id },
-      sources: references.sources,
-      context: payload.context,
-      isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
-    });
-    if (!granted.ok) {
-      savingQueuedEditRef.current = false;
-      setIsSavingQueuedEdit(false);
-      if (!finishSave(false) || granted.reason === "cancelled") return;
-      Dialog.alert(
-        m(msg("Could not save the queued message")),
-        granted.message === "" ? m(msg("Your edit is still in the composer.")) : granted.message,
-      );
-      return;
-    }
     const result = await editQueuedRun({
       environmentId: thread.environmentId,
       input: {
@@ -659,7 +620,7 @@ export function useThreadComposerState(input: {
         edit: {
           messageId: edit.messageId,
           attachments: payload.attachments,
-          ...(granted.context ? { context: granted.context } : {}),
+          ...(payload.context ? { context: payload.context } : {}),
         },
       },
     });
@@ -683,6 +644,8 @@ export function useThreadComposerState(input: {
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
   };
 
+  // Threads this one can read without a grant: its own machine's, and its linked machines'.
+  const linkedEnvironments = useLinkedEnvironments(selectedThreadShell?.environmentId ?? null);
   const onSendMessage = async (
     followUpOverride?: ActiveTurnComposerAction,
     beforeDispatch?: (
