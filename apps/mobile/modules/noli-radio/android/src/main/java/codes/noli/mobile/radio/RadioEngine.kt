@@ -146,8 +146,40 @@ object RadioEngine {
     private val finishHoldRelease =
         Runnable {
             abandonReleasedFocus()
-            if (!dictationHold) exo?.setAudioAttributes(attributes, true)
+            if (!dictationHold) handFocusToMedia3()
         }
+
+    /**
+     * Media3 gives focus up on its playback thread, after `setAudioAttributes` returns: the radio asks
+     * for its own only once it has (`media3FocusOff`), and a newer handover voids an older one.
+     */
+    private var media3FocusOff = true
+    private var focusHandover = 0
+
+    private fun handFocusToMedia3() {
+        focusHandover++
+        media3FocusOff = false
+        exo?.setAudioAttributes(attributes, true)
+    }
+
+    private fun takeFocusFromMedia3() {
+        val player = exo
+        val handover = ++focusHandover
+        if (player == null) {
+            media3FocusOff = true
+            return
+        }
+        media3FocusOff = false
+        player.setAudioAttributes(attributes, false)
+        player
+            .createMessage { _, _ ->
+                if (handover == focusHandover) {
+                    media3FocusOff = true
+                    syncHoldFocus()
+                }
+            }.setLooper(Looper.getMainLooper())
+            .send()
+    }
 
     private fun abandonReleasedFocus() {
         val released = releasedFocus ?: return
@@ -234,6 +266,7 @@ object RadioEngine {
             ExoPlayer
                 .Builder(context, renderers)
                 .setAudioAttributes(attributes, !dictationHold)
+                .also { media3FocusOff = dictationHold }
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build()
@@ -354,12 +387,13 @@ object RadioEngine {
             dictationHolders -= holder
             holdWatchers -= holder
         }
+        if (yieldFocus) {
+            // Another app's audio took over (it paused read aloud): the radio yields now, held or not.
+            pause(StateReason.FOCUS)
+            // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
+            exo?.takeIf { it.playWhenReady }?.pause()
+        }
         if (dictationHold != before) {
-            if (!dictationHold && yieldFocus) {
-                pause(StateReason.FOCUS)
-                // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
-                exo?.takeIf { it.playWhenReady }?.pause()
-            }
             if (!dictationHold) {
                 // Ending: the radio's own request goes before Media3 asks again, so it is not taken for
                 // another app's. A loss already on its way (another app took focus just before) must pause
@@ -373,11 +407,11 @@ object RadioEngine {
                     releasedFocus = watched
                     main.postDelayed(finishHoldRelease, HOLD_RELEASE_GRACE_MS)
                 } else {
-                    exo?.setAudioAttributes(attributes, true)
+                    handFocusToMedia3()
                 }
             } else {
                 // Starting: Media3 gives focus up before the radio asks for its own.
-                exo?.setAudioAttributes(attributes, false)
+                takeFocusFromMedia3()
             }
         }
         syncHoldFocus()
@@ -395,9 +429,8 @@ object RadioEngine {
     }
 
     /**
-     * While a watching hold (dictation, the system voice: audio that takes no focus of its own, or only
-     * transient focus) keeps the radio playing, the radio holds focus itself, asking only to duck others,
-     * so the recorder is not cut off. Their transient requests cost it a transient loss, which it plays
+     * While a watching hold (dictation, the system voice: audio that takes no lasting focus of its own)
+     * keeps the radio playing, the radio holds focus itself, asking only to duck others. Their transient requests cost it a transient loss, which it plays
      * through; another app asking for focus for good costs it a permanent loss, and it pauses as Media3
      * would have, so the hold's end has no focus to take back from that app (main thread).
      */
@@ -406,7 +439,7 @@ object RadioEngine {
         val playing = state.status == RadioStatus.LIVE || state.status == RadioStatus.CONNECTING
         val watching = dictationHold && dictationHolders.all { holdWatchers[it] == true }
         val held = holdFocus
-        if (watching && playing && held == null) {
+        if (watching && playing && held == null && media3FocusOff) {
             lateinit var request: AudioFocusRequest
             request =
                 AudioFocusRequest
@@ -415,16 +448,19 @@ object RadioEngine {
                         android.media.AudioAttributes
                             .Builder()
                             .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                            // Speech: Android 12+ fades music out before telling it of a loss, late
+                            // enough to miss the hold's end; it does not for speech.
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build(),
                     ).setWillPauseWhenDucked(false)
                     .setOnAudioFocusChangeListener({ change -> holdFocusChanged(request, change) }, main)
                     .build()
             holdFocus = request
-            // Refused (a call holds focus): the radio has no business playing on, and pauses.
+            // Refused (a call holds focus): the radio has no business playing on, and pauses, once the
+            // caller (load, resume: inside their own update) has played.
             if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
                 holdFocus = null
-                pause(StateReason.FOCUS)
+                main.post { pause(StateReason.FOCUS) }
             }
         } else if ((!watching || !playing) && held != null) {
             holdFocus = null

@@ -66,12 +66,12 @@ export class FakeEngine implements RadioEngine {
     return this.current;
   }
   readonly holds: boolean[] = [];
-  /** Each release that yielded to another app's audio. */
+  /** Each hold call that yielded to another app's audio (its index in `holds`). */
   readonly yields: number[] = [];
   /** Whether each hold call asked the radio to watch for another app taking focus. */
   readonly watches: boolean[] = [];
   setDictationHold(active: boolean, yieldFocus?: boolean, watchFocus?: boolean): void {
-    if (!active && yieldFocus) this.yields.push(this.holds.length);
+    if (yieldFocus) this.yields.push(this.holds.length);
     this.holds.push(active);
     this.watches.push(watchFocus === true);
   }

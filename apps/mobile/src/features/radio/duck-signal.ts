@@ -28,7 +28,7 @@ function watching(): boolean {
 
 function announce(ducked: boolean, yieldFocus = false): void {
   const watch = ducked && watching();
-  if (ducked === announced && watch === announcedWatch) return;
+  if (!yieldFocus && ducked === announced && watch === announcedWatch) return;
   announced = ducked;
   announcedWatch = watch;
   for (const listener of Array.from(listeners)) {
@@ -80,7 +80,7 @@ export function isDictationRecording(): boolean {
 
 /** Read aloud's own player is about to take focus (true), or it reads with the system voice (false). */
 export function setReadAloudTakesFocus(value: boolean): void {
-  if (readAloudTakesFocus === value) return;
+  if (!reasons.has("readAloud") || readAloudTakesFocus === value) return;
   readAloudTakesFocus = value;
   if (announced && reasons.size > 0) announce(true);
 }
@@ -97,8 +97,11 @@ export function setReadAloudReading(value: boolean): void {
 export function yieldRadioToOtherAudio(): void {
   if (!reasons.has("readAloud")) return;
   if (reasons.size > 1) {
-    // Dictation still holds it: no release, but its hold now watches for other apps again.
-    setReason("readAloud", false);
+    // Dictation still holds it, but the other app has taken focus already, where a watch cannot see
+    // it: the radio yields now, still held.
+    reasons.delete("readAloud");
+    readAloudTakesFocus = false;
+    announce(true, true);
     return;
   }
   yieldQueued = true;

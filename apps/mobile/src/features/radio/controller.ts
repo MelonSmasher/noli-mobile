@@ -333,8 +333,10 @@ export class RadioController {
    */
   private setDucked(ducked: boolean, yieldFocus = false, watchFocus = false): void {
     this.watchFocus = watchFocus;
-    this.set({ ducked });
     this.engineInstance?.setDictationHold(ducked, yieldFocus, watchFocus);
+    // Only the watch (or a yield) changed: the gain and what React shows stay as they are.
+    if (ducked === this.snapshot.ducked) return;
+    this.set({ ducked });
     // Ducking drops at once; recovery fades back over 3 s. iOS plays on through a yield.
     this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked);
   }

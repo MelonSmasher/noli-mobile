@@ -104,6 +104,18 @@ class RadioEngineTest {
         waitFor("live") { RadioEngine.state.status == RadioStatus.LIVE }
     }
 
+    /**
+     * Starts a hold the way the app does, before anything else asks for focus:
+     * Media3 gives focus up on its playback thread, so this waits for it.
+     */
+    private fun hold(
+        holder: Any,
+        watchFocus: Boolean = false,
+    ) {
+        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = watchFocus) }
+        Thread.sleep(HANDOVER_MS)
+    }
+
     private fun controller(): MediaController {
         val token = SessionToken(context, ComponentName(context, RadioService::class.java))
         return MediaController.Builder(context, token).buildAsync().get(10, TimeUnit.SECONDS)
@@ -250,7 +262,7 @@ class RadioEngineTest {
                 ).setOnAudioFocusChangeListener { }
                 .build()
         val holder = Any()
-        onMain { RadioEngine.setDictationHold(holder, true) }
+        hold(holder)
         try {
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(request))
             Thread.sleep(HOLD_CHECK_MS)
@@ -289,7 +301,7 @@ class RadioEngineTest {
                 ) = Unit
             }
         RadioEngine.addObserver(holder, observer)
-        onMain { RadioEngine.setDictationHold(holder, true) }
+        hold(holder)
         val audio = context.getSystemService(AudioManager::class.java)
         val lost = AtomicBoolean(false)
         val request =
@@ -347,6 +359,23 @@ class RadioEngineTest {
     fun aWatchingHoldPausesWhenAnotherAppTakesFocusAndNeverTakesItBack() {
         playLive()
         val holder = Any()
+        val reasons = java.util.Collections.synchronizedList(mutableListOf<StateReason>())
+        RadioEngine.addObserver(
+            holder,
+            object : RadioObserver {
+                override fun onState(
+                    state: RadioState,
+                    reason: StateReason,
+                ) {
+                    if (state.status == RadioStatus.PAUSED) reasons += reason
+                }
+
+                override fun onRoute(
+                    reason: String,
+                    output: String,
+                ) = Unit
+            },
+        )
         val audio = context.getSystemService(AudioManager::class.java)
         val recorder = focusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, AudioAttributes.USAGE_ASSISTANT)
         val lost = AtomicBoolean(false)
@@ -354,16 +383,17 @@ class RadioEngineTest {
             focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) { change ->
                 if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
             }
-        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+        hold(holder, watchFocus = true)
         try {
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(recorder))
             Thread.sleep(HOLD_CHECK_MS)
             assertEquals("the recorder's transient focus does not pause it", RadioStatus.LIVE, RadioEngine.state.status)
-            audio.abandonAudioFocusRequest(recorder)
+            // The recorder still records when the other app asks for focus for good.
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
             waitFor("paused by another app taking focus under the hold") {
                 RadioEngine.state.status == RadioStatus.PAUSED
             }
+            assertEquals(listOf(StateReason.FOCUS), reasons.toList())
             onMain { RadioEngine.setDictationHold(holder, false) }
             Thread.sleep(HOLD_CHECK_MS)
             assertFalse("the hold's end took focus back from the other app", lost.get())
@@ -372,6 +402,7 @@ class RadioEngineTest {
         } finally {
             audio.abandonAudioFocusRequest(recorder)
             audio.abandonAudioFocusRequest(otherApp)
+            RadioEngine.removeObserver(holder)
             onMain { RadioEngine.releaseDictationHold(holder) }
         }
     }
@@ -391,7 +422,7 @@ class RadioEngineTest {
             focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) { change ->
                 if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
             }
-        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+        hold(holder, watchFocus = true)
         try {
             onMain {
                 assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
@@ -400,6 +431,54 @@ class RadioEngineTest {
             waitFor("paused by the loss that was on its way") { RadioEngine.state.status == RadioStatus.PAUSED }
             Thread.sleep(HOLD_CHECK_MS)
             assertFalse("the hold's end took focus back from the other app", lost.get())
+        } finally {
+            audio.abandonAudioFocusRequest(otherApp)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
+     * Holds that end and start again just after Media3 took focus back never
+     * leave the radio's own request to lose to its own player: Media3 gives
+     * focus up on its playback thread, and the radio asks only after it has.
+     */
+    @Test
+    fun watchingHoldsStartingRightAfterOneEndsNeverPauseTheRadioItself() {
+        playLive()
+        val holder = Any()
+        try {
+            repeat(5) {
+                onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+                Thread.sleep(400)
+                onMain { RadioEngine.setDictationHold(holder, false) }
+                Thread.sleep(300)
+            }
+            onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+        } finally {
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
+     * A watching hold that starts and ends with nothing else playing leaves the
+     * radio live, and Media3 handling focus again: another app taking focus
+     * afterwards pauses it as before.
+     */
+    @Test
+    fun aWatchingHoldThatEndsQuietlyHandsFocusBackToMedia3() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val otherApp = focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA)
+        hold(holder, watchFocus = true)
+        try {
+            onMain { RadioEngine.setDictationHold(holder, false) }
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
+            waitFor("paused by Media3 for the other app") { RadioEngine.state.status == RadioStatus.PAUSED }
         } finally {
             audio.abandonAudioFocusRequest(otherApp)
             onMain { RadioEngine.releaseDictationHold(holder) }
@@ -416,7 +495,7 @@ class RadioEngineTest {
         val holder = Any()
         val audio = context.getSystemService(AudioManager::class.java)
         val player = focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA)
-        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = false) }
+        hold(holder)
         try {
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(player))
             Thread.sleep(HOLD_CHECK_MS)
@@ -442,6 +521,7 @@ class RadioEngineTest {
             RadioEngine.setDictationHold(other, true)
             RadioEngine.releaseDictationHold(gone)
         }
+        Thread.sleep(HANDOVER_MS)
         val audio = context.getSystemService(AudioManager::class.java)
         val request =
             AudioFocusRequest
@@ -487,5 +567,6 @@ class RadioEngineTest {
          * event for "kept playing", so the check waits this long and then looks.
          */
         private const val HOLD_CHECK_MS = 1_500L
+        private const val HANDOVER_MS = 300L
     }
 }

@@ -482,7 +482,7 @@ describe("dictation ducking", () => {
     expect(engine.yields).toEqual([]);
   });
 
-  it("drops a yield while dictation still holds the radio, and yields nothing when not reading", async () => {
+  it("yields at once while dictation still holds the radio, and yields nothing when not reading", async () => {
     const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
     radio.play(NIGHTRIDE);
     engine.live();
@@ -497,10 +497,10 @@ describe("dictation ducking", () => {
     setDictationRecording(false);
     await settle();
     // Held for dictation (watching), joined by a generated reading (not watching), then dictation's
-    // alone again once the reading yields (watching), and let go without a yield.
+    // alone again once the reading yields, which pauses the radio still held; let go without one.
     expect(engine.holds).toEqual([false, true, true, true, false]);
     expect(engine.watches).toEqual([false, true, false, true, false]);
-    expect(engine.yields).toEqual([]);
+    expect(engine.yields).toEqual([3]);
   });
 
   it("watches for other apps' focus unless read aloud's own player holds it", async () => {
@@ -578,6 +578,7 @@ describe("dictation ducking", () => {
     const { radio, engine } = setup({ settings: { enabled: false } });
     radio.enable();
     expect(engine.holds).toEqual([true]);
+    expect(engine.watches).toEqual([true]);
   });
 
   it("plays a station chosen while ducked at the ducked gain", () => {
