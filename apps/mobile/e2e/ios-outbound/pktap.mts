@@ -164,8 +164,6 @@ export function pktapPacketsFrom(
   const packets: Packet[] = [];
   for (const row of rows) {
     const { packet, name } = row;
-    // A 5-tuple is one socket's: a packet naming no process, the kernel, or one the run never
-    // listed on the simulator's connection is the simulator's.
     // A 5-tuple is one socket's on TCP; on UDP the Mac shares tuples (mDNS's 5353), so there only
     // a packet naming no process, or the kernel, takes its connection's party.
     const party =

@@ -740,6 +740,17 @@ describe("round three: what the gate still let through", () => {
     expect(judged([...passing, { ...answer, time: 252 }])).toEqual([
       "radio: the app sent udp/40000 to the device itself (127.0.0.1), where the gate can't follow its traffic",
     ]);
+    // A query is DNS only on port 53: elsewhere, to a resolver on the device or off it, it's traffic.
+    expect(judged([...passing, { ...query, dstPort: 5353 }])).toEqual([
+      "radio: the app sent udp/5353 to the device itself (127.0.2.2), where the gate can't follow its traffic",
+    ]);
+    expect(judged([...passing, { ...query, dst: "127.0.0.1" }])).toEqual([
+      "radio: the app sent udp/53 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    const offDevice: Packet = { ...query, src: "10.0.2.15", dst: "10.0.2.3", dstPort: 5353 };
+    expect(judged([...passing, offDevice])).toEqual([
+      "radio: the app reached 10.0.2.3 (udp/5353, 10.0.2.3), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
   });
 
   it("takes an exchange only from a send in the phase and a reply after it", () => {

@@ -166,7 +166,6 @@ async function watchProcesses(): Promise<void> {
         ).stdout,
         now,
       );
-      // Found again whenever it's gone, so a restarted launchd_sim isn't lost.
       // Found again whenever its PID is gone, or no longer launchd_sim's (a PID the Mac reused).
       const root = rows.find((row) => row.pid === simLaunchd);
       if (simLaunchd === null || root === undefined || !root.path.endsWith("/launchd_sim")) {
@@ -450,22 +449,50 @@ function clean(): string | null {
     encoding: "utf8",
     timeout: 30_000,
   });
-  if (NodeFS.existsSync(CAPTURED)) {
-    return `the capture ${CAPTURED} is still there (clean: ${result.error?.message ?? (result.stderr.trim() || `exit ${result.status}`)}): delete it with sudo -n ${WRAPPER} clean ${CAPTURE}`;
+  // Gone only when the file is known not to be there: a file that can't be seen may still be.
+  let gone = false;
+  try {
+    NodeFS.lstatSync(CAPTURED);
+  } catch (error) {
+    gone = (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+  if (result.status !== 0 || !gone) {
+    return `the capture ${CAPTURED} may still be there (clean: ${result.error?.message ?? (result.stderr.trim() || `exit ${result.status}`)}): delete it with sudo -n ${WRAPPER} clean ${CAPTURE}`;
   }
   return null;
 }
+
+/** How many packets tcpdump says the kernel dropped, from the wrapper's log; null if it doesn't say. */
+function dropped(): number | null {
+  try {
+    const log = NodeFS.readFileSync(CAPTURED.replace(/\.pcapng$/, ".log"), "utf8");
+    const match = /(\d+) packets? dropped by kernel/.exec(log);
+    return match === null ? null : Number(match[1]);
+  } catch {
+    return null;
+  }
+}
+let interrupted = false;
 for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
   ["SIGHUP", 129],
 ] as const) {
-  process.once(signal, () => {
-    void cleanUp().then(() => {
+  // The capture goes first, and a second signal can't skip it.
+  process.on(signal, () => {
+    if (interrupted) return;
+    interrupted = true;
+    console.error("interrupted: stopping and deleting the capture…");
+    void (async () => {
+      if (capturing) {
+        await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000).catch(() => "");
+        capturing = false;
+      }
       const left = clean();
       if (left !== null) console.error(left);
+      await cleanUp();
       process.exit(code);
-    });
+    })();
   });
 }
 
@@ -491,15 +518,19 @@ try {
     if (wait > 600) throw new Error("the process watcher never finished its first looks");
     await sleep(500);
   }
-  await run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
+  // Set first: a start that times out after tcpdump began is still stopped.
   capturing = true;
+  await run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
   // tcpdump takes a moment to open PKTAP: the control's pings go out more than once.
   await sleep(5_000);
   for (let ping = 0; ping < 3; ping += 1) {
     await control();
     await sleep(1_000);
   }
-  await session(network.resolvers[0]!);
+  // The markers go to an IPv4 resolver where there is one: a scoped IPv6 one can't be dug.
+  await session(
+    network.resolvers.find((resolver) => resolver.includes(".")) ?? network.resolvers[0]!,
+  );
   await sleep(2_000);
 } catch (error) {
   failed = error;
@@ -528,9 +559,22 @@ try {
       `${JSON.stringify(network, null, 2)}\n`,
     );
   }
+  // A capture that didn't stop is said whatever else failed: tcpdump may still be running.
+  if (stopFailed !== null) {
+    console.error(`the capture didn't stop: ${stopFailed}`);
+    failed ??= new Error("the capture didn't stop");
+  }
+  // A capture that lost packets may have lost a whole connection of the app's.
+  if (failed === null) {
+    const lost = dropped();
+    if (lost === null)
+      failed = new Error("the capture's log doesn't say how many packets it dropped");
+    else if (lost > 0)
+      failed = new Error(
+        `the capture dropped ${lost} packets, so a connection of the app's could be missing`,
+      );
+  }
   // A run whose watcher missed the app, or looked away too long, can't have judged it.
-  if (failed === null && stopFailed !== null)
-    failed = new Error(`the capture didn't stop: ${stopFailed}`);
   if (failed === null) {
     const missed = coverage();
     if (missed !== null) failed = new Error(missed);

@@ -436,7 +436,8 @@ export function judge(
       continue;
     }
     if (isMarker(packet)) continue;
-    if (outgoing && packet.query !== null) {
+    // The app's lookups are DNS only on port 53: a DNS-shaped packet elsewhere is judged as traffic.
+    if (outgoing && packet.query !== null && (party !== "app" || packet.dstPort === 53)) {
       if (party === "app") {
         appLookups.push({ time: packet.time, name: packet.query });
         askedFrom.add(`${packet.dst} ${packet.srcPort}`);
