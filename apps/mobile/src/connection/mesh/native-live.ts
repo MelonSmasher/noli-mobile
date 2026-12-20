@@ -10,6 +10,7 @@ import {
 import { whenLegacyWipeDone } from "../../lib/storageGate";
 import { afterWipe } from "./after-wipe";
 import type { MeshNative } from "./follower";
+import { untilPairingSettles } from "./pairing-settled";
 
 /**
  * Settles once the app is active or inactive (in front), and only then. Until the module observes
@@ -33,6 +34,7 @@ export const liveMeshNative: MeshNative = {
   start: afterWipe(whenLegacyWipeDone, () => NoliMesh.start()),
   forget: (instanceId) => NoliMesh.forget(instanceId),
   pairConfirm: (requestId) => NoliMesh.pairConfirm(requestId),
+  pairingSettled: (requestId) => untilPairingSettles(requestId, NoliMesh),
   identity: () => NoliMesh.status().then((status) => status.instance_id),
   onPairedMachines: (listener, onClosed) =>
     NoliMesh.subscribe(
