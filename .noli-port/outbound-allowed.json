@@ -1,5 +1,5 @@
 {
-  "$comment": "The dynamic outbound gate's allowlist (PORT-PLAN.md §10.2), read by apps/mobile/e2e/android-outbound. Only the app's own traffic is judged: a connection it opens in a phase must reach a host listed for that phase over a listed transport, and stop when the phase ends. scripts/lib/outbound-allowlist.ts pins the policy, so this file can tighten it but not weaken it, and scripts/check-outbound.ts checks it on every pull request.",
+  "$comment": "The dynamic outbound gate's allowlist (PORT-PLAN.md §10.2), read by apps/mobile/e2e/android-outbound and ios-outbound: one list for both platforms, whose minimums alone differ, pinned per platform in scripts/lib/outbound-allowlist.ts. Only the app's own traffic is judged: a connection it opens in a phase must reach a host listed for that phase over a listed transport, and stop when the phase ends. scripts/lib/outbound-allowlist.ts pins the policy, so this file can tighten it but not weaken it, and scripts/check-outbound.ts checks it on every pull request.",
   "phases": [
     {
       "phase": "launch",

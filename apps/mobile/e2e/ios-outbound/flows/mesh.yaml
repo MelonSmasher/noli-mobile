@@ -1,0 +1,10 @@
+# Noli Mesh back on.
+appId: codes.noli.mobile
+---
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Noli Mesh.*"
+    direction: UP
+    timeout: 30000
+- tapOn: "Noli Mesh.*"
+- tapOn: "Turn on Noli Mesh"

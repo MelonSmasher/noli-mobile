@@ -1,0 +1,6 @@
+# A station search, which reaches Radio Browser.
+appId: codes.noli.mobile
+---
+- tapOn: "Find a station"
+- inputText: "jazz"
+- pressKey: Enter

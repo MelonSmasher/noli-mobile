@@ -620,6 +620,29 @@ describe("round three: what the gate still let through", () => {
     ).toEqual(["radio: the app looked up digitalassetlinks.googleapis.com, not listed for radio"]);
   });
 
+  it("needs a completed exchange with the phase's host where it asks for one", () => {
+    const asking = {
+      ...allowlist,
+      phases: allowlist.phases.map((phase) =>
+        phase.phase === "firstrun" ? { ...phase, exchange: "controlplane.tailscale.com" } : phase,
+      ),
+    };
+    const judged = (packets: Packet[]) =>
+      judge({ packets: [...packets].sort((a, b) => a.time - b.time), unreadable: 0 }, asking)
+        .failures;
+    expect(judged(passing)).toEqual([]);
+    // Only SYNs to it: bytes from elsewhere meet the floor, but nothing came back from it.
+    const controlPlane = (packet: Packet) =>
+      packet.dst === "192.200.0.109" || packet.src === "192.200.0.109";
+    const synsOnly = passing.filter(
+      (packet) => !controlPlane(packet) || (packet.syn && !packet.ack),
+    );
+    const other = connect(140, "192.200.0.109", { sni: "controlplane.tailscale.com", bytesIn: 0 });
+    expect(judged([...synsOnly, ...other])).toContain(
+      "firstrun: the app completed no exchange with controlplane.tailscale.com: no connection to it over tcp/80 or tcp/443 got bytes back",
+    );
+  });
+
   it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {
     const verdict = run([...passing, ...lookup("beacon.example", 50, ["203.0.113.50"])]);
     expect(verdict.failures).toEqual([]);

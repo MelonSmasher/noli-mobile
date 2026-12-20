@@ -1,0 +1,79 @@
+# iOS dynamic outbound gate
+
+The privacy promise's proof on iOS (PORT-PLAN.md §10.2), the iOS Simulator half of the gate the Android emulator runs ([`../android-outbound`](../android-outbound/README.md)). A scripted session on a fresh install of the production Release build is captured on the Mac. The gate fails unless the app reaches only what the allowlist lists for each phase. It is one of the manual promotion gates (`ci.yml`, `manual-gates`). Before a release, a person also runs it once on a device (below).
+
+## The session
+
+The same phases as Android's, walked with Maestro (`flows/`):
+
+| Phase      | Steps                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `launch`   | A fresh install launched to Welcome, idle for two minutes.                                                                         |
+| `firstrun` | First run to Tailscale's sign-in page in Safari, no sign-in. Then Noli Mesh is turned off, Safari stopped, and the first run left. |
+| `radio`    | Settings › Labs › Radio on, a preset played live for 40 s, a station search, stop.                                                 |
+| `openvsx`  | Settings › Appearance › Open VSX: a search, one theme installed.                                                                   |
+| `browse`   | Theme and color scheme picks, six Settings pages, the new-chat flow's project search.                                              |
+| `mesh`     | Noli Mesh turned back on from Settings, idle for a minute, then the app stopped.                                                   |
+
+The app may reach what [`.noli-port/outbound-allowed.json`](../../../../.noli-port/outbound-allowed.json) lists for each phase: the same list as Android's, so the two can't drift. Only the minimums differ, pinned per platform in `scripts/lib/outbound-allowlist.ts`. On iOS, Mesh Core can reuse what it fetched before, and receive under a kilobyte when Mesh comes back on, so `firstrun` and `mesh` need 500 bytes in, and, on both platforms, a completed exchange with `controlplane.tailscale.com`: a connection over tcp/80 or tcp/443 that got bytes back.
+
+## Running it
+
+On the Mac, you need:
+
+- Xcode 27 with the iOS 27.0 simulator runtime, Maestro, `dig`, and Homebrew's `tshark` (`/opt/homebrew/bin/tshark`);
+- the scoped root wrapper, `/usr/local/sbin/noli-pktap-capture`, and a sudoers rule that lets your user run it, and only it, without a password. It runs one fixed command, `tcpdump -i pktap,all -P -n -U -w /private/var/noli-pktap/<name>.pcapng`, with `start`, `stop`, `status` and `clean`, and stops by itself after an hour. A per-process capture needs root; nothing else here does;
+- a production Release build for the simulator, as `ci.yml`'s `build-ios-simulator` makes it: `APP_VARIANT=production`, then `xcodebuild build -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- ARCHS=arm64`. Signed ad hoc, so the app has Keychain access.
+
+Then, from a checkout:
+
+```sh
+node apps/mobile/e2e/ios-outbound/run.mts --app <Release-iphonesimulator/Noli.app> [--out <dir>]
+```
+
+It takes about fifteen minutes and writes the report, a screenshot per phase, Maestro's output, `processes.json` and `network.json` to `--out`. It exits 1 on any failure.
+
+The session owns what it makes, and only that:
+
+- It creates a simulator of its own, and shuts it down and deletes it at the end, also on failure or Ctrl-C.
+- It captures under a name of its own, judges the capture on the Mac, and deletes it straight after (`clean`), pass or fail. The capture holds all of the Mac's traffic, so it never leaves the Mac or outlives its judgement.
+
+## How traffic is attributed
+
+Simulator apps are processes of the Mac, on the Mac's own network stack. PKTAP names each packet's process (`frame.darwin.process_info`: PID, name, and the PID it acts for).
+
+- **The simulator's processes.** The run lists the children of the simulator's `launchd_sim` every half second, each with when it was seen. A packet counts as a process's only while it was seen (give or take five seconds), so a PID the Mac reuses later is not taken for it.
+- **The app** is `Noli.app`'s executable, and any process in its launchd domain: its web views' WebKit networking, an extension. The simulator's `launchctl procinfo` names that domain (`pid/<app>`). A packet another process sends on the app's behalf, such as `nsurlsessiond`, names the app as the process it acts for, and counts as the app's too.
+- **The browser** is MobileSafari, and any process in its domain (its WebKit networking).
+- **The rest of the simulator** is reported as system traffic, but not judged.
+- **The Mac's own traffic** is dropped as the capture is read: nothing it sends is kept, so no report shows it. Unattributed packets arriving at the Mac are kept only as possible replies on the app's own connections.
+- **Proof the capture names processes:** the runner pings documentation addresses over IPv4 and IPv6 at the start and the end, and the capture must name `ping` and `ping6` as their senders.
+- **Phase boundaries:** each phase starts with a `dig` of `noli-gate-phase-<name>.invalid` to the Mac's resolver, as on Android.
+
+The judgement is Android's ([`../android-outbound/outbound.mts`](../android-outbound/outbound.mts)), on the Mac's network: its addresses, its resolvers (`scutil --dns`) and its default gateway. Everything in Android's "What fails the gate" holds here too.
+
+**What differs from Android:**
+
+- **No lookup review.** Lookups go through `mDNSResponder`, which carries no PID of the app's. On the Mac they mix with all of the Mac's own lookups, so lookups nothing reached say nothing about the app and are not listed. Connections are still named by their TLS server name, HTTP Host, or the lookups whose answers held their address.
+- **Servers' idle closes land inside the phase.** A server closes an idle HTTP/2 connection after about 30 s, and URLSession answers with a GOAWAY and a close_notify: two records, where the gate allows one. So `radio` and `openvsx` wait 35 s after their last request. A failure of exactly that shape (two small records, the server's first, then FIN) is that, late.
+- **The network is the Mac's.** If the Mac runs a VPN, the app's traffic goes through it, and is still judged by process. Its port mapping requests go to the Mac's default gateway.
+
+## Limits
+
+- **A process seen too briefly.** A simulator process that starts and exits between two looks, half a second apart, is never listed. Its packets count as the Mac's, and are dropped. The app itself, Safari and their WebKit processes live far longer.
+- **A connection that names no process at all.** PKTAP leaves some packets unattributed, or gives them to the kernel (PID 0): mostly acks, closes and replies. Such a packet takes its connection's party from the connection's other packets, within a minute. A connection none of whose packets names a process can't be told from the Mac's, and is dropped. In the capture checked for this, only one connection naming any of the app's hosts was like that: Safari racing a second connection to the sign-in page and closing it at once.
+- **The simulator is not a device.** Its networking is the Mac's: no cellular, and fewer system daemons. The app's code and SDKs are the same, which is what the gate is about. The device run below covers the rest.
+- **Not judged at all:** traffic the app could cause through another process that names neither it nor its domain.
+
+## Before a release: a device run (Plan B)
+
+Once per release, with the owner present, the same phases on a real iPhone or iPad. Not scripted; a person walks the phases and notes when each starts.
+
+1. Install the release build on the device (signed), and connect it by USB to the Mac. Trust the Mac on the device.
+2. Start a remote virtual interface: `rvictl -s <device UDID>` (`xcrun xctrace list devices` gives the UDID). It adds `rvi0`.
+3. Capture with process names: `tcpdump -i rvi0 -k -n -w <file>.pcapng`. `-k` keeps each packet's process metadata.
+4. Walk the phases of the table above, noting each phase's start time.
+5. Stop the capture and the interface: `rvictl -x <device UDID>`.
+6. Read it: `tshark -r <file>.pcapng -T fields -e frame.time_epoch -e frame.darwin.process_info.pname -e tls.handshake.extensions_server_name -e ip.dst -e tcp.dstport -e udp.dstport`. Check that, phase by phase, `Noli`'s connections reach only the listed hosts, and record the result with the release.
+
+The device's capture holds only the device's traffic, but it is still deleted once the result is recorded.

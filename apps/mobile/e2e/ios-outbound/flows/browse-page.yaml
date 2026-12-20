@@ -1,0 +1,9 @@
+# One Settings page, opened and left.
+appId: codes.noli.mobile
+---
+- scrollUntilVisible:
+    element: ${PAGE}
+    direction: UP
+    timeout: 30000
+- tapOn: ${PAGE}
+- tapOn: "Back"

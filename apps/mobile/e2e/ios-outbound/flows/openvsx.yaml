@@ -1,0 +1,21 @@
+# Search Open VSX and install one theme.
+appId: codes.noli.mobile
+---
+- tapOn: "Back"
+- scrollUntilVisible:
+    element: "Appearance"
+    direction: UP
+    timeout: 30000
+- tapOn: "Appearance"
+- scrollUntilVisible:
+    element: "Search for Dracula"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "Search for Dracula"
+- extendedWaitUntil:
+    visible: "Install .*"
+    timeout: 30000
+- tapOn: "Install .*"
+- extendedWaitUntil:
+    visible: "Remove .*"
+    timeout: 30000
