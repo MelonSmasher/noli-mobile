@@ -4112,12 +4112,15 @@ describe("the Mesh route follower", () => {
   it.effect("asks a 404 again in a new foreground, whatever the last one heard", () => {
     const answers: Array<"404" | "ok"> = ["404", "404", "ok"];
     let reads = 0;
+    let firstRead: () => void = () => undefined;
+    const readOnce = new Promise<void>((resolve) => (firstRead = resolve));
     return run(
       fake({
         ports: new Map([[B, 50_002]]),
         descriptor: async () => {
           const answer = answers[Math.min(reads, answers.length - 1)];
           reads += 1;
+          firstRead();
           return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
         },
       }),
@@ -4126,7 +4129,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           yield* Effect.promise(() => driver.pairedReady);
           driver.emitPaired([{ instanceId: B, name: "laptop" }]);
-          while (reads < 1) yield* Effect.yieldNow;
+          yield* Effect.promise(() => readOnce);
           // Gone to the background before the second read: the next foreground starts afresh.
           driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
           driver.emitLifecycle({
