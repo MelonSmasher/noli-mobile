@@ -21,14 +21,20 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
     /// Bytes read before the stream must have shown its format.
     static let sniffLimit = 256 << 10
 
-    private let url: URL
+    /// The stream's URL, or the one its playlist named.
+    private var url: URL
     private let samples: RadioSamples
     private let events: (OutputEvent) -> Void
     private let queue = DispatchQueue(label: "codes.noli.mobile.radio.stream", qos: .userInitiated)
     private var session: URLSession?
     private var task: URLSessionDataTask?
     private var decoder: RadioDecoding?
-    private let makeDecoder: (AudioFileTypeID) throws -> RadioDecoding
+    private let makeDecoder: (StreamFormat) throws -> RadioDecoding
+    /// A playlist's text while it arrives, and how many playlists led here.
+    private var playlist: [UInt8]?
+    private var playlistHops = 0
+    /// A response's first bytes, held until there are four to check for Ogg.
+    private var head: Data?
     private let startEngine: (AVAudioEngine) throws -> Void
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
@@ -56,7 +62,7 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
     /// `makeDecoder` and `startEngine` are the real ones but for tests of the failure paths.
     init(
         url: URL, volume: Float, sampling: Bool, samples: RadioSamples,
-        makeDecoder: @escaping (AudioFileTypeID) throws -> RadioDecoding = { try RadioDecoder(typeHint: $0) },
+        makeDecoder: @escaping (StreamFormat) throws -> RadioDecoding = RadioStream.decoder(for:),
         startEngine: @escaping (AVAudioEngine) throws -> Void = { try $0.start() },
         events: @escaping (OutputEvent) -> Void
     ) {
@@ -91,13 +97,29 @@ final class RadioStream: NSObject, RadioOutput, URLSessionDataDelegate, @uncheck
         delegateQueue.underlyingQueue = queue
         delegateQueue.maxConcurrentOperationCount = 1
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+        queue.sync {
+            self.session = session
+            connect(to: url)
+        }
+    }
+
+    /// The decoder for a response's format; a playlist is read here, never decoded.
+    static func decoder(for format: StreamFormat) throws -> RadioDecoding {
+        switch format {
+        case .audioFile(let type): return try RadioDecoder(typeHint: type)
+        case .ogg: return OggDecoder()
+        case .playlist: throw DecoderFailure.unsupported("a playlist")
+        }
+    }
+
+    /// A request on the radio's own cookie-free session (on `queue`).
+    private func connect(to url: URL) {
+        guard let session else { return }
+        self.url = url
         var request = URLRequest(url: url)
         request.setValue("0", forHTTPHeaderField: "Icy-MetaData")
         let task = session.dataTask(with: request)
-        queue.sync {
-            self.session = session
-            self.task = task
-        }
+        self.task = task
         task.resume()
     }
 
@@ -295,13 +317,24 @@ extension RadioStream {
             finish("The station answered HTTP \(http.statusCode).")
             return
         }
-        guard let hint = RadioDecoder.typeHint(mimeType: response.mimeType, url: url) else {
+        guard let format = RadioDecoder.format(mimeType: response.mimeType, url: response.url ?? url) else {
             completionHandler(.cancel)
             unsupported(response.mimeType ?? "this stream's format")
             return
         }
+        if format == .playlist {
+            guard playlistHops < RadioPlaylist.maxHops else {
+                completionHandler(.cancel)
+                unsupported("a playlist of playlists")
+                return
+            }
+            playlist = []
+            completionHandler(.allow)
+            return
+        }
         do {
-            decoder = try makeDecoder(hint)
+            decoder = try makeDecoder(format)
+            head = Data()
             completionHandler(.allow)
         } catch {
             completionHandler(.cancel)
@@ -310,7 +343,28 @@ extension RadioStream {
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !closed, let decoder else { return }
+        guard !closed else { return }
+        if playlist != nil {
+            playlist?.append(contentsOf: data)
+            if playlist?.count ?? 0 > RadioPlaylist.maxBytes { unsupported("a playlist over 64 KiB") }
+            return
+        }
+        // Ogg sent as another type (an Ogg FLAC stream labelled audio/flac) still starts with its
+        // pattern: the first four bytes are held until they can be checked.
+        var data = data
+        if let held = head {
+            let bytes = held + data
+            guard bytes.count >= 4 else {
+                head = bytes
+                return
+            }
+            head = nil
+            data = bytes
+            if !(decoder is OggDecoder), bytes.starts(with: Array("OggS".utf8)), let ogg = try? makeDecoder(.ogg) {
+                decoder = ogg
+            }
+        }
+        guard let decoder else { return }
         readBytes += data.count
         do {
             try decoder.feed(data)
@@ -340,6 +394,11 @@ extension RadioStream {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard !closed, sourceEnd == nil else { return }
         if let error = error as? URLError, error.code == .cancelled { return }
+        if let text = playlist, error == nil {
+            playlist = nil
+            follow(text)
+            return
+        }
         sourceEnd = error?.localizedDescription ?? ""
         if !wantsPlay { emit(.dropped) }
         pump()
@@ -352,6 +411,24 @@ extension RadioStream {
         // The radio plays credential-free HTTPS only, wherever the station redirects.
         let target = request.url
         completionHandler(target?.scheme == "https" && target?.user == nil && target?.password == nil ? request : nil)
+    }
+
+    /// Plays the stream a playlist names, over the same session: HTTPS only, as everywhere.
+    private func follow(_ text: [UInt8]) {
+        switch RadioPlaylist.read(String(decoding: text, as: UTF8.self)) {
+        case .stream(let next):
+            guard next.scheme == "https", next.user == nil, next.password == nil else {
+                unsupported("a playlist that names no HTTPS stream")
+                return
+            }
+            playlistHops += 1
+            readBytes = 0
+            connect(to: next)
+        case .hls:
+            unsupported("an HLS stream")
+        case .empty:
+            unsupported("a playlist that names no stream")
+        }
     }
 
     private func response(_ task: URLSessionTask) -> String {

@@ -10,11 +10,18 @@ enum DecoderFailure: Error, CustomStringConvertible, Equatable {
 
     var description: String {
         switch self {
-        case .unsupported(let what): return "The visualizer cannot decode \(what)."
+        case .unsupported(let what): return "The radio cannot play \(what)."
         case .parse(let status): return "The stream could not be parsed (OSStatus \(status))."
         case .decode(let message): return "The stream could not be decoded: \(message)"
         }
     }
+}
+
+/// What a stream's response holds, for choosing its decoder.
+enum StreamFormat: Equatable {
+    case audioFile(AudioFileTypeID)
+    case ogg
+    case playlist
 }
 
 /// What `RadioStream` needs of its decoder (a test double can make it fail).
@@ -54,11 +61,32 @@ final class RadioDecoder: RadioDecoding {
     private var consumedPackets = 0
     private var largestPacket = 0
     private var compressed: AVAudioCompressedBuffer?
+    /// Packets that begin a new stream (an Ogg chain's next link): the converter resets there.
+    private var restarts: [Int] = []
+    /// The converter has given out all of the stream before the next restart.
+    private var drained = false
     private var linear: AVAudioPCMBuffer?
 
     /// Bytes parsed but not yet decoded.
     var pendingBytes: Int { bytes.count - consumedBytes }
     var isReady: Bool { output != nil }
+
+    /// Packets a container's own reader finds (Ogg's Opus), decoded from `format`.
+    init(packetFormat format: AudioStreamBasicDescription) throws {
+        var format = format
+        sourceFormat = format
+        guard let source = AVAudioFormat(streamDescription: &format),
+              let pcm = AVAudioFormat(
+                  commonFormat: .pcmFormatFloat32, sampleRate: format.mSampleRate,
+                  channels: AVAudioChannelCount(min(2, max(1, format.mChannelsPerFrame))), interleaved: false
+              ),
+              let converter = AVAudioConverter(from: source, to: pcm)
+        else { throw DecoderFailure.unsupported("this stream's format") }
+        converter.downmix = true
+        self.converter = converter
+        input = source
+        output = pcm
+    }
 
     init(typeHint: AudioFileTypeID) throws {
         let status = AudioFileStreamOpen(
@@ -82,20 +110,54 @@ final class RadioDecoder: RadioDecoding {
     private static let extensions: [String: AudioFileTypeID] = [
         "mp3": kAudioFileMP3Type, "aac": kAudioFileAAC_ADTSType, "caf": kAudioFileCAFType
     ]
-    /// Containers `AudioFileStream` cannot parse (Ogg) and playlists, by MIME type fragment or extension.
-    private static let foreignTypes = ["ogg", "opus", "mpegurl", "scpls", "video/", "text/"]
-    private static let foreignExtensions: Set<String> = ["ogg", "oga", "opus", "m3u", "m3u8", "pls"]
+    private static let oggTypes: Set<String> = [
+        "application/ogg", "audio/ogg", "audio/x-ogg", "audio/opus", "audio/vorbis", "audio/flac+ogg"
+    ]
+    private static let playlistTypes: Set<String> = [
+        "audio/x-scpls", "audio/scpls", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl",
+        "application/x-mpegurl", "application/pls+xml"
+    ]
+    /// Containers neither the radio nor `AudioFileStream` reads, by MIME type fragment.
+    private static let foreignTypes = ["video/", "text/html"]
 
-    /// The `AudioFileStream` type for a response's MIME type (or, failing
-    /// that, the URL's extension), 0 to let it sniff, or nil for containers it
-    /// cannot parse (Ogg, playlists), whose stations fail.
-    static func typeHint(mimeType: String?, url: URL) -> AudioFileTypeID? {
+    /// What a response holds: a format `AudioFileStream` parses (0 lets it sniff), Ogg, a
+    /// playlist naming the stream, or nil for what the radio cannot play. By MIME type, then
+    /// the URL's extension.
+    static func format(mimeType: String?, url: URL) -> StreamFormat? {
         let mime = mimeType?.lowercased() ?? ""
-        if let type = mimeTypes[mime] { return type }
-        let pathExtension = url.pathExtension.lowercased()
-        let foreign = foreignTypes.contains { mime.contains($0) } || foreignExtensions.contains(pathExtension)
-        if foreign { return nil }
-        return extensions[pathExtension] ?? 0
+        if let type = mimeTypes[mime] { return .audioFile(type) }
+        if oggTypes.contains(mime) { return .ogg }
+        if playlistTypes.contains(mime) { return .playlist }
+        switch url.pathExtension.lowercased() {
+        case "ogg", "oga", "opus": return .ogg
+        case "pls", "m3u", "m3u8": return .playlist
+        default: break
+        }
+        if foreignTypes.contains(where: { mime.contains($0) }) || mime.hasPrefix("text/") { return nil }
+        return .audioFile(extensions[url.pathExtension.lowercased()] ?? 0)
+    }
+
+    /// The `AudioFileStream` type for a response (0 to let it sniff), or nil when it holds Ogg, a
+    /// playlist or a format the radio cannot play.
+    static func typeHint(mimeType: String?, url: URL) -> AudioFileTypeID? {
+        if case .audioFile(let type) = format(mimeType: mimeType, url: url) { return type }
+        return nil
+    }
+
+    /// The packets appended next begin a new stream, decoded from a fresh converter state: a
+    /// codec that carries state (Opus) would otherwise blend the two streams into a loud click.
+    func restartStream() {
+        if restarts.last != packets.count { restarts.append(packets.count) }
+    }
+
+    /// One packet found by a container's reader, `frames` long, waiting for `decode`.
+    func append(packet: [UInt8], frames: UInt32) {
+        let base = Int64(bytes.count)
+        bytes.append(contentsOf: packet)
+        packets.append(AudioStreamPacketDescription(
+            mStartOffset: base, mVariableFramesInPacket: frames, mDataByteSize: UInt32(packet.count)
+        ))
+        largestPacket = max(largestPacket, packet.count)
     }
 
     /// Parses `data`; complete packets wait for `decode`.
@@ -112,18 +174,30 @@ final class RadioDecoder: RadioDecoding {
     /// frames written, 0 when no packets are waiting.
     func decode(into buffer: AVAudioPCMBuffer) throws -> AVAudioFrameCount {
         guard let converter else { return 0 }
-        buffer.frameLength = 0
-        var failure: NSError?
-        let status = converter.convert(to: buffer, error: &failure) { [self] _, inputStatus in
-            guard let input = nextInput() else {
-                inputStatus.pointee = .noDataNow
+        // At a new stream's first packet the old stream ends: the converter drains what it holds of
+        // it, and the next pass starts the new stream from a reset converter.
+        for _ in 0..<2 {
+            if drained, restarts.first == consumedPackets {
+                restarts.removeFirst()
+                converter.reset()
+                drained = false
+            }
+            buffer.frameLength = 0
+            var failure: NSError?
+            let status = converter.convert(to: buffer, error: &failure) { [self] _, inputStatus in
+                if let input = nextInput() {
+                    inputStatus.pointee = .haveData
+                    return input
+                }
+                let atRestart = restarts.first == consumedPackets && packets.count > consumedPackets
+                inputStatus.pointee = atRestart ? .endOfStream : .noDataNow
                 return nil
             }
-            inputStatus.pointee = .haveData
-            return input
-        }
-        if status == .error {
-            throw DecoderFailure.decode(failure?.localizedDescription ?? "unknown error")
+            if status == .error {
+                throw DecoderFailure.decode(failure?.localizedDescription ?? "unknown error")
+            }
+            if status == .endOfStream { drained = true }
+            if buffer.frameLength > 0 || !drained { break }
         }
         compact()
         return buffer.frameLength
@@ -217,7 +291,7 @@ final class RadioDecoder: RadioDecoding {
 
     /// The next waiting packets as converter input, or nil when none wait.
     private func nextInput() -> AVAudioBuffer? {
-        let available = packets.count - consumedPackets
+        let available = min(packets.count, restarts.first ?? packets.count) - consumedPackets
         guard available > 0, let input else { return nil }
         if sourceFormat.mFormatID == kAudioFormatLinearPCM {
             return nextLinear(input, available: available)
@@ -283,6 +357,7 @@ final class RadioDecoder: RadioDecoding {
         packets.removeFirst(consumedPackets)
         let shift = Int64(consumedBytes)
         for index in packets.indices { packets[index].mStartOffset -= shift }
+        restarts = restarts.map { $0 - consumedPackets }
         consumedBytes = 0
         consumedPackets = 0
     }
