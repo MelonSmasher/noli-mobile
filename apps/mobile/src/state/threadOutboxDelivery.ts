@@ -35,6 +35,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
 import * as Schema from "effect/Schema";
+import { EnvironmentRpcUnavailableError } from "@noli/client-runtime/rpc";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-react-native";
 import { m } from "../i18n/messages";
@@ -657,6 +658,9 @@ function clearReferenceGrants(): void {
   keptReferenceGrants.clear();
 }
 
+/** Raised only by this client: the send got no answer in time, or was never sent. */
+const isRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
+
 /**
  * A message whose send failed with an answer (refused by the server, say): its grants are not
  * reused, since the machine may have refused or dropped them. A send that got no answer keeps
@@ -670,12 +674,7 @@ export function forgetGrantsAfter(
   if (!AsyncResult.isFailure(result)) return;
   if (isAtomCommandOutcomeUnknown(result)) return;
   const unanswered = result.cause.reasons.some(
-    (reason) =>
-      reason._tag === "Fail" &&
-      typeof reason.error === "object" &&
-      reason.error !== null &&
-      "_tag" in reason.error &&
-      reason.error._tag === "EnvironmentRpcUnavailableError",
+    (reason) => reason._tag === "Fail" && isRpcUnavailable(reason.error),
   );
   if (!unanswered) keptReferenceGrants.delete(messageId);
 }
