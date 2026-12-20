@@ -1104,6 +1104,30 @@ class TransportTest {
     assertNull("a move already read is not reported again", listeners.first().previousPort)
   }
 
+  @Test fun anInterruptedRebindLeavesItsListenerUnboundRatherThanMovingIt() {
+    val transport = track(MeshTransport(FakeDialer()) {})
+    val portA = transport.bind(MACHINE_A).port
+    val portB = transport.bind(MACHINE_B).port
+    transport.enterBackground()
+    val listenerA = transport.listenerForTests(MACHINE_A)!!
+    listenerA.cancel()
+    // A's port is taken while it is rebound, and the rebinding thread is interrupted meanwhile.
+    val holding = takePort(portA)
+    listenerA.afterSamePortMissForTests = { Thread.currentThread().interrupt() }
+    try {
+      transport.enterForeground(rebind = true, requestedAt = transport.currentEpoch)
+    } finally {
+      listenerA.afterSamePortMissForTests = null
+      Thread.interrupted()
+      holding.close()
+    }
+    // A stayed unbound rather than taking a new port; B, rebound before or not at all, kept its own.
+    assertEquals(0, listenerA.port)
+    assertEquals(portB, transport.listenerForTests(MACHINE_B)!!.port)
+    // Asked again, A is back on its port.
+    assertEquals(portA, transport.bind(MACHINE_A).port)
+  }
+
   @Test fun aCancelledListenerReadsUnbound() {
     val listener = MeshListener(MACHINE_A) { it.close() }
     val port = listener.bind(0)

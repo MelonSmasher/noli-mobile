@@ -170,6 +170,9 @@ const isNativeCallError = Schema.is(MeshNativeCallError);
 /** More pairing confirms than can be in flight at once: the acknowledgement takes them all. */
 const PAIRING_CONFIRMS = 64;
 
+/** A node open this long before it closes was not failing: the next reopen starts the backoff over. */
+const STABLE_OPEN_MS = 30_000;
+
 const call = <A>(run: () => Promise<A>): Effect.Effect<A, MeshNativeCallError> =>
   Effect.tryPromise({
     try: run,
@@ -634,6 +637,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       if (forwardedDial === undefined) {
         const started = yield* call(() => native.start()).pipe(Effect.result);
         if (started._tag === "Success") {
+          openedAt = yield* Clock.currentTimeMillis;
           forwardedDial = started.success.forwardedDial;
           startFailure = undefined;
           // Opened by a command too: what was left unfinished is settled now, apart.
@@ -647,9 +651,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     }),
   );
 
+  /** When the open node opened: one that closes soon after keeps the backoff growing. */
+  let openedAt = 0;
+  /** The first pause of the next retry: longer each time a node closes soon after it opened. */
+  let reopenPauseMs = initialBackoffMs;
+
   /** Starts the node, retrying with backoff while in the foreground, unless the failure is final. */
   const retryStart: Effect.Effect<void> = Effect.gen(function* () {
-    let pauseMs = initialBackoffMs;
+    let pauseMs = reopenPauseMs;
     do {
       yield* Effect.sleep(Duration.millis(pauseMs));
       pauseMs = Math.min(pauseMs * 2, maxBackoffMs);
@@ -1116,6 +1125,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const onNodeClosed = Effect.gen(function* () {
     if (forwardedDial === undefined) return;
     forwardedDial = undefined;
+    const openFor = (yield* Clock.currentTimeMillis) - openedAt;
+    reopenPauseMs =
+      openFor < STABLE_OPEN_MS ? Math.min(reopenPauseMs * 2, maxBackoffMs) : initialBackoffMs;
     if (yield* Ref.get(foreground)) yield* keepStarting;
   });
 

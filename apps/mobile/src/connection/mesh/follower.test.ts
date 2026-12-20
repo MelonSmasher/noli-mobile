@@ -1588,6 +1588,46 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("waits longer each time a node closes soon after it opened", () => {
+    let starts = 0;
+    let opened: () => void = () => undefined;
+    const firstOpen = new Promise<void>((resolve) => (opened = resolve));
+    return run(
+      fake({
+        start: async () => {
+          starts += 1;
+          opened();
+          return { forwardedDial: true };
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          // Opened by the launch's foreground.
+          yield* Effect.promise(() => firstOpen);
+          yield* Effect.yieldNow;
+          // Closed at once: reopened after the backoff's second step, not its first.
+          driver.emitClosed();
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(1);
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(2);
+          // Closed at once again: longer still.
+          driver.emitClosed();
+          yield* TestClock.adjust("3 seconds");
+          expect(starts).toBe(2);
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(3);
+          // Open a while, then closed: the backoff starts over.
+          yield* TestClock.adjust("1 minute");
+          driver.emitClosed();
+          yield* TestClock.adjust("1 second");
+          expect(starts).toBe(4);
+        }),
+    );
+  });
+
   it.effect("opens nothing for a node found closed in the background", () => {
     let starts = 0;
     return run(

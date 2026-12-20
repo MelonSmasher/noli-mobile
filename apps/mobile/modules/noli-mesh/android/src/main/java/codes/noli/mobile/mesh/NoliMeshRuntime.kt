@@ -343,8 +343,14 @@ class NoliMeshRuntime internal constructor(
       val submitted =
         submit {
           deliver(reply) {
+            // A command that finds the handle lost forgets it at once, as the status thread would
+            // when it catches up: the next start opens a fresh node rather than answer on this one.
+            val atStart = synchronized(lock) { handle }
             try {
               body()
+            } catch (error: NoliMeshException) {
+              if (error.status == NoliMeshException.HANDLE && atStart != 0L) lost(atStart)
+              throw error
             } finally {
               after()
             }
@@ -605,7 +611,7 @@ class NoliMeshRuntime internal constructor(
     reporter.start()
     startStatusThread(opened)
     val current = NoliMeshNative.statusWait(opened, 0L, NoliMeshNative.WAIT_FOREVER)
-    publish(current)
+    publish(current, opened)
     // Cold start: a node the user left enabled is enabled again.
     if (isEnabled(current.json)) {
       meshCall("cold-start enable") { NoliMeshNative.enable(opened) }
@@ -722,7 +728,7 @@ class NoliMeshRuntime internal constructor(
           continue
         }
       seq = snapshot.seq
-      publish(snapshot)
+      publish(snapshot, opened)
     }
   }
 
@@ -741,11 +747,16 @@ class NoliMeshRuntime internal constructor(
     ended.forEach { it.reply.reject("handle", "the Mesh node's handle was lost") }
   }
 
-  /** Keeps only the newest snapshot and resolves every waiter it satisfies. */
-  private fun publish(snapshot: NativeStatus) {
+  /**
+   * Keeps only the newest snapshot of the node that is open now, and resolves every waiter it
+   * satisfies. One from [from], a node lost or replaced since, is dropped: it would restore a dead
+   * node's status, or write an old node's into a new one's.
+   */
+  private fun publish(snapshot: NativeStatus, from: Long) {
     val seq = snapshot.seq.toULong()
     val satisfied =
       synchronized(lock) {
+        if (handle != from) return
         val current = latest
         if (current != null && current.seq.toULong() >= seq) return
         latest = snapshot
