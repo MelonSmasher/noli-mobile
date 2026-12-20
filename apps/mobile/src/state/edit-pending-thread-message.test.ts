@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { CommandId, EnvironmentId, MessageId, ThreadId } from "@noli/contracts";
+import {
+  AUTO_MODEL_SELECTION,
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProviderInstanceId,
+  ThreadId,
+} from "@noli/contracts";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 
 const state = vi.hoisted(() => ({
@@ -9,6 +16,7 @@ const state = vi.hoisted(() => ({
     text: "Existing draft",
     attachments: [] as { id: string }[],
     freshContext: undefined as boolean | undefined,
+    modelSelection: undefined as unknown,
   },
   confirm: vi.fn(async () => true),
   remove: vi.fn(async () => true),
@@ -77,7 +85,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.dispatching = {};
   state.held = {};
-  state.draft = { text: "Existing draft", attachments: [], freshContext: undefined };
+  state.draft = {
+    text: "Existing draft",
+    attachments: [],
+    freshContext: undefined,
+    modelSelection: undefined,
+  };
   state.confirm.mockResolvedValue(true);
   state.remove.mockResolvedValue(true);
   state.flush.mockResolvedValue(undefined);
@@ -103,6 +116,16 @@ describe("editing a pending message", () => {
     expect(await editPendingThreadMessage(message)).toBe(false);
     expect(state.confirm).not.toHaveBeenCalled();
     expect(state.draft.text).toBe("Existing draft");
+  });
+  it("keeps a queued model in the thread's draft, but never Auto", async () => {
+    const chosen = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+    expect(await editPendingThreadMessage({ ...message, modelSelection: chosen })).toBe(true);
+    expect(state.draft.modelSelection).toEqual(chosen);
+    state.draft = { ...state.draft, modelSelection: undefined };
+    expect(
+      await editPendingThreadMessage({ ...message, modelSelection: AUTO_MODEL_SELECTION }),
+    ).toBe(true);
+    expect(state.draft.modelSelection).toBeUndefined();
   });
   it("rolls back when a newer queue revision wins", async () => {
     state.remove.mockResolvedValueOnce(false);
