@@ -44,7 +44,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
  */
 function withReleaseSigning(gradle) {
   // A prebuild without --clean runs this over a project it already changed.
-  if (gradle.endsWith(RELEASE_GUARD)) return gradle;
+  if (gradle.includes(RELEASE_GUARD)) return gradle;
   if (!gradle.includes(DEBUG_SIGNED_RELEASE) || !gradle.includes(SIGNING_CONFIGS)) {
     throw new Error(
       "withAndroidReleaseSigning: android/app/build.gradle no longer matches the Expo template; update the plugin.",

@@ -57,7 +57,8 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on master"; exit 1; }
           echo "Releasing Noli Mobile $version from $GITHUB_SHA on master."
       # publish's own checks, made here too, before the builds take a store build number: a store
-      # never takes the same number twice, so a tag publish would refuse must not upload.
+      # never takes the same number twice, so a tag publish would refuse must not upload. This
+      # job's read-only token doesn't see drafts; publish, with write access, still refuses one.
       - name: The tag can be published
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
