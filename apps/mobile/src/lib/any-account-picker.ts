@@ -91,6 +91,8 @@ export function accountChoiceFor(
     (provider) => provider.driver === current.driver && isAccount(provider) && provider.enabled,
   );
   if (accounts.length < 2) return null;
+  // The account the thread is on stays listed, checked, even once it is turned off.
+  if (isAccount(current) && !accounts.includes(current)) accounts.push(current);
   const choice: AccountChoice = {
     automatic: automatic.instanceId,
     automaticDisabled: !isSelectable(automatic.instanceId),

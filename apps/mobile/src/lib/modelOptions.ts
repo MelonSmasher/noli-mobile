@@ -635,9 +635,11 @@ function computeModelOptions(
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
       const providerDriver =
         provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
+      // The "Any … account" entry goes by the harness's plain name here too.
+      const routed = provider !== undefined && routesAccounts(provider);
       const providerLabel = providerDisplayLabel({
         driver: providerDriver,
-        displayName: provider?.displayName ?? instanceConfig?.displayName,
+        displayName: routed ? undefined : (provider?.displayName ?? instanceConfig?.displayName),
         instanceId: fallbackModelSelection.instanceId,
       });
       const shortName = model

@@ -1884,6 +1884,11 @@ export function ExistingThreadSettingsRouteScreen({
               onPick: (instanceId: ProviderInstanceId) => {
                 const selection = selectionOnAccount(serverConfig, modelSelection, instanceId);
                 if (selection === null) return;
+                rememberModelOptions(
+                  selection.instanceId,
+                  selection.model,
+                  selection.options ?? [],
+                );
                 updateModelSelection(selection);
                 leavePlanFirstForModelPick(route.params, structure?.projection.runs ?? []);
               },
