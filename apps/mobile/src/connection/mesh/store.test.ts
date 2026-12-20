@@ -6,6 +6,8 @@ import * as MobileSecureStorage from "../../persistence/mobile-secure-storage-se
 import { MeshMachinesDocument } from "./machines-document";
 import { MESH_MACHINES_KEY, make, UNREADABLE_MESH_MACHINES_KEY } from "./store";
 
+const decodeDocument = Schema.decodeSync(MeshMachinesDocument);
+
 const studio = { instanceId: "a", environmentId: "environment-a", label: "Studio", enabled: true };
 
 const storeOver = (initial: Readonly<Record<string, string>>) => {
@@ -59,7 +61,7 @@ describe("the stored Mesh machines, as kept", () => {
           bindings: [{ instanceId: "a", environmentId: "environment-a" }],
         },
       };
-      yield* (yield* store).update(() => Schema.decodeSync(MeshMachinesDocument)(full));
+      yield* (yield* store).update(() => decodeDocument(full));
       const again = storeOver({ [MESH_MACHINES_KEY]: values.get(MESH_MACHINES_KEY) ?? "" });
       expect(yield* (yield* again.store).read).toEqual(full);
       expect(again.values.has(UNREADABLE_MESH_MACHINES_KEY)).toBe(false);
