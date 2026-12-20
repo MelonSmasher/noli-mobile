@@ -71,10 +71,12 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   // The thread's Docker, watched only while this sheet is on screen and the app open.
   const servesDocker =
     useEnvironmentServerConfig(target.environmentId)?.environment.capabilities.docker === true;
+  const sheetFocused = useIsFocused();
+  const appActive = useAppActive();
   const dockerWatch = watchesThreadDocker({
     servesDocker,
-    focused: useIsFocused(),
-    active: useAppActive(),
+    focused: sheetFocused,
+    active: appActive,
   });
   const dockerLane = useThreadDockerLane({
     environmentId: target.environmentId,
@@ -85,7 +87,12 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const dockerSignals = useThreadDockerSignals(servesDocker ? threadRef : null);
   const latestRunId = thread?.latestRun?.runId ?? null;
   const showsDocker =
-    servesDocker && threadHasDocker({ lane: dockerLane, signals: dockerSignals, latestRunId });
+    servesDocker &&
+    threadHasDocker({
+      containers: dockerLane?.counts.containers ?? 0,
+      signals: dockerSignals,
+      latestRunId,
+    });
   const openThread = (child: SubagentThreadTarget, title: string) => {
     void Haptics.selectionAsync();
     if (child.linked !== undefined) {

@@ -114,16 +114,40 @@ export function threadDockerContainers(lane: DockerLane | null): ReadonlyArray<D
 }
 
 /**
+ * Whether this thread's Background work sheet is the top route: it covers half the thread screen,
+ * and watches the same lane, so the screen's Docker line keeps watching under it.
+ */
+export function backgroundWorkSheetCovers(
+  state: {
+    readonly index: number;
+    readonly routes: ReadonlyArray<{ readonly name: string; readonly params?: object | undefined }>;
+  },
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): boolean {
+  const top = state.routes[state.index];
+  const params = top?.params;
+  return (
+    top?.name === "ThreadBackgroundWork" &&
+    params !== undefined &&
+    "environmentId" in params &&
+    "threadId" in params &&
+    params.environmentId === environmentId &&
+    params.threadId === threadId
+  );
+}
+
+/**
  * Whether a thread has Docker work to show, as the desktop's block does: a lane with containers
  * (the phone lists only those), a waiting request, or a refusal during its latest run.
  */
 export function threadHasDocker(input: {
-  readonly lane: DockerLane | null;
+  readonly containers: number;
   readonly signals: ThreadDockerSignals;
   readonly latestRunId: string | null;
 }): boolean {
   return (
-    (input.lane !== null && input.lane.counts.containers > 0) ||
+    input.containers > 0 ||
     input.signals.waiting > 0 ||
     input.signals.notices.some((notice) => notice.runId === input.latestRunId)
   );

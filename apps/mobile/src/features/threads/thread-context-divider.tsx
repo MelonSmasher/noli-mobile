@@ -74,15 +74,17 @@ export interface ThreadStatusLineModel {
 }
 
 /** A thread state that closes the feed with its one action, left-aligned as on web. */
-export function ThreadStatusLine(props: {
-  readonly line: ThreadStatusLineModel;
-  readonly iconColor: ColorValue;
-}) {
+export function ThreadStatusLine(props: { readonly line: ThreadStatusLineModel }) {
   const { line } = props;
   const { action } = line;
   const body = (
     <>
-      <SymbolView name={line.icon} size={13} tintColor={props.iconColor} type="monochrome" />
+      <SymbolView
+        name={line.icon}
+        size={13}
+        tintColorClassName="accent-icon-subtle"
+        type="monochrome"
+      />
       <Text className="shrink font-noli-medium text-xs text-foreground-muted" numberOfLines={1}>
         {line.label}
       </Text>

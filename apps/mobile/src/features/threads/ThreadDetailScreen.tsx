@@ -202,8 +202,7 @@ import { PendingApprovalCard } from "./PendingApprovalCard";
 import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
-import { threadHasDocker, watchesThreadDocker } from "./thread-docker";
-import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
+import { ThreadDockerStatusLine } from "./ThreadDockerStatusLine";
 import { PrewalkSuggestionCard } from "./PrewalkSuggestionCard";
 import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
@@ -483,24 +482,9 @@ function ThreadDetailBody(
   const openInspector = useOpenThreadInspector();
   const { session: voiceInputSession } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
-  // The thread's Docker lane, watched only while this screen is focused, the app open and the
-  // machine serving Docker; its line opens the Background work sheet.
+  // A Docker machine's thread gets a Docker line when nothing else runs in the background.
   const servesDocker =
     !props.draftMode && props.serverConfig?.environment.capabilities.docker === true;
-  const dockerFocused = useIsFocused();
-  const dockerAppActive = useAppActive();
-  const dockerLane = useThreadDockerLane({
-    environmentId: props.environmentId,
-    threadId: props.selectedThread.id,
-    projectId: props.selectedThread.projectId,
-    watch: watchesThreadDocker({
-      servesDocker,
-      focused: dockerFocused,
-      active: dockerAppActive,
-    }),
-  });
-  const dockerSignals = useThreadDockerSignals(servesDocker ? props.selectedThreadDetailRef : null);
-  const latestRunId = props.selectedThread.latestRun?.runId ?? null;
   const deviceSupportEnabled =
     !props.draftMode && props.serverConfig?.settings.enableDeviceSupport === true;
   const devicePreviewCount = useThreadDevicePreviewCount({
@@ -880,29 +864,6 @@ function ThreadDetailBody(
       },
     };
   })();
-  // A thread whose only background things are its containers opens the same sheet, from here.
-  const dockerLine = ((): ThreadStatusLineModel | null => {
-    if (backgroundLine !== null || contentPresentationKind !== "ready") return null;
-    if (!threadHasDocker({ lane: dockerLane, signals: dockerSignals, latestRunId })) return null;
-    const running = dockerLane?.counts.running ?? 0;
-    return {
-      key: "docker",
-      icon: "cube",
-      label: [
-        gt({ context: "thread details section" })`Docker`,
-        running > 0 ? gt`${{ count: running }} running` : null,
-      ]
-        .filter((part) => part !== null)
-        .join(" · "),
-      onOpen: () => {
-        Keyboard.dismiss();
-        navigation.navigate("ThreadBackgroundWork", {
-          environmentId: props.environmentId,
-          threadId: props.selectedThread.id,
-        });
-      },
-    };
-  })();
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
     if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
     const actionLabel = lifecycleSnoozed
@@ -944,7 +905,7 @@ function ThreadDetailBody(
       },
     };
   })();
-  const statusLines = [backgroundLine, dockerLine, lifecycleLine].filter((line) => line !== null);
+  const statusLines = [backgroundLine, lifecycleLine].filter((line) => line !== null);
   const goalPresentation =
     props.selectedThread.goal !== null && contentPresentationKind === "ready"
       ? presentProviderGoal(props.selectedThread.goal, props.activeThreadBusy, messages)
@@ -1746,6 +1707,19 @@ function ThreadDetailBody(
                     feed={props.selectedThreadFeed}
                     pendingHandoff={props.pendingHandoff}
                     statusLines={statusLines}
+                    dockerStatusLine={
+                      servesDocker &&
+                      backgroundLine === null &&
+                      contentPresentationKind === "ready" ? (
+                        <ThreadDockerStatusLine
+                          environmentId={props.environmentId}
+                          threadId={props.selectedThread.id}
+                          projectId={props.selectedThread.projectId}
+                          detailRef={props.selectedThreadDetailRef}
+                          latestRunId={props.selectedThread.latestRun?.runId ?? null}
+                        />
+                      ) : null
+                    }
                     footer={
                       props.missingWorkspace ? (
                         <MissingWorkspaceCard

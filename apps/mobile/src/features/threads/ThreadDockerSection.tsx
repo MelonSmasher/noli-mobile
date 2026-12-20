@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
+import { dockerResourceName } from "@noli/client-runtime/docker/stack-map";
 import { dockerContainerStats } from "@noli/client-runtime/docker/stats";
 import {
   isAtomCommandInterrupted,
@@ -17,10 +18,11 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
 import * as Dialog from "../../components/ui/Dialog";
 import { dockerEnvironment } from "../../state/docker";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { threadDockerContainers, threadHasDocker, type ThreadDockerSignals } from "./thread-docker";
+import { threadDockerContainers, type ThreadDockerSignals } from "./thread-docker";
 
 type Gt = ReturnType<typeof useGT>;
 
@@ -39,8 +41,17 @@ function dockerStateLabel(state: DockerContainerState, gt: Gt): string {
   }
 }
 
-const formatCpuPercent = (percent: number) =>
-  `${percent < 10 ? percent.toFixed(1) : Math.round(percent).toFixed(0)}%`;
+/** The desktop's `formatCpuPercent` in the user's locale: `6.2%` below ten, `37%` above. */
+function cpuPercentFormat(locale: string) {
+  const tenths = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
+  const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, useGrouping: false });
+  return (percent: number) =>
+    `${percent < 10 ? tenths.format(percent) : whole.format(Math.round(percent))}%`;
+}
 
 /**
  * A thread's Docker in its Background work sheet, as the desktop's thread block without its map:
@@ -74,7 +85,7 @@ export function ThreadDockerSection(props: {
   const stopLane = useAtomCommand(dockerEnvironment.stopLane, { reportFailure: false });
   const startLane = useAtomCommand(dockerEnvironment.startLane, { reportFailure: false });
   const [pending, setPending] = useState(false);
-  if (!threadHasDocker({ lane, signals, latestRunId: props.latestRunId })) return null;
+  const cpuFormat = cpuPercentFormat(useFormattingLocale());
 
   const laneStats = lane === null ? null : (stats.data?.lanes.get(lane.id) ?? null);
   const containers = threadDockerContainers(lane);
@@ -139,7 +150,7 @@ export function ThreadDockerSection(props: {
             : [
                 gt({
                   context: "Docker stats, CPU use",
-                })`cpu ${{ percent: formatCpuPercent(sample.cpuPercent) }}`,
+                })`cpu ${{ percent: cpuFormat(sample.cpuPercent) }}`,
                 formatBytes(sample.memoryBytes),
               ].join(" · ");
         return (
@@ -158,7 +169,7 @@ export function ThreadDockerSection(props: {
             />
             <View className="min-w-0 flex-1">
               <Text className="font-noli-medium text-sm text-foreground" numberOfLines={1}>
-                {container.name}
+                {dockerResourceName(container)}
               </Text>
               {reading === null ? null : (
                 <Text className="text-xs text-foreground-muted" numberOfLines={1}>

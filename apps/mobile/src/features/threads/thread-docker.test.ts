@@ -3,12 +3,14 @@ import { dockerLaneId, EnvironmentId, ProjectId, ThreadId, type DockerLane } fro
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  backgroundWorkSheetCovers,
   threadDockerContainers,
   threadDockerLane,
   threadDockerResourcesQuery,
   threadDockerSignals,
   threadHasDocker,
   watchesThreadDocker,
+  type ThreadDockerSignals,
 } from "./thread-docker";
 
 const environmentId = EnvironmentId.make("env");
@@ -31,6 +33,25 @@ describe("when the thread's Docker stream opens", () => {
       environmentId,
       input: { scope: { kind: "thread", threadId } },
     });
+  });
+
+  it("keeps the thread screen's line watching under its own Background work sheet only", () => {
+    const stack = (top: { name: string; params?: object }) => ({
+      index: 1,
+      routes: [{ name: "Thread", params: { environmentId, threadId } }, top],
+    });
+    const sheet = { name: "ThreadBackgroundWork", params: { environmentId, threadId } };
+    expect(backgroundWorkSheetCovers(stack(sheet), environmentId, threadId)).toBe(true);
+    expect(
+      backgroundWorkSheetCovers(
+        stack({ ...sheet, params: { environmentId, threadId: "other" } }),
+        environmentId,
+        threadId,
+      ),
+    ).toBe(false);
+    expect(
+      backgroundWorkSheetCovers(stack({ ...sheet, name: "ThreadAgents" }), environmentId, threadId),
+    ).toBe(false);
   });
 
   it("waits for the thread's project", () => {
@@ -81,20 +102,13 @@ describe("the thread's Docker signals", () => {
   it("shows for a lane's containers, a waiting request, or a refusal in the latest run only", () => {
     const quiet = { waiting: 0, notices: [] };
     const refused = { waiting: 0, notices: [{ id: "n", runId: "old", message: "no" }] };
-    expect(threadHasDocker({ lane: null, signals: quiet, latestRunId: "r" })).toBe(false);
+    const has = (containers: number, signals: ThreadDockerSignals, latestRunId: string) =>
+      threadHasDocker({ containers, signals, latestRunId });
     // A lane of volumes alone has nothing the phone lists.
-    expect(threadHasDocker({ lane: lane([]), signals: quiet, latestRunId: "r" })).toBe(false);
-    expect(
-      threadHasDocker({
-        lane: lane([{ name: "db", state: "exited" }]),
-        signals: quiet,
-        latestRunId: "r",
-      }),
-    ).toBe(true);
-    expect(
-      threadHasDocker({ lane: null, signals: { ...quiet, waiting: 1 }, latestRunId: "r" }),
-    ).toBe(true);
-    expect(threadHasDocker({ lane: null, signals: refused, latestRunId: "r" })).toBe(false);
-    expect(threadHasDocker({ lane: null, signals: refused, latestRunId: "old" })).toBe(true);
+    expect(has(0, quiet, "r")).toBe(false);
+    expect(has(1, quiet, "r")).toBe(true);
+    expect(has(0, { ...quiet, waiting: 1 }, "r")).toBe(true);
+    expect(has(0, refused, "r")).toBe(false);
+    expect(has(0, refused, "old")).toBe(true);
   });
 });
