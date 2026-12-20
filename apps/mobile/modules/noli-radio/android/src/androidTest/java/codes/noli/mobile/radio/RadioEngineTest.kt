@@ -430,6 +430,9 @@ class RadioEngineTest {
             waitFor("paused by the loss that was on its way") { RadioEngine.state.status == RadioStatus.PAUSED }
             Thread.sleep(HOLD_CHECK_MS)
             assertFalse("the hold's end took focus back from the other app", lost.get())
+            // Played again, it asks for focus as it should.
+            onMain { RadioEngine.resume() }
+            waitFor("the other app loses focus once the radio is played") { lost.get() }
         } finally {
             audio.abandonAudioFocusRequest(otherApp)
             onMain { RadioEngine.releaseDictationHold(holder) }

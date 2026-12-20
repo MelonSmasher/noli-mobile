@@ -464,10 +464,10 @@ object RadioEngine {
         val playing = state.status == RadioStatus.LIVE || state.status == RadioStatus.CONNECTING
         val watching = dictationHold && dictationHolders.all { holdWatchers[it] == true }
         val held = holdFocus
-        // Not playing, or held without watching: a request let go of has nothing left to catch. Settled
+        // Not playing: a request let go of (only while nothing holds) has nothing left to catch. Settled
         // once the caller (pause, inside its own update) has stopped the player, so Media3 asks nothing.
         val released = releasedFocus
-        if (released != null && (!playing || (dictationHold && !watching))) {
+        if (released != null && !playing) {
             main.post { if (releasedFocus === released) settleRelease() }
         }
         if (watching && playing && held == null && media3FocusOff) {
