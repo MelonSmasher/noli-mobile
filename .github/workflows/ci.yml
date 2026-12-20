@@ -234,9 +234,10 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-  # Two clean prebuilds of each platform write the same native project.
+  # Two clean prebuilds of each platform write the same native project, and the built app names
+  # no one but Noli.
   prebuild-reproducible:
-    name: Reproducible prebuild
+    name: Reproducible prebuild and built identity
     if: >-
       github.event_name == 'workflow_dispatch' || inputs.full == true ||
       (github.event_name == 'pull_request' && github.base_ref == 'master')
@@ -259,6 +260,13 @@ jobs:
         run: node apps/mobile/scripts/check-prebuild-reproducible.mts android
       - name: iOS
         run: node apps/mobile/scripts/check-prebuild-reproducible.mts ios
+      # Upstream's identity must not reach the built app: the JavaScript Metro bundles before Hermes
+      # compiles it, and the native projects just prebuilt. The licence list's credit is exempt.
+      - name: Metro export
+        working-directory: apps/mobile
+        run: ./node_modules/.bin/expo export --platform all --output-dir dist --no-bytecode
+      - name: Built identity
+        run: node noli/scripts/check-identity.ts --built --table scripts/lib/rebrand-table-mobile.ts
 
   # The unit and react projects: the suites run at promotion, not per pull request.
   vitest:
@@ -395,5 +403,4 @@ jobs:
           - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator (pf or `nettop`, as root on the Mac), compared with `.noli-port/outbound-allowed.json`.
           - [ ] **Signed iOS archive** with the share extension, on the paid team (the App Store Connect key).
           - [ ] **Native module tests on iOS**: the Mesh module's Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests. The modules' JVM tests run in the development build above.
-          - [ ] **Built identity** (`check-identity --built`) over a Metro export (`expo export --platform all --no-bytecode`) and the prebuilt projects. It names the licence list's react-native-screens fork URL today, pending a decision.
           EOF

@@ -845,6 +845,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - the Android release builds of the three variants, each with its signer, one Go runtime, 16 KB pages (`check-16k.mts`), and the native dependency gate with a permission allowlist (`check-native-dependencies.mts`);
     - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
     - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);
+    - the built identity check (`check-identity --built`), after those prebuilds, over a Metro export (`expo export --platform all --no-bytecode`) and the prebuilt projects. The licence list credits the vendored react-native-screens fork with its upstream URL; the mobile table names that list (`BUILT_LICENCE_RECORDS`), and Noli #328 exempts only its exact records;
     - Vitest (the `unit` and `react` projects).
   - **Manual until automated.** Each promotion run lists these in its summary (`manual-gates`):
     - **Maestro:** flows for 0.2's first run (`mesh-needs-login` rewritten), the Android emulator (KVM, as 0.1.x's hosted smoke used) and an iOS Simulator. The simulator app is the `ios-simulator` artifact. The flows aren't written yet.
@@ -853,7 +854,6 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
     - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
     - **Native module tests on iOS:** the Mesh module's Swift tests, run by `modules/noli-mesh/scripts/ios-tests.sh` (a simulator and XcodeGen), and the vault's and radio's hosted unit tests. The modules' JVM tests (Kotlin, with Robolectric where they need Android) run in CI's development release build; `scripts/ci.test.ts` keeps its list to every module with `android/src/test`.
-    - **Built identity** (`check-identity --built`): a Metro export (`expo export --platform all --no-bytecode`, about a minute) next to the prebuilt projects. It runs, but today it names `pingdotgg/react-native-screens` twice: the `sourceUrl` the licence list carries for the vendored react-native-screens fork (`apps/mobile/deps/`). Automating it waits on a decision: keep the fork's URL as a credit (a Noli-side exemption for licence records in `check-identity`), or point the licence entry elsewhere.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;
