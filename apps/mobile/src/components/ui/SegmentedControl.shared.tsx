@@ -179,6 +179,10 @@ export function SegmentedControl<Value extends string | number>(
                 style={{
                   color: selected ? selectedTextColor : mutedColor,
                 }}
+                // Squeezed segments shrink a long label rather than breaking it mid-word.
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
               >
                 {option.label}
               </AppText>
