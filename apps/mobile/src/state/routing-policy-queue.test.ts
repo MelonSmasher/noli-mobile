@@ -6,6 +6,7 @@ import {
   makeRoutingWriteQueue,
   routingPolicyKey,
   type RoutingSendOutcome,
+  UNCONFIRMED_MS,
 } from "./routing-policy-queue";
 
 const initial = Schema.decodeSync(RoutingPolicy)({});
@@ -33,8 +34,9 @@ function machine(
   const onWait: Array<() => void> = [];
   let dropped = 0;
   let unconfirmed = 0;
-  /** Each time the machine sends its settings, a new one, as a fresh config object is. */
+  /** A new one each time the machine sends settings whose content changed, as the real one is. */
   let revision = 0;
+  let clock = 0;
   const showsKey = (key: string) => shown !== undefined && routingPolicyKey(shown) === key;
   const notify = () => {
     for (const wait of waiting.splice(0)) {
@@ -45,6 +47,7 @@ function machine(
   const queue = makeRoutingWriteQueue({
     read: () => shown,
     revision: () => revision,
+    now: () => clock,
     shows: (key) =>
       showsKey(key)
         ? Promise.resolve(true)
@@ -77,16 +80,19 @@ function machine(
     unconfirmed: () => unconfirmed,
     /** The machine sends its settings, with what it stores. */
     echo: () => {
+      if (stored !== shown) revision += 1;
       shown = stored;
-      revision += 1;
       notify();
     },
     /** Another device's write, which the machine sends at once. */
     elsewhere: (policy: RoutingPolicy | undefined) => {
+      if (policy !== shown) revision += 1;
       stored = policy;
       shown = policy;
-      revision += 1;
       notify();
+    },
+    pass: (ms: number) => {
+      clock += ms;
     },
     /** Once the queue waits for the machine to show a write, ends that wait unanswered. */
     expire: async () => {
@@ -152,7 +158,7 @@ describe("routing policy writes", () => {
     await m.settled();
     expect(m.sent).toHaveLength(1);
     expect(m.dropped()).toBe(2);
-    // Once the machine sends its settings (here holding the first write), writes start from them.
+    // Once the machine's settings change (here to hold the first write), writes start from them.
     m.echo();
     m.write(setAuto("on"));
     await m.sentCount(2);
@@ -210,5 +216,25 @@ describe("routing policy writes", () => {
   it("reads one policy as one, whatever order its keys came in", () => {
     const reordered = Object.fromEntries(Object.entries(initial).reverse()) as RoutingPolicy;
     expect(routingPolicyKey(reordered)).toBe(routingPolicyKey(initial));
+  });
+
+  it("refuses writes after a write with no reply until the settings change or a while passes", async () => {
+    const m = machine({
+      answer: (policy) => (policy.apiKeyFallback !== initial.apiKeyFallback ? "unknown" : "taken"),
+    });
+    m.write(setFallback(!initial.apiKeyFallback));
+    await m.settled();
+    expect(m.unconfirmed()).toBe(1);
+    // The machine sends its settings again, unchanged: the write never applied, but that does not
+    // show yet, so later writes are still refused.
+    m.echo();
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.dropped()).toBe(1);
+    // After a long while with no change, the settings shown are taken as they are.
+    m.pass(UNCONFIRMED_MS);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual({ ...initial, prewalk: { ...initial.prewalk, auto: "on" } });
   });
 });

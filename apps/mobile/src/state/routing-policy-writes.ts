@@ -60,7 +60,10 @@ const queueFor = (environmentId: EnvironmentId) => {
   if (queue === undefined) {
     queue = makeRoutingWriteQueue({
       read: () => shownPolicy(environmentId),
-      revision: () => appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId)),
+      // The settings object, which the config keeps while only providers or other parts change.
+      revision: () =>
+        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings,
+      now: Date.now,
       shows: (key) => machineShows(environmentId, key),
       onPending: (count) => {
         const next = new Map(appAtomRegistry.get(routingWritesAtom));
@@ -95,8 +98,8 @@ async function sendPolicy(
 
 /**
  * Writes a machine's routing policy as a change to the policy it shows, one write at a time, each
- * once the machine shows the one before. A write it does not confirm, and those refused after it
- * until it does or sends its settings again, are said to be (`makeRoutingWriteQueue`).
+ * once the machine shows the one before. A write it does not confirm, and those refused after it,
+ * are said to be (`makeRoutingWriteQueue`).
  */
 export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
   readonly saving: boolean;

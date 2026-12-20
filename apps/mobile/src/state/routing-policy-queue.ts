@@ -27,24 +27,30 @@ export interface RoutingWrite {
   readonly dropped: () => void;
 }
 
+/** How long writes stay refused after an unconfirmed one when the machine's settings never change. */
+export const UNCONFIRMED_MS = 120_000;
+
 /**
  * One machine's routing policy writes, one at a time, each built from what the machine shows then
- * and the next waiting until it shows exactly the policy sent. After a write it never shows (or
- * that got no reply), writes are refused, and said to be, until the machine sends its settings
- * again or shows that write: never built on a policy that may lack it.
+ * and the next waiting until it shows exactly the policy sent. After one it does not confirm,
+ * later writes are refused, and said to be, until its settings change, it shows that write, or
+ * `UNCONFIRMED_MS` pass with neither (that write, then, most likely never applied).
  */
 export function makeRoutingWriteQueue(machine: {
   /** The policy the machine shows now; undefined before it loads. */
   readonly read: () => RoutingPolicy | undefined;
-  /** What the machine last sent of its settings: a new one is a fresh account of them. */
+  /** The machine's settings as last sent: a new one only when their content changes. */
   readonly revision: () => unknown;
   /** True once the machine shows the policy with this key; false if it has not after a while. */
   readonly shows: (key: string) => Promise<boolean>;
   readonly onPending: (count: number) => void;
+  readonly now: () => number;
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  let unconfirmed: { readonly revision: unknown; readonly sent: string } | undefined;
+  let unconfirmed:
+    | { readonly revision: unknown; readonly sent: string; readonly at: number }
+    | undefined;
   const settle = (change: 1 | -1) => {
     pending += change;
     machine.onPending(pending);
@@ -53,7 +59,8 @@ export function makeRoutingWriteQueue(machine: {
     if (
       unconfirmed !== undefined &&
       (machine.revision() !== unconfirmed.revision ||
-        routingPolicyKey(current) === unconfirmed.sent)
+        routingPolicyKey(current) === unconfirmed.sent ||
+        machine.now() - unconfirmed.at >= UNCONFIRMED_MS)
     ) {
       unconfirmed = undefined;
     }
@@ -70,13 +77,13 @@ export function makeRoutingWriteQueue(machine: {
         const next = write.change(current);
         const key = routingPolicyKey(next);
         if (key === routingPolicyKey(current)) return;
-        const revision = machine.revision();
+        const before = machine.revision();
         const outcome = await write.send(next);
         if (outcome === "unknown" || (outcome === "taken" && !(await machine.shows(key)))) {
-          unconfirmed = {
-            revision: outcome === "unknown" ? revision : machine.revision(),
-            sent: key,
-          };
+          // Taken: the machine sends its settings before it replies, so a change since this write
+          // went out holds it (or a later one). No reply: only a change from here on is new.
+          const revision = outcome === "taken" ? before : machine.revision();
+          unconfirmed = { revision, sent: key, at: machine.now() };
           write.unconfirmed();
         }
       })
