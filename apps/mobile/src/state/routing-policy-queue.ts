@@ -127,15 +127,15 @@ export function makeRoutingWriteQueue(machine: {
           unconfirmed.told = true;
           return;
         }
-        const outcome = await write.send(next, current);
+        let delivered = false;
+        const unwatch = machine.watch(() => (delivered = true));
+        const outcome = await write.send(next, current).finally(unwatch);
         if (outcome._tag === "refused") return;
         if (outcome._tag === "changed") {
           write.changed();
-          // Refused as built on what this device still shows: its copy is behind, so later
+          // Nothing fresh arrived while it was in flight, so this device's copy is behind: later
           // edits wait for a fresh one rather than each being refused on the same base.
-          if (routingPolicyKey(machine.read() ?? current) === routingPolicyKey(current)) {
-            hold(true);
-          }
+          if (!delivered) hold(true);
           return;
         }
         const confirmed =

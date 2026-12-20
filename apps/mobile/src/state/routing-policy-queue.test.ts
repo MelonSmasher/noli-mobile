@@ -264,6 +264,22 @@ describe("routing policy writes", () => {
     expect(m.changed()).toBe(2);
   });
 
+  it("hold no edits after such a refusal when fresh settings arrived while it was in flight", async () => {
+    const m = machine({ compares: true });
+    const elsewhere = withAuto(initial, "suggest");
+    // Another device changes routing and back; this device hears of both only meanwhile.
+    m.unseen(elsewhere);
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.sentCount(1);
+    m.elsewhere(elsewhere);
+    m.elsewhere(initial);
+    await m.settled();
+    expect(m.changed()).toBe(1);
+    expect(m.watching()).toBe(0);
+    expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
   it("refuse, and say so, edits after a write the machine never shows, until it connects again", async () => {
     const m = machine({ lagging: true });
     m.write(setFallback(fallbackOn.apiKeyFallback));
