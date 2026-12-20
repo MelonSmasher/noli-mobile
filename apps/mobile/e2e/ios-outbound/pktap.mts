@@ -142,7 +142,8 @@ export function pktapPacketsFrom(
   // A packet that names no listed process takes its connection's party, where the connection's
   // other packets name one close by: the kernel's acks and closes, a hello sent unattributed.
   const connections = new Map<string, Array<{ party: Party; from: number; to: number }>>();
-  for (const { packet, party } of rows) {
+  // In time order, whatever order the capture holds them in, so each span is one stretch.
+  for (const { packet, party } of [...rows].sort((a, b) => a.packet.time - b.packet.time)) {
     if (party === null) continue;
     const key = connectionOf(packet);
     const spans = connections.get(key) ?? [];

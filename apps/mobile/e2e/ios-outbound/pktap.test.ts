@@ -222,6 +222,10 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
     expect(read(at(0, "4100"), at(300), at(600, "4100")).map((packet) => packet.time)).toEqual([
       0, 600,
     ]);
+    // Out of order in the capture, the same: a Mac packet in the silence is no one's.
+    expect(
+      read(at(600, "4100"), at(0, "4100"), at(300, "9001")).map((packet) => packet.time),
+    ).toEqual([600, 0]);
   });
 
   it("counts unreadable rows", () => {

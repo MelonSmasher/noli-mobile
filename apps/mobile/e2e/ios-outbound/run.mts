@@ -454,13 +454,20 @@ function stopCapture(): Promise<void> {
   })();
   return stopping;
 }
+let creating: Promise<string> | null = null;
+let removeFailed: string | null = null;
 function removeSimulator(): Promise<void> {
   removing ??= (async () => {
+    // A simulator being created is waited for, so it can't outlive the run.
+    await creating?.catch(() => "");
     const owned = udid;
     if (owned === null) return;
     udid = null;
-    await run("xcrun", ["simctl", "shutdown", owned]).catch(() => "");
-    await run("xcrun", ["simctl", "delete", owned]).catch(() => "");
+    await detached("xcrun", ["simctl", "shutdown", owned], 120_000);
+    const deleted = await detached("xcrun", ["simctl", "delete", owned], 120_000);
+    if (deleted.status !== 0) {
+      removeFailed = `the simulator ${owned} wasn't deleted (${deleted.said || `exit ${deleted.status}`}): delete it with xcrun simctl delete ${owned}`;
+    }
   })();
   return removing;
 }
@@ -496,18 +503,27 @@ function confirmGone(status: number | null, said: string): string | null {
   return null;
 }
 /**
- * The wrapper, in a process group of its own: a second Ctrl-C at the terminal reaches only this
- * script, which ignores it, never a stop or a clean halfway through.
+ * The wrapper, in a process group of its own, for the stop and a signal's clean: a second Ctrl-C at
+ * the terminal reaches only this script, which ignores it. (The session's own clean, at its end, is
+ * synchronous; a Ctrl-C there still leaves its "may still be there" report.)
  */
 function wrapper(action: "stop" | "clean"): Promise<{ status: number | null; said: string }> {
+  return detached("sudo", ["-n", WRAPPER, action, CAPTURE], 30_000);
+}
+/** A command in a process group of its own, out of a terminal Ctrl-C's reach, with its result. */
+function detached(
+  command: string,
+  args: ReadonlyArray<string>,
+  timeoutMs: number,
+): Promise<{ status: number | null; said: string }> {
   return new Promise((resolve) => {
-    const child = NodeChildProcess.spawn("sudo", ["-n", WRAPPER, action, CAPTURE], {
+    const child = NodeChildProcess.spawn(command, args, {
       detached: true,
       stdio: ["ignore", "ignore", "pipe"],
     });
     let said = "";
     child.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
-    const timer = setTimeout(() => child.kill(), 30_000);
+    const timer = setTimeout(() => child.kill(), timeoutMs);
     child.on("error", (error) => {
       clearTimeout(timer);
       resolve({ status: null, said: error.message });
@@ -561,6 +577,13 @@ for (const [signal, code] of [
         // The terminal may be gone (SIGHUP).
       }
       await removeSimulator();
+      if (removeFailed !== null) {
+        try {
+          console.error(removeFailed);
+        } catch {
+          // The terminal may be gone.
+        }
+      }
       process.exit(code);
     })();
   });
@@ -575,9 +598,9 @@ try {
   await run("/opt/homebrew/bin/dftest", [displayFilter([1, 2], { tcp: [3], udp: [4] })]);
   await run("sudo", ["-n", WRAPPER, "status", CAPTURE]);
   network = await host();
-  udid = (
-    await simctl("create", `noli-gate-${STAMP.slice(0, 19)}`, options.device, options.runtime)
-  ).trim();
+  creating = simctl("create", `noli-gate-${STAMP.slice(0, 19)}`, options.device, options.runtime);
+  udid = (await creating).trim();
+  if (interrupted) throw new Error("interrupted");
   log(`simulator ${udid}`);
   await simctl("boot", udid);
   await run("xcrun", ["simctl", "bootstatus", udid, "-b"], 300_000);
@@ -625,6 +648,12 @@ if (interrupted) await new Promise<never>(() => {});
 // Everything after the capture, under one guard: whatever happens, the capture is deleted and
 // confirmed gone, unless kept to debug, and a run that can't confirm that fails.
 let code = 1;
+// The capture's stop is said first, before anything that can throw: tcpdump may still be running.
+if (stopOutcome()?.ok === false) {
+  console.error(stopAdvice());
+  failed ??= new Error("the capture didn't stop");
+}
+if (removeFailed !== null) console.error(removeFailed);
 try {
   NodeFS.writeFileSync(
     NodePath.join(OUT, "processes.json"),
@@ -635,11 +664,6 @@ try {
       NodePath.join(OUT, "network.json"),
       `${JSON.stringify(network, null, 2)}\n`,
     );
-  }
-  // A capture that didn't stop is said whatever else failed: tcpdump may still be running.
-  if (stopOutcome()?.ok === false) {
-    console.error(stopAdvice());
-    failed ??= new Error("the capture didn't stop");
   }
   // A capture that lost packets may have lost a whole connection of the app's.
   if (failed === null) {
