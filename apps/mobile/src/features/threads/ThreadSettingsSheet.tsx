@@ -300,6 +300,8 @@ function SwitchRow(props: {
       {/* The label flips the switch too; the switch stays the one control a screen reader meets. */}
       <Pressable
         accessible={false}
+        // Android exposes a pressable view to TalkBack even when it is not accessible; its text still reads.
+        importantForAccessibility="no"
         disabled={props.disabled}
         onPress={() => props.onValueChange(!props.value)}
         className={cn("min-w-0 flex-1 gap-0.5", props.disabled && "opacity-45")}

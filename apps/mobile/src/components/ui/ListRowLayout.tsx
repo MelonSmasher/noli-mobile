@@ -87,6 +87,8 @@ export function ListRowLayout({
       {onPressContent ? (
         <Pressable
           accessible={false}
+          // Android exposes a pressable view to TalkBack even when it is not accessible; its text still reads.
+          importantForAccessibility="no"
           disabled={disabled}
           onPress={onPressContent}
           className={contentClassName}
