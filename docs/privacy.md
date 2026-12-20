@@ -29,6 +29,7 @@ Noli Mobile runs its own Tailscale node inside the app (no system VPN) to reach 
 - **Coordination server** (`controlplane.tailscale.com`): the node's name, its node and machine keys, the phone's OS and version, and the network addresses it can be reached at. The server sends back your tailnet's map of devices.
 - **Relays:** when no direct path to a machine exists, Tailscale's DERP relays carry the traffic. It stays end-to-end encrypted and Tailscale cannot read it, but the relays see node keys, IP addresses and the timing of packets.
 - **Connectivity checks:** STUN requests to Tailscale's servers, which learn the phone's public address.
+- **Your router:** not Tailscale, but its client's doing. Once Noli Mesh is on, the app may ask your local router (by NAT-PMP) for its public address and a UDP port mapping, so your machines can reach the phone directly. The request stays on your local network.
 - **Logs:** the app turns off Tailscale's client log uploads. It refuses to join a tailnet that requires network flow logs, because those need log uploads.
 
 Tailscale's handling of this data is covered by [Tailscale's privacy policy](https://tailscale.com/privacy-policy).

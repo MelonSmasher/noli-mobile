@@ -1,33 +1,39 @@
 /**
  * The destinations the app adds beside Mesh Core's own (PORT-PLAN.md §9.2 and §10.2). The static
- * outbound gate (scripts/check-outbound.ts) checks the code names no others, and the dynamic
- * gate's allowlist (.noli-port/outbound-allowed.json) must list exactly these for their phases.
+ * outbound gate (scripts/check-outbound.ts) checks the code names these and no others; the dynamic
+ * gate's allowlist (.noli-port/outbound-allowed.json) may list only the ones the app contacts.
  */
 
-// Radio's: contacted only after the user turns Radio on. Every https host its shipped code names
-// is listed: streams, Icecast status, search and artist lookups; homepages and profiles open in
-// the browser on a tap. A station found by search streams from the host the user picks.
-export const RADIO_HOSTS: ReadonlyArray<string> = [
+// Radio's, contacted only after the user turns Radio on: its streams, Icecast status, station
+// search and artist lookups. A station found by search streams from the host the user picks.
+export const RADIO_CONTACTED_HOSTS: ReadonlyArray<string> = [
   "stream.nightride.fm",
-  "nightride.fm",
   "stream.radioparadise.com",
-  "radioparadise.com",
   "stream.surfernetwork.com",
-  "www.weqx.com",
   "kexp.streamguys1.com",
-  "www.kexp.org",
   "fluxfm.streamabc.net",
-  "www.fluxfm.de",
   "media01.gamingnow.net",
-  "gamingnow.net",
   "*.api.radio-browser.info",
   "itunes.apple.com",
-  "music.apple.com",
   "musicbrainz.org",
+];
+
+// Radio names these but never fetches them: homepages and artist profiles open in the browser on
+// a tap, and github.com is only its User-Agent's contact address.
+export const RADIO_LINKED_HOSTS: ReadonlyArray<string> = [
+  "nightride.fm",
+  "radioparadise.com",
+  "www.weqx.com",
+  "www.kexp.org",
+  "www.fluxfm.de",
+  "gamingnow.net",
+  "music.apple.com",
   "open.spotify.com",
   "*.bandcamp.com",
   "github.com",
 ];
+
+export const RADIO_HOSTS: ReadonlyArray<string> = [...RADIO_CONTACTED_HOSTS, ...RADIO_LINKED_HOSTS];
 
 // Open VSX's: contacted only when the user searches or installs, never at launch. The API host
 // answers file requests with a redirect to its content host; the app follows no other.

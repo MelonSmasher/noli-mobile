@@ -2,7 +2,7 @@
  * The dynamic outbound gate's allowlist (.noli-port/outbound-allowed.json): read by the gate
  * (apps/mobile/e2e/android-outbound), and checked on every pull request by the static gate.
  */
-import { OPEN_VSX_HOSTS, RADIO_HOSTS } from "./outbound-hosts.ts";
+import { OPEN_VSX_HOSTS, RADIO_CONTACTED_HOSTS } from "./outbound-hosts.ts";
 
 export type Transport = "tcp" | "udp";
 
@@ -10,6 +10,10 @@ export interface AllowedPhase {
   readonly phase: string;
   /** Whether the app must reach out in this phase: a capture where it doesn't proves nothing. */
   readonly appTraffic: boolean;
+  /** The shortest the phase may be, so a shortened capture can't pass. */
+  readonly minSeconds: number;
+  /** What the app must receive in the phase, proof that it did what the phase asks. */
+  readonly minAppBytesIn: number;
   readonly steps: string;
   readonly why: string;
 }
@@ -22,10 +26,21 @@ export interface AllowedHost {
   readonly why: string;
 }
 
-/** A host the system browser must load in a phase (the sign-in page); its other traffic is not judged. */
+/** A host the system browser must load in a phase; it may open connections in no other phase. */
 export interface BrowserHost {
   readonly phase: string;
   readonly name: string;
+  readonly why: string;
+}
+
+/**
+ * NAT-PMP requests the app may send its default gateway in a phase (Mesh Core's port mapping): only
+ * these opcodes, to this port, and never past the local network. Always reported.
+ */
+export interface GatewayRequest {
+  readonly phase: string;
+  readonly port: number;
+  readonly opcodes: ReadonlyArray<number>;
   readonly why: string;
 }
 
@@ -33,25 +48,65 @@ export interface OutboundAllowlist {
   readonly phases: ReadonlyArray<AllowedPhase>;
   readonly hosts: ReadonlyArray<AllowedHost>;
   readonly browser: ReadonlyArray<BrowserHost>;
+  readonly gateway: ReadonlyArray<GatewayRequest>;
 }
 
-// The phases whose hosts are the code's own lists, so a preset or API change can't drift past them.
-const CODE_LISTS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  radio: RADIO_HOSTS,
-  openvsx: OPEN_VSX_HOSTS,
-};
+const CONTROL_PLANE = "controlplane.tailscale.com";
+
+// The gate's policy, so the allowlist can document and tighten it but never weaken it unseen:
+// each phase in order, whether the app must show traffic, the least it may last and receive, and
+// the only hosts it may reach, all over TCP. Changing any of it is a code change.
+const POLICY: ReadonlyArray<{
+  readonly phase: string;
+  readonly appTraffic: boolean;
+  readonly minSeconds: number;
+  readonly minAppBytesIn: number;
+  readonly hosts: ReadonlyArray<string>;
+}> = [
+  { phase: "launch", appTraffic: false, minSeconds: 110, minAppBytesIn: 0, hosts: [] },
+  {
+    phase: "firstrun",
+    appTraffic: true,
+    minSeconds: 20,
+    minAppBytesIn: 1_000,
+    hosts: [CONTROL_PLANE],
+  },
+  {
+    phase: "radio",
+    appTraffic: true,
+    minSeconds: 45,
+    minAppBytesIn: 100_000,
+    hosts: RADIO_CONTACTED_HOSTS,
+  },
+  {
+    phase: "openvsx",
+    appTraffic: true,
+    minSeconds: 10,
+    minAppBytesIn: 10_000,
+    hosts: OPEN_VSX_HOSTS,
+  },
+  { phase: "browse", appTraffic: false, minSeconds: 30, minAppBytesIn: 0, hosts: [] },
+  { phase: "mesh", appTraffic: true, minSeconds: 50, minAppBytesIn: 1_000, hosts: [CONTROL_PLANE] },
+];
+const BROWSER_POLICY = [{ phase: "firstrun", name: "login.tailscale.com" }];
+// NAT-PMP's External Address (0) and Map UDP (1) requests on its port, while Mesh is on before
+// sign-in. Until Mesh Core maps ports only once it has a netmap.
+const GATEWAY_POLICY = ["firstrun", "mesh"].map((phase) => `${phase} 5351 0,1`);
 
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
+  a.length === b.length && new Set(a).size === a.length && a.every((item) => b.includes(item));
 
 /** Parses the allowlist and lists everything wrong with it; the allowlist is null when unusable. */
 export function readAllowlist(text: string): {
   readonly allowlist: OutboundAllowlist | null;
   readonly problems: ReadonlyArray<string>;
 } {
-  const problems: string[] = [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -59,65 +114,104 @@ export function readAllowlist(text: string): {
     return { allowlist: null, problems: [`not JSON: ${String(cause)}`] };
   }
   if (!isRecord(parsed)) return { allowlist: null, problems: ["not an object"] };
-  const { phases, hosts, browser } = parsed;
-  if (!Array.isArray(phases) || phases.length === 0) problems.push("no phases");
-  if (!Array.isArray(hosts)) problems.push("no hosts list");
-  if (!Array.isArray(browser)) problems.push("no browser list");
-  if (problems.length > 0) return { allowlist: null, problems };
+  const problems: string[] = [];
+  const list = (name: string) => {
+    const value = parsed[name];
+    if (!Array.isArray(value)) problems.push(`no ${name} list`);
+    return Array.isArray(value) ? (value as unknown[]) : [];
+  };
 
-  const names = new Set<string>();
-  for (const [index, phase] of (phases as unknown[]).entries()) {
-    if (
-      !isRecord(phase) ||
-      !isText(phase.phase) ||
-      typeof phase.appTraffic !== "boolean" ||
-      !isText(phase.steps) ||
-      !isText(phase.why)
-    ) {
-      problems.push(`phase ${index}: needs phase, appTraffic, steps and why`);
-      continue;
-    }
-    if (names.has(phase.phase)) problems.push(`phase ${phase.phase} is listed twice`);
-    names.add(phase.phase);
+  const phases = list("phases").filter((phase, index): phase is AllowedPhase => {
+    const valid =
+      isRecord(phase) &&
+      isText(phase.phase) &&
+      typeof phase.appTraffic === "boolean" &&
+      isCount(phase.minSeconds) &&
+      isCount(phase.minAppBytesIn) &&
+      isText(phase.steps) &&
+      isText(phase.why);
+    if (!valid)
+      problems.push(
+        `phase ${index}: needs phase, appTraffic, minSeconds, minAppBytesIn, steps and why`,
+      );
+    return valid;
+  });
+  const hosts = list("hosts").filter((host, index): host is AllowedHost => {
+    const valid =
+      isRecord(host) &&
+      isText(host.phase) &&
+      isText(host.name) &&
+      isText(host.why) &&
+      Array.isArray(host.transport) &&
+      host.transport.length > 0 &&
+      host.transport.every((transport) => transport === "tcp" || transport === "udp");
+    if (!valid) problems.push(`host ${index}: needs phase, name, transport (tcp, udp) and why`);
+    return valid;
+  });
+  const gateway = list("gateway").filter((request, index): request is GatewayRequest => {
+    const valid =
+      isRecord(request) &&
+      isText(request.phase) &&
+      isCount(request.port) &&
+      Array.isArray(request.opcodes) &&
+      request.opcodes.every(isCount) &&
+      isText(request.why);
+    if (!valid) problems.push(`gateway request ${index}: needs phase, port, opcodes and why`);
+    return valid;
+  });
+  const browser = list("browser").filter((host, index): host is BrowserHost => {
+    const valid = isRecord(host) && isText(host.phase) && isText(host.name) && isText(host.why);
+    if (!valid) problems.push(`browser host ${index}: needs phase, name and why`);
+    return valid;
+  });
+
+  const order = phases.map((phase) => phase.phase);
+  const expected = POLICY.map((phase) => phase.phase);
+  if (order.join() !== expected.join()) {
+    problems.push(`its phases are [${order.join(", ")}], not the gate's [${expected.join(", ")}]`);
   }
-  const seen = new Set<string>();
-  for (const [index, host] of (hosts as unknown[]).entries()) {
-    if (
-      !isRecord(host) ||
-      !isText(host.phase) ||
-      !isText(host.name) ||
-      !isText(host.why) ||
-      !Array.isArray(host.transport) ||
-      host.transport.length === 0 ||
-      !host.transport.every((transport) => transport === "tcp" || transport === "udp")
-    ) {
-      problems.push(`host ${index}: needs phase, name, transport (tcp, udp) and why`);
-      continue;
+  for (const policy of POLICY) {
+    const phase = phases.find((candidate) => candidate.phase === policy.phase);
+    if (phase === undefined) continue;
+    if (phase.appTraffic !== policy.appTraffic) {
+      problems.push(`${policy.phase}: appTraffic must be ${policy.appTraffic}`);
     }
-    if (!names.has(host.phase)) problems.push(`host ${host.name}: no phase ${host.phase}`);
-    if (host.name !== host.name.toLowerCase()) problems.push(`host ${host.name}: not lower case`);
-    const key = `${host.phase} ${host.name}`;
-    if (seen.has(key)) problems.push(`host ${host.name} is listed twice for ${host.phase}`);
-    seen.add(key);
-  }
-  for (const [index, host] of (browser as unknown[]).entries()) {
-    if (!isRecord(host) || !isText(host.phase) || !isText(host.name) || !isText(host.why)) {
-      problems.push(`browser host ${index}: needs phase, name and why`);
-    } else if (!names.has(host.phase)) {
-      problems.push(`browser host ${host.name}: no phase ${host.phase}`);
+    if (phase.minSeconds < policy.minSeconds) {
+      problems.push(`${policy.phase}: minSeconds may not be below ${policy.minSeconds}`);
+    }
+    if (phase.minAppBytesIn < policy.minAppBytesIn) {
+      problems.push(`${policy.phase}: minAppBytesIn may not be below ${policy.minAppBytesIn}`);
+    }
+    const listed = hosts.filter((host) => host.phase === policy.phase).map((host) => host.name);
+    if (!sameSet(listed, policy.hosts)) {
+      problems.push(
+        `${policy.phase}: lists [${listed.join(", ")}], not the gate's [${policy.hosts.join(", ")}]`,
+      );
     }
   }
-  const allowlist = parsed as unknown as OutboundAllowlist;
-  for (const [phase, list] of Object.entries(CODE_LISTS)) {
-    const listed = new Set(
-      allowlist.hosts.filter((host) => host.phase === phase).map((host) => host.name),
+  for (const host of hosts) {
+    if (host.transport.join() !== "tcp")
+      problems.push(`${host.phase} ${host.name}: only tcp is allowed`);
+  }
+  const browserKeys = browser.map((host) => `${host.phase} ${host.name}`);
+  if (
+    !sameSet(
+      browserKeys,
+      BROWSER_POLICY.map((host) => `${host.phase} ${host.name}`),
+    )
+  ) {
+    problems.push(`its browser list is [${browserKeys.join(", ")}], not the gate's sign-in page`);
+  }
+  const gatewayKeys = gateway.map(
+    (request) => `${request.phase} ${request.port} ${request.opcodes.join()}`,
+  );
+  if (!sameSet(gatewayKeys, GATEWAY_POLICY)) {
+    problems.push(
+      `its gateway list is [${gatewayKeys.join("; ")}], not the gate's NAT-PMP requests`,
     );
-    const missing = list.filter((name) => !listed.has(name));
-    const extra = [...listed].filter((name) => !list.includes(name));
-    if (missing.length > 0)
-      problems.push(`${phase} lacks ${missing.join(", ")} from the code's list`);
-    if (extra.length > 0)
-      problems.push(`${phase} lists ${extra.join(", ")}, not in the code's list`);
   }
-  return { allowlist: problems.length === 0 ? allowlist : null, problems };
+  return {
+    allowlist: problems.length === 0 ? { phases, hosts, browser, gateway } : null,
+    problems,
+  };
 }

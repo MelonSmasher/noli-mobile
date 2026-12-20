@@ -413,8 +413,26 @@ check(
   `Open VSX code names only the hosts listed for it, with or without a scheme${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
-// The dynamic gate's allowlist (apps/mobile/e2e/android-outbound) reads, and its radio and openvsx
-// phases list exactly the hosts above, so the code and the capture can't drift apart.
+// And the other way: every listed host is still named in its feature's code, so none lingers.
+const stillNamed = (hosts: ReadonlyArray<string>, files: ReadonlyArray<string>) => {
+  const code = files.map(read).join("\n");
+  return hosts.filter((host) => !code.includes(host.replace(/^\*\./, "")));
+};
+check(
+  stillNamed(["planted.example"], RADIO_CODE).join() === "planted.example",
+  "control: the stale-host check catches a listed host the code no longer names",
+);
+const staleHosts = [
+  ...stillNamed(RADIO_HOSTS, RADIO_CODE),
+  ...stillNamed(OPEN_VSX_HOSTS, OPEN_VSX_CODE),
+];
+check(
+  staleHosts.length === 0,
+  `every host in RADIO_HOSTS and OPEN_VSX_HOSTS is still named in its code${staleHosts.length ? `: ${staleHosts.join(", ")}` : ""}`,
+);
+
+// The dynamic gate's allowlist (apps/mobile/e2e/android-outbound) keeps the gate's policy, and its
+// radio and openvsx phases list exactly the hosts above the app contacts, so they can't drift.
 const ALLOWLIST = ".noli-port/outbound-allowed.json";
 const allowlistText = read(ALLOWLIST);
 const planted = JSON.parse(allowlistText) as { hosts: Array<Record<string, unknown>> };
@@ -428,7 +446,7 @@ check(
 const allowlistProblems = readAllowlist(allowlistText).problems;
 check(
   allowlistProblems.length === 0,
-  `${ALLOWLIST} is well formed, and its radio and openvsx phases list RADIO_HOSTS and OPEN_VSX_HOSTS${allowlistProblems.length ? `: ${allowlistProblems.slice(0, 5).join("; ")}` : ""}`,
+  `${ALLOWLIST} keeps the gate's policy (scripts/lib/outbound-allowlist.ts), its radio and openvsx phases listing RADIO_CONTACTED_HOSTS and OPEN_VSX_HOSTS${allowlistProblems.length ? `: ${allowlistProblems.slice(0, 5).join("; ")}` : ""}`,
 );
 
 if (failures.length > 0) {

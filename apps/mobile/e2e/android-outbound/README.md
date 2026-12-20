@@ -1,40 +1,58 @@
 # Android dynamic outbound gate
 
-The privacy promise's proof on Android (PORT-PLAN.md §10.1 and §10.2): a scripted session on a fresh install of the production release, captured on the emulator. The gate fails unless the app reaches only the hosts `.noli-port/outbound-allowed.json` lists for each phase. It is one of the manual promotion gates (`ci.yml`, `manual-gates`).
+The privacy promise's proof on Android (PORT-PLAN.md §10.1 and §10.2): a scripted session on a fresh install of the production release, captured on the emulator. The gate fails unless the app reaches only what `.noli-port/outbound-allowed.json` lists for each phase. It is one of the manual promotion gates (`ci.yml`, `manual-gates`).
 
 ## The session
 
-| Phase      | Steps                                                                                                                     | The app may reach                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `launch`   | A fresh install launched to Welcome, idle for two minutes.                                                                | Nothing. No telemetry, no update check, no crash reporting.                          |
-| `firstrun` | First run to Tailscale's sign-in page in the system browser, no sign-in. Noli Mesh is turned off, and the first run left. | `controlplane.tailscale.com`, over TCP. The browser must load `login.tailscale.com`. |
-| `radio`    | Settings › Labs › Radio on, a preset played for 40 s, a station search, stop.                                             | Any of `RADIO_HOSTS`, over TCP.                                                      |
-| `openvsx`  | Settings › Appearance › Open VSX: a search, one theme installed.                                                          | `open-vsx.org` and `openvsx.eclipsecontent.org`, over TCP.                           |
-| `browse`   | Theme and color scheme picks, six Settings pages, the new-chat flow's project search.                                     | Nothing.                                                                             |
-| `mesh`     | Noli Mesh turned back on from Settings, idle for a minute.                                                                | `controlplane.tailscale.com`, over TCP.                                              |
+| Phase      | Steps                                                                                                                                               | The app may reach                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `launch`   | A fresh install launched to Welcome, idle for two minutes.                                                                                          | Nothing. No telemetry, no update check, no crash reporting.                                                                                          |
+| `firstrun` | First run to Tailscale's sign-in page in the system browser, no sign-in. Then Noli Mesh is turned off, the browser stopped, and the first run left. | `controlplane.tailscale.com` over TCP, and NAT-PMP's port mapping requests to the local router (below). The browser must load `login.tailscale.com`. |
+| `radio`    | Settings › Labs › Radio on, a preset played live for 40 s, a station search, stop.                                                                  | The radio hosts the app contacts (`RADIO_CONTACTED_HOSTS`), over TCP.                                                                                |
+| `openvsx`  | Settings › Appearance › Open VSX: a search, one theme installed.                                                                                    | `open-vsx.org` and `openvsx.eclipsecontent.org`, over TCP.                                                                                           |
+| `browse`   | Theme and color scheme picks, six Settings pages, the new-chat flow's project search.                                                               | Nothing.                                                                                                                                             |
+| `mesh`     | Noli Mesh turned back on from Settings, idle for a minute, then the app stopped.                                                                    | `controlplane.tailscale.com` over TCP, and the same port mapping requests.                                                                           |
 
-`RADIO_HOSTS` and `OPEN_VSX_HOSTS` live in `scripts/lib/outbound-hosts.ts`. The static gate (`pnpm check:outbound`) keeps the allowlist's `radio` and `openvsx` entries equal to them on every pull request.
+`scripts/lib/outbound-allowlist.ts` pins this policy: the phases, their minimum length, what the app must receive in each, and the only hosts, all over TCP. The JSON can document and tighten it, but not weaken it. The static gate (`pnpm check:outbound`) checks the allowlist against it on every pull request.
+
+The radio and Open VSX host lists live in `scripts/lib/outbound-hosts.ts`. The allowlist lists only the radio hosts the app contacts; the homepages and artist profiles it links to open in the browser on a tap.
+
+**Mesh Core port mapping to the local router.** Before any sign-in, Mesh Core's portmapper sends NAT-PMP requests to the default gateway (UDP 5351): External Address, then Map UDP. The gate allows exactly those two requests, to that port, in `firstrun` and `mesh` only, and always lists them in its report. Anything else to the gateway fails it, such as UPnP SSDP, PCP or another port. The requests stay on the local network. Mesh Core is to stop mapping ports before the node has a netmap, and the exception goes when it does.
 
 ## Running it
 
 You need:
 
-- the Android SDK emulator and an x86_64 `google_apis` AVD, which `adb root` works on;
-- `tshark` on the host;
+- Linux, with `ss` (iproute2);
+- the Android SDK emulator, and a dedicated, freshly created x86_64 `google_apis` AVD, which `adb root` works on:
+  - API 30 or later, where `eth0` is the mobile-data link;
+  - a 1080×2400 screen, since the swipes use fixed coordinates;
+  - Chrome installed;
+  - no proxy or Private DNS host set in the AVD, as read-only boots keep the AVD's own settings;
+- `tshark`;
+- Node with TypeScript type stripping (the repository's Node);
 - the production release APK (`APP_VARIANT=production`, `assembleRelease`). A throwaway key is fine.
 
 ```sh
 node apps/mobile/e2e/android-outbound/run.mts --apk <app-release.apk> --avd <name> [--port 5556] [--out <dir>]
 ```
 
-The script:
+The script only ever drives the emulator it starts:
 
-1. Boots the AVD read-only with `-tcpdump`. It refuses a port that already has an emulator.
-2. Turns Wi-Fi off. The capture sees only the mobile-data link; Wi-Fi goes through netsim, uncaptured.
-3. Turns Private DNS off, makes the install fresh, and walks the phases.
-4. Stops its emulator, and judges the capture.
+- It refuses a port that adb already lists or that something already holds.
+- It stops if its emulator exits while booting.
+- It checks that the process holding the console port is its own before it touches the device.
+- On failure, or on Ctrl-C, it stops only that emulator.
 
-It writes the capture, a screenshot per phase and `session-report.md` to `--out`, and exits non-zero on any failure. The run takes about 12 minutes.
+Once booted, it:
+
+1. Turns animations off, Wi-Fi off and Private DNS off. The capture sees only the mobile-data link; Wi-Fi goes through netsim, uncaptured.
+2. Makes the install fresh.
+3. Rejects any of the app's packets that would leave by another interface.
+4. Walks the phases.
+5. Checks the setup still held, stops its emulator, and judges the capture.
+
+It writes the capture, a screenshot per phase, the iptables counters and `session-report.md` to `--out`, and exits non-zero on any failure. The run takes about 13 minutes.
 
 To judge a capture again:
 
@@ -44,22 +62,45 @@ node apps/mobile/e2e/android-outbound/analyze.mts <session.pcap>
 
 ## How traffic is attributed
 
-Inside the guest, iptables gives every packet from the app's UID DSCP 46, and every packet from the browser's DSCP 34. The host-side capture then tells the app, the browser and Android itself apart. Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name reserved never to resolve (RFC 6761). So the capture carries its own phase boundaries, whatever clock the emulator stamps it with.
+Inside the guest, iptables marks every packet by the UID that sent it:
 
-- **Lookups carry no app's UID.** Android's resolver sends them under its own. A connection is named by the TLS server name it sends. Without one, it is named by the looked-up names whose answers held its address. The report lists names looked up that nothing reached.
-- **A connection belongs to the phase it opened in.** Its closing packets may fall in the next phase.
+- the app's with DSCP 46;
+- the browser's with 34;
+- the shell's control pings with 10.
+
+The host-side capture then tells them, and Android itself, apart. The control pings go to documentation addresses over IPv4 and IPv6 before the first phase and in the last. A capture without both, at both ends, fails: the marks might not have reached it.
+
+Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name reserved never to resolve (RFC 6761). So the capture carries its own phase boundaries, whatever clock the emulator stamps it with.
+
+- **Every packet the app marks is judged,** to any address: the gateway, multicast, ICMP and its own lookups included.
+- **A connection is named by the TLS server name or HTTP Host it sends.** Lookups carry the resolver's UID, not the app's. So without a name of its own, a connection is named by the lookups of the last ten minutes whose answers held its address. If it carried data, every such name must be listed.
+- **A connection belongs to the phase it opened in.** Once that phase ends, it may only close: a few seconds' grace, data next to its FIN or RST, and a few kilobytes from the server. Anything more fails, unless the later phase lists it too.
 
 ## What fails the gate
 
-- The app opens a connection, in any phase, to a host not listed for that phase.
-- The app uses a transport not listed for that host: any UDP fails today.
-- The app opens a connection nothing names, such as STUN or DERP to a bare address.
-- The app opens a connection outside every phase, or sends a packet that is neither TCP nor UDP.
-- A phase that lists app hosts shows no app traffic, so it proves nothing.
-- The browser never loads the sign-in page.
+- The app opens a connection, in any phase, to a host not listed for that phase, or over a transport not listed for that host. Any UDP fails today, bar the port mapping requests above.
+- The app opens a connection nothing names, such as STUN or DERP to a bare address. Or its connection's address also answered for a host that isn't listed.
+- A connection keeps carrying data into a phase that doesn't list it.
+- The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's.
+- The app reaches out outside every phase.
+- A phase ends too soon, or the app doesn't receive enough in it to have done its work.
+- The browser never loads the sign-in page, or opens a connection in any other phase, which means something sent it there.
+- The control's marks are missing.
 - The capture is empty, a row of it can't be read, or its phases don't match the allowlist's.
+- Any part of the setup breaks:
+  - Wi-Fi comes back on;
+  - the route leaves `eth0`;
+  - the app's marks are gone, or marked none of its packets;
+  - the app tries another interface.
 
-The browser's own traffic is reported, not judged; a fresh Chrome profile reaches Google's services. So is Android's.
+**Reported, not judged:**
+
+- the browser's own traffic in the sign-in phase, since a fresh Chrome profile reaches Google's services;
+- Android's traffic.
+
+**Review by hand:** lookups that nothing reached carry no UID. The report lists them per phase, and the ones in `launch` and `browse` are part of the gate's review.
+
+**Not judged at all:** traffic the app could cause through another UID, such as DownloadManager or Play services, beyond the browser.
 
 ## Out of scope, by design
 

@@ -4,6 +4,9 @@ import type { OutboundAllowlist } from "../../../../scripts/lib/outbound-allowli
 import {
   APP_DSCP,
   BROWSER_DSCP,
+  CONTROL_DSCP,
+  CONTROL_IPV4,
+  CONTROL_IPV6,
   formatReport,
   judge,
   type Packet,
@@ -13,9 +16,38 @@ import {
 
 const allowlist: OutboundAllowlist = {
   phases: [
-    { phase: "launch", appTraffic: false, steps: "launch", why: "nothing" },
-    { phase: "firstrun", appTraffic: true, steps: "sign-in page", why: "control plane" },
-    { phase: "radio", appTraffic: true, steps: "play", why: "radio hosts" },
+    {
+      phase: "launch",
+      appTraffic: false,
+      minSeconds: 90,
+      minAppBytesIn: 0,
+      steps: "launch",
+      why: "nothing",
+    },
+    {
+      phase: "firstrun",
+      appTraffic: true,
+      minSeconds: 20,
+      minAppBytesIn: 1_000,
+      steps: "sign-in",
+      why: "control plane",
+    },
+    {
+      phase: "radio",
+      appTraffic: true,
+      minSeconds: 60,
+      minAppBytesIn: 100_000,
+      steps: "play",
+      why: "radio",
+    },
+    {
+      phase: "browse",
+      appTraffic: false,
+      minSeconds: 30,
+      minAppBytesIn: 0,
+      steps: "browse",
+      why: "nothing",
+    },
   ],
   hosts: [
     {
@@ -28,69 +60,171 @@ const allowlist: OutboundAllowlist = {
     { phase: "radio", name: "*.api.radio-browser.info", transport: ["tcp"], why: "radio" },
   ],
   browser: [{ phase: "firstrun", name: "login.tailscale.com", why: "sign-in page" }],
+  gateway: [{ phase: "firstrun", port: 5351, opcodes: [0, 1], why: "port mapping" }],
 };
 
+const GUEST = "10.0.2.15";
 const base: Packet = {
   time: 0,
-  src: "10.0.2.15",
+  src: GUEST,
   dst: "10.0.2.3",
   dscp: 0,
   protocol: "udp",
   srcPort: 40000,
   dstPort: 53,
+  payload: 30,
+  syn: false,
+  ack: false,
+  close: false,
+  alert: false,
   query: null,
   answer: null,
   sni: null,
+  host: null,
+  natPmp: null,
 };
 const marker = (name: string, time: number): Packet => ({
   ...base,
   time,
   query: `noli-gate-phase-${name}.invalid`,
 });
-const lookup = (name: string, time: number, addresses: string[]): Packet[] => [
-  { ...base, time, query: name },
-  { ...base, time: time + 0.01, src: "10.0.2.3", dst: "10.0.2.15", answer: { name, addresses } },
+const lookup = (name: string, time: number, addresses: string[], dscp = 0): Packet[] => [
+  { ...base, time, dscp, query: name },
+  { ...base, time: time + 0.01, src: "10.0.2.3", dst: GUEST, answer: { name, addresses } },
 ];
-let port = 50000;
+const control = (time: number): Packet[] => [
+  {
+    ...base,
+    time,
+    dscp: CONTROL_DSCP,
+    protocol: "icmp",
+    dst: CONTROL_IPV4,
+    srcPort: null,
+    dstPort: null,
+  },
+  {
+    ...base,
+    time,
+    dscp: CONTROL_DSCP,
+    protocol: "icmp",
+    src: "fec0::5054:ff:fe12:3456",
+    dst: CONTROL_IPV6,
+    srcPort: null,
+    dstPort: null,
+  },
+];
+let nextPort = 50000;
+/** A TCP connection: a SYN, a hello carrying `sni` or `host`, a reply of `bytesIn`, then an ACK. */
 const connect = (
   time: number,
   dst: string,
   options: {
     sni?: string;
+    host?: string;
     dscp?: number;
-    protocol?: "tcp" | "udp";
+    bytesIn?: number;
     dstPort?: number;
-    packets?: number;
+    srcPort?: number;
   } = {},
 ): Packet[] => {
-  const srcPort = port++;
-  return Array.from({ length: options.packets ?? 2 }, (_, index) => ({
+  const srcPort = options.srcPort ?? nextPort++;
+  const dstPort = options.dstPort ?? 443;
+  const out = {
     ...base,
-    time: time + index,
+    src: GUEST,
     dst,
     dscp: options.dscp ?? APP_DSCP,
-    protocol: options.protocol ?? "tcp",
+    protocol: "tcp" as const,
     srcPort,
-    dstPort: options.dstPort ?? 443,
-    sni: index === 0 ? (options.sni ?? null) : null,
-  }));
+    dstPort,
+  };
+  const reply = {
+    ...base,
+    src: dst,
+    dst: GUEST,
+    dscp: 0,
+    protocol: "tcp" as const,
+    srcPort: dstPort,
+    dstPort: srcPort,
+  };
+  return [
+    { ...out, time, payload: 0, syn: true },
+    { ...reply, time: time + 0.1, payload: 0, syn: true, ack: true },
+    {
+      ...out,
+      time: time + 0.2,
+      payload: 300,
+      ack: true,
+      sni: options.sni ?? null,
+      host: options.host ?? null,
+    },
+    { ...reply, time: time + 0.3, payload: options.bytesIn ?? 5_000, ack: true },
+    { ...out, time: time + 0.4, payload: 0, ack: true },
+  ];
 };
+/** Data on an open connection at `time`: `out` bytes sent, `inBytes` received, then a FIN if `close`. */
+const more = (
+  flow: Packet[],
+  time: number,
+  out: number,
+  inBytes: number,
+  close = false,
+): Packet[] => {
+  const sent = flow[0]!;
+  const fin = {
+    ...sent,
+    time: time + 0.2,
+    syn: false,
+    ack: true,
+    close: true,
+    payload: 0,
+    sni: null,
+    host: null,
+  };
+  return [
+    ...(close ? [fin] : []),
+    { ...sent, time, syn: false, ack: true, payload: out, sni: null, host: null },
+    {
+      ...sent,
+      src: sent.dst,
+      dst: sent.src,
+      srcPort: sent.dstPort,
+      dstPort: sent.srcPort,
+      dscp: 0,
+      time: time + 0.1,
+      syn: false,
+      ack: true,
+      payload: inBytes,
+      sni: null,
+      host: null,
+    },
+  ];
+};
+
 const phases = [
   marker("launch", 0),
   marker("firstrun", 100),
   marker("radio", 200),
-  marker("end", 300),
+  marker("browse", 300),
+  marker("end", 400),
 ];
+const stream = connect(210, "51.81.80.91", { sni: "stream.nightride.fm", bytesIn: 300_000 });
 const passing = [
+  ...control(-5),
   ...phases,
   ...lookup("controlplane.tailscale.com", 110, ["192.200.0.109"]),
-  ...connect(111, "192.200.0.109", { dstPort: 80 }),
+  ...connect(111, "192.200.0.109", { host: "controlplane.tailscale.com", dstPort: 80 }),
   ...connect(112, "192.200.0.109", { sni: "controlplane.tailscale.com" }),
-  ...connect(120, "192.200.0.101", { sni: "login.tailscale.com", dscp: BROWSER_DSCP }),
+  ...connect(120, "192.200.0.101", {
+    sni: "login.tailscale.com",
+    dscp: BROWSER_DSCP,
+    bytesIn: 40_000,
+  }),
   ...connect(130, "142.250.0.1", { sni: "accounts.google.com", dscp: BROWSER_DSCP }),
   ...connect(5, "172.217.0.4", { sni: "android.googleapis.com", dscp: 0 }),
-  ...connect(210, "51.81.80.91", { sni: "stream.nightride.fm", packets: 50 }),
+  ...stream,
   ...connect(220, "91.98.4.78", { sni: "de1.api.radio-browser.info" }),
+  ...control(390),
 ];
 const run = (packets: Packet[], unreadable = 0) =>
   judge({ packets: [...packets].sort((a, b) => a.time - b.time), unreadable }, allowlist);
@@ -99,85 +233,220 @@ describe("the dynamic outbound gate", () => {
   it("passes a capture where the app reaches only what each phase lists", () => {
     const verdict = run(passing);
     expect(verdict.failures).toEqual([]);
-    const [launch, firstrun, radio] = verdict.phases;
+    const [launch, firstrun, radio, browse] = verdict.phases;
     expect(launch!.flows.app).toEqual([]);
     expect(launch!.flows.system.map((flow) => flow.names)).toEqual([["android.googleapis.com"]]);
     expect(firstrun!.flows.app.map((flow) => [flow.names, flow.namedBy])).toEqual([
-      [["controlplane.tailscale.com"], "lookup"],
+      [["controlplane.tailscale.com"], "host"],
       [["controlplane.tailscale.com"], "sni"],
-    ]);
-    expect(firstrun!.flows.browser.flatMap((flow) => flow.names)).toEqual([
-      "login.tailscale.com",
-      "accounts.google.com",
     ]);
     expect(radio!.flows.app.flatMap((flow) => flow.names)).toEqual([
       "stream.nightride.fm",
       "de1.api.radio-browser.info",
     ]);
+    expect(browse!.flows.app).toEqual([]);
     expect(formatReport(verdict)).toContain("**Passed**");
   });
 
-  it("fails any app connection during the launch, where nothing is listed", () => {
-    const verdict = run([...passing, ...connect(30, "203.0.113.9", { sni: "telemetry.example" })]);
-    expect(verdict.failures).toEqual([
+  it("fails any app connection in a phase that lists nothing", () => {
+    expect(
+      run([...passing, ...connect(30, "203.0.113.9", { sni: "telemetry.example" })]).failures,
+    ).toEqual([
       "launch: the app reached telemetry.example (tcp/443, 203.0.113.9), not listed for launch",
     ]);
-    expect(formatReport(verdict)).toContain("**Failed**");
   });
 
-  it("judges a connection in the phase it opened in, not where its last packets fall", () => {
-    // The stream's TLS close and FIN land after the radio phase ends.
-    const stream = connect(290, "51.81.80.91", { sni: "stream.nightride.fm", packets: 20 });
-    expect(stream.at(-1)!.time).toBeGreaterThan(300);
-    expect(run([...passing, ...stream]).failures).toEqual([]);
-  });
-
-  it("fails a connection nothing names, and UDP to a host listed only over TCP", () => {
+  it("fails app ICMP, app packets to the emulator's host, and the app's own lookups of unlisted names", () => {
     const verdict = run([
       ...passing,
-      ...connect(150, "198.51.100.7", { protocol: "udp", dstPort: 3478 }),
-      ...lookup("stream.nightride.fm", 230, ["51.81.80.92"]),
-      ...connect(231, "51.81.80.92", { protocol: "udp" }),
+      {
+        ...base,
+        time: 40,
+        dscp: APP_DSCP,
+        protocol: "icmp",
+        dst: "8.8.8.8",
+        srcPort: null,
+        dstPort: null,
+      },
+      { ...base, time: 41, dscp: APP_DSCP, dst: "10.0.2.2", dstPort: 5351 },
+      ...lookup("telemetry.example", 42, ["203.0.113.9"], APP_DSCP),
+      { ...base, time: 43, dscp: APP_DSCP, dst: "8.8.8.8", query: "controlplane.tailscale.com" },
     ]);
     expect(verdict.failures).toEqual([
-      "firstrun: the app reached 198.51.100.7 (udp/3478, 198.51.100.7), with no TLS server name or lookup to name it",
-      "radio: the app reached stream.nightride.fm (udp/443, 51.81.80.92) over udp, listed only over tcp",
+      "launch: the app sent ICMP to 8.8.8.8",
+      "launch: the app asked 8.8.8.8, not the device's resolver, for controlplane.tailscale.com",
+      "launch: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "launch: the app looked up telemetry.example, not listed for launch",
+      "launch: the app looked up controlplane.tailscale.com, not listed for launch",
     ]);
   });
 
-  it("fails a phase that should show app traffic and shows none, or a browser that never loads its page", () => {
-    const quiet = passing.filter(
-      (packet) => packet.time < 200 || packet.time >= 300 || packet.dscp !== APP_DSCP,
-    );
-    const noPage = passing.filter(
-      (packet) => !(packet.dscp === BROWSER_DSCP && packet.dst === "192.200.0.101"),
-    );
-    expect(run(quiet).failures).toEqual([
-      "radio: the app reached nothing, so the phase proves nothing",
-    ]);
-    expect(run(noPage).failures).toEqual([
-      "firstrun: the browser never reached login.tailscale.com",
+  it("keeps an app socket apart from a system socket that used the same port before it", () => {
+    const reused = 55555;
+    const system = connect(30, "203.0.113.9", {
+      sni: "telemetry.example",
+      dscp: 0,
+      srcPort: reused,
+    });
+    const app = connect(31, "203.0.113.9", { sni: "telemetry.example", srcPort: reused }).slice(2);
+    expect(run([...passing, ...system, ...app]).failures).toEqual([
+      "launch: the app reached telemetry.example (tcp/443, 203.0.113.9), not listed for launch",
     ]);
   });
 
-  it("fails app traffic outside every phase", () => {
+  it("judges a connection where it opened, but fails one that keeps carrying data into a phase that doesn't list it", () => {
+    // TLS 1.3 encrypts its close_notify as data: next to the FIN, it is the goodbye, not a request.
+    expect(run([...passing, ...more(stream, 330, 24, 63, true)]).failures).toEqual([]);
+    expect(run([...passing, ...more(stream, 340, 0, 100)]).failures).toEqual([]);
+    expect(run([...passing, ...more(stream, 330, 200, 500)]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 500 bytes in",
+    ]);
+    expect(run([...passing, ...more(stream, 330, 0, 100_000)]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 0 packet(s) of data out, 100000 bytes in",
+    ]);
+  });
+
+  it("names a connection by lookups only when every candidate is listed, the answer is recent, or it sent nothing", () => {
+    const shared = [
+      ...lookup("de2.api.radio-browser.info", 234, ["151.101.1.243"]),
+      ...lookup("telemetry.example", 234.5, ["151.101.1.243"]),
+    ];
+    expect(run([...passing, ...shared, ...connect(235, "151.101.1.243")]).failures).toEqual([
+      "radio: the app reached de2.api.radio-browser.info / telemetry.example (tcp/443, 151.101.1.243), its address also answered for hosts not listed for radio",
+    ]);
+    // A SYN that got nowhere revealed only an address a listed host answered with.
     expect(
-      run([...passing, ...connect(310, "51.81.80.91", { sni: "stream.nightride.fm" })]).failures,
-    ).toEqual(["the app reached stream.nightride.fm (tcp/443, 51.81.80.91) outside every phase"]);
+      run([...passing, ...shared, ...connect(235, "151.101.1.243").slice(0, 1)]).failures,
+    ).toEqual([]);
+    const unlisted = [...lookup("telemetry.example", 236, ["151.101.1.244"])];
+    expect(run([...passing, ...unlisted, ...connect(237, "151.101.1.244")]).failures).toEqual([
+      "radio: the app reached telemetry.example (tcp/443, 151.101.1.244), not listed for radio",
+    ]);
+    const stale = [...lookup("stream.nightride.fm", -700, ["51.81.80.92"])];
+    expect(run([...passing, ...stale, ...connect(210, "51.81.80.92")]).failures).toEqual([
+      "radio: the app reached 51.81.80.92 (tcp/443, 51.81.80.92), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
   });
 
-  it("fails an empty capture, unreadable rows, and phases that don't match the allowlist", () => {
+  it("fails UDP to a host listed only over TCP", () => {
+    const quic = {
+      ...base,
+      time: 240,
+      dscp: APP_DSCP,
+      dst: "51.81.80.91",
+      dstPort: 443,
+      payload: 1200,
+      sni: "stream.nightride.fm",
+    };
+    expect(run([...passing, quic]).failures).toEqual([
+      "radio: the app reached stream.nightride.fm (udp/443, 51.81.80.91) over udp, which no entry for it lists",
+    ]);
+  });
+
+  it("fails the browser outside the sign-in phase, and an error page in it", () => {
+    const opened = connect(250, "151.101.65.1", { sni: "nightride.fm", dscp: BROWSER_DSCP });
+    expect(run([...passing, ...opened]).failures).toEqual([
+      "radio: the browser opened nightride.fm (tcp/443, 151.101.65.1); only the sign-in phase opens it",
+    ]);
+    const errorPage = passing.filter(
+      (packet) => !(packet.src === "192.200.0.101" && packet.payload > 0),
+    );
+    expect(run(errorPage).failures).toEqual([
+      "firstrun: the browser never loaded login.tailscale.com",
+    ]);
+  });
+
+  it("fails without the control's marks over both families at the start and the end", () => {
+    const noLateIpv6 = passing.filter((packet) => packet.dst !== CONTROL_IPV6 || packet.time < 0);
+    expect(run(noLateIpv6).failures).toEqual([
+      "the control's IPv6 marks are missing from the capture's start or end, so the app's marks may not have reached it",
+    ]);
+  });
+
+  it("fails a phase cut short, or one where the app didn't receive enough to have done its work", () => {
+    const short = passing.map((packet) =>
+      packet.query === "noli-gate-phase-browse.invalid" ? { ...packet, time: 240 } : packet,
+    );
+    expect(run(short).failures).toContain("radio: lasted 40 s, under its 60 s");
+    const silent = passing.filter(
+      (packet) => !(packet.src === "51.81.80.91" && packet.payload > 0),
+    );
+    expect(run(silent).failures).toEqual([
+      "radio: the app received 5000 bytes, under the 100000 that show the phase did its work",
+    ]);
+  });
+
+  it("doesn't take a server's DSCP on its replies for the app's", () => {
+    const marked = {
+      ...base,
+      time: 50,
+      src: "203.0.113.9",
+      dst: GUEST,
+      dscp: APP_DSCP,
+      protocol: "tcp" as const,
+      srcPort: 443,
+      dstPort: 40001,
+    };
+    expect(run([...passing, marked]).failures).toEqual([]);
+  });
+
+  it("fails an empty capture, unreadable rows, phases that don't match, and app traffic outside them", () => {
     expect(run([]).failures).toEqual(["the capture is empty"]);
     expect(run(passing, 2).failures).toEqual(["2 capture rows could not be read"]);
-    const reordered = passing.filter((packet) => packet.query !== "noli-gate-phase-radio.invalid");
-    expect(run(reordered).failures).toEqual([
-      "the capture's phases are [launch, firstrun, end], not [launch, firstrun, radio, end]",
+    const missing = passing.filter((packet) => packet.query !== "noli-gate-phase-radio.invalid");
+    expect(run(missing).failures).toEqual([
+      "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
     ]);
+    expect(
+      run([...passing, ...connect(410, "51.81.80.91", { sni: "stream.nightride.fm" })]).failures,
+    ).toEqual(["the app reached stream.nightride.fm (tcp/443, 51.81.80.91) outside every phase"]);
+  });
+});
+
+describe("Mesh Core's port mapping", () => {
+  const request = (time: number, opcode: number, options: Partial<Packet> = {}): Packet => ({
+    ...base,
+    time,
+    dscp: APP_DSCP,
+    dst: "10.0.2.2",
+    srcPort: 42246,
+    dstPort: 5351,
+    payload: opcode === 0 ? 2 : 12,
+    natPmp: { version: 0, opcode },
+    ...options,
   });
 
-  it("lists lookups that no connection reached", () => {
-    const verdict = run([...passing, ...lookup("musicbrainz.org", 240, ["198.51.100.20"])]);
-    expect(verdict.phases[2]!.unreached).toEqual(["musicbrainz.org"]);
+  it("allows NAT-PMP's External Address and Map UDP requests to the gateway where listed, and reports them", () => {
+    const verdict = run([...passing, request(140, 0), request(140.1, 1)]);
+    expect(verdict.failures).toEqual([]);
+    expect(verdict.phases[1]!.portMapping).toEqual({ "External Address": 1, "Map UDP": 1 });
+    expect(formatReport(verdict)).toContain(
+      "**Mesh Core port mapping to the local router** (NAT-PMP to the gateway, port 5351): External Address ×1, Map UDP ×1",
+    );
+  });
+
+  it("fails them anywhere else, and any other request to the gateway", () => {
+    const verdict = run([
+      ...passing,
+      request(40, 0),
+      request(141, 2, { srcPort: 42249 }),
+      request(142, 0, { natPmp: { version: 2, opcode: 0 }, payload: 24, srcPort: 42247 }),
+      {
+        ...base,
+        time: 143,
+        dscp: APP_DSCP,
+        dst: "239.255.255.250",
+        srcPort: 42248,
+        dstPort: 1900,
+        payload: 120,
+      },
+    ]);
+    expect(verdict.failures).toEqual([
+      "launch: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "firstrun: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "firstrun: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "firstrun: the app reached 239.255.255.250 (udp/1900, 239.255.255.250), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
   });
 });
 
@@ -185,7 +454,7 @@ describe("reading tshark's fields", () => {
   const row = (values: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
     TSHARK_FIELDS.map((field) => values[field] ?? "").join("\t");
 
-  it("reads a marked TLS hello, a lookup's every answer, and an outer header over an inner one", () => {
+  it("reads marks, payloads, TLS alerts, HTTP hosts and every answer, and counts what it can't read", () => {
     const { packets, unreadable } = packetsFrom(
       [
         row({
@@ -196,45 +465,69 @@ describe("reading tshark's fields", () => {
           "ip.proto": "6",
           "tcp.srcport": "40100",
           "tcp.dstport": "443",
+          "tcp.len": "517",
+          "tcp.flags.syn": "False",
+          "tcp.flags.ack": "True",
+          "tls.record.content_type": "22",
           "tls.handshake.extensions_server_name": "Stream.Nightride.FM",
         }),
         row({
           "frame.time_epoch": "1797788016",
+          "ip.src": "10.0.2.15",
+          "ip.dst": "51.81.80.91",
+          "ip.dsfield.dscp": "46",
+          "ip.proto": "6",
+          "tcp.len": "24",
+          "tcp.flags.ack": "1",
+          "tcp.flags.fin": "1",
+          "tls.record.content_type": "21",
+        }),
+        row({
+          "frame.time_epoch": "1797788017",
+          "ip.src": "10.0.2.15",
+          "ip.dst": "192.200.0.109",
+          "ip.dsfield.dscp": "46",
+          "ip.proto": "6",
+          "tcp.len": "190",
+          "http.host": "controlplane.tailscale.com:80",
+        }),
+        row({
+          "frame.time_epoch": "1797788018",
           "ip.src": "10.0.2.3",
           "ip.dst": "10.0.2.15",
+          "ip.dsfield.dscp": "0",
           "ip.proto": "17",
-          "udp.srcport": "53",
-          "udp.dstport": "40200",
+          "udp.length": "120",
           "dns.flags.response": "1",
           "dns.qry.name": "open-vsx.org",
           "dns.a": "151.101.1.242|151.101.65.242",
         }),
         row({
-          "frame.time_epoch": "1797788017",
-          "ipv6.src": "fec0::5054:ff:fe12:3456|2001:db8::1",
-          "ipv6.dst": "2001:db8::1|fec0::5054:ff:fe12:3456",
-          "ipv6.nxt": "58|6",
+          "frame.time_epoch": "1797788019",
+          "ip.src": "10.0.2.15",
+          "ip.dst": "1.1.1.1",
+          "ip.proto": "6",
         }),
-        row({ "frame.time_epoch": "1797788018" }),
+        row({ "frame.time_epoch": "1797788020" }),
         "not\ta\tcapture row",
       ].join("\n"),
     );
-    expect(unreadable).toBe(1);
-    expect(packets).toHaveLength(3);
+    expect(unreadable).toBe(2);
+    expect(packets).toHaveLength(4);
     expect(packets[0]).toMatchObject({
       dscp: 46,
       protocol: "tcp",
-      dstPort: 443,
+      payload: 517,
+      syn: false,
+      ack: true,
+      alert: false,
       sni: "stream.nightride.fm",
     });
-    expect(packets[1]!.answer).toEqual({
-      name: "open-vsx.org",
-      addresses: ["151.101.1.242", "151.101.65.242"],
-    });
-    expect(packets[2]).toMatchObject({
-      src: "fec0::5054:ff:fe12:3456",
-      dst: "2001:db8::1",
-      protocol: "icmp",
+    expect(packets[1]).toMatchObject({ payload: 24, alert: true, close: true });
+    expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com" });
+    expect(packets[3]).toMatchObject({
+      payload: 112,
+      answer: { name: "open-vsx.org", addresses: ["151.101.1.242", "151.101.65.242"] },
     });
   });
 });

@@ -6,11 +6,21 @@
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
 import { analyzeAndReport } from "./analyze.mts";
-import { APP_DSCP, BROWSER_DSCP, END_PHASE, MARKER_PREFIX, MARKER_SUFFIX } from "./outbound.mts";
+import {
+  APP_DSCP,
+  BROWSER_DSCP,
+  CONTROL_DSCP,
+  CONTROL_IPV4,
+  CONTROL_IPV6,
+  END_PHASE,
+  MARKER_PREFIX,
+  MARKER_SUFFIX,
+} from "./outbound.mts";
 
 const { values: options } = NodeUtil.parseArgs({
   options: {
@@ -31,12 +41,16 @@ if (options.apk === undefined || !NodeFS.existsSync(options.apk) || options.avd 
 }
 const APK = options.apk;
 const AVD = options.avd;
+const PORT = Number(options.port);
 const PACKAGE = options.package;
-const SERIAL = `emulator-${options.port}`;
+const SERIAL = `emulator-${PORT}`;
 const OUT =
   options.out ?? `/tmp/noli-android-outbound-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 const PCAP = NodePath.join(OUT, "session.pcap");
 const SDK = process.env.ANDROID_HOME ?? NodePath.join(process.env.HOME ?? "", "Android/Sdk");
+// The shell's UID: its pings are the control that proves marks reach the capture.
+const SHELL_UID = 2000;
+const EGRESS = "noli_gate_egress";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (message: string) =>
@@ -50,6 +64,85 @@ function adb(...args: string[]): string {
   });
 }
 const shell = (command: string) => adb("shell", command);
+
+// The emulator this run started, once it has proven it is the one on the port.
+let emulator: NodeChildProcess.ChildProcess | null = null;
+let owned = false;
+const exited = () =>
+  emulator === null || emulator.exitCode !== null || emulator.signalCode !== null;
+
+function portFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = NodeNet.createServer();
+    server.once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+}
+
+/** Whether the process listening on the console port is the emulator this run started, or its child. */
+function holdsConsole(): boolean {
+  const listing = NodeChildProcess.execFileSync("ss", ["-ltnpH", `sport = :${PORT}`], {
+    encoding: "utf8",
+  });
+  const pids = [...listing.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]));
+  return pids.some((pid) => {
+    for (let at = pid, depth = 0; at > 1 && depth < 4; depth += 1) {
+      if (at === emulator?.pid) return true;
+      const stat = NodeFS.readFileSync(`/proc/${at}/stat`, "utf8");
+      at = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+    }
+    return false;
+  });
+}
+
+async function boot(): Promise<void> {
+  if (NodeChildProcess.execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(SERIAL)) {
+    throw new Error(`${SERIAL} is already running; pick a free --port`);
+  }
+  if (!(await portFree(PORT)) || !(await portFree(PORT + 1))) {
+    throw new Error(`port ${PORT} or ${PORT + 1} is taken; pick a free --port`);
+  }
+  NodeFS.mkdirSync(OUT, { recursive: true });
+  emulator = NodeChildProcess.spawn(
+    NodePath.join(SDK, "emulator/emulator"),
+    // Read-only: changes are thrown away when it exits, and the AVD stays as it was.
+    [
+      "-avd",
+      AVD,
+      "-port",
+      String(PORT),
+      "-read-only",
+      "-no-snapshot",
+      "-no-window",
+      "-no-audio",
+      "-no-boot-anim",
+      "-memory",
+      "4096",
+      "-gpu",
+      "swiftshader_indirect",
+      "-tcpdump",
+      PCAP,
+    ],
+    { stdio: ["ignore", NodeFS.openSync(NodePath.join(OUT, "emulator.log"), "w"), "inherit"] },
+  );
+  for (let wait = 0; wait < 120; wait += 1) {
+    await sleep(2_000);
+    // Never act on a device unless this run's emulator is alive and holds the port.
+    if (exited()) throw new Error("the emulator exited while booting (see emulator.log)");
+    let booted = false;
+    try {
+      booted = shell("getprop sys.boot_completed").trim() === "1";
+    } catch {
+      // Not up yet.
+    }
+    if (booted) {
+      if (!holdsConsole()) throw new Error(`${SERIAL} is not the emulator this run started`);
+      owned = true;
+      return;
+    }
+  }
+  throw new Error(`${SERIAL} did not boot`);
+}
 
 interface Node {
   readonly label: string;
@@ -142,60 +235,48 @@ const screenshot = (name: string) =>
       maxBuffer: 1 << 26,
     }),
   );
+const quietly = (command: string) => {
+  try {
+    shell(command);
+  } catch {
+    // The control pings get no answer, and the marker lookups no address: both are the point.
+  }
+};
 
 /** A phase starts at its marker: a lookup of a reserved name that never resolves. */
 async function phase(name: string): Promise<void> {
-  try {
-    shell(`ping -c 1 -W 1 ${MARKER_PREFIX}${name}${MARKER_SUFFIX}`);
-  } catch {
-    // An unknown host is the point.
-  }
+  quietly(`ping -c 1 -W 1 ${MARKER_PREFIX}${name}${MARKER_SUFFIX}`);
   log(`phase ${name}`);
   await sleep(1_000);
 }
 
-async function boot(): Promise<NodeChildProcess.ChildProcess> {
-  if (NodeChildProcess.execFileSync("adb", ["devices"], { encoding: "utf8" }).includes(SERIAL)) {
-    throw new Error(`${SERIAL} is already running; pick a free --port`);
-  }
-  NodeFS.mkdirSync(OUT, { recursive: true });
-  const emulator = NodeChildProcess.spawn(
-    NodePath.join(SDK, "emulator/emulator"),
-    // Read-only: a fresh, throwaway data partition, and the AVD stays as it was.
-    [
-      "-avd",
-      AVD,
-      "-port",
-      options.port,
-      "-read-only",
-      "-no-snapshot",
-      "-no-window",
-      "-no-audio",
-      "-no-boot-anim",
-      "-memory",
-      "4096",
-      "-gpu",
-      "swiftshader_indirect",
-      "-tcpdump",
-      PCAP,
-    ],
-    { stdio: ["ignore", NodeFS.openSync(NodePath.join(OUT, "emulator.log"), "w"), "inherit"] },
-  );
-  for (let wait = 0; wait < 120; wait += 1) {
-    await sleep(2_000);
-    try {
-      if (shell("getprop sys.boot_completed").trim() === "1") return emulator;
-    } catch {
-      // Not up yet.
-    }
-  }
-  throw new Error(`${SERIAL} did not boot`);
+/** The shell's pings to documentation addresses over each family, with the control's mark. */
+function control(): void {
+  quietly(`su ${SHELL_UID} ping -c 1 -W 1 ${CONTROL_IPV4}`);
+  quietly(`su ${SHELL_UID} ping6 -c 1 -W 1 ${CONTROL_IPV6}`);
 }
+
+const uidOf = (name: string) => {
+  const line = shell("pm list packages -U")
+    .split("\n")
+    .map((candidate) => candidate.trim())
+    .find((candidate) => candidate.startsWith(`package:${name} uid:`));
+  if (line === undefined) throw new Error(`${name} is not installed`);
+  return Number(line.slice(line.lastIndexOf(":") + 1));
+};
+let appUid = 0;
 
 async function prepare(): Promise<void> {
   NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "root"]);
   await sleep(2_000);
   NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "wait-for-device"]);
+  for (const scale of [
+    "window_animation_scale",
+    "transition_animation_scale",
+    "animator_duration_scale",
+  ]) {
+    shell(`settings put global ${scale} 0`);
+  }
   // The emulator's -tcpdump sees only its mobile-data link; Wi-Fi goes through netsim, uncaptured.
   shell("svc wifi disable");
   shell("settings put global private_dns_mode off");
@@ -203,32 +284,62 @@ async function prepare(): Promise<void> {
     if (wait > 30) throw new Error("the default route never moved to the mobile-data link");
     await sleep(1_000);
   }
-  const installed = () =>
-    shell("pm list packages -U")
+  if (
+    shell("pm list packages")
       .split("\n")
-      .map((line) => line.trim());
-  if (installed().some((line) => line.startsWith(`package:${PACKAGE} `)))
+      .some((line) => line.trim() === `package:${PACKAGE}`)
+  ) {
     shell(`pm uninstall ${PACKAGE}`);
+  }
   adb("install", APK);
-  const uid = (name: string) => {
-    const line = installed().find((candidate) => candidate.startsWith(`package:${name} uid:`));
-    if (line === undefined) throw new Error(`${name} is not installed`);
-    return line.slice(line.lastIndexOf(":") + 1);
-  };
-  const app = uid(PACKAGE);
-  const browser = uid(options.browser);
+  appUid = uidOf(PACKAGE);
+  const browser = uidOf(options.browser);
   for (const tables of ["iptables", "ip6tables"]) {
-    shell(
-      `${tables} -w -t mangle -I OUTPUT -m owner --uid-owner ${app} -j DSCP --set-dscp ${APP_DSCP}`,
-    );
-    shell(
-      `${tables} -w -t mangle -I OUTPUT -m owner --uid-owner ${browser} -j DSCP --set-dscp ${BROWSER_DSCP}`,
-    );
+    for (const [uid, dscp] of [
+      [appUid, APP_DSCP],
+      [browser, BROWSER_DSCP],
+      [SHELL_UID, CONTROL_DSCP],
+    ] as const) {
+      shell(
+        `${tables} -w -t mangle -I OUTPUT -m owner --uid-owner ${uid} -j DSCP --set-dscp ${dscp}`,
+      );
+    }
+    // Only the captured link: the app can't reach out by any other interface unseen.
+    shell(`${tables} -w -N ${EGRESS}`);
+    shell(`${tables} -w -A ${EGRESS} -o lo -j RETURN`);
+    shell(`${tables} -w -A ${EGRESS} -o eth0 -j RETURN`);
+    shell(`${tables} -w -A ${EGRESS} -j REJECT`);
+    shell(`${tables} -w -I OUTPUT -m owner --uid-owner ${appUid} -j ${EGRESS}`);
   }
   log(
-    `${PACKAGE} (uid ${app}) marked ${APP_DSCP}, ${options.browser} (uid ${browser}) marked ${BROWSER_DSCP}`,
+    `${PACKAGE} (uid ${appUid}) marked ${APP_DSCP}, ${options.browser} (uid ${browser}) ${BROWSER_DSCP}`,
   );
   await sleep(20_000);
+  control();
+}
+
+/** The capture's setup still holds: Wi-Fi off, the mobile-data route, the app's marks, no escape. */
+function checkSetup(): void {
+  const problems: string[] = [];
+  if (shell("settings get global wifi_on").trim() !== "0") problems.push("Wi-Fi came back on");
+  if (!shell("ip route get 1.1.1.1").includes("dev eth0")) problems.push("the route left eth0");
+  for (const tables of ["iptables", "ip6tables"]) {
+    const mangle = shell(`${tables} -w -t mangle -nvxL OUTPUT`);
+    const egress = shell(`${tables} -w -nvxL ${EGRESS}`);
+    NodeFS.writeFileSync(NodePath.join(OUT, `${tables}.txt`), `${mangle}\n${egress}`);
+    const marked = mangle
+      .split("\n")
+      .find((line) => line.includes(`owner UID match ${appUid}`) && line.includes("DSCP set 0x2e"));
+    if (marked === undefined) problems.push(`${tables} lost the app's mark`);
+    else if (tables === "iptables" && Number(marked.trim().split(/\s+/)[0]) === 0) {
+      problems.push("iptables marked none of the app's packets");
+    }
+    const rejected = egress.split("\n").find((line) => line.includes("REJECT"));
+    if (rejected === undefined || Number(rejected.trim().split(/\s+/)[0]) !== 0) {
+      problems.push(`${tables} saw the app try another interface`);
+    }
+  }
+  if (problems.length > 0) throw new Error(`the capture's setup broke: ${problems.join("; ")}`);
 }
 
 async function session(): Promise<void> {
@@ -257,6 +368,8 @@ async function session(): Promise<void> {
   shell(`am start -n ${PACKAGE}/.MainActivity`);
   await tap("Turn off Noli Mesh");
   await find((node) => node.label === "Turn on Noli Mesh", "Noli Mesh off");
+  // Later phases judge any browser connection: nothing after this one should open it.
+  shell(`am force-stop ${options.browser}`);
   await tap("Back to Welcome");
   await tap("Not now");
 
@@ -278,7 +391,15 @@ async function session(): Promise<void> {
   await tap("Open the player");
   // A preset only: a searched station streams from whatever host it names.
   await tap("Play radio");
-  await find((node) => node.label === "Pause radio", "the radio playing", 30_000);
+  const live = Date.now() + 45_000;
+  for (;;) {
+    const labels = (await screen()).map((node) => node.label);
+    if (labels.some((label) => label.startsWith("Stream unavailable")))
+      throw new Error("the radio could not play");
+    if (labels.includes("Pause radio") && !labels.includes("Connecting…")) break;
+    if (Date.now() > live) throw new Error("the radio never went live");
+    await sleep(1_000);
+  }
   await sleep(40_000);
   screenshot("3-radio");
   await tap("Find a station");
@@ -337,30 +458,52 @@ async function session(): Promise<void> {
   await tap("Turn on Noli Mesh");
   await sleep(60_000);
   screenshot("6-mesh");
+  // Stopped inside the phase, so nothing of the app's is left running past its end.
+  shell(`am force-stop ${PACKAGE}`);
+  await sleep(3_000);
+  checkSetup();
+  control();
   await phase(END_PHASE);
 }
 
-const emulator = await boot();
+async function stop(): Promise<void> {
+  if (emulator === null || exited()) return;
+  try {
+    // Only an emulator this run proved it owns is asked to stop by its serial; that flushes the capture.
+    if (owned) adb("emu", "kill");
+    else emulator.kill();
+  } catch {
+    emulator.kill();
+  }
+  await new Promise((resolve) => {
+    if (exited()) resolve(undefined);
+    else emulator!.once("exit", resolve);
+  });
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    emulator?.kill();
+    process.exit(130);
+  });
+}
+
 let failed: unknown = null;
 try {
+  await boot();
   await prepare();
   await session();
 } catch (error) {
   failed = error;
 } finally {
-  try {
-    screenshot("last");
-  } catch {
-    // The device may be gone.
+  if (owned) {
+    try {
+      screenshot("last");
+    } catch {
+      // The device may be gone.
+    }
   }
-  try {
-    adb("emu", "kill");
-  } catch {
-    emulator.kill();
-  }
+  await stop();
 }
-// The capture is complete only once the emulator has exited.
-if (emulator.exitCode === null) await new Promise((resolve) => emulator.once("exit", resolve));
 if (failed !== null) {
   console.error(`the session did not finish, so its capture proves nothing: ${String(failed)}`);
   process.exit(1);

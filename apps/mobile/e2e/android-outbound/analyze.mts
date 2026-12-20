@@ -13,18 +13,21 @@ import { formatReport, judge, packetsFrom, TSHARK_FIELDS, type Verdict } from ".
 
 const ROOT = NodePath.resolve(import.meta.dirname, "../../../..");
 export const ALLOWLIST = NodePath.join(ROOT, ".noli-port/outbound-allowed.json");
+// Streams on these ports speak TLS too, so their server names are read like 443's.
+const TLS_PORTS = [8010, 8443];
 
 export function analyze(pcap: string): Verdict {
   const { allowlist, problems } = readAllowlist(NodeFS.readFileSync(ALLOWLIST, "utf8"));
   if (allowlist === null) {
     return { failures: problems.map((problem) => `the allowlist: ${problem}`), phases: [] };
   }
-  const output = NodeChildProcess.execFileSync(
+  const tshark = NodeChildProcess.spawnSync(
     "tshark",
     [
       "-n",
       "-r",
       pcap,
+      ...TLS_PORTS.flatMap((port) => ["-d", `tcp.port==${port},tls`]),
       "-T",
       "fields",
       "-E",
@@ -35,9 +38,13 @@ export function analyze(pcap: string): Verdict {
       "aggregator=|",
       ...TSHARK_FIELDS.flatMap((field) => ["-e", field]),
     ],
-    { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] },
+    { encoding: "utf8", maxBuffer: 1 << 30 },
   );
-  return judge(packetsFrom(output), allowlist);
+  if (tshark.error !== undefined || tshark.status !== 0) {
+    const reason = tshark.error?.message ?? tshark.stderr.trim().split("\n").slice(-3).join(" ");
+    return { failures: [`tshark could not read the capture: ${reason}`], phases: [] };
+  }
+  return judge(packetsFrom(tshark.stdout), allowlist);
 }
 
 /** Writes the report next to the capture (or to `report`), prints it, and returns the exit code. */
