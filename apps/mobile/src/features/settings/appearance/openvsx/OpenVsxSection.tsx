@@ -82,12 +82,15 @@ function InstalledThemeRows(props: {
     /** The mode has reached `to`; it is set a moment after the pick. */
     readonly reached: boolean;
   } | null>(null);
+  // Each pick that switches the mode, so only its own failed save forgets its note.
+  const pickCount = useRef(0);
   const select = (variant: InstalledVariant) => {
     const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
     if (mode !== null) {
+      const pick = ++pickCount.current;
       // A save that fails rolls the mode back: the switch did not happen, so nothing says it did.
       void setThemeMode(mode).then((saved) => {
-        if (!saved) setSwitched((current) => (current?.variantId === variant.id ? null : current));
+        if (!saved && pick === pickCount.current) setSwitched(null);
       });
       setSwitched({ to: variant.appearance, variantId: variant.id, reached: false });
     } else {

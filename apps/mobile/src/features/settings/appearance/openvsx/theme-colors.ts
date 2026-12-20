@@ -406,16 +406,19 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
   // vanish: the theme's, then the derived one, then the base moved a fifth, then a third, of the way
   // to white or black.
   const pickApart = (base: Rgb, also: Rgb[], fallback: string, ...keys: string[]) => {
-    const apart = (candidate: Rgb) =>
-      [base, ...also].every((edged) => standsApart(candidate, edged));
+    // Judged as shipped: the rounded hex, against the rounded colours it edges.
+    const edged = [base, ...also].map((color) => rgbOf(hex(color)));
+    const worst = (candidate: Rgb) =>
+      Math.min(...edged.map((color) => contrast(rgbOf(hex(candidate)), color)));
     const toward = isDark(base) ? WHITE : BLACK;
-    const color = [
-      ...keys.map((key) => solid(base, key)),
-      rgbOf(fallback),
-      mix(base, toward, 0.2),
-      mix(base, toward, 0.35),
-    ].find((candidate): candidate is Rgb => candidate !== null && apart(candidate));
-    return hex(color ?? mix(base, toward, 0.2));
+    const steps = [0.2, 0.35, 0.5, 0.7, 1].map((amount) => mix(base, toward, amount));
+    const candidates = [...keys.map((key) => solid(base, key)), rgbOf(fallback), ...steps].filter(
+      (candidate): candidate is Rgb => candidate !== null,
+    );
+    const color =
+      candidates.find((candidate) => worst(candidate) >= 1.1) ??
+      steps.reduce((best, candidate) => (worst(candidate) > worst(best) ? candidate : best));
+    return hex(color);
   };
   const surface = pick(canvas, derived.surface, "editorWidget.background");
 

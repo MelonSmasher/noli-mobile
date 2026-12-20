@@ -61,6 +61,7 @@ const saved = (...themes: unknown[]) => JSON.stringify({ format: 1, themes });
 const DRACULA_ID = installedVariantId(DRACULA.id, "Dracula Theme");
 const SOFT_ID = installedVariantId(DRACULA.id, "Dracula Theme Soft");
 const LATTE_ID = installedVariantId(CATPPUCCIN.id, "Catppuccin Latte");
+const MOCHA_ID = installedVariantId(CATPPUCCIN.id, "Catppuccin Mocha");
 
 describe("installed theme records", () => {
   it("accepts a theme as installed", () => {
@@ -217,6 +218,51 @@ describe("installing and removing", () => {
     const chosen = installThemePatch({ ...current, lightThemeId: "grove" }, turnedLight);
     expect(chosen).toMatchObject({ darkThemeId: "evergruv" });
     expect(chosen).not.toHaveProperty("lightThemeId");
+  });
+
+  it("swaps two variants an update swapped between light and dark", () => {
+    const swapped = {
+      ...CATPPUCCIN,
+      version: "2.0.0",
+      variants: CATPPUCCIN.variants.map((v) =>
+        v.label === "Catppuccin Latte"
+          ? { ...v, appearance: "dark" as const }
+          : v.label === "Catppuccin Mocha"
+            ? { ...v, appearance: "light" as const }
+            : v,
+      ),
+    };
+    const current = {
+      themes: serializeInstalledThemes([CATPPUCCIN]),
+      lightThemeId: LATTE_ID,
+      darkThemeId: MOCHA_ID,
+    };
+    expect(installThemePatch(current, swapped)).toMatchObject({
+      lightThemeId: MOCHA_ID,
+      darkThemeId: LATTE_ID,
+    });
+  });
+
+  it("keeps a choice the empty slot inherits from themeId, and fills one on the default", () => {
+    const turnedDark = {
+      ...CATPPUCCIN,
+      version: "2.0.0",
+      variants: CATPPUCCIN.variants.map((v) =>
+        v.label === "Catppuccin Latte" ? { ...v, appearance: "dark" as const } : v,
+      ),
+    };
+    const current = { themes: serializeInstalledThemes([CATPPUCCIN]), lightThemeId: LATTE_ID };
+    const inherited = installThemePatch({ ...current, themeId: "grove" }, turnedDark);
+    expect(inherited).toMatchObject({ lightThemeId: "evergruv" });
+    expect(inherited).not.toHaveProperty("darkThemeId");
+    expect(installThemePatch({ ...current, darkThemeId: "evergruv" }, turnedDark)).toMatchObject({
+      lightThemeId: "evergruv",
+      darkThemeId: LATTE_ID,
+    });
+    // Another installed variant chosen there stands.
+    const kept = installThemePatch({ ...current, darkThemeId: MOCHA_ID }, turnedDark);
+    expect(kept).toMatchObject({ lightThemeId: "evergruv" });
+    expect(kept).not.toHaveProperty("darkThemeId");
   });
 
   it("removes a theme, and the variants in use fall back to the default", () => {

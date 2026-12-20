@@ -177,6 +177,21 @@ describe("an installed variant's colour roles", () => {
     expect(apart(colors.border, colors.surface)).toBe(true);
   });
 
+  it("judges a border as shipped, in rounded hex", () => {
+    // Composited, this border stands apart from the cards by a hair; rounded, it would not.
+    const colors = installedPalette({
+      label: "Rounding",
+      appearance: "dark",
+      colors: {
+        "editor.background": "#000000",
+        "editorWidget.background": "#252525",
+        "panel.border": "#f5f5f52e",
+      },
+    }).colors;
+    expect(themeColorContrastRatio(colors.border, colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(themeColorContrastRatio(colors.border, colors.surface)).toBeGreaterThanOrEqual(1.1);
+  });
+
   it("gives the switch's on-track the best contrast left when nothing stands apart from everything", () => {
     // A black canvas, white raised surfaces, and the stock accent as the muted ink and the button:
     // no candidate stands apart from all three.
@@ -200,7 +215,7 @@ describe("an installed variant's colour roles", () => {
         ),
       );
     expect(worst(colors.messageAction)).toBeGreaterThan(worst(accent));
-    for (const candidate of ["#ffffff", "#000000", accent])
+    for (const candidate of ["#ffffff", "#000000", "#808080", accent])
       expect(worst(colors.messageAction)).toBeGreaterThanOrEqual(worst(candidate));
   });
 
