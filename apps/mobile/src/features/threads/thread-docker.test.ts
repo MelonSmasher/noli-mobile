@@ -78,11 +78,19 @@ describe("the thread's Docker signals", () => {
     expect(signals.notices.map((notice) => notice.message)).toEqual(["c", "b"]);
   });
 
-  it("shows for a lane, a waiting request, or a refusal in the latest run only", () => {
+  it("shows for a lane's containers, a waiting request, or a refusal in the latest run only", () => {
     const quiet = { waiting: 0, notices: [] };
     const refused = { waiting: 0, notices: [{ id: "n", runId: "old", message: "no" }] };
     expect(threadHasDocker({ lane: null, signals: quiet, latestRunId: "r" })).toBe(false);
-    expect(threadHasDocker({ lane: lane([]), signals: quiet, latestRunId: "r" })).toBe(true);
+    // A lane of volumes alone has nothing the phone lists.
+    expect(threadHasDocker({ lane: lane([]), signals: quiet, latestRunId: "r" })).toBe(false);
+    expect(
+      threadHasDocker({
+        lane: lane([{ name: "db", state: "exited" }]),
+        signals: quiet,
+        latestRunId: "r",
+      }),
+    ).toBe(true);
     expect(
       threadHasDocker({ lane: null, signals: { ...quiet, waiting: 1 }, latestRunId: "r" }),
     ).toBe(true);

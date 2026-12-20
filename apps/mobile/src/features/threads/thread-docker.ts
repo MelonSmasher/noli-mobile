@@ -114,8 +114,8 @@ export function threadDockerContainers(lane: DockerLane | null): ReadonlyArray<D
 }
 
 /**
- * Whether a thread has Docker work to show, as the desktop's block does: a lane, a waiting
- * request, or a refusal during its latest run.
+ * Whether a thread has Docker work to show, as the desktop's block does: a lane with containers
+ * (the phone lists only those), a waiting request, or a refusal during its latest run.
  */
 export function threadHasDocker(input: {
   readonly lane: DockerLane | null;
@@ -123,7 +123,7 @@ export function threadHasDocker(input: {
   readonly latestRunId: string | null;
 }): boolean {
   return (
-    input.lane !== null ||
+    (input.lane !== null && input.lane.counts.containers > 0) ||
     input.signals.waiting > 0 ||
     input.signals.notices.some((notice) => notice.runId === input.latestRunId)
   );

@@ -80,6 +80,8 @@ export function ThreadDockerSection(props: {
   const containers = threadDockerContainers(lane);
   const running = lane?.counts.running ?? 0;
   const stopped = (lane?.counts.containers ?? 0) - running;
+  // The lane sends its first containers; the rest are counted, as the desktop's block counts them.
+  const moreContainers = Math.max(0, (lane?.counts.containers ?? 0) - containers.length);
   const refusals = signals.notices.filter((notice) => notice.runId === props.latestRunId);
   const name = props.title;
   const runLaneAction = async (action: "stop" | "start") => {
@@ -115,7 +117,7 @@ export function ThreadDockerSection(props: {
                 onPress={() => void runLaneAction("stop")}
               />
             ) : null}
-            {stopped > 0 ? (
+            {running === 0 && stopped > 0 ? (
               <ControlPill
                 variant="pill"
                 // The desktop's Docker Start is a `<T>` text; this form of the same verb carries
@@ -178,9 +180,9 @@ export function ThreadDockerSection(props: {
           </View>
         );
       })}
-      {lane !== null && lane.moreRows > 0 ? (
+      {moreContainers > 0 ? (
         <Text className="text-xs text-foreground-muted">
-          {gt`and ${{ count: lane.moreRows }} more`}
+          {gt`and ${{ count: moreContainers }} more`}
         </Text>
       ) : null}
       {signals.waiting > 0 ? (
