@@ -15,6 +15,8 @@ const dump = (...lines: ReadonlyArray<readonly [number, string]>) =>
     "  E: manifest (line=2)",
     "      E: uses-permission (line=3)",
     `        A: android:name(0x01010003)="android.permission.INTERNET" (Raw: "android.permission.INTERNET")`,
+    "      E: uses-permission (line=4)",
+    `        A: android:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE" (Raw: "android.permission.ACCESS_NETWORK_STATE")`,
     ...lines.map(([depth, text]) => `${"  ".repeat(depth + 2)}${text}`),
   ].join("\n");
 const element = (depth: number, name: string): [number, string] => [depth, `E: ${name} (line=3)`];
@@ -78,7 +80,8 @@ describe("the merged manifest", () => {
     ]);
     expect(assessManifest("not a dump")).toEqual(["the manifest dump has no manifest element"]);
     expect(assessManifest("  E: manifest (line=2)")).toEqual([
-      "control: the manifest's INTERNET permission was not read",
+      "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
+      "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
     ]);
   });
 
@@ -120,8 +123,8 @@ describe("the merged manifest", () => {
         ),
       ),
     ).toEqual([
-      "service com.example.Tunnel is bound by BIND_VPN_SERVICE",
-      "com.example.Tunnel offers a VpnService",
+      'service permission="android.permission.BIND_VPN_SERVICE": a VPN service',
+      'action name="android.net.VpnService": a VPN service',
     ]);
   });
 });
@@ -151,6 +154,12 @@ describe("the Gradle dependency tree", () => {
       "dependency com.google.firebase:firebase-messaging",
       "dependency com.google.mlkit:barcode-scanning",
     ]);
+  });
+
+  it("ignores a version constraint that resolves nothing", () => {
+    expect(
+      assessGradleDependencies(report("+--- com.google.android.gms:play-services-bom:21.0.0 (c)")),
+    ).toEqual([]);
   });
 
   it("passes other Google libraries, and refuses a report of another configuration", () => {

@@ -367,11 +367,11 @@ jobs:
 
           Not automated yet: check each by hand before promoting (PORT-PLAN.md, section 10.5).
 
-          - [ ] **Maestro flows** on the Android emulator and the iOS Simulator, including `mesh-needs-login` rewritten for 0.2's first run.
+          - [ ] **Maestro flows** on the Android emulator (KVM) and the iOS Simulator (the `ios-simulator` artifact), including `mesh-needs-login` rewritten for 0.2's first run.
           - [ ] **XCUITest**: the Mesh UI test (`NoliMeshUITests.swift`) on an iOS Simulator.
-          - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place.
-          - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator, compared with `.noli-port/outbound-allowed.json`.
-          - [ ] **Signed iOS archive** with the share extension, on the paid team.
+          - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
+          - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator (pf or `nettop`, as root on the Mac), compared with `.noli-port/outbound-allowed.json`.
+          - [ ] **Signed iOS archive** with the share extension, on the paid team (the App Store Connect key).
           - [ ] **Native module tests**: the Mesh module's Kotlin and Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests.
           - [ ] **Built identity** (`check-identity --built`) over a Metro export and the prebuilt projects.
           EOF

@@ -841,7 +841,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - Vitest, Maestro, XCUITest, and from M1b the upgrade test;
     - the native dependency gate and the dynamic outbound gate;
     - a signed iOS archive with the share extension, using the existing team and identifiers.
-  - **Where they run** (M4 groundwork, 2026-12-20). `ci.yml` runs these for a PR into `master`, a manual run and a release, never for a PR into `staging`:
+  - **Where they run** (M4 groundwork, 2026-12-19). `ci.yml` runs these for a PR into `master`, a manual run and a release, never for a PR into `staging`:
     - the Android release builds of the three variants, each with its signer, one Go runtime, 16 KB pages (`check-16k.mts`), and the native dependency gate with a permission allowlist (`check-native-dependencies.mts`);
     - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
     - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);

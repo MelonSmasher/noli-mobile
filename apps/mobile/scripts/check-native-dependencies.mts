@@ -38,6 +38,14 @@ export const ALLOWED_PERMISSIONS = new Set([
 const RECEIVER_PERMISSION =
   /^codes\.noli\.mobile(\.dev|\.preview)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION$/;
 
+const VPN_NAMES = new Set(["android.net.VpnService", "android.permission.BIND_VPN_SERVICE"]);
+
+/** What Mesh Core needs: a build that loses one (a blocked permission, say) fails. */
+const REQUIRED_PERMISSIONS = [
+  "android.permission.INTERNET",
+  "android.permission.ACCESS_NETWORK_STATE",
+];
+
 /** Google's ML Kit, Firebase and datatransport: refused anywhere in the manifest. */
 const DENIED_MANIFEST_NAME = /com\.google\.(mlkit|firebase|android\.datatransport)/;
 
@@ -113,14 +121,15 @@ export function assessManifest(xmltree: string): string[] {
   if (!elements.some((entry) => entry.element === "manifest")) {
     return ["the manifest dump has no manifest element"];
   }
-  // A control: the app's own INTERNET permission must be read, or the dump wasn't understood.
-  const problems: string[] = elements.some(
-    (node) =>
-      node.element === "uses-permission" &&
-      node.attributes.get("name")?.text === "android.permission.INTERNET",
-  )
-    ? []
-    : ["control: the manifest's INTERNET permission was not read"];
+  // Also a control: if these aren't read, the dump wasn't understood.
+  const problems: string[] = REQUIRED_PERMISSIONS.filter(
+    (permission) =>
+      !elements.some(
+        (node) =>
+          node.element.startsWith("uses-permission") &&
+          node.attributes.get("name")?.text === permission,
+      ),
+  ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
     const name = node.attributes.get("name");
     if (node.element.startsWith("uses-permission")) {
@@ -130,17 +139,12 @@ export function assessManifest(xmltree: string): string[] {
         problems.push(`permission ${name.text} is not on the allowed list`);
       }
     }
-    // Mesh Core runs without a system VPN: nothing may offer or bind a VPN service.
-    if (node.attributes.get("permission")?.text === "android.permission.BIND_VPN_SERVICE") {
-      problems.push(`${node.element} ${name?.text ?? ""} is bound by BIND_VPN_SERVICE`.trim());
-    }
-    if (node.element === "action" && name?.text === "android.net.VpnService") {
-      problems.push(`${nameOf(node.parent?.parent ?? null) ?? "a component"} offers a VpnService`);
-    }
     for (const [attribute, value] of node.attributes) {
       if (!value.quoted) continue;
       const label = `${node.element} ${attribute}="${value.text}"`;
-      if (DENIED_MANIFEST_NAME.test(value.text)) problems.push(label);
+      // Mesh Core runs without a system VPN: nothing may offer or bind a VPN service.
+      if (VPN_NAMES.has(value.text)) problems.push(`${label}: a VPN service`);
+      else if (DENIED_MANIFEST_NAME.test(value.text)) problems.push(label);
       else if (value.text.includes("com.google.android.gms") && !isPickerMarker(node)) {
         problems.push(label);
       }
@@ -152,7 +156,12 @@ export function assessManifest(xmltree: string): string[] {
 /** Each resolved `group:name` in a Gradle dependency report whose group is denied. */
 export function assessGradleDependencies(report: string): string[] {
   const coordinates = new Set<string>();
-  for (const match of report.matchAll(/(?:^|[\s+\\|-])([\w.-]+):([\w.-]+)(?::[\w.+-]+)?/gm)) {
+  // A `(c)` line is a version constraint, not a resolved dependency.
+  const resolved = report
+    .split("\n")
+    .filter((line) => !/\(c\)\s*$/.test(line))
+    .join("\n");
+  for (const match of resolved.matchAll(/(?:^|[\s+\\|-])([\w.-]+):([\w.-]+)(?::[\w.+-]+)?/gm)) {
     const [, group, name] = match;
     if (DENIED_MAVEN_GROUPS.some((denied) => group === denied || group!.startsWith(`${denied}.`))) {
       coordinates.add(`${group}:${name}`);
