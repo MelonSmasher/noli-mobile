@@ -377,6 +377,21 @@ class ForwarderTest {
     machine.close()
   }
 
+  @Test fun anAnswerFromAMachineThatRefusedEvenTheFirstBytesReachesTheClient() {
+    val (client, forwarder, machine) = stalledForwarder(1_000, CountDownLatch(0))
+    val answer = "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n".toByteArray()
+    client.use {
+      // Not one byte of the request is taken; the client is done, and the machine answers.
+      it.getOutputStream().write(randomBytes(1024))
+      it.shutdownOutput()
+      Thread.sleep(100)
+      machine.write(ByteBuffer.wrap(answer))
+      machine.close()
+      assertArrayEquals(answer, it.readToEnd())
+    }
+    assertTrue(eventually { forwarder.isClosed })
+  }
+
   @Test fun aMachineStillAnsweringAfterItStoppedReadingKeepsTheConnection() {
     val stopReading = CountDownLatch(1)
     val (client, forwarder, machine) = stalledForwarder(1_000, stopReading)
@@ -416,6 +431,7 @@ class ForwarderTest {
       // The client is done and waits for an answer that never comes.
       it.shutdownOutput()
       assertTrue(eventually(timeoutMs = 5_000) { forwarder.isClosed })
+      assertTrue(eventually { forwarder.streamClosed })
     }
     machine.close()
   }

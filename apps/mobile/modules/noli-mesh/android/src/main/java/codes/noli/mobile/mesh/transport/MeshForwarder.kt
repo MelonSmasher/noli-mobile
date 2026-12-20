@@ -183,14 +183,22 @@ class MeshForwarder(
     val buffer = ByteArray(CHUNK)
     // Set once the stream stopped taking the upload: what the client sends from then on is
     // discarded, and the machine has [stalledMs] from its last progress to end its side.
+    var uploadStopped = false
     var stoppedAt = 0L
-    fun nanosLeft() = maxOf(stoppedAt, answeredAt) + stalledMs * 1_000_000L - System.nanoTime()
+    fun nanosLeft() =
+      maxOf(stoppedAt, answeredAt) + TimeUnit.MILLISECONDS.toNanos(stalledMs) - System.nanoTime()
+
+    // Out of time: closed, unless the stream ended meanwhile (the down pump closes, once the client
+    // had its moment to finish: closing over it would reset the connection).
+    fun stalled() {
+      if (streamDone.count != 0L) close()
+    }
     while (true) {
-      if (stoppedAt != 0L) {
-        val left = nanosLeft() / 1_000_000L
-        if (left <= 0) return close()
+      if (uploadStopped) {
+        val left = TimeUnit.NANOSECONDS.toMillis(nanosLeft())
+        if (left <= 0) return stalled()
         try {
-          socket.soTimeout = left.toInt().coerceAtLeast(1)
+          socket.soTimeout = left.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
         } catch (error: IOException) {
           return close()
         }
@@ -206,23 +214,29 @@ class MeshForwarder(
           return
         }
       if (count < 0) {
-        // Half-close is not carried: keep reading the Mesh stream until it ends,
-        // unless the connection never asked for anything, or the machine stopped reading and
-        // makes no progress ending it.
-        if (synchronized(lock) { bytesToMesh } == 0L) return close()
-        if (stoppedAt != 0L) {
-          while (!streamDone.await(nanosLeft().coerceAtLeast(0L), TimeUnit.NANOSECONDS)) {
-            if (nanosLeft() <= 0) return close()
+        // Half-close is not carried: keep reading the Mesh stream until it ends, unless the
+        // connection never asked for anything (a machine that refused even its first bytes was
+        // asked), or the machine stopped reading and makes no progress ending it.
+        if (!uploadStopped && synchronized(lock) { bytesToMesh } == 0L) return close()
+        if (uploadStopped) {
+          try {
+            while (!streamDone.await(nanosLeft().coerceAtLeast(0L), TimeUnit.NANOSECONDS)) {
+              if (nanosLeft() <= 0) return stalled()
+            }
+          } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            close()
           }
         }
         return
       }
-      if (count == 0 || stoppedAt != 0L) continue
+      if (count == 0 || uploadStopped) continue
       try {
         mesh.write(buffer, 0, count)
       } catch (error: IOException) {
         // The machine stopped reading, perhaps having answered already: stop sending, and let
         // the down pump carry its answer to the end. A close woke the down pump too.
+        uploadStopped = true
         stoppedAt = System.nanoTime()
         continue
       }
@@ -244,7 +258,11 @@ class MeshForwarder(
           socket.shutdownOutput()
           // Briefly, the client finishes first: closing over bytes it still sends would reset
           // the connection and could lose the answer before it was read.
-          clientDone.await(DRAIN_MS.toLong(), TimeUnit.MILLISECONDS)
+          try {
+            clientDone.await(DRAIN_MS.toLong(), TimeUnit.MILLISECONDS)
+          } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+          }
           break
         }
         if (count > 0) {
