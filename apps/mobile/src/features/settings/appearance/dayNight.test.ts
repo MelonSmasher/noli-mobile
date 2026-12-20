@@ -23,7 +23,7 @@ describe("msUntilDaylightChange", () => {
     const now = new Date("2026-08-24T21:59:00Z");
     const daylight = daylightAt(now, zone);
     expect(daylight.polar).toBe("day");
-    expect(msUntilDaylightChange(daylight, now, zone)).toBeLessThanOrEqual(61_000);
+    expect(msUntilDaylightChange(daylight, now, zone)).toBe(61_000);
   });
 
   it("waits at most an hour, plus a second past the boundary", () => {
@@ -62,12 +62,23 @@ describe("msUntilDaylightChange", () => {
       HOUR + 1000,
     );
   });
+
+  it("waits the full hour when the clock gave no time, never firing at once", () => {
+    const now = new Date("2026-06-21T12:00:00Z");
+    const unread = { ...daylightAt(now, "UTC"), sunrise: Number.NaN, sunset: Number.NaN };
+    expect(msUntilDaylightChange(unread, now, "UTC")).toBe(HOUR + 1000);
+  });
 });
 
 describe("formatDaylightClock", () => {
   it("writes a local minute as a time of day for the locale", () => {
     expect(formatDaylightClock(6 * 60 + 12.7, "en-GB")).toMatch(/^0?6:12$/u);
     expect(formatDaylightClock(19 * 60 + 48, "en-US")).toMatch(/^7:48\sPM$/u);
+  });
+
+  it("shows a gap for a minute the clock could not read", () => {
+    expect(formatDaylightClock(Number.NaN, "en-US")).toBe("--:--");
+    expect(formatDaylightClock(Number.POSITIVE_INFINITY, "en-US")).toBe("--:--");
   });
 });
 

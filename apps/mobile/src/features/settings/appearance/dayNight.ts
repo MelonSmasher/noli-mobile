@@ -38,8 +38,8 @@ function sameReading(left: DaylightReading, right: DaylightReading): boolean {
   return (
     left.timeZone === right.timeZone &&
     left.dark === right.dark &&
-    left.sunrise === right.sunrise &&
-    left.sunset === right.sunset &&
+    Object.is(left.sunrise, right.sunrise) &&
+    Object.is(left.sunset, right.sunset) &&
     left.basis === right.basis &&
     left.polar === right.polar
   );
@@ -76,7 +76,9 @@ export function msUntilDaylightChange(daylight: Daylight, now: Date, timeZone: s
   const wait = daylight.polar
     ? Math.min(MAX_WAIT_MINUTES, untilMidnight)
     : Math.min(until(daylight.sunrise), until(daylight.sunset), MAX_WAIT_MINUTES, untilMidnight);
-  return Math.ceil(wait * MINUTE_MS) + 1000;
+  // A clock that read no hour (NaN) or hour 24 must not fire the timer at once, again and again.
+  const safeWait = Number.isFinite(wait) && wait > 0 ? wait : MAX_WAIT_MINUTES;
+  return Math.ceil(safeWait * MINUTE_MS) + 1000;
 }
 
 /** A local minute after midnight (sunrise or sunset) as a time of day in `locale`. */
