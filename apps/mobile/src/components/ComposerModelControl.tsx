@@ -128,6 +128,15 @@ export function ComposerModelControl(props: {
       label={providerNameLabel ?? shortLabel}
       labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}
+      iconOnlyMark={
+        props.planFirst ? (
+          <SymbolView
+            name="checklist"
+            size={props.size === "large" ? 14 : 12}
+            tintColorClassName="accent-icon"
+          />
+        ) : undefined
+      }
       suffixWidth={providerNameLabel ? 96 : undefined}
       suffix={
         suffixText === null ? undefined : props.planFirst ? (
