@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { MeshPeer, NodeStatus, Pairing } from "../../../modules/noli-mesh";
 import {
@@ -382,6 +382,34 @@ describe("the pairings every flow owns", () => {
     expect(secondCancelled).toEqual([]);
     first.leave();
     expect(firstCancelled).toEqual(["r9"]);
+  });
+
+  it("leaves a pairing that started after it went to the flow that took it meanwhile", () => {
+    const owners = pairingOwners();
+    const cancelled: string[] = [];
+    const gone = pairingOwnership((requestId) => cancelled.push(requestId), owners);
+    const other = pairingOwnership(() => undefined, owners);
+    gone.leave();
+    // Status showed it first; the other flow took it as left over before this start answered.
+    other.started("r5");
+    expect(gone.started("r5")).toBe(false);
+    expect(cancelled).toEqual([]);
+    expect(other.owned()).toEqual(new Set(["r5"]));
+  });
+
+  it("forgets a pairing it cancelled once its window has passed", () => {
+    vi.useFakeTimers();
+    try {
+      const owners = pairingOwners();
+      const flow = pairingOwnership(() => undefined, owners);
+      flow.started("r9");
+      flow.leave();
+      expect(owners.all()).toEqual(new Set(["r9"]));
+      vi.advanceTimersByTime(130_000);
+      expect(owners.all()).toEqual(new Set());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lets go of a pairing whose confirm is out when it goes, without cancelling it", () => {

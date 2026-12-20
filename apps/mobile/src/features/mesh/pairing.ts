@@ -242,6 +242,9 @@ export interface PairingOwners {
   readonly subscribe: (listener: () => void) => () => void;
 }
 
+/** A pairing's window (`noli_mesh_pair_start`) and a little: a cancelled one is gone by then. */
+const RETIRED_FOR_MS = 130_000;
+
 export function pairingOwners(): PairingOwners {
   const owners = new Map<string, object>();
   const listeners = new Set<() => void>();
@@ -271,6 +274,12 @@ export function pairingOwners(): PairingOwners {
       if (owners.get(requestId) !== owner) return;
       owners.set(requestId, retired);
       changed();
+      // Kept only while status may still show it: past its window, it is gone either way.
+      setTimeout(() => {
+        if (owners.get(requestId) !== retired) return;
+        owners.delete(requestId);
+        changed();
+      }, RETIRED_FOR_MS);
     },
     version: () => version,
     subscribe: (listener) => {
@@ -335,7 +344,11 @@ export function pairingOwnership(
   return {
     started: (requestId) => {
       if (gone) {
-        cancel(requestId);
+        // Started after the flow went: cancelled, unless another flow took it meanwhile.
+        if (owners.claim(requestId, self)) {
+          owners.retire(requestId, self);
+          cancel(requestId);
+        }
         return false;
       }
       if (!owners.claim(requestId, self)) return false;

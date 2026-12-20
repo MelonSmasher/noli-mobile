@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { NoliMesh, type NodeStatus } from "../../../modules/noli-mesh";
@@ -37,14 +37,20 @@ export function MachinePicker(props: {
 
   const discover = () =>
     void commands.run("discover", () => NoliMesh.discover()).then((ok) => ok && setSearched(true));
+  // Once, by itself: a probe that fails leaves the list's own button, not a retry loop.
+  const looked = useRef(false);
   const lookOnce = useEffectEvent(() => {
-    if (!searched) discover();
+    if (looked.current || searched) return;
+    looked.current = true;
+    discover();
   });
-  const lookFirst = props.lookFirst !== false;
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet when the list opens, or once a Pair again it waited on is no longer about to start
+  // Not while a Pair again it held back for is about to start, nor while another command runs
+  // (the probe would be refused as busy, and not asked again).
+  const mayLook = props.lookFirst !== false && commands.busy === null;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once, when the list opens or as soon as it may
   useEffect(() => {
-    if (lookFirst) lookOnce();
-  }, [lookFirst]);
+    if (mayLook) lookOnce();
+  }, [mayLook]);
 
   const presence = (online: boolean | null) =>
     online === true
