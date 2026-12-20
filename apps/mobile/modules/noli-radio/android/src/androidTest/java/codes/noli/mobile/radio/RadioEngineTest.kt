@@ -485,6 +485,38 @@ class RadioEngineTest {
     }
 
     /**
+     * Another app takes focus as a watching hold ends and another starts at
+     * once (dictation again): the new hold keeps the old request, and with it
+     * the loss on its way, so the radio still pauses and the app keeps focus.
+     */
+    @Test
+    fun aWatchingHoldRestartingInsideTheGraceKeepsTheLossOnItsWay() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val lost = AtomicBoolean(false)
+        val otherApp =
+            focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
+            }
+        hold(holder, watchFocus = true)
+        try {
+            onMain {
+                assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
+                RadioEngine.setDictationHold(holder, false)
+                RadioEngine.setDictationHold(holder, true, watchFocus = true)
+            }
+            waitFor("paused by the loss carried into the new hold") { RadioEngine.state.status == RadioStatus.PAUSED }
+            onMain { RadioEngine.setDictationHold(holder, false) }
+            Thread.sleep(HOLD_CHECK_MS)
+            assertFalse("the holds' end took focus back from the other app", lost.get())
+        } finally {
+            audio.abandonAudioFocusRequest(otherApp)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
      * A generated reading starting just after dictation ends, inside the grace
      * the radio keeps listening to its old request: the reading's own player
      * taking focus does not pause the radio.

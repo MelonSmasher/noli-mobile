@@ -423,10 +423,17 @@ object RadioEngine {
                     handFocusToMedia3()
                 }
             } else {
-                // Starting: a request the last hold let go of is retired, or Noli's own player could
-                // cost it a loss that pauses the radio. Media3 gives focus up before the radio asks.
+                // Starting inside the last hold's grace: a watching hold takes its request back, listener
+                // and any loss on its way with it; any other gives it up, or Noli's own player could cost
+                // it a loss that pauses the radio. Media3 gives focus up before the radio asks.
                 main.removeCallbacks(finishHoldRelease)
-                abandonReleasedFocus()
+                val released = releasedFocus
+                if (released != null && holdFocus == null && dictationHolders.all { holdWatchers[it] == true }) {
+                    releasedFocus = null
+                    holdFocus = released
+                } else {
+                    abandonReleasedFocus()
+                }
                 takeFocusFromMedia3()
             }
         }
@@ -459,7 +466,10 @@ object RadioEngine {
         val held = holdFocus
         // Not playing, or held without watching: a request let go of has nothing left to catch. Settled
         // once the caller (pause, inside its own update) has stopped the player, so Media3 asks nothing.
-        if (releasedFocus != null && (!playing || (dictationHold && !watching))) main.post { settleRelease() }
+        val released = releasedFocus
+        if (released != null && (!playing || (dictationHold && !watching))) {
+            main.post { if (releasedFocus === released) settleRelease() }
+        }
         if (watching && playing && held == null && media3FocusOff) {
             lateinit var request: AudioFocusRequest
             request =
