@@ -15,8 +15,14 @@ const NATIVE_LIBRARY = /^(?:[^/]+\/)?lib\/[^/]+\/[^/]+\.so$/;
 
 const PT_LOAD = 1;
 
-/** The alignment of each LOAD segment of an ELF shared library, in file order. */
-export function loadAlignments(elf: Buffer): number[] {
+export interface LoadSegment {
+  readonly align: number;
+  readonly offset: number;
+  readonly vaddr: number;
+}
+
+/** Each LOAD segment of an ELF shared library, in file order. */
+export function loadSegments(elf: Buffer): LoadSegment[] {
   if (elf.length < 52 || elf.readUInt32BE(0) !== 0x7f454c46) throw new Error("not an ELF file");
   const wide = elf[4] === 2;
   if (elf[4] !== 1 && !wide) throw new Error(`unknown ELF class ${String(elf[4])}`);
@@ -25,16 +31,29 @@ export function loadAlignments(elf: Buffer): number[] {
   const phoff = wide ? Number(elf.readBigUInt64LE(32)) : elf.readUInt32LE(28);
   const entrySize = elf.readUInt16LE(wide ? 54 : 42);
   const count = elf.readUInt16LE(wide ? 56 : 44);
-  if (entrySize !== (wide ? 56 : 32))
+  if (entrySize !== (wide ? 56 : 32)) {
     throw new Error(`unexpected program header size ${entrySize}`);
+  }
   if (phoff + entrySize * count > elf.length) throw new Error("program headers past the end");
-  const alignments: number[] = [];
+  const segments: LoadSegment[] = [];
   for (let index = 0; index < count; index += 1) {
     const at = phoff + index * entrySize;
     if (elf.readUInt32LE(at) !== PT_LOAD) continue;
-    alignments.push(wide ? Number(elf.readBigUInt64LE(at + 48)) : elf.readUInt32LE(at + 28));
+    segments.push(
+      wide
+        ? {
+            offset: Number(elf.readBigUInt64LE(at + 8)),
+            vaddr: Number(elf.readBigUInt64LE(at + 16)),
+            align: Number(elf.readBigUInt64LE(at + 48)),
+          }
+        : {
+            offset: elf.readUInt32LE(at + 4),
+            vaddr: elf.readUInt32LE(at + 8),
+            align: elf.readUInt32LE(at + 28),
+          },
+    );
   }
-  return alignments;
+  return segments;
 }
 
 const hex = (value: number) => `0x${value.toString(16)}`;
@@ -52,15 +71,23 @@ export function assessPackage(file: string): { libraries: number; problems: stri
     for (const entry of zip.entries) {
       if (!NATIVE_LIBRARY.test(entry.name)) continue;
       libraries += 1;
-      let alignments: number[];
+      let segments: LoadSegment[];
       try {
-        alignments = loadAlignments(zip.read(entry));
+        segments = loadSegments(zip.read(entry));
       } catch (error) {
         problems.push(`${entry.name}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
-      if (alignments.length === 0) problems.push(`${entry.name}: no LOAD segments`);
-      const lowest = Math.min(...alignments);
+      if (segments.length === 0) problems.push(`${entry.name}: no LOAD segments`);
+      // A segment maps at a 16 KB page only if its file offset and address agree within a page.
+      for (const segment of segments) {
+        if ((segment.vaddr - segment.offset) % PAGE_16K !== 0) {
+          problems.push(
+            `${entry.name}: LOAD segment at offset ${hex(segment.offset)} maps to ${hex(segment.vaddr)}, not on the same 16 KB page offset`,
+          );
+        }
+      }
+      const lowest = Math.min(...segments.map((segment) => segment.align));
       if (lowest < PAGE_16K) {
         problems.push(
           `${entry.name}: LOAD segment aligned to ${hex(lowest)}, below ${hex(PAGE_16K)}`,

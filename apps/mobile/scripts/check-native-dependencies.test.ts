@@ -85,6 +85,17 @@ describe("the merged manifest", () => {
     ]);
   });
 
+  it("allows Play services only as the disabled picker marker's own name", () => {
+    expect(
+      assessManifest(
+        dump(element(1, "application"), ...pickerMarker("false"), [
+          3,
+          `A: ${ANDROID}:permission(0x01010006)="com.google.android.gms.permission.AD_ID"`,
+        ]),
+      ),
+    ).toEqual(['action permission="com.google.android.gms.permission.AD_ID"']);
+  });
+
   it("allows Play services only as the disabled picker marker", () => {
     expect(assessManifest(dump(element(1, "application"), ...pickerMarker("true")))).toEqual([
       'service name="com.google.android.gms.metadata.ModuleDependencies"',
@@ -177,6 +188,11 @@ describe("the Gradle dependency tree", () => {
     expect(assessGradleDependencies("releaseRuntimeClasspath\nNo dependencies\n")).toEqual([
       "control: React Native was not read from the dependency report",
     ]);
+    expect(
+      assessGradleDependencies(
+        "releaseRuntimeClasspath\n+--- com.facebook.react:react-android:0.88.1 (c)\n",
+      ),
+    ).toEqual(["control: React Native was not read from the dependency report"]);
   });
 });
 

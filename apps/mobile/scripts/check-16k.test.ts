@@ -5,10 +5,12 @@ import * as NodeZlib from "node:zlib";
 
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { PAGE_16K, assessPackage, loadAlignments } from "./check-16k.mts";
+import { PAGE_16K, assessPackage, loadSegments } from "./check-16k.mts";
 
-/** A 64-bit little-endian ELF with one program header per alignment, LOAD unless noted. */
-function elf64(segments: ReadonlyArray<{ align: number; load?: boolean }>): Buffer {
+/** A 64-bit little-endian ELF with one program header per segment, LOAD unless noted. */
+function elf64(
+  segments: ReadonlyArray<{ align: number; load?: boolean; offset?: number; vaddr?: number }>,
+): Buffer {
   const header = Buffer.alloc(64);
   header.writeUInt32BE(0x7f454c46, 0);
   header[4] = 2;
@@ -16,9 +18,11 @@ function elf64(segments: ReadonlyArray<{ align: number; load?: boolean }>): Buff
   header.writeBigUInt64LE(64n, 32);
   header.writeUInt16LE(56, 54);
   header.writeUInt16LE(segments.length, 56);
-  const programs = segments.map(({ align, load }) => {
+  const programs = segments.map(({ align, load, offset = 0, vaddr = 0 }) => {
     const program = Buffer.alloc(56);
     program.writeUInt32LE(load === false ? 2 : 1, 0);
+    program.writeBigUInt64LE(BigInt(offset), 8);
+    program.writeBigUInt64LE(BigInt(vaddr), 16);
     program.writeBigUInt64LE(BigInt(align), 48);
     return program;
   });
@@ -91,21 +95,30 @@ beforeEach(() => {
 });
 afterEach(() => NodeFS.rmSync(scratch, { recursive: true, force: true }));
 
-describe("loadAlignments", () => {
-  it("reads every LOAD segment's alignment and nothing else", () => {
+describe("loadSegments", () => {
+  it("reads every LOAD segment and nothing else", () => {
     expect(
-      loadAlignments(elf64([{ align: PAGE_16K }, { align: 8, load: false }, { align: 0x1000 }])),
-    ).toEqual([PAGE_16K, 0x1000]);
-    expect(loadAlignments(elf32(0x1000))).toEqual([0x1000]);
+      loadSegments(
+        elf64([
+          { align: PAGE_16K, offset: 0x4000, vaddr: 0x8000 },
+          { align: 8, load: false },
+          { align: 0x1000 },
+        ]),
+      ),
+    ).toEqual([
+      { align: PAGE_16K, offset: 0x4000, vaddr: 0x8000 },
+      { align: 0x1000, offset: 0, vaddr: 0 },
+    ]);
+    expect(loadSegments(elf32(0x1000))).toEqual([{ align: 0x1000, offset: 0, vaddr: 0 }]);
     expect(() =>
-      loadAlignments(Buffer.from("not an elf, long enough to read a header from it at all")),
+      loadSegments(Buffer.from("not an elf, long enough to read a header from it at all")),
     ).toThrow("not an ELF file");
     const stride = elf64([{ align: PAGE_16K }]);
     stride.writeUInt16LE(64, 54);
-    expect(() => loadAlignments(stride)).toThrow("unexpected program header size 64");
+    expect(() => loadSegments(stride)).toThrow("unexpected program header size 64");
     const past = elf64([{ align: PAGE_16K }]);
     past.writeUInt16LE(9, 56);
-    expect(() => loadAlignments(past)).toThrow("program headers past the end");
+    expect(() => loadSegments(past)).toThrow("program headers past the end");
   });
 });
 
@@ -148,6 +161,14 @@ describe("assessPackage", () => {
       libraries: 2,
       problems: ["feature/lib/arm64-v8a/libfoo.so: LOAD segment aligned to 0x1000, below 0x4000"],
     });
+  });
+
+  it("fails a segment whose offset and address sit at different places in a 16 KB page", () => {
+    const apk = NodePath.join(scratch, "app.apk");
+    writeZip(apk, { [name]: elf64([{ align: PAGE_16K, offset: 0x1000, vaddr: 0x4000 }]) }, aligned);
+    expect(assessPackage(apk).problems).toEqual([
+      `${name}: LOAD segment at offset 0x1000 maps to 0x4000, not on the same 16 KB page offset`,
+    ]);
   });
 
   it("fails a package with no native libraries", () => {

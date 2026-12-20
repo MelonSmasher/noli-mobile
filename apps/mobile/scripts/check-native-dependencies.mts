@@ -145,7 +145,10 @@ export function assessManifest(xmltree: string): string[] {
       // Mesh Core runs without a system VPN: nothing may offer or bind a VPN service.
       if (VPN_NAMES.has(value.text)) problems.push(`${label}: a VPN service`);
       else if (DENIED_MANIFEST_NAME.test(value.text)) problems.push(label);
-      else if (value.text.includes("com.google.android.gms") && !isPickerMarker(node)) {
+      else if (
+        value.text.includes("com.google.android.gms") &&
+        !(attribute === "name" && isPickerMarker(node))
+      ) {
         problems.push(label);
       }
     }
@@ -171,7 +174,7 @@ export function assessGradleDependencies(report: string): string[] {
     return ["the dependency report is not releaseRuntimeClasspath's"];
   }
   // A control: React Native itself must be read, or the report wasn't understood.
-  if (!/com\.facebook\.react:react-android/.test(report)) {
+  if (!/com\.facebook\.react:react-android/.test(resolved)) {
     return ["control: React Native was not read from the dependency report"];
   }
   return [...coordinates].sort().map((coordinate) => `dependency ${coordinate}`);
