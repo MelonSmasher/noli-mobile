@@ -180,7 +180,13 @@ jobs:
           shopt -s nullglob
           node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts --abis arm64-v8a,x86_64 dist/*.apk dist/*.aab
       - name: Checksums
-        run: (cd dist && for file in *.apk *.aab; do [ -e "$file" ] || continue; sha256sum "$file" > "$file.sha256"; done && cat ./*.sha256)
+        working-directory: dist
+        run: |
+          shopt -s nullglob
+          for file in *.apk *.aab; do
+            sha256sum "$file" > "$file.sha256"
+          done
+          cat ./*.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-${{ matrix.variant }}

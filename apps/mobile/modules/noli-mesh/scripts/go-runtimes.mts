@@ -313,7 +313,9 @@ export function main(argv: ReadonlyArray<string>): number {
       console.error(`FAIL ${target}: ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    const carriers = counts.filter((count) => count.goRuntimes > 0).map((count) => count.name);
+    const carriers = counts
+      .filter((count) => count.goRuntimes > 0 && !count.name.startsWith("BUNDLE-METADATA/"))
+      .map((count) => count.name);
     if (problems.length === 0) {
       console.log(`PASS ${target}: one Go runtime per image (${carriers.join(", ")})`);
     } else {

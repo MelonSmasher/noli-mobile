@@ -29,7 +29,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         def missing = ["NOLI_ANDROID_KEYSTORE", "NOLI_ANDROID_KEYSTORE_PASSWORD", "NOLI_ANDROID_KEY_ALIAS", "NOLI_ANDROID_KEY_PASSWORD"]
             .findAll { !System.getenv(it) }
         if (!missing.isEmpty()) {
-            throw new GradleException("Release builds need a keystore; set " + missing.join(", ") + ". For a build that is only checked or run on an emulator, eval \\"\\$(.github/scripts/throwaway-keystore.sh)\\" first.")
+            throw new GradleException("Release builds need a keystore; set " + missing.join(", ") + ". For a build that is only checked or run on an emulator, run eval \\"\\$(.github/scripts/throwaway-keystore.sh)\\" from the repository root first.")
         }
     }
 }

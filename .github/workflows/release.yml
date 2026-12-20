@@ -54,6 +54,18 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match apps/mobile/app.config.ts version $version"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on master"; exit 1; }
           echo "Releasing Noli Mobile $version from $GITHUB_SHA on master."
+      # publish's own checks, made here too, before the builds take a store build number: a store
+      # never takes the same number twice, so a tag publish would refuse must not upload.
+      - name: The tag can be published
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .html_url')"
+          test -z "$existing" || { echo "$GITHUB_REF_NAME already has a release: $existing" >&2; exit 1; }
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')"
+          test -n "$tag" || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes" >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" --jq .message | .github/scripts/release-notes.sh > /dev/null
 
   # A dry run's call gets empty secrets: its Android builds sign with a throwaway key.
   ci:
@@ -200,7 +212,8 @@ jobs:
         run: |
           # The version and build number come from app.config.ts (storeBuildNumber); App Store
           # Connect must not rewrite them.
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          mkdir -p "$RUNNER_TEMP/app-store-connect"
+          cat > "$RUNNER_TEMP/app-store-connect/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -214,7 +227,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -lint "$RUNNER_TEMP/app-store-connect/ExportOptions.plist"
       - name: Export and upload to App Store Connect
         if: env.RELEASE == 'true'
         working-directory: apps/mobile
@@ -224,13 +237,13 @@ jobs:
         run: |
           key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
           xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/app-store-connect/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
             -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" \
             > logs/export.log 2>&1 \
             || { tail -n 200 logs/export.log; exit 1; }
           tail -n 20 logs/export.log
-      - name: Remove the API key
+      - name: Remove the API key and export options
         if: always()
         run: rm -rf "$RUNNER_TEMP/app-store-connect"
 
