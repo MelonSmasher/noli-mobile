@@ -135,15 +135,20 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(job.indexOf(restore)).toBeGreaterThan(prebuild);
   expect(job.indexOf(restore)).toBeLessThan(job.indexOf("./gradlew"));
   expect(restore).toContain(
-    "key: gradle-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', " +
+    "key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', " +
       "'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', " +
       "'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', " +
-      "'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*') }}",
+      "'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', " +
+      "'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}",
   );
-  // An exact match only: no older entry carried forward.
-  expect(restore).not.toContain("restore-keys");
+  // A changed key falls back to the variant's newest entry: a promotion's dependency bump fetches
+  // only what changed. Safe, since only a whole passing run saves.
+  expect(restore).toMatch(
+    /^ +restore-keys: gradle-v1-\$\{\{ runner\.os \}\}-\$\{\{ matrix\.variant \}\}-$/m,
+  );
   // The downloads, without Gradle's lock files; the same paths both ways.
   const paths = (text: string) => text.slice(text.indexOf("path: |"), text.indexOf("key:"));
+  expect(paths(restore)).not.toBe("");
   expect(paths(restore)).toContain("~/.gradle/caches/modules-2\n");
   expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/*.lock\n");
   expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/gc.properties\n");
@@ -157,6 +162,7 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
     "if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')",
   );
   expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
+  expect(save).not.toContain("if-no-files-found");
   // The upload still fails on missing builds.
   expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
   // One cache only: setup-java's would race it for the same files.
