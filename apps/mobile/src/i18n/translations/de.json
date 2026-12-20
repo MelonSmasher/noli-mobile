@@ -7592,6 +7592,7 @@
   "f8cc34c0aba20100": ["Dieses Gerät ist bereits mit ", ["machine"], " gekoppelt."],
   "52f887d9c57d44e5": "Dieser Rechner ist gerade nicht in deinem Tailnet. Noli muss darauf laufen und Noli Mesh eingeschaltet sein, und dein Tailnet muss diesem Gerät den Zugriff erlauben.",
   "29aa685875f7469e": "Erneut suchen",
+  "450a8f401dc04838": "Die Kamera wurde beendet. Scanne erneut oder wähle die Maschine aus der Liste.",
   "a2e20069ef75fe6f": "Der Kamerazugriff für Noli ist ausgeschaltet. Erlaube ihn in den Einstellungen, um einen Kopplungscode zu scannen, oder wähle den Rechner aus der Liste.",
   "9ae157941db9bc48": "Noli braucht die Kamera, um einen Kopplungscode zu scannen. Du kannst sie beim nächsten Mal erlauben oder den Rechner aus der Liste wählen.",
   "f3d8433d2cac6466": "Diese Version von Noli kann nicht scannen. Wähle den Rechner aus der Liste.",
@@ -7599,7 +7600,13 @@
   "9fa06d30167925ae": "Kamerasucher. Richte ihn auf den Kopplungscode auf dem Bildschirm des Rechners; er wird automatisch gelesen.",
   "4e8cd5d0917d4178": "dieses Gerät",
   "1cc56541697daee4": ["Mit ", ["machine"], " gekoppelt."],
+  "3ba4dacdb43c1296": [
+    ["machine"],
+    " ist nicht mehr mit diesem Gerät gekoppelt. Wähle es aus der Liste, sobald es online ist."
+  ],
   "9107195b8b301a1c": ["Warte, bis ", ["machine"], " online ist."],
+  "6b1ca150ad07a73c": [["machine"], " wird erneut gekoppelt…"],
+  "4c984fbf7fce6c61": [["machine"], " erneut koppeln"],
   "f464b7c8e8b43f5f": ["Vergleichs-Emojis in dieser Reihenfolge: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Diese Kopplung kann nicht verglichen werden: Ihr Vergleichscode ist fehlerhaft. Brich sie ab und koppel erneut.",

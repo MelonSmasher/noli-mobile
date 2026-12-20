@@ -7419,6 +7419,7 @@
   "f8cc34c0aba20100": ["This device is already paired with ", ["machine"], "."],
   "52f887d9c57d44e5": "That machine isn't on your tailnet right now. Noli must be running on it with Noli Mesh on, and your tailnet must let this device reach it.",
   "29aa685875f7469e": "Look again",
+  "450a8f401dc04838": "The camera stopped. Scan again, or pick the machine from the list.",
   "a2e20069ef75fe6f": "Camera access is off for Noli. Allow it in Settings to scan a pairing code, or pick the machine from the list.",
   "9ae157941db9bc48": "Noli needs the camera to scan a pairing code. You can allow it next time, or pick the machine from the list.",
   "f3d8433d2cac6466": "This build of Noli can't scan. Pick the machine from the list.",
@@ -7426,7 +7427,13 @@
   "9fa06d30167925ae": "Camera viewfinder. Point it at the pairing code on the machine's screen; it is read automatically.",
   "4e8cd5d0917d4178": "this device",
   "1cc56541697daee4": ["Paired with ", ["machine"], "."],
+  "3ba4dacdb43c1296": [
+    ["machine"],
+    " isn't paired with this device any more. Pick it from the list once it's online."
+  ],
   "9107195b8b301a1c": ["Waiting for ", ["machine"], " to come online."],
+  "6b1ca150ad07a73c": ["Pairing ", ["machine"], " again…"],
+  "4c984fbf7fce6c61": ["Pair ", ["machine"], " again"],
   "f464b7c8e8b43f5f": ["Comparison emoji, in order: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "This pairing can't be compared: its comparison code is malformed. Cancel it and pair again.",

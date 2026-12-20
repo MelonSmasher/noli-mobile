@@ -7492,6 +7492,7 @@
   "f8cc34c0aba20100": ["Den här enheten är redan parkopplad med ", ["machine"], "."],
   "52f887d9c57d44e5": "Den datorn finns inte i ditt tailnet just nu. Noli måste köras på den med Noli Mesh påslaget, och ditt tailnet måste låta den här enheten nå den.",
   "29aa685875f7469e": "Leta igen",
+  "450a8f401dc04838": "Kameran stannade. Skanna igen eller välj maskinen i listan.",
   "a2e20069ef75fe6f": "Kameraåtkomsten är avstängd för Noli. Tillåt den i Inställningar för att skanna en parkopplingskod, eller välj datorn i listan.",
   "9ae157941db9bc48": "Noli behöver kameran för att skanna en parkopplingskod. Du kan tillåta den nästa gång, eller välja datorn i listan.",
   "f3d8433d2cac6466": "Den här versionen av Noli kan inte skanna. Välj datorn i listan.",
@@ -7499,7 +7500,13 @@
   "9fa06d30167925ae": "Kamerasökare. Rikta den mot parkopplingskoden på datorns skärm; den läses av automatiskt.",
   "4e8cd5d0917d4178": "den här enheten",
   "1cc56541697daee4": ["Parkopplad med ", ["machine"], "."],
+  "3ba4dacdb43c1296": [
+    ["machine"],
+    " är inte längre parkopplad med den här enheten. Välj den i listan när den är online."
+  ],
   "9107195b8b301a1c": ["Väntar på att ", ["machine"], " ska bli online."],
+  "6b1ca150ad07a73c": ["Parkopplar ", ["machine"], " igen…"],
+  "4c984fbf7fce6c61": ["Parkoppla ", ["machine"], " igen"],
   "f464b7c8e8b43f5f": ["Emoji att jämföra, i ordning: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Den här parkopplingen kan inte jämföras: jämförelsekoden är felaktig. Avbryt den och parkoppla igen.",

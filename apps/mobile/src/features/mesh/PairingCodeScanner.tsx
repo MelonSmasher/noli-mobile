@@ -1,7 +1,7 @@
 import type { MeshPairingHintProblem } from "@noli/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
-import { Linking, View } from "react-native";
+import { AppState, Linking, View } from "react-native";
 
 import {
   type CameraAccess,
@@ -17,6 +17,11 @@ import { type CodeMatch, refusalCopy } from "./pairing-code";
 /** Where a scan is: the camera, a code being looked for, or why it stopped. */
 export type ScanState =
   | { readonly kind: "off" }
+  /**
+   * The scanned machine's pairing is starting, or started and not yet reported by status: the
+   * machine list stays away meanwhile, so its discovery does not hold up the comparison.
+   */
+  | { readonly kind: "pairing"; readonly requestId: string | null }
   | { readonly kind: "camera" }
   | { readonly kind: "looking"; readonly instanceId: string; readonly expiresMs: number }
   | { readonly kind: "refused"; readonly problem: MeshPairingHintProblem };
@@ -26,7 +31,7 @@ export type ScanState =
  * machine: the flow then pairs it, and the emoji comparison and the machine's approval still run.
  */
 export function ScanPanel(props: {
-  readonly state: Exclude<ScanState, { readonly kind: "off" }>;
+  readonly state: Exclude<ScanState, { readonly kind: "off" } | { readonly kind: "pairing" }>;
   /** What the code names among the machines found, while looking. */
   readonly match: CodeMatch | null;
   readonly busy: boolean;
@@ -118,7 +123,8 @@ function CameraStage(props: {
 }) {
   const gt = useGT();
   const [access, setAccess] = useState<CameraAccess | "asking">("asking");
-  const [problem, setProblem] = useState<string | null>(null);
+  // The camera's own error text is not translated: it is noted, and worded here.
+  const [failed, setFailed] = useState(false);
 
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the system for the camera once, when the user chose to scan
   useEffect(() => {
@@ -132,6 +138,23 @@ function CameraStage(props: {
     };
   }, []);
 
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks again each time the app comes back while access is blocked: the user may have allowed it in Settings
+  useEffect(() => {
+    if (access !== "blocked") return;
+    let current = true;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void requestCameraAccess().then(
+        (answer) => current && setAccess(answer),
+        () => undefined,
+      );
+    });
+    return () => {
+      current = false;
+      subscription.remove();
+    };
+  }, [access]);
+
   if (access === "asking") {
     return (
       <View className="items-center py-8">
@@ -139,15 +162,14 @@ function CameraStage(props: {
       </View>
     );
   }
-  if (access !== "granted" || problem !== null) {
-    const message =
-      problem !== null
-        ? problem
-        : access === "blocked"
-          ? gt`Camera access is off for Noli. Allow it in Settings to scan a pairing code, or pick the machine from the list.`
-          : access === "denied"
-            ? gt`Noli needs the camera to scan a pairing code. You can allow it next time, or pick the machine from the list.`
-            : gt`This build of Noli can't scan. Pick the machine from the list.`;
+  if (access !== "granted" || failed) {
+    const message = failed
+      ? gt`The camera stopped. Scan again, or pick the machine from the list.`
+      : access === "blocked"
+        ? gt`Camera access is off for Noli. Allow it in Settings to scan a pairing code, or pick the machine from the list.`
+        : access === "denied"
+          ? gt`Noli needs the camera to scan a pairing code. You can allow it next time, or pick the machine from the list.`
+          : gt`This build of Noli can't scan. Pick the machine from the list.`;
     return (
       <View className="gap-3">
         <Notice tone="danger" message={message} />
@@ -170,7 +192,7 @@ function CameraStage(props: {
         <QrScannerView
           active
           onCode={props.onCode}
-          onCameraError={setProblem}
+          onCameraError={() => setFailed(true)}
           accessibilityLabel={gt`Camera viewfinder. Point it at the pairing code on the machine's screen; it is read automatically.`}
           style={{ width: "100%", aspectRatio: 1 }}
         />

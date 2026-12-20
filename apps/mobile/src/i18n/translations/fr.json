@@ -7567,6 +7567,7 @@
   "f8cc34c0aba20100": ["Cet appareil est déjà appairé avec ", ["machine"], "."],
   "52f887d9c57d44e5": "Cette machine n’est pas sur votre tailnet pour le moment. Noli doit y être lancé avec Noli Mesh activé, et votre tailnet doit permettre à cet appareil de la joindre.",
   "29aa685875f7469e": "Chercher à nouveau",
+  "450a8f401dc04838": "La caméra s'est arrêtée. Scannez à nouveau ou choisissez la machine dans la liste.",
   "a2e20069ef75fe6f": "L’accès à l’appareil photo est désactivé pour Noli. Autorisez-le dans les Réglages pour scanner un code d’appairage, ou choisissez la machine dans la liste.",
   "9ae157941db9bc48": "Noli a besoin de l’appareil photo pour scanner un code d’appairage. Vous pourrez l’autoriser la prochaine fois, ou choisir la machine dans la liste.",
   "f3d8433d2cac6466": "Cette version de Noli ne peut pas scanner. Choisissez la machine dans la liste.",
@@ -7574,7 +7575,13 @@
   "9fa06d30167925ae": "Viseur de l’appareil photo. Pointez-le vers le code d’appairage affiché sur l’écran de la machine ; il est lu automatiquement.",
   "4e8cd5d0917d4178": "cet appareil",
   "1cc56541697daee4": ["Appairé avec ", ["machine"], "."],
+  "3ba4dacdb43c1296": [
+    ["machine"],
+    " n'est plus associée à cet appareil. Choisissez-la dans la liste dès qu'elle est en ligne."
+  ],
   "9107195b8b301a1c": ["En attente que ", ["machine"], " soit en ligne."],
+  "6b1ca150ad07a73c": ["Nouvel appairage de ", ["machine"], "…"],
+  "4c984fbf7fce6c61": ["Associer à nouveau ", ["machine"]],
   "f464b7c8e8b43f5f": ["Emoji de comparaison, dans l’ordre : ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Cet appairage ne peut pas être comparé : son code de comparaison est mal formé. Annulez-le et appairez à nouveau.",

@@ -22,6 +22,11 @@ export function MachinePicker(props: {
   readonly onPair: (peerId: string) => void;
   /** Offers "Scan a pairing code" when set. */
   readonly onScanCode?: (() => void) | undefined;
+  /**
+   * Probes the tailnet as the list opens; false while a Pair again is about to start, which the
+   * probe would hold up as busy. Its own button probes after.
+   */
+  readonly lookFirst?: boolean;
 }) {
   const gt = useGT();
   const { commands } = props;
@@ -32,7 +37,9 @@ export function MachinePicker(props: {
 
   const discover = () =>
     void commands.run("discover", () => NoliMesh.discover()).then((ok) => ok && setSearched(true));
-  const lookOnce = useEffectEvent(discover);
+  const lookOnce = useEffectEvent(() => {
+    if (props.lookFirst !== false) discover();
+  });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once when the list opens
   useEffect(() => {
     lookOnce();

@@ -8,6 +8,7 @@ import {
   nodeReady,
   pairAgainTarget,
   pairingOutcomes,
+  pairingOwners,
   pairingOwnership,
   pairingStep,
   pickerList,
@@ -345,6 +346,38 @@ describe("the pairings a flow owns", () => {
     ownership.leave();
     expect(ownership.started("r1")).toBe(false);
     expect(cancelled).toEqual(["r1"]);
+  });
+});
+
+describe("the pairings every flow owns", () => {
+  it("lets no flow take another's pairing as left over, nor cancel it when it goes", () => {
+    const owners = pairingOwners();
+    const firstCancelled: string[] = [];
+    const secondCancelled: string[] = [];
+    const first = pairingOwnership((requestId) => firstCancelled.push(requestId), owners);
+    const second = pairingOwnership((requestId) => secondCancelled.push(requestId), owners);
+    first.started("r1");
+    const onScreen = { step: "compare" as const, pairing: pairing({ request_id: "r1" }) };
+    expect(leftoverOf(onScreen, owners.all())).toBeNull();
+    second.leave();
+    expect(firstCancelled).toEqual([]);
+    expect(secondCancelled).toEqual([]);
+    expect(first.owned()).toEqual(new Set(["r1"]));
+    expect(second.owned()).toEqual(new Set());
+  });
+
+  it("counts a pairing a flow took over as its own until it goes, telling every reader", () => {
+    const owners = pairingOwners();
+    let changes = 0;
+    owners.subscribe(() => (changes += 1));
+    const flow = pairingOwnership(() => undefined, owners);
+    flow.started("r9");
+    expect(flow.owned()).toEqual(new Set(["r9"]));
+    expect(changes).toBe(1);
+    flow.leave();
+    expect(flow.owned()).toEqual(new Set());
+    expect(owners.all()).toEqual(new Set());
+    expect(changes).toBe(2);
   });
 });
 

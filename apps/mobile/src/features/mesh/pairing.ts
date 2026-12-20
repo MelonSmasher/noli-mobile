@@ -210,15 +210,61 @@ export function pairingStep(input: {
 }
 
 /**
- * The pairing on screen that this flow did not start, if one is still waiting for the machine:
- * left from before a JavaScript reload, say. The flow takes it as its own, so leaving cancels it.
- * One the machine approved is never taken: the user may have confirmed it on an earlier screen.
+ * The pairing on screen that no flow owns, if one is still waiting for the machine: left from
+ * before a JavaScript reload, say. The flow takes it as its own, so leaving cancels it. One the
+ * machine approved is never taken: the user may have confirmed it on an earlier screen. `owned` is
+ * every flow's ([PairingOwners.all]): another flow's pairing is never taken over.
  */
-export function leftoverOf(step: PairingStep, started: ReadonlySet<string>): string | null {
+export function leftoverOf(step: PairingStep, owned: ReadonlySet<string>): string | null {
   if (step.step !== "compare" || step.pairing.state !== "pending") return null;
-  if (started.has(step.pairing.request_id)) return null;
+  if (owned.has(step.pairing.request_id)) return null;
   return step.pairing.request_id;
 }
+
+/**
+ * Which pairing flow owns each pairing, shared by every flow mounted at once (the first-run frame
+ * and the sheet, should both ever show), so one never takes another's pairing as left over, nor
+ * cancels it when it goes. Read in render through [version] and [subscribe].
+ */
+export interface PairingOwners {
+  readonly all: () => ReadonlySet<string>;
+  readonly ownedBy: (owner: object) => ReadonlySet<string>;
+  readonly claim: (requestId: string, owner: object) => void;
+  readonly release: (requestId: string) => void;
+  readonly version: () => number;
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+export function pairingOwners(): PairingOwners {
+  const owners = new Map<string, object>();
+  const listeners = new Set<() => void>();
+  let version = 0;
+  const changed = () => {
+    version += 1;
+    for (const listener of listeners) listener();
+  };
+  return {
+    all: () => new Set(owners.keys()),
+    ownedBy: (owner) =>
+      new Set([...owners].filter(([, held]) => held === owner).map(([requestId]) => requestId)),
+    claim: (requestId, owner) => {
+      if (owners.get(requestId) === owner) return;
+      owners.set(requestId, owner);
+      changed();
+    },
+    release: (requestId) => {
+      if (owners.delete(requestId)) changed();
+    },
+    version: () => version,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Every pairing flow's, for this JavaScript runtime. */
+export const sharedPairingOwners = pairingOwners();
 
 /**
  * The step the pairing flow reports to a frame around it: section 7's steps, with comparing split
@@ -256,9 +302,15 @@ export interface PairingOwnership {
    * are its own. Those it cancelled stay cancelled.
    */
   readonly enter: () => void;
+  /** The pairings this flow owns now: those it started or took over, until it went. */
+  readonly owned: () => ReadonlySet<string>;
 }
 
-export function pairingOwnership(cancel: (requestId: string) => void): PairingOwnership {
+export function pairingOwnership(
+  cancel: (requestId: string) => void,
+  owners: PairingOwners = sharedPairingOwners,
+): PairingOwnership {
+  const self = {};
   const requests = new Set<string>();
   let confirmed: string | null = null;
   let gone = false;
@@ -269,6 +321,7 @@ export function pairingOwnership(cancel: (requestId: string) => void): PairingOw
         return false;
       }
       requests.add(requestId);
+      owners.claim(requestId, self);
       return true;
     },
     confirming: (requestId, sent) => {
@@ -284,11 +337,13 @@ export function pairingOwnership(cancel: (requestId: string) => void): PairingOw
       for (const requestId of requests) {
         if (requestId === confirmed) continue;
         requests.delete(requestId);
+        owners.release(requestId);
         cancel(requestId);
       }
     },
     enter: () => {
       gone = false;
     },
+    owned: () => owners.ownedBy(self),
   };
 }
