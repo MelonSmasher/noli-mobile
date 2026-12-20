@@ -98,16 +98,6 @@ jobs:
           java-version: |
             17
             21
-      # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
-      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Saved at the end of every
-      # branch and PR run, not only the default branch's (a tag's could never be read again);
-      # restored from the closest earlier one (same job and variant). A v* tag's run reads only
-      # master's, and a cache unused for 7 days is dropped: dispatch the release dry run on master
-      # in the week before tagging, which warms it.
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: ${{ startsWith(github.ref, 'refs/tags/') }}
-          cache-cleanup: on-success
       - name: Gradle's settings
         run: |
           mkdir -p ~/.gradle
@@ -148,6 +138,19 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
+      # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
+      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. The basic provider, MIT:
+      # the default is closed source under Gradle's terms, and Gradle uses its cache metadata; Noli
+      # sends nothing to a third party, CI included. Its key hashes every Gradle file in the
+      # workspace, so it comes after Prebuild writes the app's and before Gradle first runs. A run
+      # restores only an entry with its exact key (a changed Gradle file starts cold) and saves one
+      # when it found none; a tag's run never saves, since no other run could read it. A v* tag's
+      # run reads only master's, and an entry unused for 7 days is dropped: dispatch the release
+      # dry run on master in the week before tagging.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ startsWith(github.ref, 'refs/tags/') }}
       # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
       # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
       # need for it fails every run, not a release that meets an outage.
