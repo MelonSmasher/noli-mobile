@@ -297,12 +297,18 @@ function SwitchRow(props: {
         !props.isLast && "border-b border-border-subtle",
       )}
     >
-      <View className={cn("min-w-0 flex-1 gap-0.5", props.disabled && "opacity-45")}>
+      {/* The label flips the switch too; the switch stays the one control a screen reader meets. */}
+      <Pressable
+        accessible={false}
+        disabled={props.disabled}
+        onPress={() => props.onValueChange(!props.value)}
+        className={cn("min-w-0 flex-1 gap-0.5", props.disabled && "opacity-45")}
+      >
         <Text className="text-sm font-noli-medium text-foreground">{props.label}</Text>
         {props.detail !== undefined ? (
           <Text className="text-xs text-foreground-muted">{props.detail}</Text>
         ) : null}
-      </View>
+      </Pressable>
       <ThemedSwitch
         accessibilityLabel={props.label}
         accessibilityHint={props.detail}

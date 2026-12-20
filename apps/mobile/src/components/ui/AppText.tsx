@@ -16,9 +16,20 @@ export type AppTextProps = RNTextProps & {
   readonly textRole?: keyof typeof MOBILE_TEXT_CLASSES;
 };
 
+// Headings are short, so balancing their lines costs little; body paragraphs keep their shape.
+const BALANCED_ROLES = new Set<AppTextProps["textRole"]>([
+  "headline",
+  "title",
+  "largeTitle",
+  "display",
+]);
+
 export function AppText({ className, textRole, ...props }: AppTextProps) {
   return (
     <RNText
+      // Android breaks a word too long for its line at any letter unless asked to hyphenate it.
+      android_hyphenationFrequency="normal"
+      textBreakStrategy={BALANCED_ROLES.has(textRole) ? "balanced" : undefined}
       className={cn(
         "font-sans text-foreground",
         textRole && MOBILE_TEXT_CLASSES[textRole],
