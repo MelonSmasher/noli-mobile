@@ -1625,6 +1625,8 @@ type ThreadSettingsPickerStackParams = {
 
 type ThreadSettingsPickerPresentation = {
   readonly onClose: () => void;
+  /** What the picker sets, when it is not a thread's settings (a Prewalk side's model). */
+  readonly title?: string;
 };
 
 const ThreadSettingsPickerStack = createNativeStackNavigator<ThreadSettingsPickerStackParams>();
@@ -1673,9 +1675,11 @@ function ThreadSettingsModelsScreen() {
   return (
     <>
       <AppBar
-        title={gt`Thread settings`}
+        title={presentation.title ?? gt`Thread settings`}
         onClose={presentation.onClose}
-        closeAccessibilityLabel={gt`Cancel thread settings`}
+        closeAccessibilityLabel={
+          presentation.title === undefined ? gt`Cancel thread settings` : gt`Cancel`
+        }
         search={search}
         menus={[
           {
@@ -1766,9 +1770,7 @@ function ThreadSettingsChoiceScreen() {
 function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) {
   const screenOptions = useSheetStackOptions();
   const gt = useGT();
-  const presentation = {
-    onClose: props.onClose,
-  };
+  const presentation = props;
 
   return (
     <ThreadSettingsPickerPresentationContext.Provider value={presentation}>
@@ -1779,7 +1781,7 @@ function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) 
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsModels"
           component={ThreadSettingsModelsScreen}
-          options={{ headerBackVisible: false, title: gt`Thread settings` }}
+          options={{ headerBackVisible: false, title: props.title ?? gt`Thread settings` }}
         />
         <ThreadSettingsPickerStack.Screen
           name="ThreadSettingsChoice"
@@ -1792,11 +1794,15 @@ function ThreadSettingsPickerNavigator(props: ThreadSettingsPickerPresentation) 
 }
 
 export function ThreadSettingsPickerScreen(
-  props: ThreadSettingsSessionProps & { readonly onClose: () => void },
+  props: ThreadSettingsSessionProps & ThreadSettingsPickerPresentation,
 ) {
+  const { onClose, title } = props;
   return (
     <ThreadSettingsSessionProvider {...props}>
-      <ThreadSettingsPickerNavigator onClose={props.onClose} />
+      <ThreadSettingsPickerNavigator
+        onClose={onClose}
+        {...(title === undefined ? {} : { title })}
+      />
     </ThreadSettingsSessionProvider>
   );
 }

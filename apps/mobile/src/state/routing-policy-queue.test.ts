@@ -1,0 +1,248 @@
+import { RoutingPolicy } from "@noli/contracts";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vite-plus/test";
+
+import { makeRoutingWriteQueue, routingPolicyKey } from "./routing-policy-queue";
+
+const initial = Schema.decodeSync(RoutingPolicy)({});
+const fallbackOn = { ...initial, apiKeyFallback: !initial.apiKeyFallback };
+const setFallback = (apiKeyFallback: boolean) => (current: RoutingPolicy) => ({
+  ...current,
+  apiKeyFallback,
+});
+const setAuto = (auto: "off" | "suggest" | "on") => (current: RoutingPolicy) => ({
+  ...current,
+  prewalk: { ...current.prewalk, auto },
+});
+const withAuto = (policy: RoutingPolicy, auto: "off" | "suggest" | "on") => setAuto(auto)(policy);
+const forNewThreads = (current: RoutingPolicy) => ({
+  ...current,
+  autoModel: { ...current.autoModel, forNewThreads: true },
+});
+
+/**
+ * A machine that stores what it is sent and shows it at once, unless `lagging` holds its settings
+ * back until `echo`. `expire` ends a wait for a policy it has not shown, as the real wait's
+ * timeout does; a delivery is its settings changing in content, or `reconnect`.
+ */
+function machine(
+  options: {
+    readonly answer?: (policy: RoutingPolicy) => "taken" | "refused" | "unknown";
+    readonly lagging?: boolean;
+  } = {},
+) {
+  let stored: RoutingPolicy | undefined = initial;
+  let shown: RoutingPolicy | undefined = initial;
+  const deliveryWatchers = new Set<() => void>();
+  const deliver = () => {
+    for (const watcher of deliveryWatchers) watcher();
+  };
+  let dropped = 0;
+  let unconfirmed = 0;
+  let pending = 0;
+  const sent: RoutingPolicy[] = [];
+  const sends: Array<{ count: number; resolve: () => void }> = [];
+  const waiting: Array<{ key: string; resolve: (shown: boolean) => void }> = [];
+  const onWait: Array<() => void> = [];
+  const showsKey = (key: string) => shown !== undefined && routingPolicyKey(shown) === key;
+  const show = (policy: RoutingPolicy | undefined) => {
+    const changed =
+      policy === undefined || shown === undefined
+        ? policy !== shown
+        : routingPolicyKey(policy) !== routingPolicyKey(shown);
+    shown = policy;
+    if (changed) deliver();
+    for (const wait of waiting.splice(0)) {
+      if (showsKey(wait.key)) wait.resolve(true);
+      else waiting.push(wait);
+    }
+  };
+  const queue = makeRoutingWriteQueue({
+    read: () => shown,
+    watch: (onDelivery) => {
+      deliveryWatchers.add(onDelivery);
+      return () => deliveryWatchers.delete(onDelivery);
+    },
+    shows: (key) =>
+      showsKey(key)
+        ? Promise.resolve(true)
+        : new Promise<boolean>((resolve) => {
+            waiting.push({ key, resolve });
+            for (const notify of onWait.splice(0)) notify();
+          }),
+    onPending: (count) => {
+      pending = count;
+    },
+  });
+  const send = async (policy: RoutingPolicy) => {
+    sent.push(policy);
+    for (const wait of sends.splice(0)) {
+      if (sent.length >= wait.count) wait.resolve();
+      else sends.push(wait);
+    }
+    const answer = options.answer?.(policy) ?? "taken";
+    if (answer === "refused") return { _tag: "refused" as const };
+    if (answer === "unknown") return { _tag: "unknown" as const };
+    stored = policy;
+    if (options.lagging !== true) show(stored);
+    return { _tag: "taken" as const, stored: policy };
+  };
+  return {
+    write: (change: (current: RoutingPolicy) => RoutingPolicy) =>
+      queue.enqueue({
+        change,
+        send,
+        unconfirmed: () => (unconfirmed += 1),
+        dropped: () => (dropped += 1),
+      }),
+    sent,
+    /** Writes still queued or in flight, as `saving` reads them. */
+    pending: () => pending,
+    dropped: () => dropped,
+    unconfirmed: () => unconfirmed,
+    /** The machine sends the settings it stores. */
+    echo: () => show(stored),
+    /** Another device's write, which the machine sends at once. */
+    elsewhere: (policy: RoutingPolicy | undefined) => {
+      stored = policy;
+      show(policy);
+    },
+    reconnect: deliver,
+    /** How many watches for a fresh account of the settings are open. */
+    watching: () => deliveryWatchers.size,
+    /** Once the queue waits for the machine to show a write, ends that wait unanswered. */
+    expire: async () => {
+      if (waiting.length === 0) await new Promise<void>((resolve) => onWait.push(resolve));
+      for (const wait of waiting.splice(0)) wait.resolve(false);
+    },
+    sentCount: (count: number) =>
+      sent.length >= count
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => sends.push({ count, resolve })),
+    settled: queue.settled,
+  };
+}
+
+describe("routing policy writes", () => {
+  it("build each write on the one before it, once the machine shows that one", async () => {
+    const m = machine({ lagging: true });
+    expect(m.write(setFallback(fallbackOn.apiKeyFallback))).toBe(true);
+    expect(m.write(setAuto("on"))).toBe(true);
+    await m.sentCount(1);
+    // The second waits for the machine to show the first.
+    expect(m.sent).toHaveLength(1);
+    m.echo();
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(fallbackOn, "on"));
+  });
+
+  it("turn a setting on then off without the first coming back", async () => {
+    const m = machine({ lagging: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setFallback(initial.apiKeyFallback));
+    await m.sentCount(1);
+    m.echo();
+    await m.sentCount(2);
+    m.echo();
+    await m.settled();
+    m.write(forNewThreads);
+    await m.sentCount(3);
+    expect(m.sent[2]).toEqual(forNewThreads(initial));
+  });
+
+  it("build on another device's change the machine shows after this phone's write", async () => {
+    const m = machine();
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.settled();
+    const elsewhere = withAuto(fallbackOn, "suggest");
+    m.elsewhere(elsewhere);
+    m.write(forNewThreads);
+    await m.sentCount(2);
+    // The other device's change survives.
+    expect(m.sent[1]).toEqual(forNewThreads(elsewhere));
+  });
+
+  it("never carry a refused write into the next", async () => {
+    const m = machine({
+      answer: (policy) => (policy.apiKeyFallback !== initial.apiKeyFallback ? "refused" : "taken"),
+    });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
+  it("refuse, and say so, edits after a write the machine never shows, until it connects again", async () => {
+    const m = machine({ lagging: true });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.expire();
+    await m.settled();
+    expect(m.sent).toHaveLength(1);
+    expect(m.unconfirmed()).toBe(1);
+    expect(m.dropped()).toBe(1);
+    // A later edit is refused too, and said to be again, once per burst: the policy shown may
+    // lack the first.
+    m.write(setAuto("suggest"));
+    m.write(forNewThreads);
+    await m.settled();
+    expect(m.sent).toHaveLength(1);
+    expect(m.dropped()).toBe(2);
+    expect(m.pending()).toBe(0);
+    expect(m.watching()).toBe(1);
+    // Once the machine connects again, edits start from what it shows, and the watch ends.
+    m.reconnect();
+    expect(m.watching()).toBe(0);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(initial, "on"));
+  });
+
+  it("refuse edits after a write with no reply, until the machine's settings change", async () => {
+    const m = machine({
+      answer: (policy) => (policy.apiKeyFallback !== initial.apiKeyFallback ? "unknown" : "taken"),
+    });
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.sent).toHaveLength(1);
+    expect(m.unconfirmed()).toBe(1);
+    expect(m.dropped()).toBe(1);
+    // The machine shows it took the write after all: later edits build on it.
+    m.elsewhere(fallbackOn);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(fallbackOn, "on"));
+  });
+
+  it("send nothing for a change that changes nothing, or before the policy loads", async () => {
+    const m = machine();
+    m.write((current) => current);
+    await m.settled();
+    expect(m.sent).toHaveLength(0);
+    m.elsewhere(undefined);
+    expect(m.write(setAuto("on"))).toBe(false);
+  });
+
+  it("read one policy as one, whatever order its keys came in", () => {
+    const reordered = Object.fromEntries(Object.entries(initial).reverse()) as RoutingPolicy;
+    expect(routingPolicyKey(reordered)).toBe(routingPolicyKey(initial));
+  });
+
+  it("take a write with no reply as confirmed when the machine already shows it", async () => {
+    const m = machine({
+      answer: (policy) => (policy.apiKeyFallback !== initial.apiKeyFallback ? "unknown" : "taken"),
+    });
+    // The machine shows the write before the reply is lost.
+    m.write(setFallback(fallbackOn.apiKeyFallback));
+    await m.sentCount(1);
+    m.elsewhere(fallbackOn);
+    await m.settled();
+    expect(m.unconfirmed()).toBe(0);
+    m.write(setAuto("on"));
+    await m.sentCount(2);
+    expect(m.sent[1]).toEqual(withAuto(fallbackOn, "on"));
+    await m.settled();
+    expect(m.pending()).toBe(0);
+  });
+});
