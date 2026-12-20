@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountDriverKind,
+  AuthSettingsWriteScope,
   isAccountApiKeyKind,
+  isManagedSettingPath,
   isManagedDriverAllowed,
   PROVIDER_DISPLAY_NAMES,
   signInKindForDriver,
@@ -10,7 +12,8 @@ import {
   type EnvironmentId,
 } from "@noli/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
-import { AsyncResult } from "effect/reactivity";
+import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useRef } from "react";
 import { View } from "react-native";
@@ -22,21 +25,36 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { Menu } from "../../components/ui/Menu";
 import { accounts } from "../../state/accounts";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { serverEnvironment } from "../../state/server";
+import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ACCOUNT_DRIVERS, parseAccountOrder, parseAccountWeight } from "./provider-accounts";
+import {
+  ACCOUNT_DRIVERS,
+  parseAccountOrder,
+  parseAccountWeight,
+  textGenerationAfterAccountOff,
+} from "./provider-accounts";
 import type { SettingsTarget } from "./settings-environment-filter";
 
 const LABEL_MAX = 120;
 
+/** Done once a machine's account list has had a while to answer, from when a screen asks it. */
+const accountsListOverdue = Atom.family((_environmentId: EnvironmentId) =>
+  Atom.make(Effect.sleep("10 seconds").pipe(Effect.as(true))),
+);
+
 /**
  * A machine's harness accounts; null on a server without accounts, which keeps its providers'
- * own instances.
+ * own instances. `overdue`: the list has not answered for a while (an older or unusual server,
+ * or a slow one), which is said rather than shown as loading on.
  */
 export function useHarnessAccounts(
   environmentId: EnvironmentId,
-): ReadonlyArray<AccountRecord> | null | "loading" {
+): ReadonlyArray<AccountRecord> | null | "loading" | "overdue" {
   const result = useAtomValue(accounts.list({ environmentId, input: {} }));
-  if (AsyncResult.isInitial(result)) return "loading";
+  const overdue = AsyncResult.isSuccess(useAtomValue(accountsListOverdue(environmentId)));
+  if (AsyncResult.isInitial(result)) return overdue ? "overdue" : "loading";
   const view = AsyncResult.getOrElse(result, () => null);
   if (view === null) return null;
   return view.accounts.filter((account) => accountDriverKind(account.kind) !== undefined);
@@ -70,6 +88,10 @@ export function useAccountActions(
   const gt = useGT();
   const update = useAtomCommand(accounts.update, "account update");
   const remove = useAtomCommand(accounts.remove, "account removal");
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "text generation after an account is turned off",
+    reportFailure: true,
+  });
   const canManage = useAtomValue(accounts.update.permissionAtom(environmentId));
   if (!canManage) return { actions: [], onAction: () => false };
   const save = (patch: Omit<Parameters<typeof update>[0]["input"], "id">) =>
@@ -113,13 +135,41 @@ export function useAccountActions(
         confirmText: gt`Save`,
         onConfirm: (value) => {
           const label = value.trim();
-          if (label.length > 0 && label.length <= LABEL_MAX && label !== account.label) {
-            save({ label });
-          }
+          if (label.length === 0 || label.length > LABEL_MAX) {
+            Dialog.alert(
+              gt`Display name not saved`,
+              label.length === 0
+                ? gt`A display name can't be empty.`
+                : gt`A display name can be at most ${{ max: LABEL_MAX }} characters.`,
+            );
+          } else if (label !== account.label) save({ label });
         },
       });
-    } else if (id === "account:enabled") save({ enabled: !account.enabled });
-    else if (id === "account:scope") {
+    } else if (id === "account:enabled") {
+      const enabled = !account.enabled;
+      void update({ environmentId, input: { id: account.id, enabled } }).then((result) => {
+        if (result._tag === "Failure") return;
+        // As the desktop does, and only for a session that may write settings, not one a policy locks.
+        const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+        if (
+          !readEnvironmentScope(environmentId, AuthSettingsWriteScope) ||
+          isManagedSettingPath(config?.managedPolicy, "textGenerationModelSelection")
+        ) {
+          return;
+        }
+        const textGenerationModelSelection = textGenerationAfterAccountOff({
+          account,
+          enabled,
+          selection: config?.settings.textGenerationModelSelection,
+        });
+        if (textGenerationModelSelection !== undefined) {
+          void updateSettings({
+            environmentId,
+            input: { patch: { textGenerationModelSelection } },
+          });
+        }
+      });
+    } else if (id === "account:scope") {
       save({ scope: account.scope === "this_machine" ? "fleet" : "this_machine" });
     } else if (id === "account:order") {
       // A number, as the desktop's field: accounts in the same place share turns.

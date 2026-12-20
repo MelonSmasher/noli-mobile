@@ -16,6 +16,7 @@ import { useMemo } from "react";
 import { View } from "react-native";
 
 import { ControlPill } from "../../components/ui/ControlPill";
+import * as Dialog from "../../components/ui/Dialog";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Menu } from "../../components/ui/Menu";
 import {
@@ -24,8 +25,10 @@ import {
   groupByProvider,
   selectionOnAccount,
 } from "../../lib/modelOptions";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useRoutingPolicyWriter } from "../../state/routing-policy-writes";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { SettingsSection } from "./components/SettingsSection";
@@ -58,7 +61,10 @@ export function PrewalkSection(props: { readonly environment: SettingsTarget }) 
     saving ||
     isManagedSettingPath(environment.serverConfig.managedPolicy, "accountRouting");
   const setSide = (side: PrewalkSide, selection: ModelSelection | null) =>
-    write({ ...policy, prewalk: withPrewalkSide(policy.prewalk, side, selection) });
+    write((current) => ({
+      ...current,
+      prewalk: withPrewalkSide(current.prewalk, side, selection),
+    }));
   const autoLabel = m(AUTO_PREWALK_MODES[policy.prewalk.auto]);
   return (
     <SettingsSection
@@ -99,8 +105,9 @@ export function PrewalkSection(props: { readonly environment: SettingsTarget }) 
                 state: mode === policy.prewalk.auto ? "on" : "off",
               }))}
               onPressAction={({ nativeEvent }) => {
-                if (!isAutoPrewalkMode(nativeEvent.event)) return;
-                write({ ...policy, prewalk: { ...policy.prewalk, auto: nativeEvent.event } });
+                const auto = nativeEvent.event;
+                if (!isAutoPrewalkMode(auto)) return;
+                write((current) => ({ ...current, prewalk: { ...current.prewalk, auto } }));
               }}
             >
               <ControlPill variant="pill" label={autoLabel} />
@@ -172,12 +179,27 @@ function PrewalkModelRow(props: {
 export function SettingsPrewalkModelRouteScreen({
   route,
 }: StaticScreenProps<{ readonly environmentId: EnvironmentId; readonly side: PrewalkSide }>) {
+  const gt = useGT();
   const navigation = useNavigation();
   const { environmentId, side } = route.params;
   const config = useEnvironmentServerConfig(environmentId);
   const { write } = useRoutingPolicyWriter(environmentId);
-  const policy = config?.settings.accountRouting ?? null;
-  const selection = policy?.prewalk[side] ?? null;
+  const selection = config?.settings.accountRouting.prewalk[side] ?? null;
+  // A pick made before the machine's settings load has nothing to change yet: the user is told.
+  const setSelection = (pick: (current: ModelSelection | null) => ModelSelection | null) => {
+    const saved = write((current) => {
+      const next = pick(current.prewalk[side] ?? null);
+      return next === null
+        ? current
+        : { ...current, prewalk: withPrewalkSide(current.prewalk, side, next) };
+    });
+    if (!saved) {
+      Dialog.alert(
+        gt`Could not save settings`,
+        gt`This machine's settings have not loaded yet. Try again in a moment.`,
+      );
+    }
+  };
   const providerGroups = useMemo(
     () =>
       groupByProvider(
@@ -198,17 +220,11 @@ export function SettingsPrewalkModelRouteScreen({
       selectedModel={selection}
       prompt=""
       onPromptChange={() => undefined}
-      onSelectModel={(option) => {
-        if (policy === null) return;
-        write({
-          ...policy,
-          prewalk: withPrewalkSide(
-            policy.prewalk,
-            side,
-            pickModelSelection(selection, option.selection.instanceId, option.selection.model),
-          ),
-        });
-      }}
+      onSelectModel={(option) =>
+        setSelection((current) =>
+          pickModelSelection(current, option.selection.instanceId, option.selection.model),
+        )
+      }
       optionDescriptors={[]}
       onUpdateOptionSelections={() => undefined}
       runtimeMode={DEFAULT_RUNTIME_MODE}
@@ -218,15 +234,24 @@ export function SettingsPrewalkModelRouteScreen({
         ? {
             accountChoice: {
               choice: accountChoice,
+              // One pick per opening, as a model pick: the row that opens the picker stays disabled
+              // until the machine shows it, so no later pick is made from a picker gone stale.
               onPick: (instanceId: ProviderInstanceId) => {
-                if (policy === null || selection === null) return;
-                const next = selectionOnAccount(config, selection, instanceId);
-                if (next === null) return;
-                write({ ...policy, prewalk: withPrewalkSide(policy.prewalk, side, next) });
+                setSelection((current) =>
+                  current === null || current.instanceId === instanceId
+                    ? null
+                    : selectionOnAccount(
+                        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId)),
+                        current,
+                        instanceId,
+                      ),
+                );
+                navigation.goBack();
               },
             },
           }
         : {})}
+      title={side === "from" ? gt`Plan on` : gt`Implement on`}
       onClose={() => navigation.goBack()}
     />
   );

@@ -46,7 +46,8 @@ export function AutomaticSelectionSection(props: {
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
   const policy: RoutingPolicy = config.settings.accountRouting;
-  const updatePolicy = (next: Partial<RoutingPolicy>) => write({ ...policy, ...next });
+  const updatePolicy = (change: (current: RoutingPolicy) => Partial<RoutingPolicy>) =>
+    write((current) => ({ ...current, ...change(current) }));
   const drivers = ANY_ACCOUNT_DRIVERS.filter((driver) =>
     props.providers.some((provider) => provider.driver === driver),
   );
@@ -69,12 +70,12 @@ export function AutomaticSelectionSection(props: {
             value={policy.autoEffort.enabled[driver] === true}
             disabled={readOnly}
             onValueChange={(enabled) =>
-              updatePolicy({
+              updatePolicy((current) => ({
                 autoEffort: {
-                  ...policy.autoEffort,
-                  enabled: { ...policy.autoEffort.enabled, [driver]: enabled },
+                  ...current.autoEffort,
+                  enabled: { ...current.autoEffort.enabled, [driver]: enabled },
                 },
-              })
+              }))
             }
           />
         );
@@ -104,10 +105,9 @@ export function AutomaticSelectionSection(props: {
                   state: cap === policy.autoEffort.maxEffort ? "on" : "off",
                 }))}
                 onPressAction={({ nativeEvent }) => {
-                  if (!isAutoEffortCap(nativeEvent.event)) return;
-                  updatePolicy({
-                    autoEffort: { ...policy.autoEffort, maxEffort: nativeEvent.event },
-                  });
+                  const maxEffort = nativeEvent.event;
+                  if (!isAutoEffortCap(maxEffort)) return;
+                  updatePolicy((current) => ({ autoEffort: { ...current.autoEffort, maxEffort } }));
                 }}
               >
                 <ControlPill
@@ -126,7 +126,7 @@ export function AutomaticSelectionSection(props: {
           value={policy.autoModel.forNewThreads}
           disabled={readOnly}
           onValueChange={(forNewThreads) =>
-            updatePolicy({ autoModel: { ...policy.autoModel, forNewThreads } })
+            updatePolicy((current) => ({ autoModel: { ...current.autoModel, forNewThreads } }))
           }
         />
       ) : null}

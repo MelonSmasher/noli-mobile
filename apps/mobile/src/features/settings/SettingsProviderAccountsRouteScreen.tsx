@@ -113,14 +113,16 @@ function EnvironmentProviders({
   readonly environment: SettingsTarget;
   readonly providers: ReadonlyArray<ServerProvider>;
 }) {
+  const gt = useGT();
   const harnessAccounts = useHarnessAccounts(environment.environmentId);
   if (harnessAccounts === null) {
     return <OlderServerProviders environment={environment} providers={providers} />;
   }
   // A harness the managed policy bars lists no accounts, as its providers are not listed either.
+  const waiting = harnessAccounts === "loading" || harnessAccounts === "overdue";
   const { rows, others: otherProviders } = providerAccountRows(
     providers,
-    harnessAccounts === "loading"
+    waiting
       ? []
       : harnessAccounts.filter((account) => {
           const driver = accountDriverKind(account.kind);
@@ -162,6 +164,13 @@ function EnvironmentProviders({
       {harnessAccounts === "loading" ? (
         <View className="items-center p-4">
           <AppActivityIndicator colorClassName="accent-icon" />
+        </View>
+      ) : harnessAccounts === "overdue" ? (
+        // Its accounts, and what changes them, show once the list answers.
+        <View className={others.length > 0 ? "border-t border-border-subtle" : undefined}>
+          <Text className="p-4 text-sm text-foreground-muted">
+            {gt`This machine has not sent its accounts yet.`}
+          </Text>
         </View>
       ) : (
         <View

@@ -64,7 +64,7 @@ export function RoutingSection(props: { readonly environment: SettingsTarget }) 
   const accounts = useHarnessAccounts(environment.environmentId);
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
-  if (accounts === null || accounts === "loading") return null;
+  if (accounts === null || accounts === "loading" || accounts === "overdue") return null;
   // Each harness with accounts gets its schedule; the API-key fallback shows on any server with
   // accounts, as on the desktop.
   const managedPolicy = environment.serverConfig.managedPolicy;
@@ -87,7 +87,7 @@ export function RoutingRows(props: {
   readonly drivers: ReadonlyArray<ProviderDriverKind>;
   readonly policy: RoutingPolicy;
   readonly readOnly: boolean;
-  readonly write: (policy: RoutingPolicy) => void;
+  readonly write: (change: (current: RoutingPolicy) => RoutingPolicy) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -122,10 +122,11 @@ export function RoutingRows(props: {
                   }))}
                   onPressAction={({ nativeEvent }) => {
                     if (!isSchedule(nativeEvent.event)) return;
-                    write({
-                      ...policy,
-                      schedules: { ...policy.schedules, [driver]: nativeEvent.event },
-                    });
+                    const schedule = nativeEvent.event;
+                    write((current) => ({
+                      ...current,
+                      schedules: { ...current.schedules, [driver]: schedule },
+                    }));
                   }}
                 >
                   <ControlPill variant="pill" label={label} />
@@ -140,7 +141,7 @@ export function RoutingRows(props: {
         subtitle={gt`When every subscription that can serve a model is out, continue on an API key, which is billed by use.`}
         value={policy.apiKeyFallback}
         disabled={readOnly}
-        onValueChange={(apiKeyFallback) => write({ ...policy, apiKeyFallback })}
+        onValueChange={(apiKeyFallback) => write((current) => ({ ...current, apiKeyFallback }))}
       />
     </SettingsSection>
   );

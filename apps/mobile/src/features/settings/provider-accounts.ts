@@ -5,7 +5,9 @@ import {
   type AccountRecord,
   type ProviderDriverKind,
   type ServerProvider,
+  type ServerSettings,
 } from "@noli/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@noli/contracts/settings";
 
 /** Harnesses whose instances come only from accounts, as on the desktop's Providers page. */
 export const ACCOUNT_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
@@ -58,4 +60,20 @@ export function parseAccountWeight(text: string): number | null {
   if (!/^\d{1,3}$/.test(value)) return null;
   const weight = Number(value);
   return weight >= 1 && weight <= 100 ? weight : null;
+}
+
+/**
+ * As the desktop's `textGenerationSelectionAfterDisable`: turning off the account text generation
+ * runs on resets text generation to its default. Turning it back on restores nothing.
+ */
+export function textGenerationAfterAccountOff(input: {
+  readonly account: AccountRecord;
+  readonly enabled: boolean;
+  readonly selection: ServerSettings["textGenerationModelSelection"] | undefined;
+}): ServerSettings["textGenerationModelSelection"] | undefined {
+  return input.account.enabled &&
+    !input.enabled &&
+    input.selection?.instanceId === accountInstanceId(input.account.id)
+    ? DEFAULT_SERVER_SETTINGS.textGenerationModelSelection
+    : undefined;
 }
