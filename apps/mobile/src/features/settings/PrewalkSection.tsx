@@ -1,5 +1,6 @@
 import {
   AuthSettingsWriteScope,
+  isManagedSettingPath,
   AutoPrewalkMode,
   DEFAULT_RUNTIME_MODE,
   PREWALK_PLANNER_DRIVERS,
@@ -45,7 +46,11 @@ export function PrewalkSection(props: { readonly environment: SettingsTarget }) 
   const writable = useEnvironmentScope(environment.environmentId, AuthSettingsWriteScope);
   const { saving, write } = useRoutingPolicyWriter(environment.environmentId);
   const policy: RoutingPolicy = environment.serverConfig.settings.accountRouting;
-  const readOnly = !writable || saving;
+  // A policy that locks the routing settings holds every part of them.
+  const readOnly =
+    !writable ||
+    saving ||
+    isManagedSettingPath(environment.serverConfig.managedPolicy, "accountRouting");
   const setSide = (side: PrewalkSide, selection: ModelSelection | null) =>
     write({ ...policy, prewalk: withPrewalkSide(policy.prewalk, side, selection) });
   const autoLabel = m(AUTO_PREWALK_MODES[policy.prewalk.auto]);

@@ -15,7 +15,7 @@ import type { ComponentProps } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { DEFAULT_SERVER_SETTINGS } from "@noli/contracts";
+import { DEFAULT_SERVER_SETTINGS, type UsageLimitAction } from "@noli/contracts";
 import { supportsSharedSettingsSync } from "@noli/client-runtime/state/shared-settings";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useEnvironments } from "../../state/environments";
@@ -25,6 +25,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { RadioLabsSection } from "../radio/RadioLabsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { UsageLimitActionRow } from "./UsageLimitActionRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
@@ -133,6 +134,7 @@ export function AutoSettleSettingsRows(props: {
     patch: Partial<AutoSettleSettings> & {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
+      onUsageLimit?: UsageLimitAction;
     },
   ) => props.write(patch);
 
@@ -159,6 +161,11 @@ export function AutoSettleSettingsRows(props: {
     <View className="gap-6">
       {!projectSelected ? (
         <SettingsSection title={gt`Usage limits`}>
+          <UsageLimitActionRow
+            value={uniformMobileSetting(displayTargets, "onUsageLimit")}
+            disabled={disabledFor("onUsageLimit")}
+            onChange={(onUsageLimit) => writeToAll({ onUsageLimit })}
+          />
           <SettingsSwitchRow
             icon="clock"
             label={gt`Resume after usage limits`}
