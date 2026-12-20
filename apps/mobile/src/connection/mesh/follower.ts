@@ -638,6 +638,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         const started = yield* call(() => native.start()).pipe(Effect.result);
         if (started._tag === "Success") {
           openedAt = yield* Clock.currentTimeMillis;
+          // Open again: a later failure to start is no reopen's.
+          reopening = false;
           forwardedDial = started.success.forwardedDial;
           startFailure = undefined;
           // Opened by a command too: what was left unfinished is settled now, apart.

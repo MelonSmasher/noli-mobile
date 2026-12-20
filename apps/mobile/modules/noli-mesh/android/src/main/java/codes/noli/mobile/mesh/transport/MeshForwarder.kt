@@ -58,8 +58,11 @@ class MeshForwarder(
   /** Counted down once the down pump stopped reading the stream. */
   private val streamDone = CountDownLatch(1)
 
-  /** When the down pump last carried bytes to the client ([System.nanoTime]). */
-  @Volatile private var answeredAt = 0L
+  /**
+   * When the down pump last carried bytes to the client ([System.nanoTime], whose origin may be
+   * anywhere): from the start, so it is never later than an upload that stopped after.
+   */
+  @Volatile private var answeredAt = System.nanoTime()
 
   val isClosed: Boolean get() = closed.get()
 
@@ -186,8 +189,12 @@ class MeshForwarder(
     // discarded, and the machine has [stalledMs] from its last progress to end its side.
     var uploadStopped = false
     var stoppedAt = 0L
-    fun nanosLeft() =
-      maxOf(stoppedAt, answeredAt) + TimeUnit.MILLISECONDS.toNanos(stalledMs) - System.nanoTime()
+    fun nanosLeft(): Long {
+      val answered = answeredAt
+      // Compared by difference: nanoTime may be negative, and wraps.
+      val since = if (answered - stoppedAt > 0L) answered else stoppedAt
+      return since + TimeUnit.MILLISECONDS.toNanos(stalledMs) - System.nanoTime()
+    }
 
     // Out of time: closed, unless the stream ended meanwhile (the down pump closes, once the client
     // had its moment to finish: closing over it would reset the connection).

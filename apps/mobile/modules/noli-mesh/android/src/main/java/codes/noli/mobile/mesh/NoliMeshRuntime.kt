@@ -804,7 +804,8 @@ class NoliMeshRuntime internal constructor(
 
   /** The open node and which open it is, or `not_started`. */
   private fun node(): Pair<Long, Int> =
-    synchronized(lock) { handle to opens }.takeIf { it.first != 0L } ?: throw MeshFailure.notStarted()
+    synchronized(lock) { handle to opens }.takeIf { it.first != 0L }
+      ?: throw MeshFailure.notStarted()
 
   /**
    * Runs [body] on that open of the node; one that finds its handle lost forgets it at once, as the
