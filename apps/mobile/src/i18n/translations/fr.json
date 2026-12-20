@@ -12667,5 +12667,16 @@
   "0269d2097ee461cb": ["Nuit toute la journée, ", ["timeZone"]],
   "d3ed24a765874133": ["Jour estimé de ", ["from"], " à ", ["to"]],
   "d62c9d476544b035": ["Jour approximatif de ", ["from"], " à ", ["to"], ", ", ["timeZone"]],
-  "cf1e1abe06049684": "Suit la lumière du jour estimée d'après votre fuseau horaire."
+  "cf1e1abe06049684": "Suit la lumière du jour estimée d'après votre fuseau horaire.",
+  "3ff3442f7f39ee15": [
+    "Sur ",
+    ["machine"],
+    ", ouvrez Noli › Paramètres › Environnements › Noli Mesh et approuvez ",
+    ["phone"],
+    ". Noli demande si ce téléphone obtient Contrôle total ou Chat seul."
+  ],
+  "daf81eb83d3cd3db": "Sur la machine, ouvrez Paramètres › Environnements › Noli Mesh et choisissez Afficher le code sous Appairer un téléphone. Le code ne fait que désigner la machine : vous comparez toujours les emoji, et la machine approuve ce téléphone.",
+  "e1e5d6850e7c8e98": "Ce n’est pas un code d’appairage Noli. Sur la machine, ouvrez Paramètres › Environnements › Noli Mesh et affichez le code sous Appairer un téléphone.",
+  "b33b6ee36f00a7b7": "Aucune machine trouvée. Une machine n’apparaît ici que tant que Noli y tourne, avec Noli Mesh activé dans Paramètres › Environnements › Noli Mesh. Vérifiez aussi que votre tailnet permet à ce téléphone de la joindre.",
+  "c691e323bc18d000": "Téléphone perdu ? Sur chaque machine, révoquez-le dans Noli › Paramètres › Environnements › Noli Mesh, puis retirez-le dans la console d’administration de Tailscale. Un téléphone hors ligne ne peut pas être effacé d’ici."
 }

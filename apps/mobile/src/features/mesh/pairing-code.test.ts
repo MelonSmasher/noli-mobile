@@ -53,6 +53,8 @@ describe("a scanned pairing code", () => {
     expect(refusalCopy("unknown_version")).toContain("newer Noli");
     for (const problem of ["not_noli", "malformed", "oversized"] as const) {
       expect(refusalCopy(problem)).toContain("isn't a Noli pairing code");
+      // The desktop's page is Environments; Connections is only its sidebar group.
+      expect(refusalCopy(problem)).toContain("Settings › Environments › Noli Mesh");
     }
   });
 

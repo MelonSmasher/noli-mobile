@@ -54,7 +54,7 @@ export function ScanPanel(props: {
           {gt`Scan a pairing code`}
         </Text>
         <Text textRole="body" className="text-foreground-muted">
-          {gt`On the machine, open Settings › Connections › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this phone.`}
+          {gt`On the machine, open Settings › Environments › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this phone.`}
         </Text>
       </View>
       {state.kind === "camera" ? (

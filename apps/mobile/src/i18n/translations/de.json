@@ -12654,5 +12654,16 @@
   "0269d2097ee461cb": ["Ganztägig dunkel, ", ["timeZone"]],
   "d3ed24a765874133": ["Geschätztes Tageslicht ", ["from"], " bis ", ["to"]],
   "d62c9d476544b035": ["Ungefähres Tageslicht ", ["from"], " bis ", ["to"], ", ", ["timeZone"]],
-  "cf1e1abe06049684": "Folgt dem anhand deiner Zeitzone geschätzten Tageslicht."
+  "cf1e1abe06049684": "Folgt dem anhand deiner Zeitzone geschätzten Tageslicht.",
+  "3ff3442f7f39ee15": [
+    "Öffne auf ",
+    ["machine"],
+    " Noli › Einstellungen › Umgebungen › Noli Mesh und genehmige ",
+    ["phone"],
+    ". Dort wird gefragt, ob dieses Handy „Volle Kontrolle“ oder „Nur Chat“ erhält."
+  ],
+  "daf81eb83d3cd3db": "Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und wähle unter „Ein Handy koppeln“ die Option „Code anzeigen“. Der Code wählt nur den Rechner aus: Du vergleichst trotzdem die Emoji, und der Rechner genehmigt dieses Handy.",
+  "e1e5d6850e7c8e98": "Das ist kein Noli-Kopplungscode. Öffne auf dem Rechner Einstellungen › Umgebungen › Noli Mesh und zeige den Code unter „Ein Handy koppeln“ an.",
+  "b33b6ee36f00a7b7": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Handy erlaubt, ihn zu erreichen.",
+  "c691e323bc18d000": "Handy verloren? Widerrufe es auf jedem Rechner unter Noli › Einstellungen › Umgebungen › Noli Mesh und entferne es dann in der Tailscale-Admin-Konsole. Ein Handy, das offline ist, kann von hier aus nicht gelöscht werden."
 }

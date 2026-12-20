@@ -12639,5 +12639,16 @@
   "0269d2097ee461cb": ["Oscuro todo el día, ", ["timeZone"]],
   "d3ed24a765874133": ["Luz diurna estimada de ", ["from"], " a ", ["to"]],
   "d62c9d476544b035": ["Luz diurna aproximada de ", ["from"], " a ", ["to"], ", ", ["timeZone"]],
-  "cf1e1abe06049684": "Sigue la luz diurna estimada a partir de tu zona horaria."
+  "cf1e1abe06049684": "Sigue la luz diurna estimada a partir de tu zona horaria.",
+  "3ff3442f7f39ee15": [
+    "En ",
+    ["machine"],
+    ", abre Noli › Ajustes › Entornos › Noli Mesh y aprueba ",
+    ["phone"],
+    ". Te preguntará si este teléfono tendrá Control total o Solo chat."
+  ],
+  "daf81eb83d3cd3db": "En la máquina, abre Ajustes › Entornos › Noli Mesh y elige Mostrar código en Emparejar un teléfono. El código solo identifica la máquina: igualmente debes comparar los emoji, y la máquina aprueba este teléfono.",
+  "e1e5d6850e7c8e98": "Ese no es un código de emparejamiento de Noli. En la máquina, abre Ajustes › Entornos › Noli Mesh y muestra el código en Emparejar un teléfono.",
+  "b33b6ee36f00a7b7": "No se encontró ninguna máquina. Una máquina solo aparece aquí mientras Noli se ejecuta en ella, con Noli Mesh activado en Ajustes › Entornos › Noli Mesh. Comprueba también que tu tailnet permita que este teléfono llegue a ella.",
+  "c691e323bc18d000": "¿Perdiste este teléfono? En cada máquina, revócalo en Noli › Ajustes › Entornos › Noli Mesh y luego quítalo en la consola de administración de Tailscale. Un teléfono sin conexión no se puede borrar desde aquí."
 }

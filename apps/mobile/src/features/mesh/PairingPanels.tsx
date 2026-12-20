@@ -108,7 +108,7 @@ export function ComparePanel(props: {
       ) : (
         <View className="gap-2 px-1">
           <Text textRole="body" className="text-foreground">
-            {gt`On ${{ machine }}, open Noli › Settings › Connections › Noli Mesh and approve ${{ phone: props.phoneName }}. It asks whether this phone gets Full control or Chat only.`}
+            {gt`On ${{ machine }}, open Noli › Settings › Environments › Noli Mesh and approve ${{ phone: props.phoneName }}. It asks whether this phone gets Full control or Chat only.`}
           </Text>
           <Text textRole="footnote" className="text-foreground-muted">
             {gt`On a machine without the app, run this, with --chat-only for chat-only access:`}

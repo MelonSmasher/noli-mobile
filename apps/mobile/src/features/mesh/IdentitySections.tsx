@@ -73,7 +73,7 @@ export function IdentitySection(props: {
   return (
     <SettingsSection
       title={gt`Identity`}
-      footer={gt`Lost this phone? On each machine, revoke it in Noli › Settings › Connections › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here.`}
+      footer={gt`Lost this phone? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here.`}
     >
       {status?.instance_id ? (
         <ListRowLayout icon="iphone" label={gt`This phone's ID`} description={status.instance_id} />
