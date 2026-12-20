@@ -83,6 +83,9 @@ if (version !== MAESTRO_VERSION) {
   console.warn(`warning: Maestro ${version}; the flows are written for ${MAESTRO_VERSION}.`);
 }
 
+// 6.3-inch iPhones, the size the flows were written on, newest first.
+const PREFERRED_IPHONES = [".iPhone-18-Pro", ".iPhone-17-Pro", ".iPhone-16-Pro"];
+
 /** A new iPhone simulator on the newest iOS runtime, not yet booted. */
 function createSimulator(): string {
   const { runtimes } = JSON.parse(output("xcrun", ["simctl", "list", "-j", "runtimes"])) as {
@@ -98,10 +101,16 @@ function createSimulator(): string {
     .filter((candidate) => candidate.platform === "iOS" && candidate.isAvailable)
     .sort((a, b) => a.version.localeCompare(b.version, undefined, { numeric: true }))
     .at(-1);
-  const deviceType = runtime?.supportedDeviceTypes
-    ?.filter((type) => type.productFamily === "iPhone")
-    .at(-1);
+  // A named model where the runtime has one, so the screen stays the same size across Xcodes;
+  // otherwise the newest iPhone it lists.
+  const iPhones =
+    runtime?.supportedDeviceTypes?.filter((type) => type.productFamily === "iPhone") ?? [];
+  const deviceType =
+    PREFERRED_IPHONES.map((name) => iPhones.find((type) => type.identifier.endsWith(name))).find(
+      Boolean,
+    ) ?? iPhones.at(-1);
   if (!runtime || !deviceType) throw new Error("No iOS runtime with an iPhone to simulate.");
+  console.log(`simulator: ${deviceType.identifier} on ${runtime.identifier}`);
   const udid = output("xcrun", [
     "simctl",
     "create",
@@ -142,7 +151,8 @@ function maestro(UDID: string, pass: Pass): boolean {
 NodeFS.mkdirSync(OUT, { recursive: true });
 const own = options.udid === undefined;
 const UDID = options.udid ?? createSimulator();
-let results: Array<{ readonly name: string; readonly passed: boolean }> = [];
+const results: Array<{ readonly name: string; readonly passed: boolean }> = [];
+let interrupted = false;
 try {
   // Booted inside the cleanup, so a simulator that fails to boot is deleted too.
   if (own) {
@@ -151,10 +161,13 @@ try {
   }
   run("xcrun", ["simctl", "uninstall", UDID, APP_ID], true);
   run("xcrun", ["simctl", "install", UDID, options.app]);
-  results = PASSES.filter((pass) => pass.fontScale === 1).map((pass) => ({
-    name: pass.name,
-    passed: maestro(UDID, pass),
-  }));
+  for (const pass of PASSES.filter((candidate) => candidate.fontScale === 1)) {
+    results.push({ name: pass.name, passed: maestro(UDID, pass) });
+  }
+} catch (error) {
+  // Interrupted (Ctrl-C): the summary below still prints what ran.
+  console.error(error instanceof Error ? error.message : error);
+  interrupted = true;
 } finally {
   if (own) {
     run("xcrun", ["simctl", "shutdown", UDID], true);
@@ -165,4 +178,6 @@ try {
 }
 for (const result of results) console.log(`${result.passed ? "passed" : "FAILED"}: ${result.name}`);
 console.log(`reports and artifacts: ${OUT}`);
-process.exit(results.length > 0 && results.every((result) => result.passed) ? 0 : 1);
+process.exit(
+  interrupted ? 130 : results.length > 0 && results.every((result) => result.passed) ? 0 : 1,
+);

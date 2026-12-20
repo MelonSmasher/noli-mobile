@@ -148,22 +148,28 @@ if (!emulator && !options["allow-device"]) {
 run(ADB, ["-s", SERIAL, "uninstall", APP_ID], true);
 adb("install", options.apk);
 
-// The text size is put back however the run ends: unset again if it was unset.
+// The text size is put back however the run ends: unset again if it was unset. Ctrl-C stops a
+// run through its child (run() stops at a signalled child); the restore is retried once if a
+// second Ctrl-C cuts it short.
 const fontScale = adbOutput("shell", "settings", "get", "system", "font_scale");
-const restoreFontScale = () =>
+const restoreOnce = () =>
   run(
     ADB,
-    fontScale === "null"
+    !fontScale || fontScale === "null"
       ? ["-s", SERIAL, "shell", "settings", "delete", "system", "font_scale"]
       : ["-s", SERIAL, "shell", "settings", "put", "system", "font_scale", fontScale],
     true,
   );
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    restoreFontScale();
-    process.exit(signal === "SIGTERM" ? 143 : 130);
-  });
-}
+const restoreFontScale = () => {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return restoreOnce();
+    } catch {
+      // Interrupted: try again.
+    }
+  }
+  return false;
+};
 const results: Array<{ readonly name: string; readonly passed: boolean }> = [];
 try {
   for (const pass of PASSES) {
@@ -175,7 +181,7 @@ try {
       });
       if (pass.share) results.push({ name: `${pass.name} share`, passed: shareDraft(pass) });
     } catch (error) {
-      if (interruptedBy !== null) throw error;
+      if (interruptedBy !== null) break;
       console.error(error);
       results.push({ name: `${pass.name} (adb failed)`, passed: false });
     }
@@ -189,4 +195,8 @@ try {
 
 for (const result of results) console.log(`${result.passed ? "passed" : "FAILED"}: ${result.name}`);
 console.log(`reports and artifacts: ${OUT}`);
+if (interruptedBy !== null) {
+  console.error(`interrupted (${interruptedBy}): the passes after it didn't run.`);
+  process.exit(interruptedBy === "SIGTERM" ? 143 : 130);
+}
 process.exit(results.every((result) => result.passed) ? 0 : 1);
