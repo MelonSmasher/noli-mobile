@@ -9,36 +9,12 @@ import Animated, {
 
 import { cn } from "../../lib/cn";
 import { segmentedControlColors } from "./segmentedControlColors";
+import { computeSegmentWidths, SEGMENT_MIN_FONT_SCALE, segmentsWrap } from "./segmentLayout";
 import { AppText } from "./AppText";
 import { useControlTheme } from "./useControlTheme";
 import type { SegmentedControlProps } from "./SegmentedControl.types";
 
 export type { SegmentedControlProps } from "./SegmentedControl.types";
-
-function computeSegmentWidths(
-  innerWidth: number,
-  optionCount: number,
-  measuredWidths: ReadonlyArray<number> | null,
-): number[] {
-  if (optionCount === 0 || innerWidth <= 0) return [];
-  const equalWidth = innerWidth / optionCount;
-  if (!measuredWidths || measuredWidths.length !== optionCount) {
-    return Array.from({ length: optionCount }, () => equalWidth);
-  }
-  const widest = Math.max(...measuredWidths);
-  if (widest <= equalWidth) {
-    return Array.from({ length: optionCount }, () => equalWidth);
-  }
-  const totalNatural = measuredWidths.reduce((sum, width) => sum + width, 0);
-  if (totalNatural <= 0) {
-    return Array.from({ length: optionCount }, () => equalWidth);
-  }
-  if (totalNatural <= innerWidth) {
-    const slack = (innerWidth - totalNatural) / optionCount;
-    return measuredWidths.map((width) => width + slack);
-  }
-  return measuredWidths.map((width) => (width / totalNatural) * innerWidth);
-}
 
 export function SegmentedControl<Value extends string | number>(
   props: SegmentedControlProps<Value>,
@@ -58,11 +34,12 @@ export function SegmentedControl<Value extends string | number>(
   const allMeasured =
     props.options.length > 0 &&
     props.options.every((_, index) => typeof activeWidths[index] === "number");
-  const segmentWidths = computeSegmentWidths(
-    innerWidth,
-    props.options.length,
-    allMeasured ? props.options.map((_, index) => activeWidths[index]!) : null,
-  );
+  const measuredWidths = allMeasured ? props.options.map((_, index) => activeWidths[index]!) : null;
+  // Labels too long for one row even shrunk wrap onto more rows at their natural width.
+  const wraps = segmentsWrap(innerWidth, measuredWidths);
+  const segmentWidths = wraps
+    ? []
+    : computeSegmentWidths(innerWidth, props.options.length, measuredWidths);
   const segmentOffsets: number[] = [];
   let runningOffset = 0;
   for (const segmentWidth of segmentWidths) {
@@ -134,13 +111,13 @@ export function SegmentedControl<Value extends string | number>(
       </View>
       <View
         onLayout={(event) => setLayout(event.nativeEvent.layout)}
-        className="flex-row rounded-sm p-[3px]"
+        className={cn("flex-row rounded-sm p-[3px]", wraps && "flex-wrap")}
         style={{
           minHeight,
           backgroundColor: trackColor,
         }}
       >
-        {selectedIndex >= 0 && width > 0 ? (
+        {selectedIndex >= 0 && width > 0 && !wraps ? (
           <Animated.View
             pointerEvents="none"
             className="absolute bottom-[3px] start-[3px] top-[3px] rounded-xs"
@@ -163,12 +140,21 @@ export function SegmentedControl<Value extends string | number>(
               accessibilityState={{ selected }}
               onPress={() => props.onSelect(option.value)}
               className={cn(
-                segmentWidth === undefined && "flex-1",
+                segmentWidth === undefined && !wraps && "flex-1",
                 "items-center justify-center rounded-xs px-2 py-1 active:opacity-70",
               )}
               style={{
                 minHeight: minHeight - 6,
                 ...(segmentWidth !== undefined ? { width: segmentWidth } : undefined),
+                // A wrapped segment keeps its label's width and shares its row's slack; the
+                // selection is drawn on it, since the sliding one moves along a single row.
+                ...(wraps
+                  ? {
+                      flexGrow: 1,
+                      minWidth: Math.min(measuredWidths?.[index] ?? 0, innerWidth),
+                      ...(selected ? { backgroundColor: selectedColor } : undefined),
+                    }
+                  : undefined),
               }}
             >
               <AppText
@@ -182,7 +168,7 @@ export function SegmentedControl<Value extends string | number>(
                 // Squeezed segments shrink a long label rather than breaking it mid-word.
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.6}
+                minimumFontScale={SEGMENT_MIN_FONT_SCALE}
               >
                 {option.label}
               </AppText>
