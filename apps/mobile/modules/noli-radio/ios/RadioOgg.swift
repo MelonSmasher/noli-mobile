@@ -248,10 +248,10 @@ final class OggDecoder: RadioDecoding {
             )
         } else if bytes.count >= 19, Array(bytes[0..<8]) == Array("OpusHead".utf8) {
             let channels = Int(bytes[9])
-            preSkip = AVAudioFrameCount(bytes[10]) | AVAudioFrameCount(bytes[11]) << 8
             guard bytes[18] == 0, (1...2).contains(channels) else {
                 throw DecoderFailure.unsupported("multichannel Opus")
             }
+            preSkip = AVAudioFrameCount(bytes[10]) | AVAudioFrameCount(bytes[11]) << 8
             next = .opus(channels: channels)
         } else if bytes.count >= 7, bytes[0] == 0x01, Array(bytes[1..<7]) == Array("vorbis".utf8) {
             throw DecoderFailure.unsupported("Ogg Vorbis")
