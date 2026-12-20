@@ -2509,31 +2509,32 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     yield* loopLock.withPermits(1)(FiberMap.clear(loops));
     for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
     // A node found closed is opened and turned off, or it would come back on when it next opens.
+    // Not turned off, unless the node says it is: followed again.
     yield* callOpen(() => native.disconnect()).pipe(
-      Effect.onError(() => offAsNodeSays({ offIfUnknown: false })),
+      Effect.onError(() => asNodeSays(Ref.set(off, false).pipe(Effect.andThen(followAll)))),
     );
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));
 
   const turnOn: MeshFollower["turnOn"] = Effect.gen(function* () {
-    yield* callOpen(() => native.enable()).pipe(
-      Effect.onError(() => offAsNodeSays({ offIfUnknown: true })),
-    );
+    // Not turned on, unless the node says it is: left as it was.
+    yield* callOpen(() => native.enable()).pipe(Effect.onError(() => asNodeSays(Effect.void)));
     // Only once it took: a node still off then says so in its first status.
     offFromStatus = false;
     yield* Ref.set(off, false);
     yield* followAll;
   }).pipe(Effect.withSpan("mobile.mesh.turnOn"));
 
-  /** After a switch that failed, Mesh is off or on as the node says, or as given if it cannot say. */
-  const offAsNodeSays = ({ offIfUnknown }: { readonly offIfUnknown: boolean }) =>
+  /** After a switch that failed, Mesh is off or on as the node says; `unknown` if it cannot say. */
+  const asNodeSays = (unknown: Effect.Effect<void>) =>
     call(() => native.enabled()).pipe(
-      Effect.orElseSucceed(() => !offIfUnknown),
-      Effect.flatMap((enabled) =>
-        Effect.suspend(() => {
-          offFromStatus = false;
-          return enabled ? Ref.set(off, false).pipe(Effect.andThen(followAll)) : stopAll;
-        }),
-      ),
+      Effect.matchEffect({
+        onFailure: () => unknown,
+        onSuccess: (enabled) =>
+          Effect.suspend(() => {
+            offFromStatus = false;
+            return enabled ? Ref.set(off, false).pipe(Effect.andThen(followAll)) : stopAll;
+          }),
+      }),
     );
 
   /** A stored binding as `forgetting` lists it. */

@@ -183,6 +183,21 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.machines).toHaveLength(1);
   });
 
+  it("names a removal by the follower's binding, never a stale catalog entry's", () => {
+    for (const connectionId of [`mesh-retired:${B}:${envA}`, `mesh:${B}`]) {
+      const list = meshMachines({
+        status: status({ servers: [] }),
+        entries: new Map([[envA, entry(envA, connectionId, "Laptop")]]),
+        stored: [],
+        pending: NO_PENDING,
+        forgetting: [removing(A, envA)],
+      });
+      expect(list.retired).toEqual([
+        { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
+      ]);
+    }
+  });
+
   it("lists a removal only the follower knows of, so it can be tried again", () => {
     const list = meshMachines({
       // Mesh Core still pairs it; its binding could not be registered again to be removed.

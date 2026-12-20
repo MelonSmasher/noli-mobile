@@ -14,7 +14,6 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { useAtomValue } from "@effect/atom-react";
 import { useNavigationState } from "@react-navigation/native";
 import { use, type ComponentProps } from "react";
 import { Platform, View } from "react-native";
@@ -23,8 +22,8 @@ import { deriveProjectGroupLabel } from "@noli/client-runtime/state/project-grou
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
-import { pairedMachineCountAtom } from "../../connection/mesh/machines";
 import { MESH_PRODUCT } from "../mesh/product";
+import { usePairedMachineCount } from "../mesh/usePairedMachineCount";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -112,7 +111,7 @@ interface SettingsListSection {
 }
 
 function LocalSettingsRouteScreen() {
-  const paired = useAtomValue(pairedMachineCountAtom);
+  const paired = usePairedMachineCount();
   return <SettingsList connections={[environmentsRow(MESH_PRODUCT, paired)]} />;
 }
 

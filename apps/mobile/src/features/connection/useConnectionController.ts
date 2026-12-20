@@ -2,11 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@noli/contracts";
 
 import { environmentCatalog } from "../../connection/catalog";
-import { forgetMachine, setMachineEnabled } from "../../connection/mesh/machines";
+import {
+  forgetMachine,
+  forgetRetiredEnvironment,
+  setMachineEnabled,
+} from "../../connection/mesh/machines";
+import { meshBindingOf } from "../mesh/machine-list";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { useAtomCommand } from "../../state/use-atom-command";
-
-const MESH_CONNECTION = "mesh:";
 
 /**
  * The saved environments and what the user can do to them. Environments arrive through Noli
@@ -16,21 +19,24 @@ export function useConnectionController() {
   const connectedEnvironments = useWorkspaceEnvironments();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const removeEnvironmentMutation = useAtomCommand(forgetMachine, "environment remove");
+  const removeRetiredMutation = useAtomCommand(forgetRetiredEnvironment, "environment remove");
   const setEnvironmentEnabledMutation = useAtomCommand(setMachineEnabled, "environment toggle");
   const setEnvironmentPinnedMutation = useAtomCommand(
     environmentCatalog.setPinned,
     "environment pin",
   );
 
-  // A Mesh machine's entry names the machine shown: if another holds the environment by the time
-  // Remove runs, or it moved, nothing is deleted (as Settings' Forget).
+  // Read as the screen shows it, and named in the command: if another machine holds the
+  // environment by the time Remove runs, or the machine moved, nothing is deleted. A machine's
+  // earlier environment goes as Settings lets it go, checked again for its holder.
   const removeEnvironment = (environmentId: EnvironmentId) => {
-    const target = catalog.entries.get(environmentId)?.target;
-    const connectionId = target?._tag === "BearerConnectionTarget" ? target.connectionId : "";
+    const entry = catalog.entries.get(environmentId);
+    const binding = entry === undefined ? null : meshBindingOf(entry, environmentId);
+    if (binding?.kind === "retired") {
+      return removeRetiredMutation({ instanceId: binding.instanceId, environmentId });
+    }
     return removeEnvironmentMutation(
-      connectionId.startsWith(MESH_CONNECTION)
-        ? { instanceId: connectionId.slice(MESH_CONNECTION.length), environmentId }
-        : environmentId,
+      binding === null ? environmentId : { instanceId: binding.instanceId, environmentId },
     );
   };
   const setEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>

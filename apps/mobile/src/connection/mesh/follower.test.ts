@@ -94,6 +94,10 @@ interface Fake {
   enableFails?: boolean;
   /** The node is off at launch, as one the user turned off keeps. */
   nodeOff?: boolean;
+  /** A switch that takes effect and still rejects (a reply lost on the way back). */
+  switchTakesThenFails?: boolean;
+  /** Reading whether the node is enabled fails. */
+  enabledUnreadable?: boolean;
   /** Disconnecting finds the node closed (`not_started`) while this holds. */
   disconnectClosed?: () => boolean;
   /** What the node's last discovery found online. */
@@ -238,6 +242,10 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     descriptor: (instanceId) => fake.descriptor(instanceId),
     enable: async () => {
       calls.push("enable");
+      if (fake.switchTakesThenFails === true) {
+        enabledNow = true;
+        throw nativeFailure("busy");
+      }
       if (fake.enableFails === true) throw nativeFailure("busy");
       enabledNow = true;
     },
@@ -245,6 +253,12 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       calls.push("disconnect");
       if (fake.disconnectFails === true) throw nativeFailure("busy");
       if (fake.disconnectClosed?.() === true) throw nativeFailure("not_started");
+      if (fake.switchTakesThenFails === true) {
+        enabledNow = false;
+        grants.clear();
+        forwarding.clear();
+        throw nativeFailure("busy");
+      }
       enabledNow = false;
       // Every listener refuses, as the native fence does.
       grants.clear();
@@ -266,7 +280,10 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
       if (fake.nodeOpen?.() === false) throw nativeFailure("not_started");
       return identity;
     },
-    enabled: async () => enabledNow,
+    enabled: async () => {
+      if (fake.enabledUnreadable === true) throw nativeFailure("internal");
+      return enabledNow;
+    },
     // The node's own view: what was last emitted, unless the test says otherwise.
     presence: async () => ({
       paired:
@@ -4386,6 +4403,37 @@ describe("the Mesh route follower", () => {
         yield* follower.turnOn;
         yield* until(changes, `resume ${envA}`);
       }),
+    ),
+  );
+
+  it.effect("follows the node's own word after a switch that took and still failed", () =>
+    run(fake({ switchTakesThenFails: true, nodeOff: true }), stored(), ({ follower, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        // Off took, though the call failed: every machine stops.
+        yield* follower.turnOff.pipe(Effect.flip);
+        yield* until(changes, `suspend ${envA}`);
+        // On took, though the call failed: every machine is followed again.
+        yield* follower.turnOn.pipe(Effect.flip);
+        yield* until(changes, `resume ${envA}`);
+      }),
+    ),
+  );
+
+  it.effect("takes a failed switch as not made when the node cannot say", () =>
+    run(
+      fake({ enableFails: true, disconnectFails: true, enabledUnreadable: true }),
+      stored(),
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          // Off failed: still on, and followed again.
+          yield* follower.turnOff.pipe(Effect.flip);
+          yield* until(changes, `resume ${envA}`);
+          // On failed: nothing changes, and A still forwards.
+          yield* follower.turnOn.pipe(Effect.flip);
+          expect(driver.forwarding.has(A)).toBe(true);
+        }),
     ),
   );
 
