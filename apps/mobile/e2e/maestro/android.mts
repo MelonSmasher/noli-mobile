@@ -39,7 +39,10 @@ const APP_ID =
   options["app-id"] ?? (options.production ? "codes.noli.mobile" : "codes.noli.mobile.dev");
 const OUT =
   options.out ?? `/tmp/noli-maestro-android-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-const SDK = process.env.ANDROID_HOME ?? NodePath.join(process.env.HOME ?? "", "Android/Sdk");
+const SDK =
+  process.env.ANDROID_HOME ??
+  process.env.ANDROID_SDK_ROOT ??
+  NodePath.join(process.env.HOME ?? "", "Android/Sdk");
 const ADB = NodePath.join(SDK, "platform-tools/adb");
 
 // Maestro reports usage to its makers unless told not to: the gate keeps the app's outbound
@@ -64,6 +67,7 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
     interruptedBy = result.signal;
     throw new Error(`interrupted (${result.signal})`);
   }
+  if (result.error) console.error(`${command}: ${result.error.message}`);
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }
@@ -120,14 +124,19 @@ function shareDraft(pass: Pass): boolean {
   }
   adb(
     "shell",
-    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Check the flaky test' -p ${APP_ID}`,
+    `am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Check the flaky test' -p '${APP_ID}'`,
   );
   return maestro(`${pass.name}-share`, [NodePath.join(HERE, "share/share-draft.yaml")], pass);
 }
 
 NodeFS.mkdirSync(OUT, { recursive: true });
 adb("wait-for-device");
-if (adbOutput("shell", "getprop", "ro.kernel.qemu") !== "1" && !options["allow-device"]) {
+// An emulator says so in one of these, depending on its Android version and image.
+const emulator =
+  adbOutput("shell", "getprop", "ro.kernel.qemu") === "1" ||
+  adbOutput("shell", "getprop", "ro.boot.qemu") === "1" ||
+  ["ranchu", "goldfish"].includes(adbOutput("shell", "getprop", "ro.hardware"));
+if (!emulator && !options["allow-device"]) {
   console.error(
     `${SERIAL} isn't an emulator. The run uninstalls ${APP_ID} first, erasing its data: pass --allow-device only for a disposable device.`,
   );
@@ -150,7 +159,7 @@ const restoreFontScale = () =>
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     restoreFontScale();
-    process.exit(130);
+    process.exit(signal === "SIGTERM" ? 143 : 130);
   });
 }
 const results: Array<{ readonly name: string; readonly passed: boolean }> = [];

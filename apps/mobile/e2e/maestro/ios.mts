@@ -63,6 +63,7 @@ const run = (command: string, args: readonly string[], allowFailure = false) => 
   if (result.signal === "SIGINT" || result.signal === "SIGTERM") {
     throw new Error(`interrupted (${result.signal})`);
   }
+  if (result.error) console.error(`${command}: ${result.error.message}`);
   if (result.status !== 0 && !allowFailure) {
     throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
   }

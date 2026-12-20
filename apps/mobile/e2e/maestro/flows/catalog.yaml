@@ -29,12 +29,24 @@ tags:
     index: 0
 - scrollUntilVisible:
     element: "Count"
+- scrollUntilVisible:
+    element: "Feedback"
+    direction: UP
 - tapOn: "Feedback"
 - assertVisible: "Feedback and presentation"
+- scrollUntilVisible:
+    element: "Brand"
+    direction: UP
 - tapOn: "Brand"
 - assertVisible: "Glyphs and motion"
+- scrollUntilVisible:
+    element: "Diff"
+    direction: UP
 - tapOn: "Diff"
 - assertVisible: "Native review diff"
+- scrollUntilVisible:
+    element: "Agents"
+    direction: UP
 - tapOn: "Agents"
 - scrollUntilVisible:
     element: "Moving ghost"
