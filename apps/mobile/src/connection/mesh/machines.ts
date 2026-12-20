@@ -13,6 +13,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
+import type { StoredMachine } from "./machines-document";
 import { liveServerUpdate } from "./native-live";
 import {
   askServerUpdate,
@@ -256,6 +257,20 @@ const pendingMachinesResultAtom = connectionAtomRuntime.atom(
 export const pendingMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(pendingMachinesResultAtom), () => EMPTY_PENDING),
 ).pipe(Atom.withLabel("mesh-pending-machines"));
+
+const NONE_STORED: ReadonlyArray<StoredMachine> = [];
+
+const storedMachinesResultAtom = connectionAtomRuntime.atom(
+  Stream.unwrap(
+    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.stored))),
+  ),
+  { initialValue: NONE_STORED },
+);
+
+/** The machines this phone keeps a registration for, installed in the registry or not yet. */
+export const storedMachinesAtom = Atom.make((get) =>
+  AsyncResult.getOrElse(get(storedMachinesResultAtom), () => NONE_STORED),
+).pipe(Atom.withLabel("mesh-stored-machines"));
 
 const NOT_FORGETTING: ReadonlySet<EnvironmentId> = new Set();
 

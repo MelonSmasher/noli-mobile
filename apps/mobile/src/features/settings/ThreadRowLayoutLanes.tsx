@@ -225,10 +225,7 @@ export function ThreadRowLayoutLanes(props: {
               refusesDrag && "opacity-50",
             )}
           >
-            <Text
-              className={cn("text-sm text-foreground-muted", !stacked && "w-[58px] pt-1.5")}
-              android_hyphenationFrequency="normal"
-            >
+            <Text className={cn("text-sm text-foreground-muted", !stacked && "w-[58px] pt-1.5")}>
               {lineLabels[line]}
             </Text>
             <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">

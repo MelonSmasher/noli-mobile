@@ -308,6 +308,11 @@ export interface MeshFollower {
    */
   readonly confirmPairing: (requestId: string) => Effect.Effect<void, MeshNativeCallError>;
   readonly pending: SubscriptionRef.SubscriptionRef<ReadonlyMap<string, PendingMachine>>;
+  /**
+   * The stored record's machines: those registered, whether or not the registry has installed
+   * them yet. Empty until startup reads the record.
+   */
+  readonly stored: SubscriptionRef.SubscriptionRef<ReadonlyArray<StoredMachine>>;
   /** Environments the stored record lists as being forgotten: a removal not finished yet. */
   readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
   /**
@@ -323,6 +328,20 @@ export class MeshFollowerService extends Context.Service<MeshFollowerService, Me
 ) {}
 
 const toMillis = (input: Duration.Input) => Duration.toMillis(Duration.fromInputUnsafe(input));
+
+const sameMachines = (a: ReadonlyArray<StoredMachine>, b: ReadonlyArray<StoredMachine>) =>
+  a.length === b.length &&
+  a.every((machine, index) => {
+    const other = b[index];
+    return (
+      other !== undefined &&
+      machine.instanceId === other.instanceId &&
+      machine.environmentId === other.environmentId &&
+      machine.label === other.label &&
+      machine.enabled === other.enabled &&
+      machine.forgetting === other.forgetting
+    );
+  });
 
 const EMPTY_ROUTE: MachineRoute = { port: 0, token: "", verdict: null };
 
@@ -343,12 +362,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
 
   const document = yield* Ref.make<MeshMachinesDocument>({ machines: [], retired: [] });
   const forgetting = yield* SubscriptionRef.make<ReadonlySet<EnvironmentId>>(new Set());
+  const stored = yield* SubscriptionRef.make<ReadonlyArray<StoredMachine>>([]);
   /**
-   * The stored record as now, and the removals it lists or a Forget marked on a machine, which
-   * Settings shows as under way.
+   * The stored record as now, its machines, and the removals it lists or a Forget marked on a
+   * machine, which Settings shows as under way.
    */
   const setDocument = (next: MeshMachinesDocument) =>
     Ref.set(document, next).pipe(
+      Effect.andThen(
+        SubscriptionRef.updateSome(stored, (current) =>
+          sameMachines(current, next.machines) ? Option.none() : Option.some(next.machines),
+        ),
+      ),
       Effect.andThen(
         SubscriptionRef.updateSome(forgetting, (current) => {
           const listed = new Set([
@@ -2012,6 +2037,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   });
 
+  const switchedOn = (environmentId: EnvironmentId) => (current: MeshMachinesDocument) => ({
+    ...current,
+    machines: current.machines.map((other) =>
+      other.environmentId === environmentId ? { ...other, enabled: true } : other,
+    ),
+  });
+
   const setEnabled: MeshFollower["setEnabled"] = Effect.fn("mobile.mesh.setEnabled")(
     function* (environmentId, enabled) {
       yield* requireSeeded;
@@ -2052,25 +2084,28 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           ),
         );
       }
+      const wasInstalled = yield* installed(machine);
       // On: the registry first, so a switch it refuses is never saved as on; a save that fails
-      // puts the registry back.
+      // puts the registry back. A stale entry still at the environment is switched on too, so the
+      // install that replaces it starts on; with no entry at all there is nothing to refuse.
       // Once the registry took it, the save follows in a step an interruption cannot split.
       yield* Effect.uninterruptible(
         Effect.gen(function* () {
-          yield* registry.setEnabled(environmentId, true);
-          pendingOff.delete(environmentId);
+          yield* registry
+            .setEnabled(environmentId, true)
+            .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
           if (!machine.enabled) {
-            yield* saveDocument((current) => ({
-              ...current,
-              machines: current.machines.map((other) =>
-                other.environmentId === environmentId ? { ...other, enabled: true } : other,
-              ),
-            })).pipe(
+            yield* saveDocument(switchedOn(environmentId)).pipe(
               Effect.tapError(() => registry.setEnabled(environmentId, false).pipe(Effect.ignore)),
             );
           }
+          pendingOff.delete(environmentId);
         }),
       );
+      // Installed meanwhile, and switched off as it went in by the switch-off still pending then.
+      if (!wasInstalled && (yield* installed(machine))) {
+        yield* registry.setEnabled(environmentId, true);
+      }
       yield* startLoop(machine.instanceId, machine.label, "retry");
     },
   );
@@ -2695,6 +2730,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     confirmPairing,
     start,
     pending,
+    stored,
     forgetting,
     hasMachines,
   } satisfies MeshFollower;
