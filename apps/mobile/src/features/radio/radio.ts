@@ -14,6 +14,7 @@ import { saveMobilePreferences } from "../../state/preferences";
 import { ArtistCache } from "./artists";
 import { RadioController } from "./controller";
 import type { RadioNetwork } from "./core";
+import type { RadioInstances } from "./instance";
 import { SettingsStore, type TextFile } from "./settings";
 
 /**
@@ -98,3 +99,10 @@ export function getRadio(saved: string | null): RadioController {
   for (const listener of Array.from(instanceListeners)) listener();
   return radio;
 }
+
+/** The process's radio, for Home's button and the boundaries. */
+export const processRadio: RadioInstances<RadioController> = {
+  get: getRadio,
+  peek: peekRadio,
+  subscribe: subscribeRadioInstance,
+};

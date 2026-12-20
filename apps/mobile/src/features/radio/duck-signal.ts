@@ -5,14 +5,32 @@ type DuckReason = "dictation" | "readAloud";
 type ReadAloudStatus = "idle" | "loading" | "playing" | "paused" | "error";
 const reasons = new Set<DuckReason>();
 const listeners = new Set<(ducked: boolean) => void>();
+/** What listeners were last told, and whether a check to let the radio back up is queued. */
+let announced = false;
+let releaseQueued = false;
+
+function announce(ducked: boolean): void {
+  if (ducked === announced) return;
+  announced = ducked;
+  for (const listener of Array.from(listeners)) listener(ducked);
+}
 
 function setReason(reason: DuckReason, active: boolean): void {
-  const before = reasons.size > 0;
   if (active) reasons.add(reason);
   else reasons.delete(reason);
-  const ducked = reasons.size > 0;
-  if (ducked === before) return;
-  for (const listener of Array.from(listeners)) listener(ducked);
+  // Ducking is immediate: the hold must be set before the reason's audio takes focus. Coming back
+  // waits a microtask and looks again, so a reason that ends and another (or the same) that starts in
+  // the same call stack (read aloud restarting, or dictation pausing it) never lets the radio up.
+  if (reasons.size > 0) {
+    announce(true);
+    return;
+  }
+  if (releaseQueued) return;
+  releaseQueued = true;
+  queueMicrotask(() => {
+    releaseQueued = false;
+    announce(reasons.size > 0);
+  });
 }
 
 export function setDictationRecording(value: boolean): void {
@@ -32,8 +50,9 @@ export function readAloudDucks(status: ReadAloudStatus): boolean {
   return status === "loading" || status === "playing";
 }
 
+/** Whether the radio is ducked, as its listeners were last told. */
 export function isRadioDucked(): boolean {
-  return reasons.size > 0;
+  return announced;
 }
 
 export function subscribeRadioDuck(listener: (ducked: boolean) => void): () => void {
