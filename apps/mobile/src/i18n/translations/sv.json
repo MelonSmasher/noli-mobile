@@ -5938,6 +5938,8 @@
   "78d84dfb70888176": "Miljöbegäran misslyckades.",
   "7ecfc36e54bf413d": "Meddelandet har redan startat. Din redigering finns kvar i inmatningsfältet.",
   "0bb45e49433354bd": "Meddelandet har redan startat, så redigeringen kastades.",
+  "19c00dc24df5e198": "Routningen ändrades under tiden",
+  "1e34f8cad33634cd": "Den här maskinens routningsinställningar har ändrats sedan den här enheten läste dem, så din ändring sparades inte. Kontrollera dem och ändra dem igen.",
   "719d5105db9c7521": "Routningsändringen är inte bekräftad",
   "460e61b4e53bfb0d": "Den här maskinen har inte bekräftat ändringen än. Kontrollera routningsinställningarna innan du ändrar dem igen.",
   "2766377be360c044": "Kunde inte spara inställningarna",
