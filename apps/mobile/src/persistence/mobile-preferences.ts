@@ -629,23 +629,30 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     return [next, next] as const;
   });
 
-  // Once the database holds the newest copy, the fallback goes. One that can't be removed is
-  // overwritten with that copy instead, so it can't stand in later with older preferences.
-  const retireFallback = (payload: string, updatedAt: number) =>
-    secureStorage.removeItem(PREFERENCES_FALLBACK_KEY).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("Could not remove the mobile preferences fallback.").pipe(
-          Effect.annotateLogs({ error }),
-          Effect.andThen(encode(PREFERENCES_FALLBACK_KEY, { payload, updatedAt })),
-          Effect.flatMap((fallback) => secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback)),
-          Effect.catch((cause) =>
-            Effect.logWarning("Could not overwrite the mobile preferences fallback.").pipe(
-              Effect.annotateLogs({ cause }),
-            ),
-          ),
+  const overwriteFallback = (payload: string, updatedAt: number) =>
+    encode(PREFERENCES_FALLBACK_KEY, { payload, updatedAt }).pipe(
+      Effect.flatMap((fallback) => secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback)),
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not overwrite the mobile preferences fallback.").pipe(
+          Effect.annotateLogs({ cause }),
         ),
       ),
     );
+
+  // Once the database holds the newest copy, the fallback goes. One that can't be removed is
+  // overwritten with that copy instead (unless it holds it already), so it can't stand in later
+  // with older preferences.
+  const retireFallback = (payload: string, updatedAt: number, holdsIt = false) =>
+    secureStorage
+      .removeItem(PREFERENCES_FALLBACK_KEY)
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not remove the mobile preferences fallback.").pipe(
+            Effect.annotateLogs({ error }),
+            Effect.andThen(holdsIt ? Effect.void : overwriteFallback(payload, updatedAt)),
+          ),
+        ),
+      );
 
   const saveJson = Effect.fn("MobilePreferencesStore.saveJson")(function* (
     payload: string,
@@ -714,7 +721,9 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       parsed = storedPreferences;
       yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, storedJson.value.updatedAt));
       if (fallbackJson !== null) {
-        yield* retireFallback(storedJson.value.payload, storedJson.value.updatedAt);
+        const { payload, updatedAt } = storedJson.value;
+        const holdsIt = fallback?.payload === payload && fallback.updatedAt === updatedAt;
+        yield* retireFallback(payload, updatedAt, holdsIt);
       }
     }
 

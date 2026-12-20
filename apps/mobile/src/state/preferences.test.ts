@@ -401,6 +401,15 @@ describe("mobile preferences that can't be read", () => {
     expect(due.map((timer) => timer.ms)).toEqual([1_000, 1_000, 1_000]);
   });
 
+  it("hands back the cancel of the timer it schedules", () => {
+    const cancel = () => undefined;
+    const after = readWhenNotInBackground(
+      () => "active",
+      () => cancel,
+    );
+    expect(after(1_000, () => undefined)).toBe(cancel);
+  });
+
   it("waits twice as long after each failed read, up to 15 seconds", () => {
     expect([1, 2, 3, 4, 5, 6, 20].map(readRetryDelayMs)).toEqual([
       1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000,

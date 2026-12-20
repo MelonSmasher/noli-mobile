@@ -57,10 +57,13 @@ describe("returns from the background", () => {
     native.currentState = "background";
     const onReturn = vi.fn();
     const unsubscribe = subscribeAppReturn(onReturn);
-    for (const listener of native.appState) listener("active");
-    expect(onReturn).toHaveBeenCalledTimes(1);
-    unsubscribe();
-    native.currentState = "active";
+    try {
+      for (const listener of native.appState) listener("active");
+      expect(onReturn).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+      native.currentState = "active";
+    }
   });
 });
 
