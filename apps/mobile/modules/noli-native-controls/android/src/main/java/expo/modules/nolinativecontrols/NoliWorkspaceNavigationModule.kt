@@ -244,7 +244,9 @@ class NoliWorkspaceNavigationView(
       ),
       maxLines = 1,
       softWrap = false,
-      autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = largest, stepSize = 0.5.sp),
+      autoSize = remember(smallest, largest) {
+        TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = largest, stepSize = 0.5.sp)
+      },
     )
   }
 

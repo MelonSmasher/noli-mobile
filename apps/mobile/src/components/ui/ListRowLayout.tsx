@@ -30,10 +30,15 @@ export function ListRowLayout({
 }: ListRowContentProps & { readonly accessory?: ReactNode; readonly tone?: "default" | "danger" }) {
   const { fontScale } = useWindowDimensions();
   const stackDetail = fontScale >= 1.5;
+  // A wide accessory (a menu pill) wraps under the text rather than squeezing it. A row with a
+  // trailing detail keeps one line: the detail is bounded and ellipsized, and keeps its chevron.
+  const wraps = !detail || stackDetail;
   return (
     <View
       className={cn(
-        "min-h-14 flex-row flex-wrap items-center gap-3 px-4 py-3",
+        "min-h-14 flex-row items-center gap-3 px-4 py-3",
+        // Wrapped lines sit together in the middle of the row's minimum height, as one line did.
+        wraps && "flex-wrap content-center",
         description && "min-h-18",
         disabled && "opacity-45",
       )}
@@ -51,7 +56,7 @@ export function ListRowLayout({
       ) : leading ? (
         <View className="size-6 items-center justify-center">{leading}</View>
       ) : null}
-      <View className="min-w-[50%] flex-1 gap-1">
+      <View className={cn("flex-1 gap-1", wraps ? "min-w-[50%]" : "min-w-0")}>
         <AppText
           textRole="body"
           className={tone === "danger" ? "text-danger-foreground" : "text-foreground"}
@@ -80,7 +85,11 @@ export function ListRowLayout({
           {detail}
         </AppText>
       ) : null}
-      {accessory ? <View className="ml-auto max-w-full shrink">{accessory}</View> : null}
+      {accessory && wraps ? (
+        <View className="ml-auto max-w-full shrink">{accessory}</View>
+      ) : (
+        accessory
+      )}
     </View>
   );
 }

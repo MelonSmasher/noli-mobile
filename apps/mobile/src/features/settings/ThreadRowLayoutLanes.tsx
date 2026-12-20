@@ -202,7 +202,8 @@ export function ThreadRowLayoutLanes(props: {
   })();
 
   // At large text a line's name sits above its items: beside them it would break mid-word.
-  const stacked = fontScale >= 1.3;
+  // Android's 130% step arrives as 1.2999…, a 32-bit float.
+  const stacked = fontScale >= 1.29;
   return (
     <View ref={container}>
       {LINES.map((line, lineIndex) => {

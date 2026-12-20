@@ -60,4 +60,8 @@ describe("approvalLabel", () => {
       "Docker approval",
     ]);
   });
+
+  it("names a kind it does not know as an approval rather than by its raw value", () => {
+    expect(m(approvalLabel("browser-control" as never))).toBe("Approval");
+  });
 });

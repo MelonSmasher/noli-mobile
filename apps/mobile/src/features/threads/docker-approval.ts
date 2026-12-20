@@ -43,7 +43,11 @@ const APPROVAL_LABELS = {
   docker: DOCKER_APPROVAL_LABEL,
 } satisfies Record<PendingApproval["requestKind"], string>;
 
+// A kind a newer server adds is still named as an approval, never by its raw value.
+const APPROVAL_FALLBACK = msg({ context: "thread status, waiting for approval" })`Approval`;
+
 /** What an approval asks, as desktop's approval row names it: never the raw request kind. */
-export function approvalLabel(requestKind: PendingApproval["requestKind"]): string {
-  return APPROVAL_LABELS[requestKind];
+export function approvalLabel(requestKind: PendingApproval["requestKind"]): string | Msg {
+  const labels: Readonly<Partial<Record<string, string>>> = APPROVAL_LABELS;
+  return labels[requestKind] ?? APPROVAL_FALLBACK;
 }
