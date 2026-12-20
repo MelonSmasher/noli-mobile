@@ -26,8 +26,8 @@ function EmojiGrid(props: { readonly emoji: ReadonlyArray<ComparisonEmoji> }) {
       className="flex-row flex-wrap justify-center gap-y-3"
     >
       {props.emoji.map((item, position) => (
-        // Each as wide as its name, at least a sixth of the row: whatever the text size, the app's
-        // or the system's, a name is never broken mid-word, and a row holds fewer as text grows.
+        // Each as wide as its name or glyph, at least a sixth of the row: a name breaks only once it
+        // is wider than the whole row, and a row holds fewer as text grows.
         <View
           // oxlint-disable-next-line react/no-array-index-key -- the 11 emoji are a fixed sequence, and one may repeat
           key={position}
