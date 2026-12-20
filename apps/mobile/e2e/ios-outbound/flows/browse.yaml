@@ -1,0 +1,54 @@
+# Theme and color scheme picks, Settings pages, and the new-chat flow's project search: nothing to reach.
+appId: codes.noli.mobile
+---
+# Each phase starts the app cold, and until a machine is paired the first run opens at every
+# launch: leave it for now.
+- tapOn: "Not now"
+- tapOn: "Settings"
+# Settings may reopen where it was left: Appearance is near its top, so look upwards.
+- scrollUntilVisible:
+    element: "Appearance"
+    direction: UP
+    timeout: 30000
+- tapOn: "Appearance"
+- scrollUntilVisible:
+    element: "Ocean theme"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Ocean theme"
+- tapOn: "Dark appearance"
+- tapOn: "System appearance"
+- tapOn: "Back"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "General"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "Chat"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "Thread rows"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "Navigation tabs"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "Keyboard"
+- runFlow:
+    file: browse-page.yaml
+    env:
+      PAGE: "Voice"
+# Without a machine the composer can't be reached; the new-chat flow's search is the nearest.
+- openLink: "noli://new"
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn: "Search projects"
+- inputText: "hello from the gate"
+- tapOn: "close"
+- tapOn: "Back"

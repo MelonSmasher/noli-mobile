@@ -1,0 +1,19 @@
+# First run to Tailscale's sign-in page in Safari, no sign-in.
+appId: codes.noli.mobile
+---
+- tapOn: "Get started"
+# The button appears once the control plane hands out a sign-in link.
+- extendedWaitUntil:
+    visible:
+      text: "Sign in to Tailscale"
+      below: "iPhone"
+    timeout: 60000
+- tapOn:
+    text: "Sign in to Tailscale"
+    below: "iPhone"
+# The page itself, its sign-in form: an error page has none of it. (Maestro matches a web page's
+# controls, not its paragraphs.)
+- extendedWaitUntil:
+    visible: "Sign in with Google"
+    timeout: 90000
+- assertVisible: "Enter your email..."

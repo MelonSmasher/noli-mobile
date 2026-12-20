@@ -22,8 +22,42 @@ export const RESOLVERS: ReadonlyArray<string> = ["10.0.2.3", "fec0::3"];
 export const GATEWAY = "10.0.2.2";
 // The router's other addresses: the app may send it nothing but the gateway's listed NAT-PMP.
 const ROUTER: ReadonlyArray<string> = [GATEWAY, "fec0::2", "fe80::2"];
-// The emulator's IPv6 prefix for the guest (as tshark prints it).
-const GUEST_IPV6_PREFIX = "fec0::";
+
+/** Where a capture was taken: the device's own addresses, its resolvers and its router. */
+export interface Network {
+  /** The device's own addresses, known in advance; the control pings' sources join them. */
+  readonly guests: ReadonlyArray<string>;
+  /** An IPv6 prefix whose marked senders are the device's own too, or null. */
+  readonly guestPrefix6: string | null;
+  /** The resolvers the app may ask, and only them; a marker is a lookup sent to one. */
+  readonly resolvers: ReadonlyArray<string>;
+  /** The default gateway, where the listed NAT-PMP requests may go. */
+  readonly gateway: string;
+  /** Every address of the router: the app may send it nothing else. */
+  readonly router: ReadonlyArray<string>;
+  /** Whether lookups nothing reached are the device's alone, for a person to review. */
+  readonly reviewsLookups: boolean;
+  /**
+   * Whether every answer in the capture is the device's, to name connections by. Where they're
+   * mixed with another host's, a connection that carried data must name itself, and only names
+   * the allowlist lists name the rest, so no other host's lookups show.
+   */
+  readonly trustsLookups: boolean;
+  /** The address families it routes, each of which the control's pings must prove. */
+  readonly families: ReadonlyArray<"IPv4" | "IPv6">;
+}
+
+/** The Android emulator: the guest at 10.0.2.15 and fec0::/64, its resolver and gateway. */
+export const EMULATOR: Network = {
+  guests: ["10.0.2.15"],
+  guestPrefix6: "fec0::",
+  resolvers: RESOLVERS,
+  gateway: GATEWAY,
+  router: ROUTER,
+  reviewsLookups: true,
+  trustsLookups: true,
+  families: ["IPv4", "IPv6"],
+};
 // NAT-PMP's request sizes by opcode (RFC 6886): External Address, Map UDP, Map TCP.
 const NAT_PMP_REQUEST_BYTES: Readonly<Record<number, number>> = { 0: 2, 1: 12, 2: 12 };
 const NAT_PMP_NAMES: Readonly<Record<number, string>> = {
@@ -73,6 +107,8 @@ export interface Packet {
   readonly host: string | null;
   /** A NAT-PMP request's version and opcode. */
   readonly natPmp: { readonly version: number; readonly opcode: number } | null;
+  /** Who sent it, when a reader attributes packets by process; otherwise its DSCP mark decides. */
+  readonly party?: Party | "control";
 }
 
 export type Party = "app" | "browser" | "system";
@@ -174,84 +210,80 @@ export function packetsFrom(output: string): {
   for (const line of output.split("\n")) {
     if (line === "") continue;
     const columns = line.split("\t");
-    const time = Number(columns[0]);
-    if (columns.length !== TSHARK_FIELDS.length || !Number.isFinite(time)) {
-      unreadable += 1;
-      continue;
-    }
-    const values = (name: Field) => columns[TSHARK_FIELDS.indexOf(name)]!.split(/[|,]/);
-    const field = (name: Field) => values(name)[0] ?? "";
-    const src = field("ip.src") || field("ipv6.src");
-    const dst = field("ip.dst") || field("ipv6.dst");
-    if (src === "" && dst === "") continue;
-    const dscp = Number(field("ip.dsfield.dscp") || field("ipv6.tclass.dscp") || Number.NaN);
-    const next = field("ip.proto") || field("ipv6.nxt");
-    if (src === "" || dst === "" || !Number.isInteger(dscp) || next === "") {
-      unreadable += 1;
-      continue;
-    }
-    const protocol =
-      next === "6"
-        ? "tcp"
-        : next === "17"
-          ? "udp"
-          : next === "1" || next === "58"
-            ? "icmp"
-            : "other";
-    const port = (value: string) => (value === "" ? null : Number(value));
-    const name = field("dns.qry.name").toLowerCase();
-    const response = truthy(field("dns.flags.response"));
-    const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
-    const opaqueTypes = values("tls.record.opaque_type").filter((value) => value !== "");
-    packets.push({
-      time,
-      src,
-      dst,
-      dscp,
-      protocol,
-      srcPort: port(field("tcp.srcport") || field("udp.srcport")),
-      dstPort: port(field("tcp.dstport") || field("udp.dstport")),
-      payload:
-        protocol === "tcp"
-          ? Number(field("tcp.len") || 0)
-          : protocol === "udp"
-            ? Math.max(0, Number(field("udp.length") || 8) - 8)
-            : 0,
-      syn: truthy(field("tcp.flags.syn")),
-      ack: truthy(field("tcp.flags.ack")),
-      close: truthy(field("tcp.flags.fin")) || truthy(field("tcp.flags.reset")),
-      closeRecord:
-        plainTypes.length + opaqueTypes.length === 1 &&
-        (plainTypes[0] === TLS_ALERT || opaqueTypes.length === 1),
-      query: name !== "" && !response ? name : null,
-      answer:
-        name !== "" && response
-          ? {
-              name,
-              addresses: [...values("dns.a"), ...values("dns.aaaa")].filter(
-                (value) => value !== "",
-              ),
-            }
-          : null,
-      sni: field("tls.handshake.extensions_server_name").toLowerCase() || null,
-      host: field("http.host").toLowerCase().replace(/:\d+$/, "") || null,
-      natPmp:
-        field("nat-pmp.version") === "" || field("nat-pmp.opcode") === ""
-          ? null
-          : { version: Number(field("nat-pmp.version")), opcode: Number(field("nat-pmp.opcode")) },
-    });
+    const packet = columns.length === TSHARK_FIELDS.length ? packetFrom(columns) : "unreadable";
+    if (packet === "unreadable") unreadable += 1;
+    else if (packet !== null) packets.push(packet);
   }
   return { packets, unreadable };
 }
 
-const partyOf = (dscp: number): Party | "control" =>
-  dscp === APP_DSCP
+/** One row's columns, in TSHARK_FIELDS' order and maybe more after: null if it isn't IP. */
+export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unreadable" {
+  const time = Number(columns[0]);
+  if (columns.length < TSHARK_FIELDS.length || !Number.isFinite(time)) return "unreadable";
+  const values = (name: Field) => columns[TSHARK_FIELDS.indexOf(name)]!.split(/[|,]/);
+  const field = (name: Field) => values(name)[0] ?? "";
+  const src = field("ip.src") || field("ipv6.src");
+  const dst = field("ip.dst") || field("ipv6.dst");
+  if (src === "" && dst === "") return null;
+  const dscp = Number(field("ip.dsfield.dscp") || field("ipv6.tclass.dscp") || Number.NaN);
+  const next = field("ip.proto") || field("ipv6.nxt");
+  if (src === "" || dst === "" || !Number.isInteger(dscp) || next === "") {
+    return "unreadable";
+  }
+  const protocol =
+    next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
+  const port = (value: string) => (value === "" ? null : Number(value));
+  const name = field("dns.qry.name").toLowerCase();
+  const response = truthy(field("dns.flags.response"));
+  const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
+  const opaqueTypes = values("tls.record.opaque_type").filter((value) => value !== "");
+  return {
+    time,
+    src,
+    dst,
+    dscp,
+    protocol,
+    srcPort: port(field("tcp.srcport") || field("udp.srcport")),
+    dstPort: port(field("tcp.dstport") || field("udp.dstport")),
+    payload:
+      protocol === "tcp"
+        ? Number(field("tcp.len") || 0)
+        : protocol === "udp"
+          ? Math.max(0, Number(field("udp.length") || 8) - 8)
+          : 0,
+    syn: truthy(field("tcp.flags.syn")),
+    ack: truthy(field("tcp.flags.ack")),
+    close: truthy(field("tcp.flags.fin")) || truthy(field("tcp.flags.reset")),
+    closeRecord:
+      plainTypes.length + opaqueTypes.length === 1 &&
+      (plainTypes[0] === TLS_ALERT || opaqueTypes.length === 1),
+    query: name !== "" && !response ? name : null,
+    answer:
+      name !== "" && response
+        ? {
+            name,
+            addresses: [...values("dns.a"), ...values("dns.aaaa")].filter((value) => value !== ""),
+          }
+        : null,
+    sni: field("tls.handshake.extensions_server_name").toLowerCase() || null,
+    host: field("http.host").toLowerCase().replace(/:\d+$/, "") || null,
+    natPmp:
+      field("nat-pmp.version") === "" || field("nat-pmp.opcode") === ""
+        ? null
+        : { version: Number(field("nat-pmp.version")), opcode: Number(field("nat-pmp.opcode")) },
+  };
+}
+
+const partyOf = ({ party, dscp }: Packet): Party | "control" =>
+  party ??
+  (dscp === APP_DSCP
     ? "app"
     : dscp === BROWSER_DSCP
       ? "browser"
       : dscp === CONTROL_DSCP
         ? "control"
-        : "system";
+        : "system");
 const markerName = (packet: Packet) =>
   packet.query?.startsWith(MARKER_PREFIX) && packet.query.endsWith(MARKER_SUFFIX)
     ? packet.query.slice(MARKER_PREFIX.length, -MARKER_SUFFIX.length)
@@ -278,6 +310,7 @@ interface Building {
 export function judge(
   capture: { readonly packets: ReadonlyArray<Packet>; readonly unreadable: number },
   allowlist: OutboundAllowlist,
+  network: Network = EMULATOR,
 ): Verdict {
   const failures: string[] = [];
   const { packets } = capture;
@@ -287,7 +320,7 @@ export function judge(
   // The guest is 10.0.2.15, and over IPv6 whichever addresses its control pings came from and any
   // other address on the guest's prefix that sent marked packets (a temporary address, say). Never
   // the router or the resolver, and never off the prefix, so a server can't mark its way in.
-  const guests = new Set(["10.0.2.15"]);
+  const guests = new Set(network.guests);
   for (const packet of packets) {
     if (
       packet.dscp === CONTROL_DSCP &&
@@ -298,10 +331,11 @@ export function judge(
   }
   for (const packet of packets) {
     if (
-      partyOf(packet.dscp) !== "system" &&
-      packet.src.startsWith(GUEST_IPV6_PREFIX) &&
-      !ROUTER.includes(packet.src) &&
-      !RESOLVERS.includes(packet.src)
+      partyOf(packet) !== "system" &&
+      network.guestPrefix6 !== null &&
+      packet.src.startsWith(network.guestPrefix6) &&
+      !network.router.includes(packet.src) &&
+      !network.resolvers.includes(packet.src)
     ) {
       guests.add(packet.src);
     }
@@ -311,8 +345,8 @@ export function judge(
   const isMarker = (packet: Packet) =>
     markerName(packet) !== null &&
     isGuest(packet.src) &&
-    RESOLVERS.includes(packet.dst) &&
-    partyOf(packet.dscp) !== "app";
+    network.resolvers.includes(packet.dst) &&
+    partyOf(packet) !== "app";
   const markers: Array<{ readonly name: string; readonly time: number }> = [];
   for (const packet of packets) {
     const name = markerName(packet);
@@ -337,6 +371,10 @@ export function judge(
   };
   const phaseEnd = (name: string) =>
     markers[markers.findIndex((marker) => marker.name === name) + 1]!.time;
+  // A name another host's lookups may have given: only an allowlist entry, word for word, so no
+  // name they looked up (one a wildcard would match, say) can show.
+  const listedAnywhere = (name: string) =>
+    [...allowlist.hosts, ...allowlist.browser].some((host) => host.name === name);
   const listed = (phase: string, names: ReadonlyArray<string>) =>
     allowlist.hosts.filter(
       (host) => host.phase === phase && names.some((name) => hostMatches(host.name, name)),
@@ -349,6 +387,9 @@ export function judge(
   const controls = { before: new Set<string>(), last: new Set<string>() };
   const portMappings: Array<{ readonly time: number; readonly opcode: number }> = [];
   const routerFailures = new Set<string>();
+  const local = new Set<string>();
+  // Where the app asked a resolver from: the ports its answers may come back to.
+  const askedFrom = new Set<string>();
   const lastPhase = markers.at(-2)!;
   const done: Building[] = [];
   const open = new Map<string, Building>();
@@ -366,9 +407,26 @@ export function judge(
         answers.push({ time: packet.time, name: packet.answer.name, address });
       }
     }
-    const party = partyOf(packet.dscp);
+    const party = partyOf(packet);
     // Marked from any address is the guest's own; to the guest is a reply, whatever DSCP it carries.
-    const outgoing = !isGuest(packet.dst) && (isGuest(packet.src) || party !== "system");
+    // A lookup to a resolver on the device itself (a VPN's, on a Mac) is outgoing too.
+    const toDevice =
+      isGuest(packet.dst) &&
+      !(packet.query !== null && packet.dstPort === 53 && network.resolvers.includes(packet.dst));
+    const outgoing = !toDevice && (isGuest(packet.src) || party !== "system");
+    // The app talking to the device itself (a local proxy or forwarder, say) goes where the gate
+    // can't follow, over any protocol. Only its lookups to a resolver there, and their answers, may.
+    // An answer is exempt only from a resolver's port 53, to a port the app asked it from.
+    const fromResolver =
+      packet.answer !== null &&
+      packet.srcPort === 53 &&
+      network.resolvers.includes(packet.src) &&
+      askedFrom.has(`${packet.src} ${packet.dstPort}`);
+    if (party === "app" && toDevice && isGuest(packet.src) && !fromResolver) {
+      local.add(
+        `${phaseAt(packet.time) ?? "outside every phase"}: the app sent ${packet.protocol}${packet.dstPort === null ? "" : `/${packet.dstPort}`} to the device itself (${packet.dst}), where the gate can't follow its traffic`,
+      );
+    }
     if (outgoing && party === "control") {
       const family =
         packet.dst === CONTROL_IPV4 ? "IPv4" : packet.dst === CONTROL_IPV6 ? "IPv6" : null;
@@ -378,10 +436,12 @@ export function judge(
       continue;
     }
     if (isMarker(packet)) continue;
-    if (outgoing && packet.query !== null) {
+    // The app's lookups are DNS only on port 53: a DNS-shaped packet elsewhere is judged as traffic.
+    if (outgoing && packet.query !== null && (party !== "app" || packet.dstPort === 53)) {
       if (party === "app") {
         appLookups.push({ time: packet.time, name: packet.query });
-        if (!RESOLVERS.includes(packet.dst)) {
+        askedFrom.add(`${packet.dst} ${packet.srcPort}`);
+        if (!network.resolvers.includes(packet.dst)) {
           failures.push(
             `${phaseAt(packet.time) ?? "outside every phase"}: the app asked ${packet.dst}, not the device's resolver, for ${packet.query}`,
           );
@@ -406,7 +466,7 @@ export function judge(
       if (
         party === "app" &&
         packet.protocol === "udp" &&
-        packet.dst === GATEWAY &&
+        packet.dst === network.gateway &&
         natPmp !== null &&
         natPmp.version === 0 &&
         packet.payload === NAT_PMP_REQUEST_BYTES[natPmp.opcode] &&
@@ -420,7 +480,7 @@ export function judge(
         portMappings.push({ time: packet.time, opcode: natPmp.opcode });
         continue;
       }
-      if (party === "app" && ROUTER.includes(packet.dst)) {
+      if (party === "app" && network.router.includes(packet.dst)) {
         routerFailures.add(
           `${phase ?? "outside every phase"}: the app sent ${packet.protocol}/${packet.dstPort} to the local router (${packet.dst}); only the listed NAT-PMP requests may go there`,
         );
@@ -511,15 +571,18 @@ export function judge(
               answer.time <= flow.opened &&
               answer.time >= flow.opened - ANSWER_SECONDS,
           )
-          .map((answer) => answer.name),
+          .map((answer) => answer.name)
+          .filter((name) => network.trustsLookups || listedAnywhere(name)),
       ),
     ].sort();
+    if (!network.trustsLookups && flow.bytesOut > 0) return { ...base, names: [], namedBy: "none" };
     return looked.length > 0
       ? { ...base, names: looked, namedBy: "lookup" }
       : { ...base, names: [], namedBy: "none" };
   });
 
   for (const failure of routerFailures) failures.push(failure);
+  for (const failure of local) failures.push(failure);
   // One small TLS record the app sends where the connection may no longer carry data, next to a
   // FIN or RST, is its goodbye (a close_notify), not a request. Cleartext is never a goodbye.
   const goodbye = (flow: Flow, phase: string) =>
@@ -615,7 +678,7 @@ export function judge(
       failures.push(`${phase}: the app looked up ${lookup.name}, not listed for ${phase}`);
     }
   }
-  for (const family of ["IPv4", "IPv6"]) {
+  for (const family of network.families) {
     if (!controls.before.has(family) || !controls.last.has(family)) {
       failures.push(
         `the control's ${family} marks are missing from the capture's start or end, so the app's marks may not have reached it`,
@@ -625,13 +688,15 @@ export function judge(
 
   const reviewedNames = new Set(allowlist.reviewed.map((lookup) => lookup.name));
   const unreachedIn = (inside: (time: number) => boolean, reached: ReadonlySet<string>) =>
-    [
-      ...new Set(
-        lookups
-          .filter((lookup) => inside(lookup.time) && !reached.has(lookup.name))
-          .map((lookup) => lookup.name),
-      ),
-    ].sort();
+    !network.reviewsLookups
+      ? []
+      : [
+          ...new Set(
+            lookups
+              .filter((lookup) => inside(lookup.time) && !reached.has(lookup.name))
+              .map((lookup) => lookup.name),
+          ),
+        ].sort();
   const phases = markers.slice(0, -1).map((marker, index): PhaseReport => {
     const until = markers[index + 1]!.time;
     const inside = (time: number) => time >= marker.time && time < until;
@@ -682,6 +747,35 @@ export function judge(
     if (phase.appTraffic && received < Math.max(1, phase.minAppBytesIn)) {
       failures.push(
         `${phase.phase}: the app received ${received} bytes, under the ${phase.minAppBytesIn} that show the phase did its work`,
+      );
+    }
+    // A low floor isn't met by a SYN alone: in the phase, the app sent its host something, then got
+    // bytes back.
+    const answered = (flow: Flow) => {
+      const sent = flow.pieces.find(
+        (piece) => piece.out > 0 && phaseAt(piece.time) === phase.phase,
+      );
+      return (
+        sent !== undefined &&
+        flow.pieces.some(
+          (piece) => piece.in > 0 && piece.time > sent.time && phaseAt(piece.time) === phase.phase,
+        )
+      );
+    };
+    const exchange = phase.exchange;
+    if (
+      exchange !== undefined &&
+      !flows.some(
+        (flow) =>
+          flow.party === "app" &&
+          flow.protocol === "tcp" &&
+          (flow.dstPort === 80 || flow.dstPort === 443) &&
+          flow.names.some((name) => hostMatches(exchange, name)) &&
+          answered(flow),
+      )
+    ) {
+      failures.push(
+        `${phase.phase}: the app completed no exchange with ${exchange}: no connection to it over tcp/80 or tcp/443 got bytes back`,
       );
     }
     for (const host of allowlist.browser.filter((entry) => entry.phase === phase.phase)) {

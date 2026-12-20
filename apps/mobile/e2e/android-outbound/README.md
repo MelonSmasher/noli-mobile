@@ -13,7 +13,7 @@ The privacy promise's proof on Android (PORT-PLAN.md §10.1 and §10.2): a scrip
 | `browse`   | Theme and color scheme picks, six Settings pages, the new-chat flow's project search.                                                               | Nothing.                                                                                                                                             |
 | `mesh`     | Noli Mesh turned back on from Settings, idle for a minute, then the app stopped.                                                                    | `controlplane.tailscale.com` over TCP, and the same port mapping requests.                                                                           |
 
-`scripts/lib/outbound-allowlist.ts` pins this policy: the phases, their minimum length, what the app must receive in each, and the only hosts, all over TCP. The JSON can document and tighten it, but not weaken it. The static gate (`pnpm check:outbound`) checks the allowlist against it on every pull request.
+`scripts/lib/outbound-allowlist.ts` pins this policy: the phases, their minimum length, what the app must receive in each, and the only hosts, all over TCP. The iOS gate ([`../ios-outbound`](../ios-outbound/README.md)) judges the same list; only its minimums differ, pinned per platform. On both, `firstrun` and `mesh` also need a completed exchange with `controlplane.tailscale.com`: a connection over tcp/80 or tcp/443 that got bytes back. The JSON can document and tighten it, but not weaken it. The static gate (`pnpm check:outbound`) checks the allowlist against it on every pull request.
 
 The radio and Open VSX host lists live in `scripts/lib/outbound-hosts.ts`. The allowlist lists only the radio hosts the app contacts; the homepages and artist profiles it links to open in the browser on a tap.
 
@@ -83,7 +83,7 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - The app opens a connection, in any phase, to a host not listed for that phase, or over a transport not listed for that host. Any UDP fails today, bar the port mapping requests above.
 - The app opens a connection nothing names, such as STUN or DERP to a bare address. Or its connection's address also answered for a host that isn't listed.
 - A connection keeps carrying data into a phase that doesn't list it.
-- The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's.
+- The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's. Its lookups count as DNS only on port 53: a DNS-shaped packet on any other port is judged as traffic.
 - The app reaches out outside every phase.
 - A phase ends too soon, or the app doesn't receive enough in it, from hosts listed for it, to have done its work.
 - The browser never loads the sign-in page: the session waits for its address with Chrome's "Connection is secure", and the capture must show at least 64 KB from it in the phase, far more than a handshake or an error page. Or the browser opens a connection in any other phase, which means something sent it there.

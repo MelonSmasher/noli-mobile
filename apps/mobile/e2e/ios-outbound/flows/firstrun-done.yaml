@@ -1,0 +1,7 @@
+# Out of the first run, to the main screen.
+appId: codes.noli.mobile
+---
+- launchApp:
+    stopApp: false
+- tapOn: "Back to Welcome"
+- tapOn: "Not now"
