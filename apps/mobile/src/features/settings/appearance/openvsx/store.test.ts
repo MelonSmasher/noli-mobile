@@ -9,6 +9,7 @@ import {
 import {
   installProblem,
   installThemePatch,
+  modeForPickedVariant,
   removeThemePatch,
   sanitizeThemePreferences,
 } from "./selection";
@@ -253,6 +254,25 @@ describe("saved theme preferences", () => {
     const tooLong = `${themes}${" ".repeat(MAX_THEMES_BYTES)}`;
     expect(sanitizeThemePreferences({ themes: tooLong, darkThemeId: DRACULA_ID })).toEqual({});
     expect(sanitizeThemePreferences({ themes: 42 as never, themeId: "nope" as never })).toEqual({});
+  });
+});
+
+describe("picking an installed variant", () => {
+  it("switches to the variant's appearance when another is shown", () => {
+    expect(modeForPickedVariant("system", "dark", "light")).toBe("light");
+    expect(modeForPickedVariant("dark", "dark", "light")).toBe("light");
+    expect(modeForPickedVariant("light", "light", "dark")).toBe("dark");
+  });
+
+  it("keeps the mode when the variant's appearance is already shown", () => {
+    expect(modeForPickedVariant("system", "light", "light")).toBeNull();
+    expect(modeForPickedVariant("dark", "dark", "dark")).toBeNull();
+  });
+
+  it("keeps Day and night's schedule: a light variant picked at night shows at sunrise", () => {
+    expect(modeForPickedVariant("day-night", "dark", "light")).toBeNull();
+    expect(modeForPickedVariant("day-night", "light", "dark")).toBeNull();
+    expect(modeForPickedVariant("day-night", "light", "light")).toBeNull();
   });
 });
 
