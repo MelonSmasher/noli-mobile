@@ -1,7 +1,7 @@
 import { makeMutable } from "react-native-reanimated";
 
 import { BrandClockController } from "./clockController";
-import { stepBrandClock } from "./motion";
+import { ghostBobFrame, stepBrandClock } from "./motion";
 
 /**
  * The one brand clock (the phone's form of "no per-frame script"): a single Reanimated frame
@@ -13,6 +13,7 @@ export const brandClock = {
   spinner: makeMutable(0),
   runningSpinner: makeMutable(0),
   held: makeMutable(1),
+  ghost: makeMutable(ghostBobFrame(0)),
 };
 
 /** Advances the brand clock by one frame. */

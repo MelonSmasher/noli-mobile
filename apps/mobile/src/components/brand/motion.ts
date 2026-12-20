@@ -50,12 +50,19 @@ export function ghostBobOffset(timeMs: number): number {
   return (GHOST_BOB_TRAVEL_PERCENT / 100) * Math.cos(2 * Math.PI * phase);
 }
 
+/** The ghost's offset stepped to hundredths of its height: a step under a point, ~11 a second. */
+export function ghostBobFrame(timeMs: number): number {
+  "worklet";
+  return Math.round(ghostBobOffset(timeMs) * 100) / 100;
+}
+
 /** The clock's time and the frames it publishes: Reanimated mutables on the phone. */
 export interface BrandClockFrames {
   readonly time: { value: number };
   readonly spinner: { value: number };
   readonly runningSpinner: { value: number };
   readonly held: { value: number };
+  readonly ghost: { value: number };
 }
 
 /** The longest step one frame may advance the clock, so a stall does not skip motion. */
@@ -72,6 +79,8 @@ export function stepBrandClock(clock: BrandClockFrames, dtMs: number) {
   if (clock.runningSpinner.value !== running) clock.runningSpinner.value = running;
   const held = heldOpacity(now);
   if (clock.held.value !== held) clock.held.value = held;
+  const ghost = ghostBobFrame(now);
+  if (clock.ghost.value !== ghost) clock.ghost.value = ghost;
 }
 
 /** Each trail dot's opacity in a spinner frame, by braille dot number (unlisted dots are dark). */

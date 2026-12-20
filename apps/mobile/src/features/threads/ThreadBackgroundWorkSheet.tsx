@@ -31,6 +31,7 @@ import { useAppForeground } from "../../lib/appState";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { threadHasDocker, watchesThreadDocker } from "./thread-docker";
 import { ThreadDockerSection } from "./ThreadDockerSection";
+import { backgroundWorkSymbol } from "./background-work-symbol";
 import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
 
 const KIND_LABELS = {
@@ -170,7 +171,7 @@ function BackgroundWorkRow(props: {
   const row = (
     <View className="flex-row items-center gap-3 border-b border-border py-3.5">
       <SymbolView
-        name={item.kind === "subagent" ? "ghost" : item.kind === "monitor" ? "clock" : "terminal"}
+        name={backgroundWorkSymbol(item.kind)}
         size={15}
         tintColorClassName="accent-foreground-muted"
         type="monochrome"

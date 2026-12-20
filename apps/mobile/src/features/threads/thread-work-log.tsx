@@ -1303,7 +1303,16 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
-  const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+  const item = row.projectedItem.item;
+  // A sub-agent's or delegated task's notice shows the ghost, as on web.
+  const subagentNotice =
+    item.type === "notification" &&
+    (item.source.kind === "subagent" || item.source.kind === "delegated_task");
+  const icon = reasoning
+    ? "brain"
+    : subagentNotice
+      ? "ghost"
+      : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
     <Animated.View
