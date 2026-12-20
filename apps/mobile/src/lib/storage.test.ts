@@ -199,7 +199,8 @@ describe("mobile connection storage", () => {
     await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 23 });
   });
 
-  const resetToDefaults = { reset: true, preferences: { firstRunCompleted: true } };
+  const defaults = { firstRunCompleted: true, language: "system" };
+  const resetToDefaults = { reset: true, preferences: defaults };
 
   it("resets preferences it can't read to the defaults, and saves again after", async () => {
     mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
@@ -210,9 +211,9 @@ describe("mobile connection storage", () => {
     await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
     // Both copies replaced: the database's row, and the fallback that kept every read failing.
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
-    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual(defaults);
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
-      firstRunCompleted: true,
+      ...defaults,
       baseFontSize: 19,
     });
   });
@@ -224,13 +225,13 @@ describe("mobile connection storage", () => {
 
     await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
     await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
-      firstRunCompleted: true,
+      ...defaults,
       baseFontSize: 19,
     });
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 19 });
+    await expect(loadPreferences()).resolves.toEqual({ ...defaults, baseFontSize: 19 });
 
     mocks.setDatabaseFailures(false, false);
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 19 });
+    await expect(loadPreferences()).resolves.toEqual({ ...defaults, baseFontSize: 19 });
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
   });
 
@@ -242,11 +243,11 @@ describe("mobile connection storage", () => {
     await expect(loadPreferences()).rejects.toBeDefined();
 
     await expect(resetPreferences()).resolves.toEqual(resetToDefaults);
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    await expect(loadPreferences()).resolves.toEqual(defaults);
 
     mocks.setDatabaseFailures(false, false);
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
-    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
+    await expect(loadPreferences()).resolves.toEqual(defaults);
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual(defaults);
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
   });
 

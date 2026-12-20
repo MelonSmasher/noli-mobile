@@ -1,3 +1,4 @@
+import { SYSTEM_LANGUAGE } from "@noli/client-runtime/locales";
 import { AsyncResult } from "effect/reactivity";
 
 import gtConfig from "../../gt.config.json";
@@ -13,5 +14,5 @@ export function languageSettingOf(
   preferences: AsyncResult.AsyncResult<{ readonly language?: string }, unknown>,
 ): string {
   if (AsyncResult.isSuccess(preferences)) return preferences.value.language ?? DEFAULT_LOCALE;
-  return AsyncResult.isFailure(preferences) ? "system" : DEFAULT_LOCALE;
+  return AsyncResult.isFailure(preferences) ? SYSTEM_LANGUAGE : DEFAULT_LOCALE;
 }

@@ -71,11 +71,14 @@ export function createMobilePreferencesState(
     registry: AtomRegistry.AtomRegistry,
   ) {
     const store = yield* MobilePreferences.MobilePreferencesStore;
-    const preferences = yield* store.reset;
-    registry.set(optimisticPatchAtom, { values: {}, versions: {} });
-    registry.set(confirmedPreferencesAtom, {});
+    const outcome = yield* store.reset;
+    // A copy kept because it reads again keeps any change saved or in flight since.
+    if (outcome.reset) {
+      registry.set(optimisticPatchAtom, { values: {}, versions: {} });
+      registry.set(confirmedPreferencesAtom, {});
+    }
     registry.refresh(storedPreferencesAtom);
-    return preferences;
+    return outcome;
   });
   const resetPreferences = createRuntimeCommand(runtime, {
     label: "mobile:preferences:reset",

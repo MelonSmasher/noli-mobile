@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { SYSTEM_LANGUAGE } from "@noli/client-runtime/locales";
 import { SavedViewIdentity } from "@noli/client-runtime/saved-views";
 import { readSearchQueryHistory } from "@noli/client-runtime/search-query-history";
 import {
@@ -767,8 +768,9 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
         ),
   );
 
-  // The first run stays completed: a reset comes from an install already in use.
-  const resetPreferences: Preferences = { firstRunCompleted: true };
+  // The first run stays completed, so Welcome doesn't reopen (an empty Home still leads to
+  // pairing), and the language follows the device, as it did while the copy couldn't be read.
+  const resetPreferences: Preferences = { firstRunCompleted: true, language: SYSTEM_LANGUAGE };
   const reset = lock
     .withPermits(1)(
       Effect.gen(function* () {
