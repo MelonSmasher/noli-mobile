@@ -24,6 +24,7 @@ export const routesAccounts = (provider: Pick<ServerProvider, "instanceId" | "dr
 export function pickerProviders<P extends PickerProvider>(
   providers: ReadonlyArray<P>,
   selectedInstanceIds: ReadonlyArray<ProviderInstanceId>,
+  isUsable: (provider: P) => boolean = () => true,
 ): P[] {
   return providers.flatMap((provider) => {
     if (isAccount(provider)) {
@@ -38,7 +39,15 @@ export function pickerProviders<P extends PickerProvider>(
     );
     if (accounts.length === 0) return [provider];
     const pinned = accounts.filter((account) => selectedInstanceIds.includes(account.instanceId));
-    if (pinned.length > 0 && !selectedInstanceIds.includes(provider.instanceId)) return pinned;
+    // A picked account takes the harness's place while it can run; one turned off or signed out
+    // keeps the harness offered beside it, so the thread can leave it.
+    if (
+      pinned.length > 0 &&
+      !selectedInstanceIds.includes(provider.instanceId) &&
+      pinned.some(isUsable)
+    ) {
+      return pinned;
+    }
     const displayName = resolveProviderInstanceDisplayName({
       instanceId: provider.instanceId,
       driver: provider.driver,

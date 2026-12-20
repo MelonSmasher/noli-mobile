@@ -14,6 +14,7 @@ import type {
   ServerConfig as NoliServerConfig,
 } from "@noli/contracts";
 import {
+  accountIdOfInstance,
   isAutoModelSelection,
   isManagedDriverAllowed,
   isProviderDriverKind,
@@ -499,11 +500,17 @@ function computeModelOptions(
         ? agentId.trim() || undefined
         : undefined;
   };
-  const badgeEntries = (config?.providers ?? []).map((provider) => ({
+  const badgeEntryOf = (provider: NoliServerConfig["providers"][number]) => ({
     driverKind: provider.driver,
     enabled: provider.enabled,
     acpRegistryAgentId: registryAgentId(provider.instanceId),
-  }));
+  });
+  const badgeEntries = (config?.providers ?? []).map(badgeEntryOf);
+  // As the desktop's `pickerShowsInstanceBadge`: a harness's accounts don't make its own entry
+  // need a badge, as only a picked account shows beside it.
+  const nonAccountBadgeEntries = (config?.providers ?? [])
+    .filter((provider) => accountIdOfInstance(provider.instanceId) === undefined)
+    .map(badgeEntryOf);
   const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
     const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
     const instance = config?.settings?.providerInstances[instanceId];
@@ -526,7 +533,7 @@ function computeModelOptions(
           acpRegistryAgentId: registryAgentId(instanceId),
           enabled: snapshot?.enabled ?? instance?.enabled ?? false,
         },
-        badgeEntries,
+        accountIdOfInstance(instanceId) === undefined ? nonAccountBadgeEntries : badgeEntries,
       ),
     };
   };
@@ -535,6 +542,7 @@ function computeModelOptions(
   const offered = pickerProviders(
     config?.providers ?? [],
     fallbackModelSelection ? [fallbackModelSelection.instanceId] : [],
+    isOffered,
   );
   for (const provider of offered) {
     if (!isOffered(provider)) continue;

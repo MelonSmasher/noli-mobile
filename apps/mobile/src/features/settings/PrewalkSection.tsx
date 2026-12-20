@@ -6,6 +6,7 @@ import {
   PREWALK_PLANNER_DRIVERS,
   type EnvironmentId,
   type ModelSelection,
+  type ProviderInstanceId,
   type RoutingPolicy,
 } from "@noli/contracts";
 import { pickModelSelection } from "@noli/shared/model";
@@ -17,7 +18,12 @@ import { View } from "react-native";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Menu } from "../../components/ui/Menu";
-import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
+import {
+  buildAccountChoice,
+  buildModelOptions,
+  groupByProvider,
+  selectionOnAccount,
+} from "../../lib/modelOptions";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useRoutingPolicyWriter } from "../../state/routing-policy-writes";
 import { useEnvironmentScope } from "../../state/session";
@@ -181,6 +187,8 @@ export function SettingsPrewalkModelRouteScreen({
       ),
     [config, selection, side],
   );
+  // A side on a routed harness picks Automatic or one account, as a thread's sheet does.
+  const accountChoice = buildAccountChoice(config, selection, undefined, null);
   return (
     <ThreadSettingsPickerScreen
       environmentId={environmentId}
@@ -206,6 +214,19 @@ export function SettingsPrewalkModelRouteScreen({
       runtimeMode={DEFAULT_RUNTIME_MODE}
       onUpdateRuntimeMode={() => undefined}
       modelOnly
+      {...(accountChoice
+        ? {
+            accountChoice: {
+              choice: accountChoice,
+              onPick: (instanceId: ProviderInstanceId) => {
+                if (policy === null || selection === null) return;
+                const next = selectionOnAccount(config, selection, instanceId);
+                if (next === null) return;
+                write({ ...policy, prewalk: withPrewalkSide(policy.prewalk, side, next) });
+              },
+            },
+          }
+        : {})}
       onClose={() => navigation.goBack()}
     />
   );

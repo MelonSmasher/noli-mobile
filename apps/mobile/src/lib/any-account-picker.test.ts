@@ -52,6 +52,15 @@ describe("pickerProviders", () => {
     ]);
   });
 
+  it("keeps the harness offered beside a picked account that can't run, so the thread can leave it", () => {
+    const usable = (entry: ServerProvider) => entry.instanceId !== work;
+    expect(pickerProviders(providers, [work], usable).map((entry) => entry.instanceId)).toEqual([
+      anyClaude,
+      work,
+      ProviderInstanceId.make("codex"),
+    ]);
+  });
+
   it("keeps a harness's accounts where the server routes none", () => {
     const unrouted = providers.filter((entry) => entry.instanceId !== anyClaude);
     expect(pickerProviders(unrouted, []).map((entry) => entry.instanceId)).toEqual([

@@ -241,12 +241,12 @@ type NewTaskFlowContextValue = {
     readonly picked: boolean;
     readonly pick: () => void;
   };
-  /** Plan first for the draft's first message, where its machine can plan; null otherwise. */
   /** Automatic or one account, on a harness routed across accounts; null otherwise. */
   readonly accountChoice: {
     readonly choice: AccountChoice;
     readonly onPick: (instanceId: ProviderInstanceId) => void;
   } | null;
+  /** Plan first for the draft's first message, where its machine can plan; null otherwise. */
   readonly planFirst: {
     readonly armed: boolean;
     readonly allowedOn: (instanceId: ProviderInstanceId) => boolean;

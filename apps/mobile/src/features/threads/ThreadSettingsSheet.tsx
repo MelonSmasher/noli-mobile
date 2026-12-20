@@ -1193,6 +1193,10 @@ function ThreadSettingsOptionsItem(props: {
     context: "account choice where the schedule picks an account for each turn",
   })`Automatic`;
   const accountLabel = gt({ context: "which account of a provider runs the thread" })`Account`;
+  const currentAccountLabel =
+    accountChoice?.choice.accounts.find(
+      (account) => account.instanceId === accountChoice.choice.current,
+    )?.label ?? automaticLabel;
 
   return (
     <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
@@ -1259,7 +1263,7 @@ function ThreadSettingsOptionsItem(props: {
                 <Menu
                   accessible
                   accessibilityRole="button"
-                  accessibilityLabel={accountLabel}
+                  accessibilityLabel={`${accountLabel}, ${currentAccountLabel}`}
                   title={accountLabel}
                   actions={[
                     {
@@ -1291,16 +1295,15 @@ function ThreadSettingsOptionsItem(props: {
                     ].find((instanceId) => instanceId === nativeEvent.event);
                     if (picked !== undefined && picked !== accountChoice.choice.current) {
                       accountChoice.onPick(picked);
+                      // The picked entry replaces the filtered one, as the desktop's tab follows it.
+                      if (session.providerFilter !== null) session.setProviderFilter(picked);
                     }
                   }}
                 >
                   <DisclosureRow
                     label={accountLabel}
-                    value={
-                      accountChoice.choice.accounts.find(
-                        (account) => account.instanceId === accountChoice.choice.current,
-                      )?.label ?? automaticLabel
-                    }
+                    value={currentAccountLabel}
+                    isLast={session.modelOnly && session.planFirst === null}
                     onPress={() => undefined}
                   />
                 </Menu>
