@@ -110,6 +110,7 @@ jobs:
           test -n "$ndk" && test -n "$tools"
           .github/scripts/sdk-install.sh "ndk;$ndk" "build-tools;$tools"
           echo "APKSIGNER=$ANDROID_HOME/build-tools/$tools/apksigner" >> "$GITHUB_ENV"
+          echo "AAPT2=$ANDROID_HOME/build-tools/$tools/aapt2" >> "$GITHUB_ENV"
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: ${{ runner.temp }}/mesh-core-cache
@@ -193,6 +194,18 @@ jobs:
         run: |
           shopt -s nullglob
           node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts --abis arm64-v8a,x86_64 dist/*.apk dist/*.aab
+      # Android 15+ may run 16 KB pages; Play refuses an update whose libraries can't load there.
+      - name: 16 KB pages
+        run: |
+          shopt -s nullglob
+          node apps/mobile/scripts/check-16k.mts dist/*.apk dist/*.aab
+      # What the build resolved and merged: no ML Kit, Firebase or Play services dependency, and
+      # only the allowed permissions (section 10.2).
+      - name: Native dependencies and permissions
+        run: |
+          "$AAPT2" dump xmltree --file AndroidManifest.xml dist/noli-"$APP_VARIANT"-*.apk > "$RUNNER_TEMP/manifest.txt"
+          (cd apps/mobile/android && ./gradlew --no-daemon --quiet :app:dependencies --configuration releaseRuntimeClasspath) > "$RUNNER_TEMP/dependencies.txt"
+          node apps/mobile/scripts/check-native-dependencies.mts android "$RUNNER_TEMP/manifest.txt" "$RUNNER_TEMP/dependencies.txt"
       - name: Checksums
         working-directory: dist
         run: |
@@ -207,3 +220,167 @@ jobs:
           path: dist/
           retention-days: 30
           if-no-files-found: error
+
+  # Two clean prebuilds of each platform write the same native project.
+  prebuild-reproducible:
+    name: Reproducible prebuild
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.full == true ||
+      (github.event_name == 'pull_request' && github.base_ref == 'master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APP_VARIANT: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Android
+        run: node apps/mobile/scripts/check-prebuild-reproducible.mts android
+      - name: iOS
+        run: node apps/mobile/scripts/check-prebuild-reproducible.mts ios
+
+  # The unit and react projects: the suites run at promotion, not per pull request.
+  vitest:
+    name: Vitest
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.full == true ||
+      (github.event_name == 'pull_request' && github.base_ref == 'master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit and react projects
+        working-directory: apps/mobile
+        run: ../../node_modules/.bin/vp test run
+
+  # The production app for the simulator, Release and signed ad hoc: no team or credential. It
+  # checks what a store build ships that Linux can't: the share extension, one Go runtime, no dev
+  # launcher Bonjour service, and no denied pod.
+  build-ios-simulator:
+    name: iOS simulator release build
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.full == true ||
+      (github.event_name == 'pull_request' && github.base_ref == 'master')
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      APP_VARIANT: production
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - name: Xcode, simulator runtime and CocoaPods
+        run: .github/scripts/macos-setup.sh
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('apps/mobile/modules/noli-mesh/mesh-core.lock.json') }}
+      - name: Fetch Mesh Core
+        run: node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+      - name: Prebuild
+        working-directory: apps/mobile
+        run: ./node_modules/.bin/expo prebuild --clean --platform ios
+      - name: Denied pods
+        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock apps/mobile/ios/*.xcodeproj/project.pbxproj apps/mobile/ios/Pods/Pods.xcodeproj/project.pbxproj
+      # Signed ad hoc ("Sign to Run Locally", no team): the simulator gives an unsigned app no
+      # Keychain access, and the Mesh node would refuse to open.
+      - name: Build
+        working-directory: apps/mobile
+        run: |
+          mkdir -p logs
+          # The full log stays on the runner; a failure prints its tail.
+          xcodebuild build \
+            -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGN_IDENTITY=- ARCHS=arm64 \
+            > logs/build.log 2>&1 \
+            || { tail -n 200 logs/build.log; exit 1; }
+          tail -n 5 logs/build.log
+      # SwiftPM's resolved graph, which a Podfile.lock never lists: a package one of the project's
+      # packages pulls in. There are none today, so no Package.resolved passes.
+      - name: Resolved Swift packages
+        run: |
+          # find, not globstar: macOS's /bin/bash is 3.2.
+          resolved=()
+          while IFS= read -r -d '' file; do resolved+=("$file"); done < <(find apps/mobile/ios apps/mobile/build/ios/SourcePackages -name Package.resolved -print0 2>/dev/null)
+          if [ "${#resolved[@]}" -eq 0 ]; then echo "No Swift packages resolved."; exit 0; fi
+          node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock "${resolved[@]}"
+      - name: The share extension, one Go runtime, and no Bonjour service
+        run: |
+          app=apps/mobile/build/ios/Build/Products/Release-iphonesimulator/Noli.app
+          id="$(plutil -extract CFBundleIdentifier raw "$app/PlugIns/expo-sharing-extension.appex/Info.plist")"
+          test "$id" = codes.noli.mobile.expo-sharing-extension || { echo "share extension: $id"; exit 1; }
+          if plutil -extract NSBonjourServices raw "$app/Info.plist" > /dev/null 2>&1; then
+            echo "the store app declares NSBonjourServices:"
+            plutil -extract NSBonjourServices json -o - "$app/Info.plist"
+            exit 1
+          fi
+          node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts "$app"
+      # For the manual gates below: a simulator app to install, with its checksum.
+      - name: Package
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent apps/mobile/build/ios/Build/Products/Release-iphonesimulator/Noli.app dist/noli-production-simulator.app.zip
+          (cd dist && shasum -a 256 noli-production-simulator.app.zip > noli-production-simulator.app.zip.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ios-simulator
+          path: |
+            dist/
+            apps/mobile/logs/
+          retention-days: 30
+          if-no-files-found: warn
+
+  # Gates that need a device, a simulator session, a paired machine or signing credentials, and
+  # stay manual until they are automated (section 10.5): listed on every promotion run.
+  manual-gates:
+    name: Manual promotion gates
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.full == true ||
+      (github.event_name == 'pull_request' && github.base_ref == 'master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: List them
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## Manual promotion gates
+
+          Not automated yet: check each by hand before promoting (PORT-PLAN.md, section 10.5).
+
+          - [ ] **Maestro flows** on the Android emulator (KVM) and the iOS Simulator (the `ios-simulator` artifact), including `mesh-needs-login` rewritten for 0.2's first run.
+          - [ ] **XCUITest**: the Mesh UI test (`NoliMeshUITests.swift`) on an iOS Simulator.
+          - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
+          - [ ] **Dynamic outbound gate** (section 10.2): a scripted session captured on the emulator (`-tcpdump`) and the iOS Simulator (pf or `nettop`, as root on the Mac), compared with `.noli-port/outbound-allowed.json`.
+          - [ ] **Signed iOS archive** with the share extension, on the paid team (the App Store Connect key).
+          - [ ] **Native module tests**: the Mesh module's Kotlin and Swift tests (`apps/mobile/modules/noli-mesh/scripts/ios-tests.sh` on a simulator), and the vault's and radio's hosted unit tests.
+          - [ ] **Built identity** (`check-identity --built`) over a Metro export and the prebuilt projects.
+          EOF

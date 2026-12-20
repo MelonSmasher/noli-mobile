@@ -781,8 +781,8 @@ So both wait behind one gate, which runs in order:
   - This is a mobile port of `noli:.noli-prototype/checks/gate.mjs`'s `removal` gate.
 - **Native dependencies (at promotion, and once in M1a).** They need native resolution, so they are not checked per PR:
   - the resolved Gradle dependency tree must not contain `com.google.mlkit`, `com.google.firebase`, `com.google.android.gms` or `com.google.android.datatransport`;
-  - `Podfile.lock` must not contain Firebase, GoogleUtilities or App Check pods.
-  - the merged release manifest must not name `com.google.mlkit` or `com.google.firebase`. In M1a its one Play services entry is expo-image-picker's disabled photo-picker backport marker (`com.google.android.gms.metadata.ModuleDependencies`), which asks Play services for the system photo picker on Android 10 and below.
+  - `Podfile.lock` must not contain Firebase, GoogleUtilities, GoogleDataTransport, App Measurement, ML Kit or App Check pods, and no Xcode project may name a Swift package from those families;
+  - the merged release manifest must not name `com.google.mlkit`, `com.google.firebase` or `com.google.android.datatransport`, nor offer or bind a VPN service, and its permissions must be on the allowlist in `check-native-dependencies.mts`. In M1a its one Play services entry is expo-image-picker's disabled photo-picker backport marker (`com.google.android.gms.metadata.ModuleDependencies`), which asks Play services for the system photo picker on Android 10 and below.
 - **Dynamic (at each promotion, starting in M1a):**
   - Capture a scripted session on the Android emulator (`-tcpdump`) and on the iOS Simulator on the Mac (pf or `nettop`). The script opens Chats, a thread, PRs and Issues, sends an attachment, uses the share sheet and walks Settings.
   - Compare the capture with `.noli-port/outbound-allowed.json`, which uses the schema of `noli:.noli-prototype/checks/outbound-allowed.json`. Allowed:
@@ -841,6 +841,24 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - Vitest, Maestro, XCUITest, and from M1b the upgrade test;
     - the native dependency gate and the dynamic outbound gate;
     - a signed iOS archive with the share extension, using the existing team and identifiers.
+  - **Where they run** (M4 groundwork, 2026-12-19). `ci.yml` runs these for a PR into `master`, a manual run and a release, never for a PR into `staging`:
+    - the Android release builds of the three variants, each with its signer, one Go runtime, 16 KB pages (`check-16k.mts`), and the native dependency gate with a permission allowlist (`check-native-dependencies.mts`);
+    - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
+    - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);
+    - Vitest (the `unit` and `react` projects).
+  - **Manual until automated.** Each promotion run lists these in its summary (`manual-gates`):
+    - **Maestro:** flows for 0.2's first run (`mesh-needs-login` rewritten), the Android emulator (KVM, as 0.1.x's hosted smoke used) and an iOS Simulator. The simulator app is the `ios-simulator` artifact. The flows aren't written yet.
+    - **XCUITest:** the Mesh UI test target (`NoliMeshUITests.swift` and a `withIosUiTests` port) and an iOS Simulator. The target isn't ported yet.
+    - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
+    - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
+    - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
+    - **Native module tests:**
+      - the Mesh module's Swift tests, run by `modules/noli-mesh/scripts/ios-tests.sh`, which needs a simulator and XcodeGen;
+      - its Kotlin tests;
+      - the vault's and radio's hosted unit tests.
+
+      The Kotlin tests aren't reachable as unit-test tasks in the app's Gradle build yet.
+    - **Built identity** (`check-identity --built`): a Metro export (`apps/mobile/dist`) next to the prebuilt projects.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;

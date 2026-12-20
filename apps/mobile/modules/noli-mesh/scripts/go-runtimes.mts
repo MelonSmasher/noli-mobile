@@ -105,7 +105,7 @@ export function assessIosApp(executable: string, counts: ReadonlyArray<BinaryCou
 
 // Read here rather than with `unzip`, so entry names are matched exactly and binary data never
 // passes through a text pipe. APKs stay well below 4 GiB, so ZIP64 is refused.
-interface ZipEntry {
+export interface ZipEntry {
   readonly name: string;
   readonly method: number;
   readonly crc: number;
@@ -173,13 +173,17 @@ function centralDirectory(fd: number, file: string): ZipEntry[] {
   return entries;
 }
 
-function readEntry(fd: number, file: string, entry: ZipEntry): Buffer {
+/** Where an entry's stored or compressed bytes start, after its local header and padding. */
+function dataOffset(fd: number, file: string, entry: ZipEntry): number {
   const header = readAt(fd, entry.localHeaderOffset, 30);
   if (header.readUInt32LE(0) !== LOCAL_SIGNATURE) {
     throw new Error(`${file}: corrupt local header for ${entry.name}`);
   }
-  const start = entry.localHeaderOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
-  const raw = readAt(fd, start, entry.compressedSize);
+  return entry.localHeaderOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
+}
+
+function readEntry(fd: number, file: string, entry: ZipEntry): Buffer {
+  const raw = readAt(fd, dataOffset(fd, file, entry), entry.compressedSize);
   let data: Buffer;
   if (entry.method === 0) data = raw;
   else if (entry.method === 8) data = NodeZlib.inflateRawSync(raw);
@@ -190,21 +194,43 @@ function readEntry(fd: number, file: string, entry: ZipEntry): Buffer {
   return data;
 }
 
+/** An APK or App Bundle, read entry by entry; the 16 KB page check shares it. */
+export interface ZipFile {
+  readonly entries: ReadonlyArray<ZipEntry>;
+  dataOffset(entry: ZipEntry): number;
+  read(entry: ZipEntry): Buffer;
+  close(): void;
+}
+
+export function openZip(file: string): ZipFile {
+  const fd = NodeFS.openSync(file, "r");
+  try {
+    const entries = centralDirectory(fd, file).filter((entry) => !entry.name.endsWith("/"));
+    return {
+      entries,
+      dataOffset: (entry) => dataOffset(fd, file, entry),
+      read: (entry) => readEntry(fd, file, entry),
+      close: () => NodeFS.closeSync(fd),
+    };
+  } catch (error) {
+    NodeFS.closeSync(fd);
+    throw error;
+  }
+}
+
 /**
  * Every file of an APK, with its Go runtimes: a Go binary under another name or in assets counts
  * as much as a library.
  */
 export function countApk(apk: string): BinaryCount[] {
-  const fd = NodeFS.openSync(apk, "r");
+  const zip = openZip(apk);
   try {
-    return centralDirectory(fd, apk)
-      .filter((entry) => !entry.name.endsWith("/"))
-      .map((entry) => ({
-        name: entry.name,
-        goRuntimes: countGoRuntimes(readEntry(fd, apk, entry)),
-      }));
+    return zip.entries.map((entry) => ({
+      name: entry.name,
+      goRuntimes: countGoRuntimes(zip.read(entry)),
+    }));
   } finally {
-    NodeFS.closeSync(fd);
+    zip.close();
   }
 }
 
