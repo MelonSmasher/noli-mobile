@@ -17,6 +17,7 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { confirmResetIdentity, confirmStateResetAcknowledged } from "./confirmations";
 import { type MeshCommands, settled } from "./hooks";
 import { stateResetCopy } from "./stage";
+import { THIS_DEVICE_SYMBOL } from "../../lib/thisDeviceSymbol";
 
 /**
  * Mesh Core replaced this phone's identity. Until the user acknowledges it, the machines paired
@@ -77,7 +78,7 @@ export function IdentitySection(props: {
     >
       {status?.instance_id ? (
         <ListRowLayout
-          icon="iphone"
+          icon={THIS_DEVICE_SYMBOL}
           label={gt`This device's ID`}
           description={status.instance_id}
         />
