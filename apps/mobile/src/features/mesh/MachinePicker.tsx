@@ -73,14 +73,16 @@ export function MachinePicker(props: {
             icon="desktopcomputer"
             label={machine.name}
             description={
-              machine.replaces === null
+              machine.matches === null
                 ? undefined
-                : gt`Same name or tailnet device as the paired ${{ machine: machine.replaces }}, with a new key. Pair it only if Noli was reset or reinstalled there.`
+                : machine.matchOnline
+                  ? gt`Same name or tailnet device as the paired ${{ machine: machine.matches }}, which answers too, so this is another machine.`
+                  : gt`Same name or tailnet device as the paired ${{ machine: machine.matches }}, with a new key. Pair it only if Noli was reset or reinstalled there.`
             }
             accessory={
               <Button
                 size="compact"
-                tone={machine.replaces === null ? "primary" : "secondary"}
+                tone={machine.matches === null || machine.matchOnline ? "primary" : "secondary"}
                 label={gt`Pair`}
                 accessibilityLabel={gt`Pair with ${{ machine: machine.name }}`}
                 disabled={commands.busy !== null}

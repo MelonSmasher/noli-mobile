@@ -7420,6 +7420,11 @@
   "40c22a888a8d427a": "Noli-datorer i ditt tailnet",
   "61c217ec482bf580": "Inga datorer hittades. En dator visas här bara medan Noli körs på den och Noli Mesh är på i Inställningar › Miljöer › Noli Mesh. Kontrollera också att ditt tailnet låter den här enheten nå den.",
   "88584769f9d71043": "Varje dator godkänner den här enheten i sin egen Noli-app. Att parkoppla en ger ingenting på de andra.",
+  "4ffbce4531323ff5": [
+    "Samma namn eller tailnet-enhet som den parkopplade datorn ",
+    ["machine"],
+    ", som också svarar, så det här är en annan dator."
+  ],
   "b4b61e98c362ee99": [
     "Samma namn eller tailnet-enhet som den parkopplade datorn ",
     ["machine"],
@@ -7438,20 +7443,24 @@
   ],
   "e17cd3ba698ee307": "Använd den äldre postens data",
   "0dc6bc1ddbb98c3a": ["Anslut till ", ["machine"]],
+  "75e14d341dcf4c88": "Ofärdiga borttagningar",
   "b109d886a5f7bffd": "Återställda datorer",
+  "ac47e36da18d37a2": "En borttagning du bekräftade är inte klar än. Tryck på den för att försöka igen.",
   "fafa03cfb7f1e4ab": "Den här enheten behåller det den cachade från en dators tidigare miljö tills du släpper det.",
-  "37e6f16500490065": [["machine"], " återställdes"],
-  "b85cdece97ff7a05": "Radera det den här enheten behöll från tidigare",
   "0933921f56d8faee": [
     ["machine"],
     " tog tillbaka den miljön under tiden, så ingenting raderades."
   ],
   "d3cdac60ca9e579f": "Den miljön ändrades under tiden, så ingenting raderades.",
+  "ad6e430ad308e6f3": ["Det den här enheten sparade från ", ["machine"], " är borttaget."],
   "28901dae7243fe26": [
     "Det den här enheten behöll från innan ",
     ["machine"],
     " återställdes raderas."
   ],
+  "61e75b555840008b": ["Tar fortfarande bort det den här enheten sparade från ", ["machine"]],
+  "37e6f16500490065": [["machine"], " återställdes"],
+  "b85cdece97ff7a05": "Radera det den här enheten behöll från tidigare",
   "3b565e6005a3950f": "Parkopplade datorer",
   "2f2559ee9cfe992f": "Inga datorer är parkopplade med den här enheten än.",
   "c05f968f830feac9": "Varje dator godkände den här enheten i sin egen Noli-app. Glöm en för att sluta lita på den här.",
@@ -13013,5 +13022,7 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "e338b141f19842b4": "Noli kan inte läsa sina inställningar",
+  "f8436270d9dbef9f": "Dina inställningar finns kvar, men Noli kan inte läsa dem just nu, så appen visar standardvärden och sparar inte ändringar av inställningarna. Stäng Noli och öppna det igen."
 }

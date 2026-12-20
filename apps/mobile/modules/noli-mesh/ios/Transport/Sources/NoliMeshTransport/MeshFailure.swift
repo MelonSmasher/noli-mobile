@@ -57,7 +57,7 @@ public struct MeshFailure: Error, Equatable, CustomStringConvertible {
     )
     public static let denied = MeshFailure(
         code: "denied",
-        message: "This machine no longer accepts this phone."
+        message: "This machine no longer accepts this device."
     )
     public static let bindFailed = MeshFailure(
         code: "bind_failed",

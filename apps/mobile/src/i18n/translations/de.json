@@ -7520,6 +7520,11 @@
   "40c22a888a8d427a": "Noli-Rechner in deinem Tailnet",
   "61c217ec482bf580": "Keine Rechner gefunden. Ein Rechner erscheint hier nur, solange Noli auf ihm läuft und Noli Mesh unter Einstellungen › Umgebungen › Noli Mesh eingeschaltet ist. Prüfe auch, ob dein Tailnet diesem Gerät erlaubt, ihn zu erreichen.",
   "88584769f9d71043": "Jeder Rechner genehmigt dieses Gerät in seiner eigenen Noli-App. Das Koppeln eines Rechners gewährt auf den anderen nichts.",
+  "4ffbce4531323ff5": [
+    "Gleicher Name oder gleiches Tailnet-Gerät wie der gekoppelte Rechner ",
+    ["machine"],
+    ", der ebenfalls antwortet. Dies ist also ein anderer Rechner."
+  ],
   "b4b61e98c362ee99": [
     "Gleicher Name oder gleiches Tailnet-Gerät wie der gekoppelte Rechner ",
     ["machine"],
@@ -7538,20 +7543,24 @@
   ],
   "e17cd3ba698ee307": "Daten des älteren Eintrags verwenden",
   "0dc6bc1ddbb98c3a": ["Mit ", ["machine"], " verbinden"],
+  "75e14d341dcf4c88": "Unvollständige Löschvorgänge",
   "b109d886a5f7bffd": "Zurückgesetzte Rechner",
+  "ac47e36da18d37a2": "Ein Löschvorgang, den du bestätigt hast, ist noch nicht abgeschlossen. Tippe darauf, um es erneut zu versuchen.",
   "fafa03cfb7f1e4ab": "Dieses Gerät behält, was es aus der früheren Umgebung eines Rechners zwischengespeichert hat, bis du es freigibst.",
-  "37e6f16500490065": [["machine"], " wurde zurückgesetzt"],
-  "b85cdece97ff7a05": "Löschen, was dieses Gerät von früher behalten hat",
   "0933921f56d8faee": [
     ["machine"],
     " hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht."
   ],
   "d3cdac60ca9e579f": "Diese Umgebung hat sich inzwischen geändert, daher wurde nichts gelöscht.",
+  "ad6e430ad308e6f3": ["Was dieses Gerät von ", ["machine"], " behalten hat, ist gelöscht."],
   "28901dae7243fe26": [
     "Was dieses Gerät von vor dem Zurücksetzen von ",
     ["machine"],
     " behalten hat, wird gelöscht."
   ],
+  "61e75b555840008b": ["Wird noch gelöscht: was dieses Gerät von ", ["machine"], " behalten hat"],
+  "37e6f16500490065": [["machine"], " wurde zurückgesetzt"],
+  "b85cdece97ff7a05": "Löschen, was dieses Gerät von früher behalten hat",
   "3b565e6005a3950f": "Gekoppelte Rechner",
   "2f2559ee9cfe992f": "Mit diesem Gerät ist noch kein Rechner gekoppelt.",
   "c05f968f830feac9": "Jeder Rechner hat dieses Gerät in seiner eigenen Noli-App genehmigt. Vergiss einen, um ihm hier nicht mehr zu vertrauen.",
@@ -13129,5 +13138,7 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "e338b141f19842b4": "Noli kann seine Einstellungen nicht lesen",
+  "f8436270d9dbef9f": "Deine Einstellungen bleiben erhalten, aber Noli kann sie gerade nicht lesen. Es zeigt daher die Standardwerte und speichert keine Änderungen an den Einstellungen. Schließe Noli und öffne es erneut."
 }

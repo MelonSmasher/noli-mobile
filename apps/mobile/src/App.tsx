@@ -23,6 +23,7 @@ import {
   type NavigationState,
 } from "@react-navigation/native";
 import { pipe } from "effect/Function";
+import { AsyncResult } from "effect/reactivity";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
@@ -47,6 +48,7 @@ import { RootStack } from "./Stack";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { appAtomRegistry } from "./state/atom-registry";
+import { mobilePreferencesAtom } from "./state/preferences";
 import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-drafts";
 import { environmentThreadShells, foregroundReturnsAtom, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
@@ -227,7 +229,9 @@ function SplashScreenCoordinator({
 }: {
   readonly welcomePending?: boolean;
 }) {
-  const { isReady } = useAppearancePreferences();
+  // The first read ending is enough: a failed read launches on the defaults, with saves refused,
+  // rather than holding the splash screen for as long as the preferences stay unreadable.
+  const preferencesRead = !AsyncResult.isInitial(useAtomValue(mobilePreferencesAtom));
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
   const [waitEnded, setWaitEnded] = useState(false);
@@ -242,7 +246,7 @@ function SplashScreenCoordinator({
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- hides the native splash screen once preferences have loaded and the cached rows are laid out
   useEffect(() => {
     const canHide = splashCanHide({
-      preferencesReady: isReady,
+      preferencesReady: preferencesRead,
       shellCachesRead,
       // Home holds the splash in a layout effect of the commit that gives it rows. That can be
       // this commit, after this render read the store.
@@ -253,7 +257,7 @@ function SplashScreenCoordinator({
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded, welcomePending]);
+  }, [preferencesRead, shellCachesRead, homeRowsPending, waitEnded, welcomePending]);
 
   return null;
 }

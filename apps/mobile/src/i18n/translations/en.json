@@ -7351,6 +7351,11 @@
   "40c22a888a8d427a": "Noli machines on your tailnet",
   "61c217ec482bf580": "None found. A machine shows here only while Noli runs on it, with Noli Mesh on in its Settings › Environments › Noli Mesh. Check too that your tailnet lets this device reach it.",
   "88584769f9d71043": "Each machine approves this device in its own Noli app. Pairing one grants nothing on the others.",
+  "4ffbce4531323ff5": [
+    "Same name or tailnet device as the paired ",
+    ["machine"],
+    ", which answers too, so this is another machine."
+  ],
   "b4b61e98c362ee99": [
     "Same name or tailnet device as the paired ",
     ["machine"],
@@ -7369,16 +7374,20 @@
   ],
   "e17cd3ba698ee307": "Use the older record's data",
   "0dc6bc1ddbb98c3a": ["Connect to ", ["machine"]],
+  "75e14d341dcf4c88": "Unfinished deletions",
   "b109d886a5f7bffd": "Reset machines",
+  "ac47e36da18d37a2": "A deletion you confirmed has not finished yet. Tap it to try again.",
   "fafa03cfb7f1e4ab": "This device keeps what it cached from a machine's earlier environment until you let it go.",
-  "37e6f16500490065": [["machine"], " was reset"],
-  "b85cdece97ff7a05": "Delete what this device kept from before",
   "0933921f56d8faee": [
     ["machine"],
     " took that environment back meanwhile, so nothing was deleted."
   ],
   "d3cdac60ca9e579f": "That environment changed meanwhile, so nothing was deleted.",
+  "ad6e430ad308e6f3": ["What this device kept from ", ["machine"], " is deleted."],
   "28901dae7243fe26": ["What this device kept from before ", ["machine"], " was reset is deleted."],
+  "61e75b555840008b": ["Still deleting what this device kept from ", ["machine"]],
+  "37e6f16500490065": [["machine"], " was reset"],
+  "b85cdece97ff7a05": "Delete what this device kept from before",
   "3b565e6005a3950f": "Paired machines",
   "2f2559ee9cfe992f": "No machines are paired with this device yet.",
   "c05f968f830feac9": "Each machine approved this device in its own Noli app. Forget one to stop trusting it here.",
@@ -12945,5 +12954,7 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "e338b141f19842b4": "Noli can’t read its settings",
+  "f8436270d9dbef9f": "Your settings are kept, but Noli can’t read them right now, so it shows its defaults and won’t save changes to settings. Close Noli and open it again."
 }

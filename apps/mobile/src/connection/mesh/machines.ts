@@ -242,6 +242,22 @@ export const pendingMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(pendingMachinesResultAtom), () => EMPTY_PENDING),
 ).pipe(Atom.withLabel("mesh-pending-machines"));
 
+const NOT_FORGETTING: ReadonlySet<EnvironmentId> = new Set();
+
+const forgettingEnvironmentsResultAtom = connectionAtomRuntime.atom(
+  Stream.unwrap(
+    MeshFollowerService.pipe(
+      Effect.map((follower) => SubscriptionRef.changes(follower.forgetting)),
+    ),
+  ),
+  { initialValue: NOT_FORGETTING },
+);
+
+/** Environments whose removal (a Forget, Reset or acknowledgement) has not finished yet. */
+export const forgettingEnvironmentsAtom = Atom.make((get) =>
+  AsyncResult.getOrElse(get(forgettingEnvironmentsResultAtom), () => NOT_FORGETTING),
+).pipe(Atom.withLabel("mesh-forgetting-environments"));
+
 /**
  * `MeshFollower.hasMachines` for the first-run frame's launch gate, read once while mounted: it
  * does not follow later pairings or Forgets. A failure means unknown, never "none".

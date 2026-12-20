@@ -7479,6 +7479,11 @@
   "40c22a888a8d427a": "Máquinas Noli en tu tailnet",
   "61c217ec482bf580": "No se encontró ninguna máquina. Una máquina solo aparece aquí mientras Noli se ejecuta en ella, con Noli Mesh activado en Ajustes › Entornos › Noli Mesh. Comprueba también que tu tailnet permita que este dispositivo llegue a ella.",
   "88584769f9d71043": "Cada máquina aprueba este dispositivo en su propia app de Noli. Emparejar una no concede nada en las demás.",
+  "4ffbce4531323ff5": [
+    "Mismo nombre o dispositivo de la tailnet que la máquina emparejada ",
+    ["machine"],
+    ", que también responde, así que esta es otra máquina."
+  ],
   "b4b61e98c362ee99": [
     "Mismo nombre o dispositivo de la tailnet que la máquina emparejada ",
     ["machine"],
@@ -7498,21 +7503,25 @@
   ],
   "e17cd3ba698ee307": "Usar los datos del registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar con ", ["machine"]],
+  "75e14d341dcf4c88": "Borrados sin terminar",
   "b109d886a5f7bffd": "Máquinas restablecidas",
+  "ac47e36da18d37a2": "Un borrado que confirmaste aún no ha terminado. Tócalo para intentarlo de nuevo.",
   "fafa03cfb7f1e4ab": "Este dispositivo conserva lo que guardó en caché del entorno anterior de una máquina hasta que lo sueltes.",
-  "37e6f16500490065": ["Se restableció ", ["machine"]],
-  "b85cdece97ff7a05": "Eliminar lo que este dispositivo conservaba de antes",
   "0933921f56d8faee": [
     "Entretanto ",
     ["machine"],
     " recuperó ese entorno, así que no se eliminó nada."
   ],
   "d3cdac60ca9e579f": "Entretanto ese entorno cambió, así que no se eliminó nada.",
+  "ad6e430ad308e6f3": ["Lo que este dispositivo guardó de ", ["machine"], " se ha borrado."],
   "28901dae7243fe26": [
     "Se elimina lo que este dispositivo conservaba de antes de que se restableciera ",
     ["machine"],
     "."
   ],
+  "61e75b555840008b": ["Aún se está borrando lo que este dispositivo guardó de ", ["machine"]],
+  "37e6f16500490065": ["Se restableció ", ["machine"]],
+  "b85cdece97ff7a05": "Eliminar lo que este dispositivo conservaba de antes",
   "3b565e6005a3950f": "Máquinas emparejadas",
   "2f2559ee9cfe992f": "Todavía no hay máquinas emparejadas con este dispositivo.",
   "c05f968f830feac9": "Cada máquina aprobó este dispositivo en su propia app de Noli. Olvida una para dejar de confiar en ella aquí.",
@@ -13119,5 +13128,7 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "e338b141f19842b4": "Noli no puede leer sus ajustes",
+  "f8436270d9dbef9f": "Tus ajustes se conservan, pero Noli no puede leerlos ahora, así que muestra los valores predeterminados y no guardará cambios en los ajustes. Cierra Noli y vuelve a abrirlo."
 }

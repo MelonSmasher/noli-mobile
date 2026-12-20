@@ -239,6 +239,19 @@ export class MobilePreferencesSaveError extends Schema.TaggedError<MobilePrefere
 
 const isMobilePreferencesSaveError = Schema.is(MobilePreferencesSaveError);
 
+/**
+ * The database or the fallback could not be read, so the newest stored copy is unknown: never read
+ * as empty or as the older copy, which a later save would write over the stored preferences with.
+ */
+export class MobilePreferencesUnreadable extends Schema.TaggedError<MobilePreferencesUnreadable>()(
+  "MobilePreferencesUnreadable",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Mobile preferences are stored but cannot be read now.";
+  }
+}
+
 interface PreferencesFallback {
   readonly payload: string;
   readonly updatedAt: number;
@@ -643,18 +656,20 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     }
 
     const fallbackResult = yield* Effect.result(secureStorage.getItem(PREFERENCES_FALLBACK_KEY));
-    let fallbackJson: string | null = null;
-    if (fallbackResult._tag === "Success") {
-      fallbackJson = fallbackResult.success;
-    } else if (Option.isNone(storedJson)) {
-      return yield* fallbackResult.failure;
-    } else {
-      yield* Effect.logWarning("Could not inspect the mobile preferences fallback.").pipe(
-        Effect.annotateLogs({ error: fallbackResult.failure }),
-      );
+    // A fallback that can't be inspected may be newer than the database's copy, and the next
+    // database save would remove it unread.
+    if (fallbackResult._tag === "Failure") {
+      return yield* new MobilePreferencesUnreadable({ cause: fallbackResult.failure });
     }
+    const fallbackJson = fallbackResult.success;
 
     const fallback = parseFallback(fallbackJson);
+    // Unreadable, not absent: with no database read and no fallback, a load must fail. Empty
+    // preferences here would be saved over the stored ones by the next change. (The legacy key
+    // below is older than the database's copy, so it can't stand in for it either.)
+    if (databaseResult._tag === "Failure" && fallback === null) {
+      return yield* new MobilePreferencesUnreadable({ cause: databaseResult.failure });
+    }
     const storedPreferences = Option.isSome(storedJson)
       ? parsePayload(storedJson.value.payload)
       : null;

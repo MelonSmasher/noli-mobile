@@ -54,7 +54,7 @@ class MeshFailure(
       "The linked Mesh Core has no forwarded dial."
     )
 
-    fun denied() = MeshFailure("denied", "This machine no longer accepts this phone.")
+    fun denied() = MeshFailure("denied", "This machine no longer accepts this device.")
 
     fun bindFailed() = MeshFailure(
       "bind_failed",
