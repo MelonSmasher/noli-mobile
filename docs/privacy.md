@@ -46,25 +46,25 @@ These requests carry no cookies or credentials, and nothing about your threads o
 
 **Themes** (Settings › Appearance). Searching for or installing a VS Code theme contacts [Open VSX](https://open-vsx.org) (`open-vsx.org`, and `openvsx.eclipsecontent.org` for the download) with your search and the theme you choose.
 
-**Dictation** (Settings › Voice).
+**Dictation** (Settings › Voice). You choose where dictation runs:
 
-- On iOS 26 or later, speech is recognized on the phone. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple.
-- On earlier iOS versions and on Android, the phone has no recognizer of its own. Dictation stays off until you choose a paired machine, and the app asks before it sends microphone audio there. Your recordings then go to that machine over Noli Mesh, and the machine transcribes them as it is set up to, which may include a speech service configured on it.
-- The app never sends audio to a speech service directly. Signing a machine in to OpenRouter from the phone opens OpenRouter's sign-in in your browser, and the key it makes is kept on the machine.
-- The microphone is used only while you dictate.
+- **On the phone,** on iOS 26 or later. The first time you dictate in a language, the phone downloads Apple's speech model for it from Apple.
+- **On a paired machine.** The app asks before it sends microphone audio there. Your recordings go to that machine over Noli Mesh, and the machine transcribes them as it is set up to, which may include a speech service configured on it.
+
+On earlier iOS versions and on Android, the phone has no recognizer of its own, so dictation stays off until you choose a machine. The app never sends audio to a speech service directly. Signing a machine in to OpenRouter from the phone opens OpenRouter's sign-in in your browser, and the key it makes is kept on the machine. The microphone is used only while you dictate.
 
 **Read aloud** (Settings › Voice › Advanced). It uses a voice installed on the phone, or a paired machine's read aloud, which may use a voice service configured on that machine. On Android, the app uses only voices that work offline.
 
 **Links and web content.**
 
-- Links open in your browser only when you tap them. On iOS, a long press on a link shows a preview, which loads the page.
+- A link opens in your browser only when you choose to open it.
 - Images in agents' replies are loaded only from your paired machines. An image from anywhere else shows as its link, because loading it would tell that host you read the reply.
 - Pull requests and issues show initials, not avatars from the forge.
 - Web pages, file previews and MCP apps that an agent or a machine shows you load what their content asks for, as they do in the desktop app.
 
 ## On your phone
 
-- The phone's identity key is kept in the iOS Keychain or the Android Keystore.
+- The phone's identity key is protected by the iOS Keychain or the Android Keystore.
 - Cached threads, drafts and attachments stay in the app's private storage, and the cache database is encrypted. Theme, radio and voice settings are stored locally.
 - The app's data is excluded from iCloud and Android cloud backups, and from Android's device-to-device transfer.
 - Items you share to Noli from other apps wait on the phone until Noli opens them as a draft.
