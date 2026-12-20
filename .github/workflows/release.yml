@@ -208,7 +208,7 @@ jobs:
         run: |
           # find, not globstar: macOS's /bin/bash is 3.2.
           resolved=()
-          while IFS= read -r file; do resolved+=("$file"); done < <(find apps/mobile/ios -name Package.resolved 2>/dev/null)
+          while IFS= read -r -d '' file; do resolved+=("$file"); done < <(find apps/mobile/ios -name Package.resolved -print0 2>/dev/null)
           if [ "${#resolved[@]}" -eq 0 ]; then echo "No Swift packages resolved."; exit 0; fi
           node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock "${resolved[@]}"
       - name: The archive holds the share extension and one Go runtime
