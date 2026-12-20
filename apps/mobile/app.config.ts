@@ -248,7 +248,7 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
-    // A store build declares no Bonjour service; before expo-dev-client, so it runs after.
+    // Store variants declare no Bonjour service; before expo-dev-client, so it runs after.
     ...(APP_VARIANT === "development" ? [] : ["./plugins/withoutDevLauncherBonjour.cjs"]),
     "expo-asset",
     [

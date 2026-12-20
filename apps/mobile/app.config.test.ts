@@ -145,6 +145,7 @@ it("blocks the Android permissions only libraries ask for", async () => {
 
 it("drops the dev launcher's Bonjour service from store builds only", async () => {
   const plugin = "./plugins/withoutDevLauncherBonjour.cjs";
+  expect((await loadConfig(undefined)).plugins?.[0]).toBe(plugin);
   expect((await loadConfig("production")).plugins).toContain(plugin);
   expect((await loadConfig("preview")).plugins).toContain(plugin);
   expect((await loadConfig("development")).plugins).not.toContain(plugin);
