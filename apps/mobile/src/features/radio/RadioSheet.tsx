@@ -78,7 +78,7 @@ function NowPlaying(props: { readonly snapshot: RadioSnapshot; readonly visible:
               artistUrl ? (
                 <Pressable
                   accessibilityRole="link"
-                  accessibilityLabel={gt`${credit.artist}, open artist page`}
+                  accessibilityLabel={gt`${{ artist: credit.artist }}, open artist page`}
                   onPress={() => openExternal(artistUrl)}
                   className="active:opacity-60"
                 >
@@ -136,7 +136,7 @@ function Transport(props: { readonly snapshot: RadioSnapshot; readonly radio: Ra
       />
       <IconButton
         icon={favorite ? "star.fill" : "star"}
-        accessibilityLabel={gt`Favourite station: ${station.name}`}
+        accessibilityLabel={gt`Favourite station: ${{ station: station.name }}`}
         selected={favorite}
         onPress={() => radio.favorite(station)}
       />
@@ -171,7 +171,7 @@ function StationRow(props: {
       </View>
       <IconButton
         icon={favorite ? "star.fill" : "star"}
-        accessibilityLabel={gt`Favourite station: ${station.name}`}
+        accessibilityLabel={gt`Favourite station: ${{ station: station.name }}`}
         selected={favorite}
         onPress={() => radio.favorite(station)}
       />
