@@ -98,13 +98,15 @@ class NoliMeshRuntime internal constructor(
         instanceId: String,
         forwarded: Boolean
       ): MeshStream {
-        val current = requireHandle()
+        val (current, generation) = node()
         val fd =
           meshFailure {
-            if (forwarded) {
-              NoliMeshNative.dialForwarded(current, instanceId.utf8())
-            } else {
-              NoliMeshNative.dial(current, instanceId.utf8())
+            forgettingLost(current, generation) {
+              if (forwarded) {
+                NoliMeshNative.dialForwarded(current, instanceId.utf8())
+              } else {
+                NoliMeshNative.dial(current, instanceId.utf8())
+              }
             }
           }
         return FdMeshStream(fd)
@@ -114,13 +116,15 @@ class NoliMeshRuntime internal constructor(
         instanceId: String,
         timeoutMs: Int
       ) {
-        val current = requireHandle()
+        val (current, generation) = node()
         meshFailure {
-          NoliMeshNative.waitReady(
-            current,
-            instanceId.utf8(),
-            timeoutMs.coerceIn(0, MAX_WAIT_MS)
-          )
+          forgettingLost(current, generation) {
+            NoliMeshNative.waitReady(
+              current,
+              instanceId.utf8(),
+              timeoutMs.coerceIn(0, MAX_WAIT_MS)
+            )
+          }
         }
       }
 
@@ -343,8 +347,11 @@ class NoliMeshRuntime internal constructor(
       val submitted =
         submit {
           deliver(reply) {
+            // A command that finds the handle lost forgets it at once, as the status thread would
+            // when it catches up: the next start opens a fresh node rather than answer on this one.
+            val (atStart, generation) = synchronized(lock) { handle to opens }
             try {
-              body()
+              if (atStart == 0L) body() else forgettingLost(atStart, generation, body)
             } finally {
               after()
             }
@@ -603,9 +610,13 @@ class NoliMeshRuntime internal constructor(
     // Android: the network must be reported before anything enables.
     reportNetwork(reporter.currentReport())
     reporter.start()
-    startStatusThread(opened)
-    val current = NoliMeshNative.statusWait(opened, 0L, NoliMeshNative.WAIT_FOREVER)
-    publish(current)
+    val generation = synchronized(lock) { opens }
+    startStatusThread(opened, generation)
+    val current =
+      forgettingLost(opened, generation) {
+        NoliMeshNative.statusWait(opened, 0L, NoliMeshNative.WAIT_FOREVER)
+      }
+    publish(current, opened, generation)
     // Cold start: a node the user left enabled is enabled again.
     if (isEnabled(current.json)) {
       meshCall("cold-start enable") { NoliMeshNative.enable(opened) }
@@ -693,16 +704,16 @@ class NoliMeshRuntime internal constructor(
 
   // --- Status thread ---------------------------------------------------
 
-  private fun startStatusThread(opened: Long) {
+  private fun startStatusThread(opened: Long, generation: Int) {
     val thread =
-      Thread({ followStatus(opened) }, "noli-mesh-status").apply {
+      Thread({ followStatus(opened, generation) }, "noli-mesh-status").apply {
         isDaemon = true
         start()
       }
     synchronized(lock) { statusThread = thread }
   }
 
-  private fun followStatus(opened: Long) {
+  private fun followStatus(opened: Long, generation: Int) {
     var seq = 0L
     while (true) {
       val snapshot =
@@ -710,7 +721,7 @@ class NoliMeshRuntime internal constructor(
           NoliMeshNative.statusWait(opened, seq, NoliMeshNative.WAIT_FOREVER)
         } catch (error: NoliMeshException) {
           if (error.status == NoliMeshException.HANDLE) {
-            lost(opened)
+            lost(opened, generation)
             return
           }
           Log.w(TAG, "status wait: ${error.code}")
@@ -722,7 +733,7 @@ class NoliMeshRuntime internal constructor(
           continue
         }
       seq = snapshot.seq
-      publish(snapshot)
+      publish(snapshot, opened, generation)
     }
   }
 
@@ -730,10 +741,11 @@ class NoliMeshRuntime internal constructor(
    * Mesh Core no longer knows [opened] (it lost the handle): it is forgotten, so the next start
    * opens a fresh node, and every wait on its status ends with `handle` rather than never.
    */
-  private fun lost(opened: Long) {
+  private fun lost(opened: Long, generation: Int) {
     val ended =
       synchronized(lock) {
-        if (handle != opened) return
+        // The open it came from, by generation too: a handle value Mesh Core gave again is not it.
+        if (handle != opened || opens != generation) return
         handle = 0L
         latest = null
         waiters.toList().also { waiters.clear() }
@@ -741,11 +753,16 @@ class NoliMeshRuntime internal constructor(
     ended.forEach { it.reply.reject("handle", "the Mesh node's handle was lost") }
   }
 
-  /** Keeps only the newest snapshot and resolves every waiter it satisfies. */
-  private fun publish(snapshot: NativeStatus) {
+  /**
+   * Keeps only the newest snapshot of the node that is open now, and resolves every waiter it
+   * satisfies. One from another open (a node lost or replaced since) is dropped: it would restore
+   * a dead node's status, or write an old node's into a new one's.
+   */
+  private fun publish(snapshot: NativeStatus, from: Long, generation: Int) {
     val seq = snapshot.seq.toULong()
     val satisfied =
       synchronized(lock) {
+        if (handle != from || opens != generation) return
         val current = latest
         if (current != null && current.seq.toULong() >= seq) return
         latest = snapshot
@@ -784,6 +801,27 @@ class NoliMeshRuntime internal constructor(
 
   private fun requireHandle(): Long =
     synchronized(lock) { handle }.takeIf { it != 0L } ?: throw MeshFailure.notStarted()
+
+  /** The open node and which open it is, or `not_started`. */
+  private fun node(): Pair<Long, Int> =
+    synchronized(lock) { handle to opens }.takeIf { it.first != 0L }
+      ?: throw MeshFailure.notStarted()
+
+  /**
+   * Runs [body] on that open of the node; one that finds its handle lost forgets it at once, as the
+   * status thread would when it catches up: the next start opens a fresh node.
+   */
+  private fun <T> forgettingLost(
+    opened: Long,
+    generation: Int,
+    body: () -> T
+  ): T =
+    try {
+      body()
+    } catch (error: NoliMeshException) {
+      if (error.status == NoliMeshException.HANDLE) lost(opened, generation)
+      throw error
+    }
 
   private fun startValue(opened: Boolean): Map<String, Any> =
     synchronized(lock) {

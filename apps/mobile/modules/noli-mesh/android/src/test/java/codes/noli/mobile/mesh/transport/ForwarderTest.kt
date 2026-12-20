@@ -348,6 +348,118 @@ class ForwarderTest {
     assertFalse(transport.listeners().first().mode == MeshListenerMode.FORWARDING)
   }
 
+  /**
+   * A forwarder on a loopback pair, bridged to a stream whose machine stops reading once
+   * [stopReading] is counted down: from then on every write to it fails.
+   */
+  private fun stalledForwarder(
+    stalledMs: Long,
+    stopReading: CountDownLatch
+  ): Triple<java.net.Socket, MeshForwarder, java.nio.channels.SocketChannel> {
+    val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+    val client = connectLoopback(server.localPort)
+    val accepted = server.accept()
+    server.close()
+    val (near, far) = streamPair()
+    val forwarder = MeshForwarder(accepted, stalledMs) {}
+    forwarder.attach(ChannelStream(near, stopReading))
+    return Triple(client, forwarder, far)
+  }
+
+  @Test fun aMachineThatStopsReadingAndNeverEndsIsClosedAfterItsTime() {
+    val (client, forwarder, machine) = stalledForwarder(300, CountDownLatch(0))
+    client.use {
+      // The client keeps sending; the machine neither reads it nor ends its side.
+      it.getOutputStream().write(randomBytes(64 * 1024))
+      assertTrue(eventually(timeoutMs = 5_000) { forwarder.isClosed })
+      assertTrue(eventually { forwarder.streamClosed })
+    }
+    machine.close()
+  }
+
+  @Test fun anAnswerFromAMachineThatRefusedEvenTheFirstBytesReachesTheClient() {
+    val (client, forwarder, machine) = stalledForwarder(1_000, CountDownLatch(0))
+    val answer = "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n".toByteArray()
+    client.use {
+      // Not one byte of the request is taken; the client is done, and the machine answers.
+      it.getOutputStream().write(randomBytes(1024))
+      it.shutdownOutput()
+      Thread.sleep(100)
+      machine.write(ByteBuffer.wrap(answer))
+      machine.close()
+      assertArrayEquals(answer, it.readToEnd())
+    }
+    assertTrue(eventually { forwarder.isClosed })
+  }
+
+  @Test fun anInterruptedPumpStillReleasesTheStream() {
+    val stopReading = CountDownLatch(1)
+    val (client, forwarder, machine) = stalledForwarder(60_000, stopReading)
+    client.use {
+      it.getOutputStream().write(randomBytes(1024))
+      machine.read(ByteBuffer.allocate(1024))
+      stopReading.countDown()
+      it.getOutputStream().write(randomBytes(64 * 1024))
+      it.shutdownOutput()
+      // The up pump now waits for the stream's end; something interrupts it.
+      val up = eventually {
+        Thread.getAllStackTraces().keys.any { thread ->
+          thread.name == "noli-mesh-forward-up" && thread.state == Thread.State.TIMED_WAITING
+        }
+      }
+      assertTrue(up)
+      Thread.getAllStackTraces().keys.filter { it.name == "noli-mesh-forward-up" }
+        .forEach { it.interrupt() }
+      assertTrue(eventually { forwarder.isClosed })
+      assertTrue(eventually { forwarder.streamClosed })
+    }
+    machine.close()
+  }
+
+  @Test fun aMachineStillAnsweringAfterItStoppedReadingKeepsTheConnection() {
+    val stopReading = CountDownLatch(1)
+    val (client, forwarder, machine) = stalledForwarder(1_000, stopReading)
+    val answer = randomBytes(8 * 1024)
+    client.use {
+      it.getOutputStream().write(randomBytes(1024))
+      machine.read(ByteBuffer.allocate(1024))
+      stopReading.countDown()
+      // The upload is refused from here on, and the client is done.
+      it.getOutputStream().write(randomBytes(64 * 1024))
+      it.shutdownOutput()
+      // The machine answers slowly, for longer than its time without progress, then ends: a
+      // part every 150 ms, well within the second it has between parts.
+      val answering =
+        Thread {
+          for (part in 0 until 8) {
+            machine.write(ByteBuffer.wrap(answer, part * 1024, 1024))
+            Thread.sleep(150)
+          }
+          machine.close()
+        }.apply { start() }
+      assertArrayEquals(answer, it.readToEnd())
+      answering.join()
+    }
+    assertTrue(eventually { forwarder.isClosed })
+  }
+
+  @Test fun aClientThatFinishesWhileTheMachineStallsIsClosedAfterItsTime() {
+    val stopReading = CountDownLatch(1)
+    val (client, forwarder, machine) = stalledForwarder(300, stopReading)
+    client.use {
+      // The machine takes the request's start, then stops reading and never ends its side.
+      it.getOutputStream().write(randomBytes(1024))
+      machine.read(ByteBuffer.allocate(1024))
+      stopReading.countDown()
+      it.getOutputStream().write(randomBytes(64 * 1024))
+      // The client is done and waits for an answer that never comes.
+      it.shutdownOutput()
+      assertTrue(eventually(timeoutMs = 5_000) { forwarder.isClosed })
+      assertTrue(eventually { forwarder.streamClosed })
+    }
+    machine.close()
+  }
+
   private fun openDescriptors(): Int = File("/proc/self/fd").list()?.size ?: 0
 
   /** Writes non-blocking until the machine's end stays unwritable for a second. */

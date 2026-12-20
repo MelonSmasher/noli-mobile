@@ -128,7 +128,8 @@ internal class MeshListener(
 
   /**
    * Binds an unbound listener again: on the port it last had if it can, tried a few times while
-   * the system lets the old socket go, otherwise on a new one.
+   * the system lets the old socket go, otherwise on a new one. Interrupted meanwhile, it gives up
+   * rather than move: it stays unbound, for the next bind to restore.
    */
   fun restore(): Int {
     val previous = synchronized(lock) { lastPort }
@@ -145,9 +146,15 @@ internal class MeshListener(
           Thread.sleep(SAME_PORT_PAUSE_MS)
         } catch (interrupted: InterruptedException) {
           Thread.currentThread().interrupt()
-          break
+          synchronized(lock) { boundPort = 0 }
+          throw MeshFailure.bindFailed()
         }
       }
+    }
+    // Interrupted on the last try, or before: given up, as an interrupted pause gives up.
+    if (Thread.currentThread().isInterrupted) {
+      synchronized(lock) { boundPort = 0 }
+      throw MeshFailure.bindFailed()
     }
     return try {
       bind(0)
