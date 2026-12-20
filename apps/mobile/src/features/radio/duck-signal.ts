@@ -15,6 +15,8 @@ function announce(ducked: boolean): void {
   for (const listener of Array.from(listeners)) {
     // A listener changed it again: the newer announcement has reached every listener.
     if (announced !== ducked) return;
+    // Another listener unsubscribed it during this announcement.
+    if (!listeners.has(listener)) continue;
     // One listener's failure must not keep the rest ducked, or end the app from a queued release.
     try {
       listener(ducked);
@@ -34,7 +36,8 @@ function setReason(reason: DuckReason, active: boolean): void {
     announce(true);
     return;
   }
-  if (releaseQueued) return;
+  // Already up, or a check is queued: nothing more to let go.
+  if (!announced || releaseQueued) return;
   releaseQueued = true;
   queueMicrotask(() => {
     releaseQueued = false;
