@@ -2,6 +2,11 @@ import { createRuntimeCommand } from "@noli/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import { msg } from "gt-react-native";
+import { Alert } from "react-native";
+
+import { m } from "../i18n/messages";
+import { subscribeAppReturn } from "../lib/appState";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 import * as Runtime from "../lib/runtime";
 
@@ -18,22 +23,63 @@ type PreferencesUpdate =
       ) => Partial<MobilePreferences.Preferences>;
     };
 
-/** Keep optimistic patches separate so hydration cannot overwrite pending writes. */
+/** How the preferences are read again after a failed read, and how the user is told. */
+export interface PreferencesReadRetry {
+  /** The wait before the next read, after `failures` failed reads in a row. */
+  readonly delayMs: (failures: number) => number;
+  /** Calls `retry` each time the app comes back to the foreground; returns an unsubscribe. */
+  readonly onReturn: (retry: () => void) => () => void;
+  /** After this many failed reads in a row, `report` is called, once per launch. */
+  readonly reportAfter: number;
+  readonly report: () => void;
+}
+
+/**
+ * Keep optimistic patches separate so hydration cannot overwrite pending writes. Unreadable stored
+ * preferences stay a failure, never empty defaults, and saves are refused meanwhile (not queued: a
+ * change made against the defaults on screen would overwrite stored values once replayed).
+ */
 export function createMobilePreferencesState(
   runtime: Atom.AtomRuntime<MobilePreferences.MobilePreferencesStore>,
+  retry: PreferencesReadRetry = defaultReadRetry,
 ) {
   const storedPreferencesAtom = runtime
-    .atom(
-      MobilePreferences.MobilePreferencesStore.pipe(
-        Effect.flatMap((store) => store.load),
-        Effect.catch((error) =>
-          Effect.logWarning("Could not load mobile preferences.", error).pipe(
-            Effect.as<MobilePreferences.Preferences>({}),
-          ),
-        ),
-      ),
-    )
+    .atom(MobilePreferences.MobilePreferencesStore.pipe(Effect.flatMap((store) => store.load)))
     .pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:stored"));
+
+  let failedReads = 0;
+  let reported = false;
+  const readRetryAtom = Atom.make((get) => {
+    const stored = get(storedPreferencesAtom);
+    if (stored.waiting) return;
+    if (!AsyncResult.isFailure(stored)) {
+      failedReads = 0;
+      return;
+    }
+    failedReads += 1;
+    if (failedReads === 1) {
+      console.warn("[mobile-preferences] could not read the stored preferences", stored.cause);
+    }
+    if (!reported && failedReads >= retry.reportAfter) {
+      reported = true;
+      // Outside this computation, and caught: an alert that throws must not fail every
+      // preferences reader, nor reach the global error handler.
+      queueMicrotask(() => {
+        try {
+          retry.report();
+        } catch (error) {
+          console.warn("[mobile-preferences] could not report unreadable preferences", error);
+        }
+      });
+    }
+    const read = () => get.refresh(storedPreferencesAtom);
+    const timer = setTimeout(read, retry.delayMs(failedReads));
+    const unsubscribe = retry.onReturn(read);
+    get.addFinalizer(() => {
+      clearTimeout(timer);
+      unsubscribe();
+    });
+  }).pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:read-retry"));
 
   const optimisticPatchAtom = Atom.make<OptimisticPreferences>({ values: {}, versions: {} }).pipe(
     Atom.keepAlive,
@@ -46,6 +92,7 @@ export function createMobilePreferencesState(
   let nextPatchVersion = 0;
 
   const preferencesAtom = Atom.make((get) => {
+    get(readRetryAtom);
     const stored = get(storedPreferencesAtom);
     const confirmed = get(confirmedPreferencesAtom);
     const optimistic = get(optimisticPatchAtom);
@@ -100,6 +147,13 @@ export function createMobilePreferencesState(
     registry: AtomRegistry.AtomRegistry,
   ) {
     const store = yield* MobilePreferences.MobilePreferencesStore;
+    const stored = registry.get(storedPreferencesAtom);
+    if (AsyncResult.isFailure(stored)) {
+      // Unreadable: a change made against the defaults on screen is not saved over the stored ones.
+      return yield* new MobilePreferences.MobilePreferencesSaveError({
+        cause: new MobilePreferences.MobilePreferencesUnreadable({ cause: stored.cause }),
+      });
+    }
     const staged = yield* Effect.sync(() => stage(update, registry));
     return yield* (
       "transform" in update ? store.update(update.transform) : store.savePatch(staged.patch)
@@ -117,6 +171,23 @@ export function createMobilePreferencesState(
 
   return { preferencesAtom, save, savePreferences } as const;
 }
+
+const defaultReadRetry: PreferencesReadRetry = {
+  delayMs: (failures) => Math.min(15_000, 1_000 * 2 ** (failures - 1)),
+  onReturn: (retry) => subscribeAppReturn(retry),
+  reportAfter: 3,
+  report: () => {
+    // The system alert: the app's own dialog host may not be mounted this early.
+    Alert.alert(
+      m(msg("Noli can’t read its settings")),
+      m(
+        msg(
+          "Your settings are kept, but Noli can’t read them right now, so it shows its defaults and won’t save changes to settings. Close Noli and open it again.",
+        ),
+      ),
+    );
+  },
+};
 
 const mobilePreferencesRuntime = Atom.runtime(Runtime.layer);
 const mobilePreferencesState = createMobilePreferencesState(mobilePreferencesRuntime);
