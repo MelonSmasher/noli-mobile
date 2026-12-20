@@ -65,12 +65,17 @@ function localMinute(now: Date, timeZone: string): number {
   }
 }
 
-/** Milliseconds until the next sunrise or sunset (one second past it), capped at an hour. */
+/**
+ * Milliseconds until the next sunrise or sunset (one second past it), capped at an hour and at
+ * local midnight, where the next day's times (or the end of a polar day) take over.
+ */
 export function msUntilDaylightChange(daylight: Daylight, now: Date, timeZone: string): number {
-  if (daylight.polar) return MAX_WAIT_MINUTES * MINUTE_MS;
   const minute = localMinute(now, timeZone);
+  const untilMidnight = 1440 - minute;
   const until = (boundary: number) => (((boundary - minute) % 1440) + 1440) % 1440 || 1440;
-  const wait = Math.min(until(daylight.sunrise), until(daylight.sunset), MAX_WAIT_MINUTES);
+  const wait = daylight.polar
+    ? Math.min(MAX_WAIT_MINUTES, untilMidnight)
+    : Math.min(until(daylight.sunrise), until(daylight.sunset), MAX_WAIT_MINUTES, untilMidnight);
   return Math.ceil(wait * MINUTE_MS) + 1000;
 }
 

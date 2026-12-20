@@ -17,6 +17,15 @@ const NIGHT = new Date("2026-06-21T21:30:00Z");
 const HOUR = 60 * 60_000;
 
 describe("msUntilDaylightChange", () => {
+  it("re-checks at local midnight, where a polar day can end minutes later", () => {
+    const zone = "Arctic/Longyearbyen";
+    // 23:59 local (UTC+2) on 24 August 2026: polar day today, a sunset at about 00:24 tomorrow.
+    const now = new Date("2026-08-24T21:59:00Z");
+    const daylight = daylightAt(now, zone);
+    expect(daylight.polar).toBe("day");
+    expect(msUntilDaylightChange(daylight, now, zone)).toBeLessThanOrEqual(61_000);
+  });
+
   it("waits at most an hour, plus a second past the boundary", () => {
     // Sunset in Berlin on 21 June is about 21:33 local, over an hour after 20:00.
     expect(msUntilDaylightChange(daylightAt(EVENING, BERLIN), EVENING, BERLIN)).toBe(HOUR + 1000);
@@ -30,12 +39,12 @@ describe("msUntilDaylightChange", () => {
     expect(wait).toBe(Math.ceil((daylight.sunset - 21 * 60) * 60_000) + 1000);
   });
 
-  it("counts on past midnight to the next sunrise", () => {
-    // 23:30 in a zone with no reference point uses the 06:00 to 18:00 fallback; 06:00 is 6.5 h off.
+  it("re-checks at midnight on the way to the next sunrise", () => {
+    // 23:30 in a zone with no reference point uses the 06:00 to 18:00 fallback; midnight comes first.
     const now = new Date("2026-06-21T23:30:00Z");
     const daylight = daylightAt(now, "UTC");
     expect(daylight.basis).toBe("fallback");
-    expect(msUntilDaylightChange(daylight, now, "UTC")).toBe(HOUR + 1000);
+    expect(msUntilDaylightChange(daylight, now, "UTC")).toBe(30 * 60_000 + 1000);
     const dawn = new Date("2026-06-22T05:30:00Z");
     expect(msUntilDaylightChange(daylightAt(dawn, "UTC"), dawn, "UTC")).toBe(30 * 60_000 + 1000);
   });
@@ -47,10 +56,10 @@ describe("msUntilDaylightChange", () => {
     expect(daylightAt(summer, longyearbyen).polar).toBe("day");
     expect(daylightAt(winter, longyearbyen).polar).toBe("night");
     expect(msUntilDaylightChange(daylightAt(summer, longyearbyen), summer, longyearbyen)).toBe(
-      HOUR,
+      HOUR + 1000,
     );
     expect(msUntilDaylightChange(daylightAt(winter, longyearbyen), winter, longyearbyen)).toBe(
-      HOUR,
+      HOUR + 1000,
     );
   });
 });
