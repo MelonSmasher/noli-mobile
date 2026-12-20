@@ -27,7 +27,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
-import { useAppActive } from "../../lib/appState";
+import { useAppForeground } from "../../lib/appState";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { threadHasDocker, watchesThreadDocker } from "./thread-docker";
 import { ThreadDockerSection } from "./ThreadDockerSection";
@@ -68,15 +68,15 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     return { item, childThreadId: item.childThreadId ?? null, remoteChild };
   });
   const reach = useLinkedThreadReach(target.environmentId, rows);
-  // The thread's Docker, watched only while this sheet is on screen and the app open.
+  // The thread's Docker, watched only while this sheet is on screen and the app in the foreground.
   const servesDocker =
     useEnvironmentServerConfig(target.environmentId)?.environment.capabilities.docker === true;
   const sheetFocused = useIsFocused();
-  const appActive = useAppActive();
+  const appForeground = useAppForeground();
   const dockerWatch = watchesThreadDocker({
     servesDocker,
     focused: sheetFocused,
-    active: appActive,
+    active: appForeground,
   });
   const dockerLane = useThreadDockerLane({
     environmentId: target.environmentId,

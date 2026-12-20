@@ -3,7 +3,7 @@ import { useIsFocused, useNavigation, useNavigationState } from "@react-navigati
 import { useGT } from "gt-react-native";
 import { Keyboard } from "react-native";
 
-import { useAppActive } from "../../lib/appState";
+import { useAppForeground } from "../../lib/appState";
 import { ThreadStatusLine } from "./thread-context-divider";
 import { backgroundWorkSheetCovers, threadHasDocker, watchesThreadDocker } from "./thread-docker";
 import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
@@ -26,7 +26,7 @@ export function ThreadDockerStatusLine(props: {
   const coveredBySheet = useNavigationState((state) =>
     backgroundWorkSheetCovers(state, props.environmentId, props.threadId),
   );
-  const active = useAppActive();
+  const active = useAppForeground();
   const lane = useThreadDockerLane({
     environmentId: props.environmentId,
     threadId: props.threadId,

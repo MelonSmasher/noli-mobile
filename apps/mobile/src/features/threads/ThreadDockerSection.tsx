@@ -56,7 +56,8 @@ function cpuPercentFormat(locale: string) {
 /**
  * A thread's Docker in its Background work sheet, as the desktop's thread block without its map:
  * the lane's containers with their state, CPU and memory, its Stop and Start, a waiting request
- * and the latest refusals. The streams run only while the sheet is on screen and the app is open.
+ * and the latest refusals. The streams run only while the sheet is on screen and the app in the
+ * foreground.
  */
 export function ThreadDockerSection(props: {
   readonly environmentId: EnvironmentId;
@@ -143,7 +144,8 @@ export function ThreadDockerSection(props: {
         ) : null}
       </View>
       {containers.map((container) => {
-        const sample = dockerContainerStats(laneStats, container.id);
+        const sample =
+          container.state === "running" ? dockerContainerStats(laneStats, container.id) : null;
         const reading =
           sample === null
             ? null
