@@ -1,0 +1,7 @@
+# From Settings' first page, the page named PAGE (a key of strings.js), scrolled to if need be.
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element: ${output.t[PAGE]}
+- tapOn: ${output.t[PAGE]}
+- waitForAnimationToEnd

@@ -1,0 +1,16 @@
+# Providers with no machine: the page needs one, so its row is shown but can't be opened.
+appId: ${APP_ID}
+name: Settings, Providers with no machine
+tags:
+  - settings
+  - i18n
+---
+- runFlow: ../subflows/home.yaml
+- scrollUntilVisible:
+    element: ${output.t.providers}
+- assertVisible:
+    text: ${output.t.providers}
+    enabled: false
+- tapOn: ${output.t.providers}
+- assertVisible: ${output.t.agents}
+- assertVisible: ${output.t.providers}

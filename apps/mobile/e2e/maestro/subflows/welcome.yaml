@@ -1,0 +1,23 @@
+# A fresh install on Welcome, in the language the run checks (NOLI_LANG). For another language,
+# Not now, Settings › General › Language, then a relaunch: the first run shows again on every
+# launch until a machine is paired, now in that language.
+appId: ${APP_ID}
+---
+- runFlow: fresh.yaml
+- runFlow:
+    when:
+      true: ${output.lang != "en"}
+    commands:
+      - tapOn: "Not now"
+      - extendedWaitUntil:
+          visible: "Settings"
+          timeout: 30000
+      - tapOn: "Settings"
+      - tapOn: "General"
+      - tapOn: "Language"
+      - tapOn: ${output.languageName}
+      - launchApp:
+          stopApp: true
+- extendedWaitUntil:
+    visible: ${output.t.welcome}
+    timeout: 30000

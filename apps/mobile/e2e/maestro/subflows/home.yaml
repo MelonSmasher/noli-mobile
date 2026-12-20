@@ -1,0 +1,12 @@
+# A fresh install past the first run (Not now), in the run's language, on Settings' first page.
+appId: ${APP_ID}
+---
+- runFlow: welcome.yaml
+- tapOn: ${output.t.notNow}
+- extendedWaitUntil:
+    visible: ${output.t.settings}
+    timeout: 30000
+- tapOn: ${output.t.settings}
+- extendedWaitUntil:
+    visible: ${output.t.connections}
+    timeout: 15000

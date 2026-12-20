@@ -281,6 +281,65 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  # The Maestro flows (apps/mobile/e2e/maestro) on an emulator: the development build, which has
+  # the component catalog, in English, German and at Android's largest text size, with no server.
+  # The iOS Simulator's run is a manual gate below.
+  maestro-android:
+    name: Maestro flows on the Android emulator
+    needs: build-android
+    if: >-
+      github.event_name == 'workflow_dispatch' || inputs.full == true ||
+      (github.event_name == 'pull_request' && github.base_ref == 'master')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MAESTRO_VERSION: "2.14.0"
+      MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-development
+          path: dist
+      - name: Maestro
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/maestro/bin/maestro" --version
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Flows
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio
+          script: node apps/mobile/e2e/maestro/android.mts --apk "$(ls dist/noli-development-*.apk)" --serial emulator-5554 --maestro "$RUNNER_TEMP/maestro/bin/maestro" --out "$RUNNER_TEMP/maestro-out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: maestro-android
+          path: ${{ runner.temp }}/maestro-out
+          retention-days: 14
+          if-no-files-found: warn
+
   # Two clean prebuilds of each platform write the same native project, and the built app names
   # no one but Noli.
   prebuild-reproducible:
@@ -449,7 +508,7 @@ jobs:
 
           Not automated yet: check each by hand before promoting (PORT-PLAN.md, section 10.5).
 
-          - [ ] **Maestro flows** on the Android emulator (KVM) and the iOS Simulator (the `ios-simulator` artifact), including `mesh-needs-login` rewritten for 0.2's first run.
+          - [ ] **Maestro flows on the iOS Simulator**: a development build for the simulator (its README), then `node apps/mobile/e2e/maestro/ios.mts --app <Noli Dev.app> --udid <a booted simulator>`, in English and German. The Android run is the `maestro-android` job above. The share draft and large text are Android's; on iOS check them by hand: share text to Noli from another app, and Settings › Accessibility › Larger Text at its largest.
           - [ ] **XCUITest**: the Mesh UI test (`NoliMeshUITests.swift`) on an iOS Simulator.
           - [ ] **Upgrade 0.1.2 → 0.2.0** (section 6.1) on a phone of each platform, with 0.1.2's data in place: both builds signed with the same key, so not a throwaway-key APK.
           - [ ] **Dynamic outbound gate** (section 10.2), compared with `.noli-port/outbound-allowed.json`: on the Android emulator, `node apps/mobile/e2e/android-outbound/run.mts --apk <the production release APK> --avd <a fresh google_apis AVD>` (its README); on the iOS Simulator, a scripted session under pf or `nettop` (as root on the Mac), not written yet.

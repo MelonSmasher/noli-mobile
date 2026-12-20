@@ -1,0 +1,15 @@
+# Noli Mesh with no machines paired: the empty list and the way to pair.
+appId: ${APP_ID}
+name: Settings, Noli Mesh with no machines
+tags:
+  - settings
+  - i18n
+---
+- runFlow: ../subflows/home.yaml
+- runFlow:
+    file: ../subflows/settings-page.yaml
+    env:
+      PAGE: nolimesh
+- assertVisible: ${output.t.pairedMachines}
+- assertVisible: ${output.t.noMachines}
+- assertVisible: ${output.t.pairMachine}

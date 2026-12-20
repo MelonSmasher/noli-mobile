@@ -1,0 +1,11 @@
+# A fresh install's first launch: Welcome, in English (the app starts in English until a
+# language is chosen in Settings).
+appId: ${APP_ID}
+---
+- runScript: ../strings.js
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Welcome to Noli"
+    timeout: 60000

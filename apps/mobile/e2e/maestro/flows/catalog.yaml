@@ -1,0 +1,73 @@
+# The development builds' component catalog (Settings › UI components), in English as it is
+# written: each page draws, the sub-agent notices take web's symbols, an approval answers, and
+# long segment labels all stay readable.
+appId: ${APP_ID}
+name: Component catalog
+tags:
+  - development
+  - i18n
+  - large-text
+---
+- runFlow: ../subflows/home.yaml
+- scrollUntilVisible:
+    element: "UI components"
+- tapOn: "UI components"
+- extendedWaitUntil:
+    visible: "Lists and selection"
+    timeout: 15000
+- assertVisible: "Projects"
+- scrollUntilVisible:
+    element: "Buttons"
+- scrollUntilVisible:
+    element: "Forms"
+    direction: UP
+- tapOn:
+    text: "Forms"
+    index: 0
+- assertVisible: "Count"
+- tapOn: "Feedback"
+- assertVisible: "Feedback and presentation"
+- tapOn: "Brand"
+- assertVisible: "Glyphs and motion"
+- tapOn: "Agents"
+- scrollUntilVisible:
+    element: "Moving ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-done"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.task-cancelled"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-done"
+      text: "feed"
+- scrollUntilVisible:
+    element: "Run the mobile tests"
+    centerElement: true
+- tapOn:
+    text: ${output.t.allowOnce}
+    below: "Run the mobile tests"
+- scrollUntilVisible:
+    element: "catalog-command: accept"
+# The stale request (its provider process gone) offers its answers, but can't take one.
+- scrollUntilVisible:
+    element:
+      text: ${output.t.allowOnce}
+      enabled: false
+- scrollUntilVisible:
+    element: "Long segments"
+- scrollUntilVisible:
+    element: "Nothing for now"
+- assertVisible: "Everything at once"
+- assertVisible: "Only the important ones"

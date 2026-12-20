@@ -3,6 +3,8 @@ import * as NodePath from "node:path";
 
 import { expect, it } from "vite-plus/test";
 
+import { MAESTRO_VERSION } from "../e2e/maestro/passes.mts";
+
 const APP = NodePath.resolve(import.meta.dirname, "..");
 const CI = NodePath.resolve(APP, "../../.github/workflows/ci.yml");
 
@@ -95,4 +97,19 @@ it("blocks Gradle's plugin portal before the Android build first runs Gradle", (
   expect(step).toContain(":: plugins.gradle.org plugins-artifacts.gradle.org");
   // And it checks the portal no longer answers.
   expect(step).toContain("https://plugins.gradle.org/m2/");
+});
+
+it("runs the Maestro flows on the development build, with the Maestro they are written for", () => {
+  const workflow = NodeFS.readFileSync(CI, "utf8");
+  const start = workflow.indexOf("  maestro-android:");
+  expect(start).toBeGreaterThan(-1);
+  const job = workflow.slice(start, workflow.indexOf("\n  # ", start + 1));
+  expect(job).toContain("needs: build-android");
+  expect(job).toContain(`MAESTRO_VERSION: "${MAESTRO_VERSION}"`);
+  expect(job).toMatch(/MAESTRO_SHA256: [0-9a-f]{64}/);
+  expect(job).toContain("name: android-development");
+  expect(job).toContain("node apps/mobile/e2e/maestro/android.mts");
+  expect(manualGate("Maestro flows on the iOS Simulator")).toContain(
+    "node apps/mobile/e2e/maestro/ios.mts",
+  );
 });
