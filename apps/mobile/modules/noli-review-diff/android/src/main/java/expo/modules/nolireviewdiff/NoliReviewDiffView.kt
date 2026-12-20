@@ -677,7 +677,9 @@ internal data class DiffStyle(
   val uiBoldFontFamily: String,
   /** Chrome text (file paths and counts) per Noli's design language; notices and comments stay prose. */
   val chromeFontFamily: String,
-  val chromeBoldFontFamily: String
+  val chromeBoldFontFamily: String,
+  /** A chrome medium draws this face, as iOS draws JetBrains Mono's medium; semibold and up, bold. */
+  val chromeMediumFontFamily: String
 ) {
   companion object {
     fun defaults(density: Float): DiffStyle = DiffStyle(
@@ -706,6 +708,7 @@ internal data class DiffStyle(
       // Like iOS, the chrome face falls back to the UI one when JavaScript names none.
       chromeFontFamily = "sans-serif",
       chromeBoldFontFamily = "sans-serif",
+      chromeMediumFontFamily = "sans-serif",
     )
 
     fun fromJson(value: String, fallback: DiffStyle, density: Float): DiffStyle = try {
@@ -772,6 +775,14 @@ internal data class DiffStyle(
         chromeBoldFontFamily = json.optString(
           "chromeBoldFontFamily",
           json.optString("uiBoldFontFamily", fallback.chromeBoldFontFamily),
+        ),
+        // An older bundle names no medium face: its medium draws the chrome regular.
+        chromeMediumFontFamily = json.optString(
+          "chromeMediumFontFamily",
+          json.optString(
+            "chromeFontFamily",
+            json.optString("uiFontFamily", fallback.chromeMediumFontFamily),
+          ),
         ),
       )
     } catch (_: Exception) {

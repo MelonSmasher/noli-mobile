@@ -128,6 +128,7 @@ export function createNativeReviewDiffStyle(
     // File paths and counts are chrome (noli/docs/internals/11_design-language.md, principle 2).
     chromeFontFamily: CHROME_FONT_FAMILIES.regular,
     chromeBoldFontFamily: CHROME_FONT_FAMILIES.bold,
+    chromeMediumFontFamily: CHROME_FONT_FAMILIES.medium,
     rowHeight: codeSurface.rowHeight,
     contentWidth: NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
     changeBarWidth: 4,

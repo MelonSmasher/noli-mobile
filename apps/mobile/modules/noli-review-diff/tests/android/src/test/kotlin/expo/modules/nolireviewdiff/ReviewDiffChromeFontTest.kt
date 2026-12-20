@@ -15,13 +15,36 @@ class ReviewDiffChromeFontTest {
   @Test
   fun chromeFacesComeFromTheStyle() {
     val style = DiffStyle.fromJson(
-      """{$ui,"chromeFontFamily":"JetBrainsMono-Regular","chromeBoldFontFamily":"JetBrainsMono-Bold"}""",
+      """{$ui,"chromeFontFamily":"JetBrainsMono-Regular","chromeBoldFontFamily":"JetBrainsMono-Bold","chromeMediumFontFamily":"JetBrainsMono-Medium"}""",
       DiffStyle.defaults(1f),
       1f,
     )
     assertEquals("JetBrainsMono-Regular", style.chromeFontFamily)
     assertEquals("JetBrainsMono-Bold", style.chromeBoldFontFamily)
+    assertEquals("JetBrainsMono-Medium", style.chromeMediumFontFamily)
     assertEquals("Inter-Regular", style.uiFontFamily)
+  }
+
+  @Test
+  fun aBundleNamingNoMediumFaceDrawsItsMediumInTheChromeRegular() {
+    val style = DiffStyle.fromJson(
+      """{$ui,"chromeFontFamily":"JetBrainsMono-Regular","chromeBoldFontFamily":"JetBrainsMono-Bold"}""",
+      DiffStyle.defaults(1f),
+      1f,
+    )
+    assertEquals("JetBrainsMono-Regular", style.chromeMediumFontFamily)
+  }
+
+  @Test
+  fun chromeWeightsDrawTheFacesIosDraws() {
+    // JetBrains Mono ships no semibold: iOS asks for bold above medium, and so does Android now.
+    assertEquals(ChromeFace.MEDIUM, chromeFaceForWeight("medium"))
+    for (weight in listOf("semibold", "semi-bold", "bold", "heavy", "black")) {
+      assertEquals(weight, ChromeFace.BOLD, chromeFaceForWeight(weight))
+    }
+    for (weight in listOf("regular", "normal", "light")) {
+      assertEquals(weight, ChromeFace.REGULAR, chromeFaceForWeight(weight))
+    }
   }
 
   @Test

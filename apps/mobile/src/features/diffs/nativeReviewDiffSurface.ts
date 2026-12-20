@@ -111,6 +111,8 @@ export interface NativeReviewDiffStyle {
   readonly chromeFontFamily?: string;
   /** Android only, as `uiBoldFontFamily`. */
   readonly chromeBoldFontFamily?: string;
+  /** Android only: a chrome medium draws this face, as iOS draws the family's medium. */
+  readonly chromeMediumFontFamily?: string;
   readonly codeFontSize?: number;
   readonly codeFontWeight?: string;
   readonly lineNumberFontSize?: number;
