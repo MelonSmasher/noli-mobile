@@ -218,7 +218,7 @@ const passing = [
   ...connect(120, "192.200.0.101", {
     sni: "login.tailscale.com",
     dscp: BROWSER_DSCP,
-    bytesIn: 40_000,
+    bytesIn: 100_000,
   }),
   ...connect(130, "142.250.0.1", { sni: "accounts.google.com", dscp: BROWSER_DSCP }),
   ...connect(5, "172.217.0.4", { sni: "android.googleapis.com", dscp: 0 }),
@@ -275,7 +275,7 @@ describe("the dynamic outbound gate", () => {
     expect(verdict.failures).toEqual([
       "launch: the app sent ICMP to 8.8.8.8",
       "launch: the app asked 8.8.8.8, not the device's resolver, for controlplane.tailscale.com",
-      "launch: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "launch: the app sent udp/5351 to the local router (10.0.2.2); only the listed NAT-PMP requests may go there",
       "launch: the app looked up telemetry.example, not listed for launch",
       "launch: the app looked up controlplane.tailscale.com, not listed for launch",
     ]);
@@ -403,6 +403,77 @@ describe("the dynamic outbound gate", () => {
   });
 });
 
+describe("round three: what the gate still let through", () => {
+  it("fails anything else the app sends the router, whatever name it gives", () => {
+    const fronted = connect(150, "10.0.2.2", { sni: "controlplane.tailscale.com" });
+    expect(run([...passing, ...fronted]).failures).toEqual([
+      "firstrun: the app sent tcp/443 to the local router (10.0.2.2); only the listed NAT-PMP requests may go there",
+    ]);
+  });
+
+  it("excuses only small records next to a close, never a request or a download", () => {
+    expect(run([...passing, ...more(stream, 330, 24, 63, true)]).failures).toEqual([]);
+    expect(run([...passing, ...more(stream, 330, 100_000, 1_000_000, true)]).failures).toEqual([
+      "browse: the app kept using stream.nightride.fm (tcp/443, 51.81.80.91), opened in radio: 1 packet(s) of data out, 1000000 bytes in",
+    ]);
+  });
+
+  it("judges an app packet to another address on the guest's IPv6 subnet", () => {
+    const sideways = {
+      ...base,
+      time: 45,
+      src: "fec0::5054:ff:fe12:3456",
+      dst: "fec0::9",
+      dscp: APP_DSCP,
+      dstPort: 9000,
+    };
+    expect(run([...passing, sideways]).failures).toEqual([
+      "launch: the app reached fec0::9 (udp/9000, fec0::9), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
+  });
+
+  it("judges the app's lookup of a marker's name like any other", () => {
+    const disguised = {
+      ...base,
+      time: 310,
+      dscp: APP_DSCP,
+      dst: "8.8.8.8",
+      query: "noli-gate-phase-launch.invalid",
+    };
+    expect(run([...passing, disguised]).failures).toEqual([
+      "browse: the app asked 8.8.8.8, not the device's resolver, for noli-gate-phase-launch.invalid",
+      "browse: the app looked up noli-gate-phase-launch.invalid, not listed for browse",
+    ]);
+  });
+
+  it("counts only what arrives inside a phase toward its minimum, and a page needs real bytes", () => {
+    const thin = connect(210, "51.81.80.91", { sni: "stream.nightride.fm", bytesIn: 50_000 });
+    const afterwards = more(thin, 301, 0, 60_000);
+    const withoutStream = passing.filter((packet) => !stream.includes(packet));
+    expect(run([...withoutStream, ...thin, ...afterwards]).failures).toEqual([
+      "radio: the app received 55000 bytes, under the 100000 that show the phase did its work",
+    ]);
+    const errorPage = connect(120, "192.200.0.101", {
+      sni: "login.tailscale.com",
+      dscp: BROWSER_DSCP,
+      bytesIn: 20_000,
+    });
+    const withoutPage = passing.filter(
+      (packet) => !(packet.dst === "192.200.0.101" || packet.src === "192.200.0.101"),
+    );
+    expect(run([...withoutPage, ...errorPage]).failures).toEqual([
+      "firstrun: the browser never loaded login.tailscale.com",
+    ]);
+  });
+
+  it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {
+    const verdict = run([...passing, ...lookup("beacon.example", 50, ["203.0.113.50"])]);
+    expect(verdict.failures).toEqual([]);
+    expect(verdict.review).toEqual(["launch: beacon.example"]);
+    expect(formatReport(verdict)).toContain("**Passed, pending review**");
+  });
+});
+
 describe("Mesh Core's port mapping", () => {
   const request = (time: number, opcode: number, options: Partial<Packet> = {}): Packet => ({
     ...base,
@@ -442,9 +513,8 @@ describe("Mesh Core's port mapping", () => {
       },
     ]);
     expect(verdict.failures).toEqual([
-      "launch: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
-      "firstrun: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
-      "firstrun: the app reached 10.0.2.2 (udp/5351, 10.0.2.2), with no TLS server name, HTTP Host or lookup to name it",
+      "launch: the app sent udp/5351 to the local router (10.0.2.2); only the listed NAT-PMP requests may go there",
+      "firstrun: the app sent udp/5351 to the local router (10.0.2.2); only the listed NAT-PMP requests may go there",
       "firstrun: the app reached 239.255.255.250 (udp/1900, 239.255.255.250), with no TLS server name, HTTP Host or lookup to name it",
     ]);
   });

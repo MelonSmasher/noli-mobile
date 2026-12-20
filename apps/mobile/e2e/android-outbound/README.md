@@ -17,7 +17,7 @@ The privacy promise's proof on Android (PORT-PLAN.md §10.1 and §10.2): a scrip
 
 The radio and Open VSX host lists live in `scripts/lib/outbound-hosts.ts`. The allowlist lists only the radio hosts the app contacts; the homepages and artist profiles it links to open in the browser on a tap.
 
-**Mesh Core port mapping to the local router.** Before any sign-in, Mesh Core's portmapper sends NAT-PMP requests to the default gateway (UDP 5351): External Address, then Map UDP. The gate allows exactly those two requests, to that port, in `firstrun` and `mesh` only, and always lists them in its report. Anything else to the gateway fails it, such as UPnP SSDP, PCP or another port. The requests stay on the local network. Mesh Core is to stop mapping ports before the node has a netmap, and the exception goes when it does.
+**Mesh Core port mapping to the local router.** Before any sign-in, Mesh Core's portmapper sends NAT-PMP requests to the default gateway (UDP 5351): External Address, then Map UDP. The gate allows exactly those two requests, to that port, in `firstrun` and `mesh` only, and always lists them in its report. Anything else to the gateway fails it, such as UPnP SSDP, PCP or another port. The requests stay on the local network. This is settled: Mesh Core keeps Tailscale's standard port mapping, which helps direct paths on home Wi-Fi, and `docs/privacy.md` describes it.
 
 ## Running it
 
@@ -73,8 +73,10 @@ The host-side capture then tells them, and Android itself, apart. The control pi
 Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name reserved never to resolve (RFC 6761). So the capture carries its own phase boundaries, whatever clock the emulator stamps it with.
 
 - **Every packet the app marks is judged,** to any address: the gateway, multicast, ICMP and its own lookups included.
-- **A connection is named by the TLS server name or HTTP Host it sends.** Lookups carry the resolver's UID, not the app's. So without a name of its own, a connection is named by the lookups of the last ten minutes whose answers held its address. If it carried data, every such name must be listed.
-- **A connection belongs to the phase it opened in.** Once that phase ends, it may only close: a few seconds' grace, data next to its FIN or RST, and a few kilobytes from the server. Anything more fails, unless the later phase lists it too.
+- **A connection is named by the TLS server name or HTTP Host it sends.** These are taken as sent, so a connection that fronts an allowed name to another address would pass; the gate guards against an app or SDK reaching out, not one disguising where it goes.
+- **Lookups through Android's resolver carry netd's UID, not the app's.** So without a name of its own, a connection is named by the lookups of the last ten minutes whose answers held its address, and if it carried data, every such name must be listed. A lookup the app sends itself (as Mesh Core's own resolver might) carries the app's UID and is judged like any connection.
+- **A connection belongs to the phase it opened in.** Once that phase ends, it may only close: a few seconds' grace, small records next to its FIN or RST (TLS 1.3 encrypts its goodbye), and a few kilobytes from the server. Any data the app sends, or more from the server, fails, unless the later phase lists the host too. A server's HTTP/2 PING on an idle connection would draw an answer that fails it, so a failure of that shape deserves a look before anything else.
+- **The guest is 10.0.2.15, and over IPv6 the address its control pings came from.** The router is the gateway and its IPv6 addresses: the app may send it only the listed NAT-PMP requests, whatever name it gives.
 
 ## What fails the gate
 
@@ -84,7 +86,7 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - The app sends ICMP or any other protocol, looks up an unlisted name, or asks a resolver other than the device's.
 - The app reaches out outside every phase.
 - A phase ends too soon, or the app doesn't receive enough in it to have done its work.
-- The browser never loads the sign-in page, or opens a connection in any other phase, which means something sent it there.
+- The browser never loads the sign-in page: the session waits for its address with Chrome's "Connection is secure", and the capture must show at least 64 KB from it in the phase, far more than a handshake or an error page. Or the browser opens a connection in any other phase, which means something sent it there.
 - The control's marks are missing.
 - The capture is empty, a row of it can't be read, or its phases don't match the allowlist's.
 - Any part of the setup breaks:
@@ -98,7 +100,7 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 - the browser's own traffic in the sign-in phase, since a fresh Chrome profile reaches Google's services;
 - Android's traffic.
 
-**Review by hand:** lookups that nothing reached carry no UID. The report lists them per phase, and the ones in `launch` and `browse` are part of the gate's review.
+**Review by hand:** lookups that nothing reached carry no UID. The report lists them per phase. When any fall in `launch` or `browse`, its verdict reads **Passed, pending review** and names them: before ticking the gate, check that each is Android's own.
 
 **Not judged at all:** traffic the app could cause through another UID, such as DownloadManager or Play services, beyond the browser.
 

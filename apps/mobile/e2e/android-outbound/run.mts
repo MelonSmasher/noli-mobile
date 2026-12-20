@@ -42,6 +42,11 @@ if (options.apk === undefined || !NodeFS.existsSync(options.apk) || options.avd 
 const APK = options.apk;
 const AVD = options.avd;
 const PORT = Number(options.port);
+// The emulator's console ports are the even ones from 5554 to 5682; adb takes the next.
+if (!Number.isInteger(PORT) || PORT % 2 !== 0 || PORT < 5554 || PORT > 5682) {
+  console.error("--port must be an even number from 5554 to 5682");
+  process.exit(2);
+}
 const PACKAGE = options.package;
 const SERIAL = `emulator-${PORT}`;
 const OUT =
@@ -57,6 +62,8 @@ const log = (message: string) =>
   console.log(`${new Date().toISOString().slice(11, 19)} ${message}`);
 
 function adb(...args: string[]): string {
+  // Once this run's emulator is gone, its serial may be another's: nothing more goes to it.
+  if (exited()) throw new Error("this run's emulator has exited");
   return NodeChildProcess.execFileSync("adb", ["-s", SERIAL, ...args], {
     encoding: "utf8",
     timeout: 120_000,
@@ -228,13 +235,16 @@ async function scrollTo(label: string): Promise<void> {
   }
   throw new Error(`never on screen: ${label}`);
 }
-const screenshot = (name: string) =>
+function screenshot(name: string): void {
+  if (exited()) throw new Error("this run's emulator has exited");
   NodeFS.writeFileSync(
     NodePath.join(OUT, `${name}.png`),
     NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "exec-out", "screencap", "-p"], {
       maxBuffer: 1 << 26,
+      timeout: 60_000,
     }),
   );
+}
 const quietly = (command: string) => {
   try {
     shell(command);
@@ -267,9 +277,9 @@ const uidOf = (name: string) => {
 let appUid = 0;
 
 async function prepare(): Promise<void> {
-  NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "root"]);
+  adb("root");
   await sleep(2_000);
-  NodeChildProcess.execFileSync("adb", ["-s", SERIAL, "wait-for-device"]);
+  adb("wait-for-device");
   for (const scale of [
     "window_animation_scale",
     "transition_animation_scale",
@@ -325,8 +335,18 @@ function checkSetup(): void {
   if (!shell("ip route get 1.1.1.1").includes("dev eth0")) problems.push("the route left eth0");
   for (const tables of ["iptables", "ip6tables"]) {
     const mangle = shell(`${tables} -w -t mangle -nvxL OUTPUT`);
+    const output = shell(`${tables} -w -nvxL OUTPUT`);
     const egress = shell(`${tables} -w -nvxL ${EGRESS}`);
-    NodeFS.writeFileSync(NodePath.join(OUT, `${tables}.txt`), `${mangle}\n${egress}`);
+    NodeFS.writeFileSync(NodePath.join(OUT, `${tables}.txt`), `${mangle}\n${output}\n${egress}`);
+    // The reject chain proves nothing unless the app's packets still pass through it.
+    const hooked = output
+      .split("\n")
+      .find((line) => line.includes(`owner UID match ${appUid}`) && line.includes(EGRESS));
+    if (hooked === undefined)
+      problems.push(`${tables} no longer sends the app's packets past its guard`);
+    else if (tables === "iptables" && Number(hooked.trim().split(/\s+/)[0]) === 0) {
+      problems.push("iptables sent none of the app's packets past its guard");
+    }
     const marked = mangle
       .split("\n")
       .find((line) => line.includes(`owner UID match ${appUid}`) && line.includes("DSCP set 0x2e"));
@@ -357,7 +377,9 @@ async function session(): Promise<void> {
   const deadline = Date.now() + 90_000;
   for (;;) {
     const nodes = await screen();
-    if (nodes.some((node) => node.label.includes("login.tailscale.com"))) break;
+    // The page itself, over a sound connection: an error page shows the address too.
+    const atPage = nodes.some((node) => node.label.includes("login.tailscale.com"));
+    if (atPage && nodes.some((node) => node.label === "Connection is secure")) break;
     if (Date.now() > deadline) throw new Error("the sign-in page never opened");
     const skip = nodes.find((node) => node.clickable && skips.has(node.label));
     if (skip !== undefined) press(skip);
@@ -475,15 +497,26 @@ async function stop(): Promise<void> {
   } catch {
     emulator.kill();
   }
-  await new Promise((resolve) => {
-    if (exited()) resolve(undefined);
-    else emulator!.once("exit", resolve);
-  });
+  const gone = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      if (exited()) return resolve(true);
+      const timer = setTimeout(() => resolve(false), ms);
+      emulator!.once("exit", () => {
+        clearTimeout(timer);
+        resolve(true);
+      });
+    });
+  if (await gone(60_000)) return;
+  emulator.kill("SIGKILL");
+  await gone(10_000);
 }
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+] as const) {
   process.once(signal, () => {
     emulator?.kill();
-    process.exit(130);
+    process.exit(code);
   });
 }
 

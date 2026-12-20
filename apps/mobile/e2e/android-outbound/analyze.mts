@@ -19,7 +19,11 @@ const TLS_PORTS = [8010, 8443];
 export function analyze(pcap: string): Verdict {
   const { allowlist, problems } = readAllowlist(NodeFS.readFileSync(ALLOWLIST, "utf8"));
   if (allowlist === null) {
-    return { failures: problems.map((problem) => `the allowlist: ${problem}`), phases: [] };
+    return {
+      failures: problems.map((problem) => `the allowlist: ${problem}`),
+      phases: [],
+      review: [],
+    };
   }
   const tshark = NodeChildProcess.spawnSync(
     "tshark",
@@ -42,7 +46,7 @@ export function analyze(pcap: string): Verdict {
   );
   if (tshark.error !== undefined || tshark.status !== 0) {
     const reason = tshark.error?.message ?? tshark.stderr.trim().split("\n").slice(-3).join(" ");
-    return { failures: [`tshark could not read the capture: ${reason}`], phases: [] };
+    return { failures: [`tshark could not read the capture: ${reason}`], phases: [], review: [] };
   }
   return judge(packetsFrom(tshark.stdout), allowlist);
 }

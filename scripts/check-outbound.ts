@@ -414,17 +414,27 @@ check(
 );
 
 // And the other way: every listed host is still named in its feature's code, so none lingers.
-const stillNamed = (hosts: ReadonlyArray<string>, files: ReadonlyArray<string>) => {
-  const code = files.map(read).join("\n");
-  return hosts.filter((host) => !code.includes(host.replace(/^\*\./, "")));
+// Whole host names, as the checks above read them: `stream.nightride.fm` doesn't name `nightride.fm`.
+// A `*.suffix` entry is still named by the suffix itself or any host below it.
+const stillNamed = (hosts: ReadonlyArray<string>, code: string) => {
+  const named = new Set([...webHosts(code), ...bareHosts(code)]);
+  return hosts.filter(
+    (host) =>
+      ![...named].some(
+        (name) => hostMatches(host, name) || (host.startsWith("*.") && name === host.slice(2)),
+      ),
+  );
 };
 check(
-  stillNamed(["planted.example"], RADIO_CODE).join() === "planted.example",
-  "control: the stale-host check catches a listed host the code no longer names",
+  stillNamed(
+    ["nightride.fm", "stream.nightride.fm"],
+    'fetch("https://stream.nightride.fm/")',
+  ).join() === "nightride.fm",
+  "control: the stale-host check catches a listed host the code no longer names, even inside a longer one",
 );
 const staleHosts = [
-  ...stillNamed(RADIO_HOSTS, RADIO_CODE),
-  ...stillNamed(OPEN_VSX_HOSTS, OPEN_VSX_CODE),
+  ...stillNamed(RADIO_HOSTS, RADIO_CODE.map(read).join("\n")),
+  ...stillNamed(OPEN_VSX_HOSTS, OPEN_VSX_CODE.map(read).join("\n")),
 ];
 check(
   staleHosts.length === 0,

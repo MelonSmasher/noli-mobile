@@ -89,8 +89,8 @@ const POLICY: ReadonlyArray<{
   { phase: "mesh", appTraffic: true, minSeconds: 50, minAppBytesIn: 1_000, hosts: [CONTROL_PLANE] },
 ];
 const BROWSER_POLICY = [{ phase: "firstrun", name: "login.tailscale.com" }];
-// NAT-PMP's External Address (0) and Map UDP (1) requests on its port, while Mesh is on before
-// sign-in. Until Mesh Core maps ports only once it has a netmap.
+// NAT-PMP's External Address (0) and Map UDP (1) requests on its port, while Mesh is on. Mesh Core
+// keeps Tailscale's standard port mapping, before sign-in too, by the owner's decision.
 const GATEWAY_POLICY = ["firstrun", "mesh"].map((phase) => `${phase} 5351 0,1`);
 
 const isText = (value: unknown): value is string =>
@@ -188,6 +188,11 @@ export function readAllowlist(text: string): {
         `${policy.phase}: lists [${listed.join(", ")}], not the gate's [${policy.hosts.join(", ")}]`,
       );
     }
+  }
+  const policyPhases = new Set(POLICY.map((policy) => policy.phase));
+  for (const entry of [...hosts, ...browser, ...gateway]) {
+    if (!policyPhases.has(entry.phase))
+      problems.push(`${entry.phase}: not one of the gate's phases`);
   }
   for (const host of hosts) {
     if (host.transport.join() !== "tcp")

@@ -17,9 +17,11 @@ export const MARKER_SUFFIX = ".invalid";
 /** The marker that closes the last phase. */
 export const END_PHASE = "end";
 /** The emulator's resolver; the app may ask it, and only it, for names. */
-export const RESOLVER = "10.0.2.3";
+export const RESOLVERS: ReadonlyArray<string> = ["10.0.2.3", "fec0::3"];
 /** The emulator's default gateway, the guest's stand-in for a home router. */
 export const GATEWAY = "10.0.2.2";
+// The router's other addresses: the app may send it nothing but the gateway's listed NAT-PMP.
+const ROUTER: ReadonlyArray<string> = [GATEWAY, "fec0::2", "fe80::2"];
 // NAT-PMP's request sizes by opcode (RFC 6886): External Address, Map UDP, Map TCP.
 const NAT_PMP_REQUEST_BYTES: Readonly<Record<number, number>> = { 0: 2, 1: 12, 2: 12 };
 const NAT_PMP_NAMES: Readonly<Record<number, string>> = {
@@ -35,8 +37,10 @@ export const LATE_BYTES_IN = 64 * 1024;
 export const TEARDOWN_SECONDS = 2;
 /** How old a lookup's answer may be and still name a connection. */
 export const ANSWER_SECONDS = 600;
-/** What the browser must receive from its page, proof that it loaded rather than failed. */
-export const PAGE_BYTES_IN = 4 * 1024;
+/** What the browser must receive from its page in the phase: far more than a handshake or an error. */
+export const PAGE_BYTES_IN = 64 * 1024;
+/** The largest record next to a close that still counts as its goodbye (TLS 1.3's close_notify is 24). */
+export const CLOSE_RECORD_BYTES = 128;
 
 export interface Packet {
   readonly time: number;
@@ -80,12 +84,14 @@ export interface Flow {
   readonly packets: number;
   readonly bytesOut: number;
   readonly bytesIn: number;
-  /** Data it carried after a time: outgoing packets with data, and bytes received. */
-  readonly late: ReadonlyArray<{
+  /** Each packet's data, when: bytes sent, or bytes received. */
+  readonly pieces: ReadonlyArray<{
     readonly time: number;
     readonly out: number;
     readonly in: number;
   }>;
+  /** When it sent or received a FIN or RST. */
+  readonly closes: ReadonlyArray<number>;
 }
 
 export interface PhaseReport {
@@ -103,6 +109,8 @@ export interface PhaseReport {
 export interface Verdict {
   readonly failures: ReadonlyArray<string>;
   readonly phases: ReadonlyArray<PhaseReport>;
+  /** Lookups nothing reached in phases where the app sends nothing: no UID, so a person reviews them. */
+  readonly review: ReadonlyArray<string>;
 }
 
 // tshark's -T fields columns, in this order (analyze.mts passes them).
@@ -221,8 +229,6 @@ export function packetsFrom(output: string): {
   return { packets, unreadable };
 }
 
-// The emulator's user-mode network puts the guest at 10.0.2.15 and in fec0::/64.
-const isGuest = (address: string) => address === "10.0.2.15" || address.startsWith("fec0::");
 const partyOf = (dscp: number): Party | "control" =>
   dscp === APP_DSCP
     ? "app"
@@ -249,7 +255,7 @@ interface Building {
   packets: number;
   bytesOut: number;
   bytesIn: number;
-  late: Array<{ time: number; out: number; in: number }>;
+  pieces: Array<{ time: number; out: number; in: number }>;
   closes: number[];
 }
 
@@ -260,13 +266,30 @@ export function judge(
 ): Verdict {
   const failures: string[] = [];
   const { packets } = capture;
-  if (packets.length === 0) return { failures: ["the capture is empty"], phases: [] };
+  if (packets.length === 0) return { failures: ["the capture is empty"], phases: [], review: [] };
   if (capture.unreadable > 0) failures.push(`${capture.unreadable} capture rows could not be read`);
 
+  // The guest is 10.0.2.15, and over IPv6 whichever address its control pings came from.
+  const guests = new Set(["10.0.2.15"]);
+  for (const packet of packets) {
+    if (
+      packet.dscp === CONTROL_DSCP &&
+      (packet.dst === CONTROL_IPV4 || packet.dst === CONTROL_IPV6)
+    ) {
+      guests.add(packet.src);
+    }
+  }
+  const isGuest = (address: string) => guests.has(address);
+  // A marker is Android's own lookup, through its resolver: never the app's.
+  const isMarker = (packet: Packet) =>
+    markerName(packet) !== null &&
+    isGuest(packet.src) &&
+    RESOLVERS.includes(packet.dst) &&
+    partyOf(packet.dscp) !== "app";
   const markers: Array<{ readonly name: string; readonly time: number }> = [];
   for (const packet of packets) {
     const name = markerName(packet);
-    if (name !== null && isGuest(packet.src) && !markers.some((marker) => marker.name === name)) {
+    if (name !== null && isMarker(packet) && !markers.some((marker) => marker.name === name)) {
       markers.push({ name, time: packet.time });
     }
   }
@@ -274,7 +297,7 @@ export function judge(
   const found = markers.map((marker) => marker.name);
   if (found.join() !== expected.join()) {
     failures.push(`the capture's phases are [${found.join(", ")}], not [${expected.join(", ")}]`);
-    return { failures, phases: [] };
+    return { failures, phases: [], review: [] };
   }
   const start = markers[0]!.time;
   const end = markers.at(-1)!.time;
@@ -298,6 +321,7 @@ export function judge(
   const appLookups: Array<{ readonly time: number; readonly name: string }> = [];
   const controls = { before: new Set<string>(), last: new Set<string>() };
   const portMappings: Array<{ readonly time: number; readonly opcode: number }> = [];
+  const routerFailures = new Set<string>();
   const lastPhase = markers.at(-2)!;
   const done: Building[] = [];
   const open = new Map<string, Building>();
@@ -326,11 +350,11 @@ export function judge(
         controls.last.add(family);
       continue;
     }
+    if (isMarker(packet)) continue;
     if (outgoing && packet.query !== null) {
-      if (markerName(packet) !== null) continue;
       if (party === "app") {
         appLookups.push({ time: packet.time, name: packet.query });
-        if (packet.dst !== RESOLVER) {
+        if (!RESOLVERS.includes(packet.dst)) {
           failures.push(
             `${phaseAt(packet.time) ?? "outside every phase"}: the app asked ${packet.dst}, not the device's resolver, for ${packet.query}`,
           );
@@ -369,7 +393,14 @@ export function judge(
         portMappings.push({ time: packet.time, opcode: natPmp.opcode });
         continue;
       }
-      const sender: Party = party === "control" ? "system" : party;
+      if (party === "app" && ROUTER.includes(packet.dst)) {
+        routerFailures.add(
+          `${phase ?? "outside every phase"}: the app sent ${packet.protocol}/${packet.dstPort} to the local router (${packet.dst}); only the listed NAT-PMP requests may go there`,
+        );
+        continue;
+      }
+      // Control packets went their own way above.
+      const sender = party as Party;
       const key = tuple(packet.protocol, packet.src, packet.srcPort, packet.dst, packet.dstPort);
       let flow = open.get(key);
       // A new connection on a reused tuple, or another party's socket on it, starts a new flow.
@@ -391,7 +422,7 @@ export function judge(
           packets: 0,
           bytesOut: 0,
           bytesIn: 0,
-          late: [],
+          pieces: [],
           closes: [],
         };
         open.set(key, flow);
@@ -402,7 +433,7 @@ export function judge(
       flow.host ??= packet.host;
       if (packet.payload > 0 && !packet.alert) {
         flow.bytesOut += packet.payload;
-        flow.late.push({ time: packet.time, out: 1, in: 0 });
+        flow.pieces.push({ time: packet.time, out: packet.payload, in: 0 });
       }
       continue;
     }
@@ -413,7 +444,7 @@ export function judge(
       if (flow !== undefined && packet.close) flow.closes.push(packet.time);
       if (flow !== undefined && packet.payload > 0 && !packet.alert) {
         flow.bytesIn += packet.payload;
-        flow.late.push({ time: packet.time, out: 0, in: packet.payload });
+        flow.pieces.push({ time: packet.time, out: 0, in: packet.payload });
       }
     }
   }
@@ -429,9 +460,8 @@ export function judge(
       packets: flow.packets,
       bytesOut: flow.bytesOut,
       bytesIn: flow.bytesIn,
-      late: flow.late.filter(
-        (piece) => !flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS),
-      ),
+      pieces: flow.pieces,
+      closes: flow.closes,
     };
     if (flow.sni !== null) return { ...base, names: [flow.sni], namedBy: "sni" };
     if (flow.host !== null) return { ...base, names: [flow.host], namedBy: "host" };
@@ -452,6 +482,11 @@ export function judge(
       : { ...base, names: [], namedBy: "none" };
   });
 
+  for (const failure of routerFailures) failures.push(failure);
+  // A small record next to a FIN or RST is the connection's goodbye, not a request.
+  const goodbye = (flow: Flow, piece: Flow["pieces"][number]) =>
+    piece.out + piece.in <= CLOSE_RECORD_BYTES &&
+    flow.closes.some((close) => Math.abs(close - piece.time) <= TEARDOWN_SECONDS);
   const describe = (flow: Flow) =>
     `${flow.names.join(" / ") || flow.dst} (${flow.protocol}/${flow.dstPort}, ${flow.dst})`;
   for (const flow of flows) {
@@ -498,11 +533,11 @@ export function judge(
     // A connection kept open across phases may carry data only where its host is listed.
     const graceEnd = phaseEnd(phase) + GRACE_SECONDS;
     const later = new Map<string, { out: number; in: number }>();
-    for (const piece of flow.late) {
+    for (const piece of flow.pieces) {
       const where = phaseAt(piece.time) ?? END_PHASE;
-      if (piece.time < graceEnd || where === phase) continue;
+      if (piece.time < graceEnd || where === phase || goodbye(flow, piece)) continue;
       const sum = later.get(where) ?? { out: 0, in: 0 };
-      sum.out += piece.out;
+      sum.out += piece.out > 0 ? 1 : 0;
       sum.in += piece.in;
       later.set(where, sum);
     }
@@ -572,21 +607,35 @@ export function judge(
         `${phase.phase}: lasted ${Math.round(report.seconds)} s, under its ${phase.minSeconds} s`,
       );
     }
-    const received = report.flows.app.reduce((sum, flow) => sum + flow.bytesIn, 0);
+    // Only what arrived inside the phase counts, wherever its connection opened.
+    const inPhase = (flow: Flow) =>
+      flow.pieces
+        .filter((piece) => phaseAt(piece.time) === phase.phase)
+        .reduce((sum, piece) => sum + piece.in, 0);
+    const received = flows
+      .filter((flow) => flow.party === "app")
+      .reduce((sum, flow) => sum + inPhase(flow), 0);
     if (phase.appTraffic && received < Math.max(1, phase.minAppBytesIn)) {
       failures.push(
         `${phase.phase}: the app received ${received} bytes, under the ${phase.minAppBytesIn} that show the phase did its work`,
       );
     }
     for (const host of allowlist.browser.filter((entry) => entry.phase === phase.phase)) {
-      const loaded = report.flows.browser.some(
-        (flow) =>
-          flow.names.some((name) => hostMatches(host.name, name)) && flow.bytesIn >= PAGE_BYTES_IN,
-      );
+      const page = report.flows.browser
+        .filter((flow) => flow.names.some((name) => hostMatches(host.name, name)))
+        .reduce((sum, flow) => sum + inPhase(flow), 0);
+      const loaded = page >= PAGE_BYTES_IN;
       if (!loaded) failures.push(`${phase.phase}: the browser never loaded ${host.name}`);
     }
   }
-  return { failures, phases };
+  const review = allowlist.phases
+    .filter((phase) => !phase.appTraffic)
+    .flatMap((phase) =>
+      phases
+        .find((report) => report.phase === phase.phase)!
+        .unreached.map((name) => `${phase.phase}: ${name}`),
+    );
+  return { failures, phases, review };
 }
 
 /** The report, as Markdown: each phase's hosts per party, then the verdict. */
@@ -635,7 +684,9 @@ export function formatReport(verdict: Verdict): string {
   }
   lines.push(
     verdict.failures.length === 0
-      ? "**Passed**: the app reached only the hosts listed for each phase."
+      ? verdict.review.length === 0
+        ? "**Passed**: the app reached only the hosts listed for each phase."
+        : `**Passed, pending review**: the app reached only the hosts listed for each phase. Before ticking the gate, check that these lookups, which carry no UID, are Android's own: ${verdict.review.join("; ")}.`
       : `**Failed**:\n\n${verdict.failures.map((failure) => `- ${failure}`).join("\n")}`,
     "",
   );
