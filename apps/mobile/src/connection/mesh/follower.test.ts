@@ -4143,6 +4143,36 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("asks a 404 again once Mesh Core dropped and paired the machine again", () => {
+    const answers: Array<"404" | "ok"> = ["404", "404", "ok"];
+    let reads = 0;
+    let firstRead: () => void = () => undefined;
+    const readOnce = new Promise<void>((resolve) => (firstRead = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          firstRead();
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* Effect.promise(() => readOnce);
+          // Dropped and paired again: it starts clean.
+          driver.emitPaired([]);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 3) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
   it.effect(
     "does not ask a machine on an older Noli again when another machine is forgotten",
     () => {

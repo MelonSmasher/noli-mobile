@@ -1713,6 +1713,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(settled, instanceId, false);
       yield* toggle(verified, instanceId, false);
       readyIn.delete(instanceId);
+      olderOnce.delete(instanceId);
       yield* unpend(instanceId);
       cleared ||= (yield* routeOf(instanceId)).verdict !== null;
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
