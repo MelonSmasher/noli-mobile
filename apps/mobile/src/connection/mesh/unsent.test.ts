@@ -14,6 +14,7 @@ describe("unsent counts", () => {
     drafts: {
       [`${studio}:thread-1`]: text("half a reply"),
       [`${studio}:thread-2`]: text(""),
+      [`${studio}:thread-5`]: text("  \n"),
       // Only a model and mode choice: no message to lose.
       [`${studio}:thread-4`]: {
         ...text(""),
@@ -32,12 +33,14 @@ describe("unsent counts", () => {
       },
     },
     triage: [{ environmentId: studio }, { environmentId: laptop }],
+    // A comment drafted on two of the studio's issues.
+    issueComments: (environmentId: EnvironmentId) => (environmentId === studio ? 2 : 0),
   };
 
   it("counts drafts with something in them, queued messages and offline triage, per environment", () => {
-    expect(countUnsent(sources, [studio])).toEqual({ drafts: 2, outbox: 3 });
+    expect(countUnsent(sources, [studio])).toEqual({ drafts: 4, outbox: 3 });
     expect(countUnsent(sources, [laptop])).toEqual({ drafts: 1, outbox: 2 });
-    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 3, outbox: 5 });
+    expect(countUnsent(sources, [studio, laptop])).toEqual({ drafts: 5, outbox: 5 });
   });
 
   it("counts nothing for no environment, or one with nothing unsent", () => {
@@ -51,7 +54,15 @@ describe("unsent counts", () => {
   it("does not take an environment whose id starts another's for that one", () => {
     const prefixed = EnvironmentId.make(`${studio}-2`);
     expect(
-      countUnsent({ queued: [], drafts: { [`${prefixed}:t`]: text("x") }, triage: [] }, [studio]),
+      countUnsent(
+        {
+          queued: [],
+          drafts: { [`${prefixed}:t`]: text("x") },
+          triage: [],
+          issueComments: () => 0,
+        },
+        [studio],
+      ),
     ).toEqual({ drafts: 0, outbox: 0 });
   });
 

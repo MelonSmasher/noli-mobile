@@ -1,3 +1,4 @@
+import { countIssueCommentDraftsEnvironment } from "@noli/client-runtime/state/issues";
 import type { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
 import { msg, part, plural } from "gt-react-native";
@@ -23,6 +24,8 @@ export interface UnsentSources {
   readonly queued: ReadonlyArray<{ readonly environmentId: EnvironmentId }>;
   readonly drafts: Readonly<Record<string, ComposerDraft>>;
   readonly triage: ReadonlyArray<{ readonly environmentId: EnvironmentId }>;
+  /** An environment's issue-comment drafts with text to post: its removal deletes them too. */
+  readonly issueComments: (environmentId: EnvironmentId) => number;
 }
 
 // A queued new task keeps its editor draft under this prefix; its outbox message counts for it.
@@ -30,8 +33,9 @@ const PENDING_TASK_DRAFT = "pending-task:";
 
 /**
  * Counts what `EnvironmentOwnedDataCleanup` would delete for these environments: the drafts it
- * matches as `removeComposerDraftsForEnvironment` does, when they hold words or attachments, and
- * both outboxes. A draft holding only a model or mode choice is no unsent message.
+ * matches as `removeComposerDraftsForEnvironment` does, when they hold words or attachments, its
+ * issue-comment drafts, and both outboxes. A draft holding only a model or mode choice, or only
+ * whitespace, is no unsent message.
  */
 export function countUnsent(
   sources: UnsentSources,
@@ -40,13 +44,15 @@ export function countUnsent(
   const ids = new Set(environmentIds);
   if (ids.size === 0) return { drafts: 0, outbox: 0 };
   const prefixes = [...ids].map((environmentId) => `${environmentId}:`);
-  const drafts = Object.entries(sources.drafts).filter(
-    ([key, draft]) =>
-      !key.startsWith(PENDING_TASK_DRAFT) &&
-      (draft.text.length > 0 || draft.attachments.length > 0) &&
-      (prefixes.some((prefix) => key.startsWith(prefix)) ||
-        (draft.project !== undefined && ids.has(draft.project.environmentId))),
-  ).length;
+  const drafts =
+    Object.entries(sources.drafts).filter(
+      ([key, draft]) =>
+        !key.startsWith(PENDING_TASK_DRAFT) &&
+        (draft.text.trim().length > 0 || draft.attachments.length > 0) &&
+        (prefixes.some((prefix) => key.startsWith(prefix)) ||
+          (draft.project !== undefined && ids.has(draft.project.environmentId))),
+    ).length +
+    [...ids].reduce((sum, environmentId) => sum + sources.issueComments(environmentId), 0);
   const outbox =
     sources.queued.filter((message) => ids.has(message.environmentId)).length +
     sources.triage.filter((entry) => ids.has(entry.environmentId)).length;
@@ -72,6 +78,8 @@ export async function readUnsentCounts(
         ),
         drafts: appAtomRegistry.get(composerDraftsAtom),
         triage,
+        issueComments: (environmentId) =>
+          countIssueCommentDraftsEnvironment(appAtomRegistry, environmentId),
       },
       environmentIds,
     );
