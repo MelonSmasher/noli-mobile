@@ -5659,7 +5659,6 @@
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["wird in ", ["duration"], " zurückgesetzt"],
   "5c9546c1890c92e4": "Einstellungen",
-  "d917770295ead6f1": "Noli Mesh",
   "3d57efc5e941cd4b": "Threads",
   "d539069ef50b4453": "Versionskontrolle & Issues",
   "0fbd3d602ac34d33": "Anbieter",
@@ -6362,6 +6361,13 @@
   "97275f1e88685cc7": "Eingefügter Text konnte nicht angehängt werden",
   "a2727c6c78833ec4": "Eingereihte Nachrichten konnten nicht beibehalten werden.",
   "c10c63f28bc019af": "Eingereihte Nachrichten konnten nicht wiederhergestellt werden.",
+  "24f6f40b2809480b": "Ein anderer Rechner hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
+  ],
+  "d3cdac60ca9e579f": "Diese Umgebung hat sich inzwischen geändert, daher wurde nichts gelöscht.",
+  "6c7cfb8c9e61f563": "Nichts wurde gelöscht",
   "86d82205f1fe5f7b": "Git-Status konnte nicht aktualisiert werden.",
   "ba2b444c4aebc6ec": "Diese Verbindung kann den Branch des Threads nicht aktualisieren.",
   "0fa16fcdb2476ac4": "Versionskontrollstatus wird aktualisiert",
@@ -7541,12 +7547,6 @@
   "6c2ab837f5dc2b79": "Suche nach Noli-Rechnern…",
   "993d96318c292ca4": "Erneut nach Rechnern suchen",
   "8484400932cb345a": "Kopplungscode scannen",
-  "24f6f40b2809480b": "Ein anderer Rechner hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
-  ],
-  "d3cdac60ca9e579f": "Diese Umgebung hat sich inzwischen geändert, daher wurde nichts gelöscht.",
   "7d0e93b5b08f488f": [["machine"], " wurde vergessen."],
   "4d0ebecd4b8cc39c": [
     ["machine"],

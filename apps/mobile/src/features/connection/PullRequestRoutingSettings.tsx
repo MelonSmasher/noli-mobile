@@ -15,6 +15,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { environmentCatalog } from "../../connection/catalog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { MESH_PRODUCT } from "../mesh/product";
 
 const options: ReadonlyArray<{
   value: PullRequestRoutingPermission;
@@ -72,7 +73,7 @@ export function PullRequestRoutingSettings() {
                     {entry.target.label}
                   </Text>
                   <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                    {gt`Noli Mesh`}
+                    {MESH_PRODUCT}
                   </Text>
                 </View>
                 <Text className="text-sm text-foreground-muted">

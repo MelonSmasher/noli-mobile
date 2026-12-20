@@ -15,6 +15,7 @@ import { NodeSection, ProblemNotice } from "../mesh/NodeSection";
 import { openAddMachine } from "./openAddMachine";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
+import { MESH_PRODUCT } from "../mesh/product";
 
 /** The machines sheet: this phone's node and its Noli Mesh machines, as in Settings. */
 export function ConnectionsRouteScreen() {
@@ -27,7 +28,7 @@ export function ConnectionsRouteScreen() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
-        title={gt`Noli Mesh`}
+        title={MESH_PRODUCT}
         onClose={() => navigation.goBack()}
         closeAccessibilityLabel={gt`Close machines`}
         actions={[

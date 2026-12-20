@@ -13,7 +13,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { connectionAtomRuntime } from "../runtime";
 import { type MeshBinding, MeshFollowerService, type PendingMachine } from "./follower";
-import type { StoredMachine } from "./machines-document";
+import type { RetiredBinding, StoredMachine } from "./machines-document";
 import { liveServerUpdate } from "./native-live";
 import {
   askServerUpdate,
@@ -246,12 +246,17 @@ export const serverUpdateAtom = (
 
 const EMPTY_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 
-const pendingMachinesResultAtom = connectionAtomRuntime.atom(
-  Stream.unwrap(
-    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.pending))),
-  ),
-  { initialValue: EMPTY_PENDING },
-);
+// The follower's published state below is kept once read: a list that mounts again must not show
+// empty (a stored machine as "Setting up") until the stream delivers.
+
+const pendingMachinesResultAtom = connectionAtomRuntime
+  .atom(
+    Stream.unwrap(
+      MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.pending))),
+    ),
+    { initialValue: EMPTY_PENDING },
+  )
+  .pipe(Atom.keepAlive);
 
 /** Paired machines with no registration yet: they denied this phone, or wait for an environment. */
 export const pendingMachinesAtom = Atom.make((get) =>
@@ -260,12 +265,14 @@ export const pendingMachinesAtom = Atom.make((get) =>
 
 const NONE_STORED: ReadonlyArray<StoredMachine> = [];
 
-const storedMachinesResultAtom = connectionAtomRuntime.atom(
-  Stream.unwrap(
-    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.stored))),
-  ),
-  { initialValue: NONE_STORED },
-);
+const storedMachinesResultAtom = connectionAtomRuntime
+  .atom(
+    Stream.unwrap(
+      MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.stored))),
+    ),
+    { initialValue: NONE_STORED },
+  )
+  .pipe(Atom.keepAlive);
 
 /** The machines this phone keeps a registration for, installed in the registry or not yet. */
 export const storedMachinesAtom = Atom.make((get) =>
@@ -274,33 +281,37 @@ export const storedMachinesAtom = Atom.make((get) =>
 
 const NONE_DENIED: ReadonlySet<string> = new Set();
 
-const deniedMachinesResultAtom = connectionAtomRuntime.atom(
-  Stream.unwrap(
-    MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.denied))),
-  ),
-  { initialValue: NONE_DENIED },
-);
+const deniedMachinesResultAtom = connectionAtomRuntime
+  .atom(
+    Stream.unwrap(
+      MeshFollowerService.pipe(Effect.map((follower) => SubscriptionRef.changes(follower.denied))),
+    ),
+    { initialValue: NONE_DENIED },
+  )
+  .pipe(Atom.keepAlive);
 
 /** Machines that refused this phone, by instance id: Settings offers to pair each again. */
 export const deniedMachinesAtom = Atom.make((get) =>
   AsyncResult.getOrElse(get(deniedMachinesResultAtom), () => NONE_DENIED),
 ).pipe(Atom.withLabel("mesh-denied-machines"));
 
-const NOT_FORGETTING: ReadonlySet<EnvironmentId> = new Set();
+const NOT_FORGETTING: ReadonlyArray<RetiredBinding> = [];
 
-const forgettingEnvironmentsResultAtom = connectionAtomRuntime.atom(
-  Stream.unwrap(
-    MeshFollowerService.pipe(
-      Effect.map((follower) => SubscriptionRef.changes(follower.forgetting)),
+const forgettingBindingsResultAtom = connectionAtomRuntime
+  .atom(
+    Stream.unwrap(
+      MeshFollowerService.pipe(
+        Effect.map((follower) => SubscriptionRef.changes(follower.forgetting)),
+      ),
     ),
-  ),
-  { initialValue: NOT_FORGETTING },
-);
+    { initialValue: NOT_FORGETTING },
+  )
+  .pipe(Atom.keepAlive);
 
-/** Environments whose removal (a Forget, Reset or acknowledgement) has not finished yet. */
-export const forgettingEnvironmentsAtom = Atom.make((get) =>
-  AsyncResult.getOrElse(get(forgettingEnvironmentsResultAtom), () => NOT_FORGETTING),
-).pipe(Atom.withLabel("mesh-forgetting-environments"));
+/** Bindings whose removal (a Forget, Reset or acknowledgement) has not finished yet. */
+export const forgettingBindingsAtom = Atom.make((get) =>
+  AsyncResult.getOrElse(get(forgettingBindingsResultAtom), () => NOT_FORGETTING),
+).pipe(Atom.withLabel("mesh-forgetting-bindings"));
 
 /**
  * `MeshFollower.hasMachines` for the first-run frame's launch gate, read once while mounted: it
@@ -313,7 +324,7 @@ export const meshHasMachinesAtom = connectionAtomRuntime
 /** Asks before Forget, saying first how many unsent drafts and outbox items it deletes. */
 export async function confirmForgetMachine(
   machine: { readonly environmentId: EnvironmentId; readonly label: string },
-  forget: () => void,
+  forget: () => void | Promise<void>,
 ): Promise<void> {
   const counts = await readUnsentCounts([machine.environmentId]);
   const name = machine.label;
@@ -327,7 +338,7 @@ export async function confirmForgetMachine(
     ].join("\n\n"),
     [
       { text: m(msg("Cancel")), style: "cancel" },
-      { text: m(msg("Forget")), style: "destructive", onPress: forget },
+      { text: m(msg("Forget")), style: "destructive", onPress: () => void forget() },
     ],
   );
 }

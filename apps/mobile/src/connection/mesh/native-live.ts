@@ -36,6 +36,7 @@ export const liveMeshNative: MeshNative = {
   pairConfirm: (requestId) => NoliMesh.pairConfirm(requestId),
   pairingSettled: (requestId, signal) => untilPairingSettles(requestId, NoliMesh, signal),
   identity: () => NoliMesh.status().then((status) => status.instance_id),
+  enabled: () => NoliMesh.status().then((status) => status.enabled),
   onPairedMachines: (listener, onClosed) =>
     NoliMesh.subscribe(
       (snapshot) =>

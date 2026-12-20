@@ -1,36 +1,14 @@
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SecureStore from "expo-secure-store";
 
-const MobileSecureStorageOperation = Schema.Literals(["read", "write", "delete"]);
+import { MobileSecureStorage, MobileSecureStorageError } from "./mobile-secure-storage-service";
+
+export { MobileSecureStorage, MobileSecureStorageError } from "./mobile-secure-storage-service";
 
 // Cannot migrate to another device through a backup or restore, and a background launch can read
 // it once the phone has been unlocked since it started (section 9.3 of .noli-port/PORT-PLAN.md).
 const deviceOnly = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
-
-export class MobileSecureStorageError extends Schema.TaggedError<MobileSecureStorageError>()(
-  "MobileSecureStorageError",
-  {
-    operation: MobileSecureStorageOperation,
-    key: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Mobile secure storage operation ${this.operation} failed for key ${this.key}.`;
-  }
-}
-
-export class MobileSecureStorage extends Context.Service<
-  MobileSecureStorage,
-  {
-    readonly getItem: (key: string) => Effect.Effect<string | null, MobileSecureStorageError>;
-    readonly setItem: (key: string, value: string) => Effect.Effect<void, MobileSecureStorageError>;
-    readonly removeItem: (key: string) => Effect.Effect<void, MobileSecureStorageError>;
-  }
->()("@noli/mobile/persistence/mobile-secure-storage/MobileSecureStorage") {}
 
 const make = MobileSecureStorage.of({
   getItem: Effect.fn("MobileSecureStorage.getItem")((key) =>

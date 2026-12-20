@@ -17,6 +17,7 @@ import { type MeshCommands, type NodeView, settled } from "./hooks";
 import type { MeshAction, Problem } from "./problems";
 import { stageCopy } from "./stage";
 import { THIS_DEVICE_SYMBOL } from "../../lib/thisDeviceSymbol";
+import { MESH_PRODUCT } from "./product";
 
 interface StageAction {
   readonly action: MeshAction;
@@ -90,7 +91,7 @@ export function NodeSection(props: { readonly view: NodeView; readonly commands:
     case "off":
       actions.push({
         action: "turnOn",
-        label: gt`Turn on ${{ product: "Noli Mesh" }}`,
+        label: gt`Turn on ${{ product: MESH_PRODUCT }}`,
         icon: "bolt.circle",
         run: () => void commands.run("turnOn", () => settled(turnOn(undefined))),
       });
@@ -168,7 +169,7 @@ export function NodeSection(props: { readonly view: NodeView; readonly commands:
         {canTurnOff ? (
           <ListActionRow
             icon="slash.circle"
-            label={gt`Turn off ${{ product: "Noli Mesh" }}`}
+            label={gt`Turn off ${{ product: MESH_PRODUCT }}`}
             description={gt`Every machine disconnects until you turn it on again.`}
             loading={commands.busy === "turnOff"}
             disabled={commands.busy !== null}

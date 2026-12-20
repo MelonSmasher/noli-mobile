@@ -7,6 +7,7 @@ import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSett
 import { useMeshCommands, useNodeView } from "../mesh/hooks";
 import { IdentitySection, StateResetSection } from "../mesh/IdentitySections";
 import { MachinesSection } from "../mesh/MachinesSection";
+import { MESH_PRODUCT } from "../mesh/product";
 import { NodeSection, ProblemNotice } from "../mesh/NodeSection";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -24,7 +25,7 @@ export function SettingsEnvironmentsRouteScreen() {
 
   return (
     <SettingsScreen
-      title={gt`Noli Mesh`}
+      title={MESH_PRODUCT}
       actions={[
         {
           accessibilityLabel: gt`Pair a machine`,

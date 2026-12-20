@@ -2,6 +2,7 @@ import { msg } from "gt-react-native";
 
 import type { NetworkAvailability, NodeStatus, StateReset } from "../../../modules/noli-mesh";
 import { m, type MessageResolver } from "../../i18n/messages";
+import { MESH_PRODUCT } from "./product";
 
 /** Why the node did not open: the native error code, and its message for the record. */
 export interface StartFailure {
@@ -108,7 +109,7 @@ function startFailedCopy(failure: StartFailure, resolve: MessageResolver): Stage
     case "abi_mismatch":
     case "unsupported":
       return {
-        title: resolve(msg`This build can't run ${{ product: "Noli Mesh" }}`),
+        title: resolve(msg`This build can't run ${{ product: MESH_PRODUCT }}`),
         body: resolve(
           msg("Its Noli Mesh library doesn't match the app. Install a matching build."),
         ),
@@ -116,7 +117,7 @@ function startFailedCopy(failure: StartFailure, resolve: MessageResolver): Stage
       };
     default:
       return {
-        title: resolve(msg`${{ product: "Noli Mesh" }} didn't start`),
+        title: resolve(msg`${{ product: MESH_PRODUCT }} didn't start`),
         body: resolve(msg("Try again. If it keeps failing, restart the app.")),
         detail,
       };
@@ -133,7 +134,7 @@ export function stageCopy(
   switch (stage.kind) {
     case "starting":
       return {
-        title: resolve(msg`Starting ${{ product: "Noli Mesh" }}`),
+        title: resolve(msg`Starting ${{ product: MESH_PRODUCT }}`),
         body: resolve(
           msg(
             "This device brings up its own Noli Mesh node. No VPN profile or system Tailscale is involved.",
@@ -155,7 +156,7 @@ export function stageCopy(
       };
     case "off":
       return {
-        title: resolve(msg`${{ product: "Noli Mesh" }} is off`),
+        title: resolve(msg`${{ product: MESH_PRODUCT }} is off`),
         body: resolve(
           msg(
             "Turn it on to reach your machines. This device joins your Tailscale tailnet with its own node, and nothing else on the device goes through it.",
@@ -198,7 +199,7 @@ export function stageCopy(
       };
     case "failed":
       return {
-        title: resolve(msg`${{ product: "Noli Mesh" }} stopped`),
+        title: resolve(msg`${{ product: MESH_PRODUCT }} stopped`),
         body: resolve(msg("Noli Mesh hit an error on this device. Try again.")),
         detail: stage.detail,
       };
