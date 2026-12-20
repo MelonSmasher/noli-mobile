@@ -15,6 +15,7 @@ import {
   setReadAloudReading,
   subscribeRadioDuck,
   yieldRadioToOtherAudio,
+  setReadAloudTakesFocus,
 } from "./duck-signal";
 import { serializeSettings, SettingsStore, DEFAULT_SETTINGS, type RadioSettings } from "./settings";
 import { MAX_FAVORITES, PRESETS, stationQueue, type Station } from "./stations";
@@ -494,8 +495,32 @@ describe("dictation ducking", () => {
     await settle();
     setDictationRecording(false);
     await settle();
-    expect(engine.holds).toEqual([false, true, false]);
+    // Held for dictation (watching), joined by a generated reading (not watching), then dictation's
+    // alone again once the reading yields (watching), and let go without a yield.
+    expect(engine.holds).toEqual([false, true, true, true, false]);
+    expect(engine.watches).toEqual([false, true, false, true, false]);
     expect(engine.yields).toEqual([]);
+  });
+
+  it("watches for other apps' focus under dictation and the system voice, not a generated reading", async () => {
+    const { radio, engine } = setup({ settings: { enabled: true, volume: 80 } });
+    radio.play(NIGHTRIDE);
+    engine.live();
+    setDictationRecording(true);
+    expect(engine.watches.at(-1)).toBe(true);
+    setDictationRecording(false);
+    await settle();
+    // A reading is not watched until it says it reads with the system voice, which takes no focus.
+    setReadAloudReading(true);
+    expect(engine.watches.at(-1)).toBe(false);
+    setReadAloudTakesFocus(false);
+    expect(engine.watches.at(-1)).toBe(true);
+    setReadAloudReading(false);
+    await settle();
+    // The next reading starts unwatched again: its player may take focus.
+    setReadAloudReading(true);
+    expect(engine.watches.at(-1)).toBe(false);
+    expect(engine.holds).toEqual([false, true, false, true, true, false, true]);
   });
 
   it("tells the other listeners when one throws, and skips one another removed", async () => {
@@ -530,7 +555,9 @@ describe("dictation ducking", () => {
     setReadAloudReading(false);
     setDictationRecording(true);
     await settle();
-    expect(engine.holds).toEqual([false, true]);
+    // Never let go: the hold only turns to watching once dictation alone holds it.
+    expect(engine.holds).toEqual([false, true, true]);
+    expect(engine.watches).toEqual([false, false, true]);
     expect(engine.gains.at(-1)).toBeCloseTo(0.1);
     expect(radio.getSnapshot().ducked).toBe(true);
   });

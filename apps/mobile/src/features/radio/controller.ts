@@ -10,7 +10,7 @@ import type {
 import { artistHost, artistLink, type ArtistCache } from "./artists";
 import { GainFader, outputGain, type FadeClock } from "./ducking";
 import { fetchTrack, NO_CREDIT, NOW_PLAYING_POLL_MS, type TrackCredit } from "./now-playing";
-import { isRadioDucked, subscribeRadioDuck } from "./duck-signal";
+import { isRadioDucked, isRadioWatchingFocus, subscribeRadioDuck } from "./duck-signal";
 import type { RadioSettings, SettingsStore } from "./settings";
 import {
   cleanStation,
@@ -43,7 +43,7 @@ export interface RadioEngine {
    * The radio is ducked for dictation or read aloud: keep playing (at the ducked gain) through
    * their audio focus requests instead of pausing for them.
    */
-  setDictationHold(active: boolean, yieldFocus?: boolean): void;
+  setDictationHold(active: boolean, yieldFocus?: boolean, watchFocus?: boolean): void;
   addListener(
     event: "onState",
     listener: (event: NativeState & { readonly reason: NativeStateReason }) => void,
@@ -107,6 +107,8 @@ export class RadioController {
   private metadataTimer: unknown = null;
   private metadataStation: Station | null = null;
   private readonly unsubscribeDuck: () => void;
+  /** The hold watches for another app taking focus (dictation, the system voice). */
+  private watchFocus = isRadioWatchingFocus();
 
   constructor(private readonly deps: RadioDependencies) {
     const settings = deps.settings.get();
@@ -128,8 +130,8 @@ export class RadioController {
       (gain) => this.engineInstance?.setGain(gain),
       deps.clock,
     );
-    this.unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) =>
-      this.setDucked(ducked, yieldFocus),
+    this.unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus, watchFocus) =>
+      this.setDucked(ducked, yieldFocus, watchFocus),
     );
     if (settings.enabled) this.attach();
   }
@@ -284,7 +286,7 @@ export class RadioController {
     if (this.deps.development) engine.setDiagnostics(true, false);
     // Reconciled both ways: a player that outlived a reload mid-duck may still be held, and
     // still be playing at the ducked gain.
-    engine.setDictationHold(this.snapshot.ducked);
+    engine.setDictationHold(this.snapshot.ducked, false, this.snapshot.ducked && this.watchFocus);
     engine.setGain(this.fader.gain);
     this.engineSubscription = engine.addListener("onState", (event) => this.onEngine(event));
     // A JavaScript reload finds the process's player as it was.
@@ -329,9 +331,10 @@ export class RadioController {
    * their audio takes focus, so the radio plays on underneath at the ducked gain. A release that
    * yields (another app's audio paused read aloud) leaves the radio paused instead of taking focus.
    */
-  private setDucked(ducked: boolean, yieldFocus = false): void {
+  private setDucked(ducked: boolean, yieldFocus = false, watchFocus = false): void {
+    this.watchFocus = watchFocus;
     this.set({ ducked });
-    this.engineInstance?.setDictationHold(ducked, yieldFocus);
+    this.engineInstance?.setDictationHold(ducked, yieldFocus, watchFocus);
     // Ducking drops at once; recovery fades back over 3 s. iOS plays on through a yield.
     this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked);
   }

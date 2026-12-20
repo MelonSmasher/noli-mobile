@@ -322,6 +322,81 @@ class RadioEngineTest {
         }
     }
 
+    private fun focusRequest(
+        gain: Int,
+        usage: Int,
+        onChange: (Int) -> Unit = {},
+    ): AudioFocusRequest =
+        AudioFocusRequest
+            .Builder(gain)
+            .setAudioAttributes(
+                AudioAttributes
+                    .Builder()
+                    .setUsage(usage)
+                    .build(),
+            ).setOnAudioFocusChangeListener { change -> onChange(change) }
+            .build()
+
+    /**
+     * A watching hold (dictation, the system voice) plays on through the
+     * recorder's transient focus, but pauses as soon as another app takes
+     * focus for good, so the hold's end takes nothing back from that app; the
+     * radio takes focus again only when it is played.
+     */
+    @Test
+    fun aWatchingHoldPausesWhenAnotherAppTakesFocusAndNeverTakesItBack() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val recorder = focusRequest(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, AudioAttributes.USAGE_ASSISTANT)
+        val lost = AtomicBoolean(false)
+        val otherApp =
+            focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS) lost.set(true)
+            }
+        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = true) }
+        try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(recorder))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals("the recorder's transient focus does not pause it", RadioStatus.LIVE, RadioEngine.state.status)
+            audio.abandonAudioFocusRequest(recorder)
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(otherApp))
+            waitFor("paused by another app taking focus under the hold") {
+                RadioEngine.state.status == RadioStatus.PAUSED
+            }
+            onMain { RadioEngine.setDictationHold(holder, false) }
+            Thread.sleep(HOLD_CHECK_MS)
+            assertFalse("the hold's end took focus back from the other app", lost.get())
+            onMain { RadioEngine.resume() }
+            waitFor("the other app loses focus once the radio is played") { lost.get() }
+        } finally {
+            audio.abandonAudioFocusRequest(recorder)
+            audio.abandonAudioFocusRequest(otherApp)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
+    /**
+     * A hold that does not watch (a generated reading, whose own player takes
+     * focus) plays on through a full focus request, as before.
+     */
+    @Test
+    fun aHoldThatDoesNotWatchPlaysOnThroughAFullFocusRequest() {
+        playLive()
+        val holder = Any()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val player = focusRequest(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA)
+        onMain { RadioEngine.setDictationHold(holder, true, watchFocus = false) }
+        try {
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(player))
+            Thread.sleep(HOLD_CHECK_MS)
+            assertEquals(RadioStatus.LIVE, RadioEngine.state.status)
+        } finally {
+            audio.abandonAudioFocusRequest(player)
+            onMain { RadioEngine.releaseDictationHold(holder) }
+        }
+    }
+
     /**
      * A JavaScript runtime that goes away mid-dictation (reload, crash)
      * releases its hold on teardown: the radio then pauses for another app's

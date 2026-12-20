@@ -2,6 +2,8 @@ package codes.noli.mobile.radio
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -126,6 +128,12 @@ object RadioEngine {
      */
     private val dictationHolders = mutableSetOf<Any>()
     private val dictationHold get() = dictationHolders.isNotEmpty()
+
+    /** Per holder, whether its hold watches for another app taking audio focus. */
+    private val holdWatchers = mutableMapOf<Any, Boolean>()
+
+    /** The radio's own focus request while a watching hold keeps it playing. */
+    private var holdFocus: AudioFocusRequest? = null
     private var sessionPlayer: RadioSessionPlayer? = null
     private var routes: RadioRoutes? = null
     private var queue: List<RadioStation> = emptyList()
@@ -179,6 +187,7 @@ object RadioEngine {
         state = next
         Log.i(TAG, "state ${next.status.wire} reason=${reason.wire}")
         observers.values.forEach { it.onState(next, reason) }
+        syncHoldFocus()
     }
 
     /** The player [RadioService]'s media session wraps (main thread). */
@@ -315,16 +324,63 @@ object RadioEngine {
         holder: Any,
         active: Boolean,
         yieldFocus: Boolean = false,
+        watchFocus: Boolean = false,
     ) {
         val before = dictationHold
-        if (active) dictationHolders += holder else dictationHolders -= holder
-        if (dictationHold == before) return
-        if (!dictationHold && yieldFocus) {
-            pause(StateReason.FOCUS)
-            // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
-            exo?.takeIf { it.playWhenReady }?.pause()
+        if (active) {
+            dictationHolders += holder
+            holdWatchers[holder] = watchFocus
+        } else {
+            dictationHolders -= holder
+            holdWatchers -= holder
         }
-        exo?.setAudioAttributes(attributes, !dictationHold)
+        if (dictationHold != before) {
+            if (!dictationHold && yieldFocus) {
+                pause(StateReason.FOCUS)
+                // Paused for a transient loss, it may still mean to play: it must not, or it asks for focus.
+                exo?.takeIf { it.playWhenReady }?.pause()
+            }
+            // Ending: the radio's own request goes before Media3 asks again, so it is not taken for another
+            // app's. Starting: Media3 gives focus up before the radio asks for its own.
+            if (!dictationHold) syncHoldFocus()
+            exo?.setAudioAttributes(attributes, !dictationHold)
+        }
+        syncHoldFocus()
+    }
+
+    /**
+     * While a watching hold (dictation, the system voice: audio that takes no focus of its own, or only
+     * transient focus) keeps the radio playing, the radio holds focus itself, asking only to duck others,
+     * so the recorder is not cut off. Their transient requests cost it a transient loss, which it plays
+     * through; another app asking for focus for good costs it a permanent loss, and it pauses as Media3
+     * would have, so the hold's end has no focus to take back from that app (main thread).
+     */
+    private fun syncHoldFocus() {
+        val audio = context?.getSystemService(AudioManager::class.java) ?: return
+        val playing = state.status == RadioStatus.LIVE || state.status == RadioStatus.CONNECTING
+        val watching = dictationHold && dictationHolders.all { holdWatchers[it] == true }
+        val held = holdFocus
+        if (watching && playing && held == null) {
+            val request =
+                AudioFocusRequest
+                    .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(
+                        android.media.AudioAttributes
+                            .Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    ).setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener({ change ->
+                        if (change == AudioManager.AUDIOFOCUS_LOSS && holdFocus != null) pause(StateReason.FOCUS)
+                    }, main)
+                    .build()
+            holdFocus = request
+            audio.requestAudioFocus(request)
+        } else if ((!watching || !playing) && held != null) {
+            holdFocus = null
+            audio.abandonAudioFocusRequest(held)
+        }
     }
 
     /** The holder's runtime went away: its hold goes with it. */

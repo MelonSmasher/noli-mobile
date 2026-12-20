@@ -343,8 +343,10 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
     if (readAloudController.getSnapshot().status === "playing") speaking.resolve();
   });
   const releases: boolean[] = [];
-  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+  const watched: boolean[] = [];
+  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus, watchFocus) => {
     if (!ducked) releases.push(yieldFocus);
+    else watched.push(watchFocus);
   });
   try {
     void readAloudController.start("system", "One two three.", {
@@ -352,6 +354,8 @@ it("pauses a reading something else stopped, yields the radio to it, and resumes
       provider: "system",
     });
     await speaking.promise;
+    // The system voice takes no focus: once it reads, the held radio watches for other apps.
+    expect(watched.at(-1)).toBe(true);
     const spoken = vi.mocked(Speech.speak).mock.calls.length;
     const text = vi.mocked(Speech.speak).mock.calls.at(-1)![0];
     boundaries.at(-1)!(4);
