@@ -53,14 +53,15 @@ export interface MeshNative {
   readonly start: () => Promise<{ readonly forwardedDial: boolean }>;
   readonly forget: (instanceId: string) => Promise<void>;
   readonly pairConfirm: (requestId: string) => Promise<void>;
-  /** Settles once a confirmed pairing is stored or has failed (`untilPairingSettles`). */
-  readonly pairingSettled: (requestId: string) => Promise<string | null>;
+  /** Settles once a confirmed pairing is stored or failed, or `signal` aborts (`untilPairingSettles`). */
+  readonly pairingSettled: (requestId: string, signal: AbortSignal) => Promise<string | null>;
   /**
-   * Each status snapshot's paired machines, and `onClosed` when the status stream finds the node
-   * not running (it closed, or lost its handle); returns the unsubscribe.
+   * Each status snapshot's paired machines and whether the node is enabled, and `onClosed` when
+   * the status stream finds the node not running (it closed, or lost its handle). Returns the
+   * unsubscribe.
    */
   readonly onPairedMachines: (
-    listener: (machines: ReadonlyArray<PairedMachine>) => void,
+    listener: (machines: ReadonlyArray<PairedMachine>, enabled: boolean) => void,
     onClosed: () => void,
   ) => () => void;
   readonly bind: (instanceId: string) => Promise<{ readonly port: number }>;
@@ -76,6 +77,8 @@ export interface MeshNative {
   readonly reset: () => Promise<void>;
   /** This device's own instance id, read from the node: a reset replaces it. */
   readonly identity: () => Promise<string>;
+  /** Whether the node is enabled now, as its status says. */
+  readonly enabled: () => Promise<boolean>;
   readonly acknowledgeStateReset: () => Promise<void>;
   /**
    * Read from the node, not the status stream: the instances Mesh Core pairs, and those its last
@@ -101,8 +104,6 @@ export interface PendingMachine {
     readonly instanceId: string;
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    /** Whether Mesh Core still pairs the holder (a reinstalled machine's old pin stays paired). */
-    readonly paired: boolean;
   };
 }
 
@@ -325,8 +326,8 @@ export interface MeshFollower {
    * them yet. Empty until startup reads the record.
    */
   readonly stored: SubscriptionRef.SubscriptionRef<ReadonlyArray<StoredMachine>>;
-  /** Environments the stored record lists as being forgotten: a removal not finished yet. */
-  readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlySet<EnvironmentId>>;
+  /** The bindings the stored record lists as being forgotten: removals not finished yet. */
+  readonly forgetting: SubscriptionRef.SubscriptionRef<ReadonlyArray<RetiredBinding>>;
   /** Machines that refused this phone (a denied verdict), stored or not: Settings offers Pair again. */
   readonly denied: SubscriptionRef.SubscriptionRef<ReadonlySet<string>>;
   /**
@@ -375,7 +376,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const body = sessionRequestBody(options.clientVersion);
 
   const document = yield* Ref.make<MeshMachinesDocument>({ machines: [], retired: [] });
-  const forgetting = yield* SubscriptionRef.make<ReadonlySet<EnvironmentId>>(new Set());
+  const forgetting = yield* SubscriptionRef.make<ReadonlyArray<RetiredBinding>>([]);
   const stored = yield* SubscriptionRef.make<ReadonlyArray<StoredMachine>>([]);
   /**
    * The stored record as now, its machines, and the removals it lists or a Forget marked on a
@@ -390,13 +391,26 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
       Effect.andThen(
         SubscriptionRef.updateSome(forgetting, (current) => {
-          const listed = new Set([
-            ...forgettingOf(next).map((binding) => binding.environmentId),
+          const listed = [
+            ...forgettingOf(next),
             ...next.machines
               .filter((machine) => machine.forgetting === true)
-              .map((machine) => machine.environmentId),
-          ]);
-          const same = listed.size === current.size && [...listed].every((id) => current.has(id));
+              .map(({ instanceId, environmentId, label }) => ({
+                instanceId,
+                environmentId,
+                label,
+              })),
+          ];
+          const same =
+            listed.length === current.length &&
+            listed.every((binding) =>
+              current.some(
+                (other) =>
+                  other.instanceId === binding.instanceId &&
+                  other.environmentId === binding.environmentId &&
+                  other.label === binding.label,
+              ),
+            );
           return same ? Option.none() : Option.some(listed);
         }),
       ),
@@ -424,8 +438,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const removing = new Set<EnvironmentId>();
   const pairedNames = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
   const pending = yield* SubscriptionRef.make<ReadonlyMap<string, PendingMachine>>(new Map());
+  /** Machines one descriptor read answered 404: the next read, after a backoff, decides. */
+  const olderOnce = new Set<string>();
   /** The user turned Mesh off: no loop starts until it is turned on. */
   const off = yield* Ref.make(false);
+  /**
+   * Until the user turns Mesh off or on here, whether it is off is read from the node's first
+   * status (the node keeps it across launches). Not after: a snapshot from before a command can
+   * arrive after it.
+   */
+  let offFromStatus = true;
   /** Stored machines Mesh Core no longer pairs, already suspended: each status does not repeat it. */
   const absent = yield* Ref.make<ReadonlySet<string>>(new Set());
   /**
@@ -502,8 +524,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** How often each machine's forwarding was stopped: a turn that forwards checks none came between. */
   const stops = new Map<string, number>();
   const loops = yield* FiberMap.make<string>();
-  /** Forwards asked of the native module and not yet answered: shutdown waits for them. */
-  const forwardsAsked = new Set<Promise<unknown>>();
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
@@ -516,13 +536,20 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const commandLock = yield* Semaphore.make(1);
   const oneCommand = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     commandLock.withPermits(1)(effect);
+  /**
+   * A command that decides which pairings stand: none is confirmed meanwhile, and one in flight
+   * settles first. The gate comes before the command lock, so other commands never queue behind
+   * that wait (a confirm takes only the gate).
+   */
+  const settledPairings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    pairingGate.withPermits(PAIRING_CONFIRMS)(oneCommand(effect));
   const scope = yield* Effect.scope;
-  // The follower going away leaves no listener forwarding behind it: its loops end, the forwards
-  // they had asked land, then every listener it knows of is told to refuse.
+  // The follower going away leaves no listener forwarding behind it: its loops end (a forward
+  // under way lands first: it cannot be interrupted), then every listener it knows of is told to
+  // refuse, one a reload left forwarding included.
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       yield* FiberMap.clear(loops);
-      yield* Effect.promise(() => Promise.allSettled(forwardsAsked));
       const known = new Set([
         ...(yield* Ref.get(document)).machines.map((machine) => machine.instanceId),
         ...(yield* Ref.get(pairedNames)).keys(),
@@ -888,7 +915,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* Effect.logWarning("Two paired machines report one environment id", { instanceId });
       // A stored machine is not offered a hand-over: it has a registration of its own.
       if (known !== undefined) return "claimed";
-      const paired = holder !== undefined && (yield* Ref.get(pairedNames)).has(holder.instanceId);
       yield* pend(
         {
           instanceId,
@@ -901,7 +927,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                   instanceId: holder.instanceId,
                   environmentId: holder.environmentId,
                   label: holder.label,
-                  paired,
                 },
               }),
         },
@@ -913,12 +938,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // again at once. Apart, as `settleRemovals` does: following takes the loop lock.
     if (moved) yield* Effect.forkIn(releaseClaims, scope);
     yield* unpend(instanceId);
-    const learned = yield* machineFor(instanceId);
-    if (learned !== undefined && !learned.enabled) {
-      yield* switchOffInRegistry(learned.environmentId);
-    } else if (learned !== undefined) {
-      pendingOff.delete(learned.environmentId);
-    }
+    // Read and switched under the apply lock, as a switch-on is: one that lands meanwhile is
+    // never undone by a switch-off read before it.
+    yield* applyLock.withPermits(1)(
+      Effect.gen(function* () {
+        const learned = yield* machineFor(instanceId);
+        if (learned !== undefined && !learned.enabled) {
+          yield* switchOffInRegistry(learned.environmentId);
+        } else if (learned !== undefined) {
+          pendingOff.delete(learned.environmentId);
+        }
+      }),
+    );
     return true;
   });
 
@@ -1128,6 +1159,8 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         isNativeCallError(error) ? Effect.succeed(error.code) : Effect.succeed("store"),
       ),
     );
+    // A 404 can be a route not mounted yet, or a proxy in front: asked once more before it counts.
+    if (learned !== "older") olderOnce.delete(instanceId);
     if (learned === true) {
       yield* toggle(verified, instanceId, true);
       return null;
@@ -1143,9 +1176,14 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(settled, instanceId, true);
       return { _tag: "settled" } satisfies Step as Step;
     }
+    if (learned === "older" && stored === undefined && !olderOnce.has(instanceId)) {
+      olderOnce.add(instanceId);
+      return { _tag: "again", after: "backoff" } satisfies Step as Step;
+    }
     // An older Noli: listed as such, and not asked again on a timer; Retry, after it is updated,
     // or the next foreground asks again.
     if (learned === "older" && stored === undefined) {
+      olderOnce.delete(instanceId);
       // A denial from before is over: it answered.
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
       yield* pend({ instanceId, name, reason: "older" });
@@ -1276,12 +1314,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       recheck.delete(instanceId);
     }
     const stopsBefore = stops.get(instanceId) ?? 0;
-    const forwarding = yield* call(() => {
-      const asked = native.setForwarding(instanceId, true);
-      forwardsAsked.add(asked);
-      void asked.finally(() => forwardsAsked.delete(asked)).catch(() => undefined);
-      return asked;
-    }).pipe(
+    const forwarding = yield* call(() => native.setForwarding(instanceId, true)).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
       // Waited for even when the turn is given up: the stop that follows then lands after it.
@@ -1389,6 +1422,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on)
     // or an update the phone saw end retries it. A foreground asks a version skew again.
     if (how === "retry") {
+      olderOnce.delete(instanceId);
       yield* toggle(settled, instanceId, false);
       recheck.add(instanceId);
     } else if ((yield* Ref.get(settled)).has(instanceId)) return;
@@ -1569,6 +1603,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         ),
     );
     yield* Ref.set(verified, new Set());
+    olderOnce.clear();
     for (const listener of event.listeners) {
       yield* setRoute(listener.instanceId, (route) => ({ ...route, port: listener.port }));
     }
@@ -1689,24 +1724,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       yield* toggle(settled, instanceId, false);
       yield* toggle(verified, instanceId, false);
       readyIn.delete(instanceId);
+      olderOnce.delete(instanceId);
       yield* unpend(instanceId);
       cleared ||= (yield* routeOf(instanceId)).verdict !== null;
       yield* setRoute(instanceId, (route) => ({ ...route, verdict: null }));
     }
-    // Whether each waiting machine's holder is still paired, as the status says.
-    yield* SubscriptionRef.update(pending, (all) => {
-      let next: Map<string, PendingMachine> | undefined;
-      for (const [instanceId, machine] of all) {
-        const holder = machine.holder;
-        if (holder === undefined || holder.paired === present.has(holder.instanceId)) continue;
-        next ??= new Map(all);
-        next.set(instanceId, {
-          ...machine,
-          holder: { ...holder, paired: present.has(holder.instanceId) },
-        });
-      }
-      return next ?? all;
-    });
     // Whatever status lists is paired, stored or not: one paired again is followed again.
     for (const instanceId of present) yield* toggle(absent, instanceId, false);
     if (!(yield* seededForEvent)) return;
@@ -1738,7 +1760,11 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   type Event =
     | { readonly _tag: "lifecycle"; readonly event: MeshLifecycle }
     | { readonly _tag: "machine"; readonly event: MachineEvent }
-    | { readonly _tag: "paired"; readonly machines: ReadonlyArray<PairedMachine> }
+    | {
+        readonly _tag: "paired";
+        readonly machines: ReadonlyArray<PairedMachine>;
+        readonly enabled: boolean;
+      }
     | { readonly _tag: "closed" };
 
   // Subscribed before the current lifecycle is read, and read into the same queue: no transition
@@ -1760,7 +1786,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             offer({ _tag: "machine", event });
           }),
           native.onPairedMachines(
-            (machines) => offer({ _tag: "paired", machines }),
+            (machines, enabled) => offer({ _tag: "paired", machines, enabled }),
             () => offer({ _tag: "closed" }),
           ),
         ]),
@@ -1784,7 +1810,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       case "machine":
         return onMachineChanged(event.event);
       case "paired":
-        return onPairedMachines(event.machines);
+        return offAtLaunch(event.enabled).pipe(Effect.andThen(onPairedMachines(event.machines)));
       case "closed":
         return onNodeClosed;
     }
@@ -1834,6 +1860,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     waits.delete(instanceId);
     readyIn.delete(instanceId);
     recheck.delete(instanceId);
+    olderOnce.delete(instanceId);
     yield* unpend(instanceId);
     // Claims that named it as holder name nobody now: no hand-over is offered for them.
     yield* SubscriptionRef.update(pending, (all) => {
@@ -2198,8 +2225,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         });
         if (taken) return yield* setEnabled(environmentId, enabled);
         if (!enabled) return yield* switchOffInRegistry(environmentId);
-        pendingOff.delete(environmentId);
-        return yield* registry.setEnabled(environmentId, true);
+        // Under the apply lock, as a stored machine's switch-on: no install walks it meanwhile.
+        return yield* applyLock.withPermits(1)(
+          Effect.suspend(() => {
+            pendingOff.delete(environmentId);
+            return registry.setEnabled(environmentId, true);
+          }),
+        );
       }
       if (!enabled) {
         // Still on afterwards (not saved, interrupted, or it moved to another environment while
@@ -2216,28 +2248,27 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
           ),
         );
       }
-      const wasInstalled = yield* installed(machine);
-      // On: the registry first, so a switch it refuses is never saved as on; a save that fails
-      // puts the registry back. A stale entry still at the environment is switched on too, so the
-      // install that replaces it starts on; with no entry at all there is nothing to refuse.
-      // Once the registry took it, the save follows in a step an interruption cannot split.
-      yield* Effect.uninterruptible(
-        Effect.gen(function* () {
-          yield* registry
-            .setEnabled(environmentId, true)
-            .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
-          if (!machine.enabled) {
-            yield* saveDocument(switchedOn(environmentId)).pipe(
-              Effect.tapError(() => registry.setEnabled(environmentId, false).pipe(Effect.ignore)),
-            );
-          }
-          pendingOff.delete(environmentId);
-        }),
+      // The registry first, so a switch it refuses is never saved as on; a failed save puts it back.
+      // A stale entry is switched on too, so the install replacing it starts on. Under the apply
+      // lock (then save, as removals take them), so no install walks the pending switch-off
+      // meanwhile; uninterruptible, so nothing splits switch and save.
+      yield* applyLock.withPermits(1)(
+        Effect.uninterruptible(
+          Effect.gen(function* () {
+            yield* registry
+              .setEnabled(environmentId, true)
+              .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
+            if (!machine.enabled) {
+              yield* saveDocument(switchedOn(environmentId)).pipe(
+                Effect.tapError(() =>
+                  registry.setEnabled(environmentId, false).pipe(Effect.ignore),
+                ),
+              );
+            }
+            pendingOff.delete(environmentId);
+          }),
+        ),
       );
-      // Installed meanwhile, and switched off as it went in by the switch-off still pending then.
-      if (!wasInstalled && (yield* installed(machine))) {
-        yield* registry.setEnabled(environmentId, true);
-      }
       yield* startLoop(machine.instanceId, machine.label, "retry");
     },
   );
@@ -2457,22 +2488,55 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
   }, oneCommand);
 
-  const turnOff: MeshFollower["turnOff"] = Effect.gen(function* () {
+  /** A node found off: every machine stops as `turnOff` stops it, short of the node. */
+  const stopAll = Effect.gen(function* () {
     yield* Ref.set(off, true);
-    // Each turn under way stops its machine as it ends; the rest are stopped here.
     yield* loopLock.withPermits(1)(FiberMap.clear(loops));
     for (const machine of (yield* Ref.get(document)).machines) yield* stopForwarding(machine);
+  });
+
+  /** A node the user turned off before this launch. */
+  const offAtLaunch = Effect.fnUntraced(function* (enabled: boolean) {
+    if (!offFromStatus) return;
+    offFromStatus = false;
+    if (!enabled) yield* stopAll;
+  });
+
+  const turnOff: MeshFollower["turnOff"] = Effect.gen(function* () {
+    const wasOff = yield* Ref.get(off);
+    offFromStatus = false;
+    // Each turn under way stops its machine as it ends; the rest are stopped here.
+    yield* stopAll;
     // A node found closed is opened and turned off, or it would come back on when it next opens.
+    // Not turned off, unless the node says it is: as it was before (followed again, if it was on).
     yield* callOpen(() => native.disconnect()).pipe(
-      Effect.onError(() => Ref.set(off, false).pipe(Effect.andThen(followAll))),
+      Effect.onError(() =>
+        asNodeSays(wasOff ? Effect.void : Ref.set(off, false).pipe(Effect.andThen(followAll))),
+      ),
     );
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));
 
   const turnOn: MeshFollower["turnOn"] = Effect.gen(function* () {
-    yield* callOpen(() => native.enable());
+    // Not turned on, unless the node says it is: left as it was.
+    yield* callOpen(() => native.enable()).pipe(Effect.onError(() => asNodeSays(Effect.void)));
+    // Only once it took: a node still off then says so in its first status.
+    offFromStatus = false;
     yield* Ref.set(off, false);
     yield* followAll;
   }).pipe(Effect.withSpan("mobile.mesh.turnOn"));
+
+  /** After a switch that failed, Mesh is off or on as the node says; `unknown` if it cannot say. */
+  const asNodeSays = (unknown: Effect.Effect<void>) =>
+    call(() => native.enabled()).pipe(
+      Effect.matchEffect({
+        onFailure: () => unknown,
+        onSuccess: (enabled) =>
+          Effect.suspend(() => {
+            offFromStatus = false;
+            return enabled ? Ref.set(off, false).pipe(Effect.andThen(followAll)) : stopAll;
+          }),
+      }),
+    );
 
   /** A stored binding as `forgetting` lists it. */
   const asBinding = (binding: RetiredBinding | StoredMachine): RetiredBinding => ({
@@ -2632,6 +2696,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
             ),
           );
           // A new identity starts with Mesh on, as the node does.
+          offFromStatus = false;
           yield* Ref.set(off, false);
           // The reset has happened, so it is not the user's to repeat: a removal that does not
           // finish stays listed and is tried again; a save that fails leaves the old bindings,
@@ -2700,32 +2765,27 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if (intent === undefined) return;
     if (forwardedDial === undefined) yield* ensureStarted;
     if ((yield* nodeIdentity) === intent.identity) return yield* clearResetIntent(intent);
-    // No pairing is confirmed while this decides and deletes, as for a state reset.
-    yield* pairingGate.withPermits(PAIRING_CONFIRMS)(
+    const paired = new Set((yield* call(() => native.presence())).paired);
+    // A machine paired since is its binding now; its earlier, retired ones still go.
+    const spared = (yield* Ref.get(document)).machines.filter((machine) =>
+      paired.has(machine.instanceId),
+    );
+    const chosen = (binding: MeshBinding) =>
+      intent.bindings.some(sameBinding(binding)) && !spared.some(sameBinding(binding));
+    const going = (yield* Ref.get(document)).machines.filter(chosen);
+    yield* holdingAll(
+      going.map((machine) => machine.instanceId),
       Effect.gen(function* () {
-        const paired = new Set((yield* call(() => native.presence())).paired);
-        // A machine paired since is its binding now; its earlier, retired ones still go.
-        const spared = (yield* Ref.get(document)).machines.filter((machine) =>
-          paired.has(machine.instanceId),
-        );
-        const chosen = (binding: MeshBinding) =>
-          intent.bindings.some(sameBinding(binding)) && !spared.some(sameBinding(binding));
-        const going = (yield* Ref.get(document)).machines.filter(chosen);
-        yield* holdingAll(
-          going.map((machine) => machine.instanceId),
-          Effect.gen(function* () {
-            for (const machine of going) yield* stopForwarding(machine);
-            yield* forgetBindings(chosen, settledIntent(intent)).pipe(
-              Effect.catchTags({
-                PlatformEnvironmentRemovalError: (error) =>
-                  warnRarely("A Mesh removal after the reset did not finish yet", error),
-              }),
-            );
+        for (const machine of going) yield* stopForwarding(machine);
+        yield* forgetBindings(chosen, settledIntent(intent)).pipe(
+          Effect.catchTags({
+            PlatformEnvironmentRemovalError: (error) =>
+              warnRarely("A Mesh removal after the reset did not finish yet", error),
           }),
         );
       }),
     );
-  }, oneCommand);
+  }, settledPairings);
 
   /**
    * What a kill or a failure left unfinished, finished once the node is open in the foreground
@@ -2799,39 +2859,34 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   )(function* (expected) {
     yield* requireSeeded;
     // Forgotten first: if the removal does not finish, the reset is still there to acknowledge.
-    // A machine paired since the reset keeps its binding and its data: no pairing is confirmed
-    // while this runs, and one in flight finishes first.
-    yield* pairingGate.withPermits(PAIRING_CONFIRMS)(
+    // A machine paired since the reset keeps its binding and its data (`settledPairings`).
+    const instances = (yield* Ref.get(document)).machines.map((machine) => machine.instanceId);
+    yield* holdingAll(
+      instances,
       Effect.gen(function* () {
-        const instances = (yield* Ref.get(document)).machines.map((machine) => machine.instanceId);
-        yield* holdingAll(
-          instances,
-          Effect.gen(function* () {
-            const gone = yield* unpairedBindings;
-            yield* within(gone, expected);
-            for (const machine of (yield* Ref.get(document)).machines) {
-              if (gone.some(sameBinding(machine))) yield* stopForwarding(machine);
-            }
-            // Asked of the node again once they are stopped: a machine Mesh Core pairs again by
-            // then keeps its binding and its data.
-            const stillGone = yield* unpairedBindings;
-            const chosen = (binding: MeshBinding) =>
-              gone.some(sameBinding(binding)) &&
-              stillGone.some(sameBinding(binding)) &&
-              confirmedIn(expected)(binding);
-            // A removal still to finish stays listed and is tried again: the reset is acknowledged.
-            yield* forgetBindings(chosen).pipe(
-              Effect.catchTags({
-                PlatformEnvironmentRemovalError: (error) =>
-                  warnRarely("A Mesh removal after the state reset did not finish yet", error),
-              }),
-            );
+        const gone = yield* unpairedBindings;
+        yield* within(gone, expected);
+        for (const machine of (yield* Ref.get(document)).machines) {
+          if (gone.some(sameBinding(machine))) yield* stopForwarding(machine);
+        }
+        // Asked of the node again once they are stopped: a machine Mesh Core pairs again by
+        // then keeps its binding and its data.
+        const stillGone = yield* unpairedBindings;
+        const chosen = (binding: MeshBinding) =>
+          gone.some(sameBinding(binding)) &&
+          stillGone.some(sameBinding(binding)) &&
+          confirmedIn(expected)(binding);
+        // A removal still to finish stays listed and is tried again: the reset is acknowledged.
+        yield* forgetBindings(chosen).pipe(
+          Effect.catchTags({
+            PlatformEnvironmentRemovalError: (error) =>
+              warnRarely("A Mesh removal after the state reset did not finish yet", error),
           }),
         );
-        yield* call(() => native.acknowledgeStateReset());
       }),
     );
-  }, oneCommand);
+    yield* call(() => native.acknowledgeStateReset());
+  }, settledPairings);
 
   // The permit is kept until the pairing is stored or has failed, not only until the confirm
   // returns: Mesh Core stores it when the server acknowledges, after the call. The follower keeps
@@ -2849,7 +2904,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
               ),
             ).pipe(
               Effect.andThen(
-                Effect.promise(() => native.pairingSettled(requestId)).pipe(
+                Effect.promise((signal) => native.pairingSettled(requestId, signal)).pipe(
                   // Paired again after refusing this phone: asked again now, whether or not
                   // the pairing sheet is still there to ask.
                   Effect.flatMap((paired) =>
@@ -2903,7 +2958,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     if ((yield* ensureStarted) === undefined) {
       return yield* new MeshNativeCallError({ code: startFailure ?? "internal" });
     }
-    yield* Ref.set(off, false);
+    // Opening the node leaves it on or off as it was: only `turnOn` turns Mesh on.
     yield* followAll;
     yield* settleLater;
   }).pipe(Effect.withSpan("mobile.mesh.start"));

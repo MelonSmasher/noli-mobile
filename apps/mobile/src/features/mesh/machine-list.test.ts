@@ -9,7 +9,13 @@ import { describe, expect, it } from "vite-plus/test";
 import type { NodeStatus } from "../../../modules/noli-mesh";
 import type { PendingMachine } from "../../connection/mesh/follower";
 import type { StoredMachine } from "../../connection/mesh/machines-document";
-import { canHandOver, machineDescription, meshMachines, ownEntry } from "./machine-list";
+import {
+  canHandOver,
+  machineDescription,
+  meshBindingOf,
+  meshMachines,
+  ownEntry,
+} from "./machine-list";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -53,6 +59,12 @@ const status = (overrides: Partial<NodeStatus>): NodeStatus => ({
 
 const NO_PENDING: ReadonlyMap<string, PendingMachine> = new Map();
 
+const removing = (instanceId: string, environmentId: EnvironmentId, label = "Studio") => ({
+  instanceId,
+  environmentId,
+  label,
+});
+
 describe("the Noli Mesh machines in Settings", () => {
   it("joins a paired machine to its registration, with its presence and switch", () => {
     const list = meshMachines({
@@ -76,7 +88,6 @@ describe("the Noli Mesh machines in Settings", () => {
         state: { kind: "registered", environmentId: envA, enabled: false },
       },
     ]);
-    expect(list.environmentIds).toEqual([envA]);
     expect(machineDescription(list.machines[0]!, "Connected")).toBe("Online · Off");
   });
 
@@ -111,7 +122,7 @@ describe("the Noli Mesh machines in Settings", () => {
           instanceId: C,
           name: "studio",
           reason: "waiting",
-          holder: { instanceId: A, environmentId: envA, label: "Studio", paired: false },
+          holder: { instanceId: A, environmentId: envA, label: "Studio" },
         },
       ],
     ]);
@@ -145,7 +156,7 @@ describe("the Noli Mesh machines in Settings", () => {
 
   it("offers the hand-over only while the older record's machine is not online", () => {
     // Still paired (a reinstalled machine's old pin stays), but offline: offered.
-    const holder = { instanceId: A, environmentId: envA, label: "Studio", paired: true };
+    const holder = { instanceId: A, environmentId: envA, label: "Studio" };
     expect(canHandOver({ kind: "waiting", holder, holderOnline: false })).toBe(true);
     expect(canHandOver({ kind: "waiting", holder, holderOnline: true })).toBe(false);
     expect(canHandOver({ kind: "waiting", holder: null, holderOnline: false })).toBe(false);
@@ -175,8 +186,79 @@ describe("the Noli Mesh machines in Settings", () => {
       pending: NO_PENDING,
     });
     expect(list.retired).toEqual([{ instanceId: A, environmentId: envOld, machineName: "studio" }]);
-    expect(list.environmentIds).toEqual([envOld, envA]);
     expect(list.machines).toHaveLength(1);
+  });
+
+  it("names a removal by the follower's binding, never a stale catalog entry's", () => {
+    for (const connectionId of [`mesh-retired:${B}:${envA}`, `mesh:${B}`]) {
+      const list = meshMachines({
+        status: status({ servers: [] }),
+        entries: new Map([[envA, entry(envA, connectionId, "Laptop")]]),
+        stored: [],
+        pending: NO_PENDING,
+        forgetting: [removing(A, envA)],
+      });
+      expect(list.retired).toEqual([
+        { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
+      ]);
+    }
+  });
+
+  it("keeps a stored machine as itself when another machine's removal names its environment", () => {
+    const list = meshMachines({
+      status: status({ servers: [] }),
+      entries: new Map(),
+      stored: [stored(B, envA, "Laptop")],
+      pending: NO_PENDING,
+      forgetting: [removing(A, envA)],
+    });
+    expect(list.machines.map((row) => [row.instanceId, row.state.kind])).toEqual([
+      [B, "registered"],
+    ]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
+    ]);
+  });
+
+  it("lists a machine paired again while its old data is still deleted, as waiting", () => {
+    const list = meshMachines({
+      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+      entries: new Map(),
+      stored: [],
+      pending: new Map([[A, { instanceId: A, name: "studio", reason: "waiting" as const }]]),
+      forgetting: [removing(A, envA)],
+    });
+    expect(list.machines.map((row) => [row.instanceId, row.state.kind])).toEqual([[A, "waiting"]]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+    ]);
+  });
+
+  it("reads the Mesh binding a catalog connection names", () => {
+    expect(meshBindingOf(entry(envA, `mesh:${A}`, "Studio"), envA)).toEqual({
+      kind: "machine",
+      instanceId: A,
+    });
+    expect(meshBindingOf(entry(envA, `mesh-retired:${A}:${envA}`, "Studio"), envA)).toEqual({
+      kind: "retired",
+      instanceId: A,
+    });
+    expect(meshBindingOf(entry(envA, "desktop-local", "Studio"), envA)).toBeNull();
+  });
+
+  it("lists a removal only the follower knows of, so it can be tried again", () => {
+    const list = meshMachines({
+      // Mesh Core still pairs it; its binding could not be registered again to be removed.
+      status: status({ servers: [{ instance_id: A, peer_id: "peer-a", name: "studio" }] }),
+      entries: new Map(),
+      stored: [],
+      pending: NO_PENDING,
+      forgetting: [removing(A, envA)],
+    });
+    expect(list.machines).toEqual([]);
+    expect(list.retired).toEqual([
+      { instanceId: A, environmentId: envA, machineName: "studio", deleting: true },
+    ]);
   });
 
   it("shows a removal the follower has not finished as still deleting, not as a reset", () => {
@@ -185,7 +267,7 @@ describe("the Noli Mesh machines in Settings", () => {
       entries: new Map([[envOld, entry(envOld, `mesh-retired:${A}:${envOld}`, "Studio")]]),
       stored: [],
       pending: NO_PENDING,
-      forgetting: new Set([envOld]),
+      forgetting: [removing(A, envOld)],
     });
     expect(list.retired).toEqual([
       { instanceId: A, environmentId: envOld, machineName: "Studio", deleting: true },
@@ -198,13 +280,12 @@ describe("the Noli Mesh machines in Settings", () => {
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
       stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
       pending: NO_PENDING,
-      forgetting: new Set([envA]),
+      forgetting: [removing(A, envA)],
     });
     expect(list.machines).toEqual([]);
     expect(list.retired).toEqual([
       { instanceId: A, environmentId: envA, machineName: "Studio", deleting: true },
     ]);
-    expect(list.environmentIds).toEqual([envA]);
   });
 
   it("lists a machine whose Forget Mesh Core refused only as that deletion", () => {
@@ -214,7 +295,7 @@ describe("the Noli Mesh machines in Settings", () => {
       entries: new Map([[envA, entry(envA, `mesh:${A}`, "Studio")]]),
       stored: [],
       pending: NO_PENDING,
-      forgetting: new Set([envA]),
+      forgetting: [removing(A, envA)],
     });
     expect(list.machines).toEqual([]);
     expect(list.retired).toEqual([
@@ -271,7 +352,6 @@ describe("the Noli Mesh machines in Settings", () => {
           state: { kind: "registered", environmentId: envA, enabled: false },
         },
       ]);
-      expect(list.environmentIds).toEqual([envA]);
       // The retired entry is stale: no "was reset" row beside the machine that holds the environment.
       expect(list.retired).toEqual([]);
     }
@@ -316,7 +396,6 @@ describe("the Noli Mesh machines in Settings", () => {
     expect(list.machines.map((row) => row.state)).toEqual([
       { kind: "registered", environmentId: envA, enabled: true },
     ]);
-    expect(list.environmentIds).toEqual([envA]);
   });
 
   it("lists a Forget not finished once, whether or not the registry installed the machine", () => {
@@ -332,7 +411,7 @@ describe("the Noli Mesh machines in Settings", () => {
         entries,
         stored: [{ ...stored(A, envA, "Studio"), forgetting: true }],
         pending: NO_PENDING,
-        forgetting: new Set([envA]),
+        forgetting: [removing(A, envA)],
       });
       expect(list.machines).toEqual([]);
       expect(list.retired).toEqual([

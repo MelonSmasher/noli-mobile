@@ -5626,7 +5626,6 @@
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["se restablece en ", ["duration"]],
   "5c9546c1890c92e4": "Ajustes",
-  "d917770295ead6f1": "Noli Mesh",
   "3d57efc5e941cd4b": "Hilos",
   "d539069ef50b4453": "Control de versiones e issues",
   "0fbd3d602ac34d33": "Proveedor",
@@ -5977,6 +5976,8 @@
   "78d84dfb70888176": "Falló la solicitud al entorno.",
   "7ecfc36e54bf413d": "Ese mensaje ya empezó. Tu edición ha vuelto al cuadro de mensaje.",
   "0bb45e49433354bd": "Ese mensaje ya empezó, así que se descartó la edición.",
+  "19c00dc24df5e198": "El enrutamiento cambió mientras tanto",
+  "1e34f8cad33634cd": "Los ajustes de enrutamiento de esta máquina cambiaron desde que este dispositivo los leyó, así que tu cambio no se guardó. Revísalos y vuelve a cambiarlos.",
   "719d5105db9c7521": "Cambio de enrutamiento sin confirmar",
   "460e61b4e53bfb0d": "Esta máquina aún no ha confirmado el cambio. Revisa los ajustes de enrutamiento antes de volver a cambiarlos.",
   "2766377be360c044": "No se pudieron guardar los ajustes",
@@ -6322,6 +6323,13 @@
   "97275f1e88685cc7": "No se pudo adjuntar el texto pegado",
   "a2727c6c78833ec4": "No se pudieron conservar los mensajes en cola.",
   "c10c63f28bc019af": "No se pudieron restaurar los mensajes en cola.",
+  "24f6f40b2809480b": "Entretanto otra máquina recuperó ese entorno, así que no se eliminó nada.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
+  ],
+  "d3cdac60ca9e579f": "Entretanto ese entorno cambió, así que no se eliminó nada.",
+  "6c7cfb8c9e61f563": "No se eliminó nada",
   "86d82205f1fe5f7b": "No se pudo actualizar el estado de git.",
   "ba2b444c4aebc6ec": "Esta conexión no puede actualizar la rama del hilo.",
   "0fa16fcdb2476ac4": "Actualizando el estado del control de versiones",
@@ -7498,12 +7506,6 @@
   "6c2ab837f5dc2b79": "Buscando máquinas Noli…",
   "993d96318c292ca4": "Buscar máquinas de nuevo",
   "8484400932cb345a": "Escanear un código de emparejamiento",
-  "24f6f40b2809480b": "Entretanto otra máquina recuperó ese entorno, así que no se eliminó nada.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
-  ],
-  "d3cdac60ca9e579f": "Entretanto ese entorno cambió, así que no se eliminó nada.",
   "7d0e93b5b08f488f": ["Se olvidó ", ["machine"], "."],
   "4d0ebecd4b8cc39c": [
     "Entretanto ",

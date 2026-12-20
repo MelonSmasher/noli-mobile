@@ -15,6 +15,28 @@ describe("the stored Mesh machines", () => {
     expect(readMachinesDocument(JSON.stringify(record))).toEqual({ document: record, whole: true });
   });
 
+  it("reads a record with keys this build does not know as not whole, keeping what reads", () => {
+    const on = machine("a", "environment-a", true);
+    const raw = JSON.stringify({
+      machines: [{ ...on, colour: "teal" }],
+      retired: [],
+      pinned: ["a"],
+    });
+    expect(readMachinesDocument(raw)).toEqual({
+      document: { machines: [on], retired: [] },
+      whole: false,
+    });
+  });
+
+  it("reads a record with a key it does not know inside one entry only as not whole", () => {
+    const on = machine("a", "environment-a", true);
+    const raw = JSON.stringify({ machines: [{ ...on, colour: "teal" }], retired: [] });
+    expect(readMachinesDocument(raw)).toEqual({
+      document: { machines: [on], retired: [] },
+      whole: false,
+    });
+  });
+
   it("keeps every entry that still reads, with its switch, when one does not", () => {
     const off = machine("a", "environment-a", false);
     const retired = { instanceId: "b", environmentId: "environment-b", label: "Laptop" };

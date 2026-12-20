@@ -1,3 +1,8 @@
+import {
+  type AtomCommandResult,
+  isAtomCommandOutcomeUnknown,
+  squashAtomCommandFailure,
+} from "@noli/client-runtime/state/runtime";
 import type { RoutingPolicy } from "@noli/contracts";
 
 const canonical = (value: unknown): unknown =>
@@ -15,19 +20,54 @@ const canonical = (value: unknown): unknown =>
 export const routingPolicyKey = (policy: RoutingPolicy): string =>
   JSON.stringify(canonical(policy));
 
-/** `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have. */
+/**
+ * `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have.
+ * `changed`: the machine's policy changed since the write was built, so it saved nothing of it.
+ */
 export type RoutingSendOutcome =
   | { readonly _tag: "taken"; readonly stored: RoutingPolicy }
   | { readonly _tag: "refused" }
+  | { readonly _tag: "changed" }
   | { readonly _tag: "unknown" };
+
+/**
+ * The patch for one write. A machine that compares (`routingCompareAndSet`) is told what the write
+ * was built on, and refuses it if another device changed routing since; older ones replace it.
+ */
+export const routingPatch = (
+  accountRouting: RoutingPolicy,
+  basedOn: RoutingPolicy,
+  compares: boolean,
+) => (compares ? { accountRouting, accountRoutingExpected: basedOn } : { accountRouting });
+
+const isRoutingChanged = (failure: unknown): boolean =>
+  typeof failure === "object" &&
+  failure !== null &&
+  "_tag" in failure &&
+  failure._tag === "ServerSettingsError" &&
+  "operation" in failure &&
+  failure.operation === "routing-changed";
+
+/** What a write's reply means. Cut off, or the connection lost before a reply: it may have taken it. */
+export function routingReply(
+  result: AtomCommandResult<{ readonly accountRouting: RoutingPolicy }, unknown>,
+  cutOff: boolean,
+): RoutingSendOutcome {
+  if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
+  if (isRoutingChanged(squashAtomCommandFailure(result))) return { _tag: "changed" };
+  return cutOff || isAtomCommandOutcomeUnknown(result) ? { _tag: "unknown" } : { _tag: "refused" };
+}
 
 export interface RoutingWrite {
   readonly change: (current: RoutingPolicy) => RoutingPolicy;
-  readonly send: (policy: RoutingPolicy) => Promise<RoutingSendOutcome>;
+  /** `basedOn` is the policy `policy` was built from, as the machine showed it. */
+  readonly send: (policy: RoutingPolicy, basedOn: RoutingPolicy) => Promise<RoutingSendOutcome>;
   /** The machine has not shown this write: until it sends its settings again, edits are refused. */
   readonly unconfirmed: () => void;
   /** This write was not sent: an earlier one is still unconfirmed. */
   readonly dropped: () => void;
+  /** This write was not saved: the machine's policy changed since this device read it. */
+  readonly changed: () => void;
 }
 
 /**
@@ -50,11 +90,20 @@ export function makeRoutingWriteQueue(machine: {
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  /** Set while edits are refused after an unconfirmed write: the watch that ends it. */
-  let unconfirmed: { readonly unwatch: () => void; told: boolean } | undefined;
+  /**
+   * Set while edits are refused until the machine sends its settings again: after a write it did
+   * not confirm, or one it refused as built on a policy this device still shows (`changed`).
+   */
+  let unconfirmed:
+    | { readonly unwatch: () => void; readonly changed: boolean; told: boolean }
+    | undefined;
   const confirm = () => {
     unconfirmed?.unwatch();
     unconfirmed = undefined;
+  };
+  const hold = (changed: boolean) => {
+    confirm();
+    unconfirmed = { unwatch: machine.watch(confirm), changed, told: changed };
   };
   const settle = (change: 1 | -1) => {
     pending += change;
@@ -74,20 +123,30 @@ export function makeRoutingWriteQueue(machine: {
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
         if (unconfirmed !== undefined) {
           // Said once while edits are refused, not once per tap.
-          if (!unconfirmed.told) write.dropped();
+          if (!unconfirmed.told) (unconfirmed.changed ? write.changed : write.dropped)();
           unconfirmed.told = true;
           return;
         }
-        const outcome = await write.send(next);
+        let delivered = false;
+        const unwatch = machine.watch(() => (delivered = true));
+        let outcome: RoutingSendOutcome;
+        try {
+          outcome = await write.send(next, current);
+          // Nothing fresh arrived while it was in flight, so this device's copy is behind: later
+          // edits wait for a fresh one rather than each being refused on the same base.
+          if (outcome._tag === "changed" && !delivered) hold(true);
+        } finally {
+          unwatch();
+        }
         if (outcome._tag === "refused") return;
+        if (outcome._tag === "changed") return write.changed();
         const confirmed =
           outcome._tag === "taken"
             ? await machine.shows(routingPolicyKey(outcome.stored))
             : // No reply, but the machine already shows it: it took the write.
               routingPolicyKey(machine.read() ?? current) === routingPolicyKey(next);
         if (!confirmed) {
-          confirm();
-          unconfirmed = { unwatch: machine.watch(confirm), told: false };
+          hold(false);
           write.unconfirmed();
         }
       })

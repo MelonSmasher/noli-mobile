@@ -34,8 +34,9 @@ export const liveMeshNative: MeshNative = {
   start: afterWipe(whenLegacyWipeDone, () => NoliMesh.start()),
   forget: (instanceId) => NoliMesh.forget(instanceId),
   pairConfirm: (requestId) => NoliMesh.pairConfirm(requestId),
-  pairingSettled: (requestId) => untilPairingSettles(requestId, NoliMesh),
+  pairingSettled: (requestId, signal) => untilPairingSettles(requestId, NoliMesh, signal),
   identity: () => NoliMesh.status().then((status) => status.instance_id),
+  enabled: () => NoliMesh.status().then((status) => status.enabled),
   onPairedMachines: (listener, onClosed) =>
     NoliMesh.subscribe(
       (snapshot) =>
@@ -44,6 +45,7 @@ export const liveMeshNative: MeshNative = {
             instanceId: server.instance_id,
             name: server.name,
           })),
+          snapshot.status.enabled,
         ),
       (error) => {
         if (error.code === "not_started" || error.code === "handle") onClosed();

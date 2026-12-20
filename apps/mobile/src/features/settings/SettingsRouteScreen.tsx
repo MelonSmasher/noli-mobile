@@ -24,7 +24,8 @@ import { deriveProjectGroupLabel } from "@noli/client-runtime/state/project-grou
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { MESH_PRODUCT } from "../mesh/product";
+import { usePairedMachineCount } from "../mesh/usePairedMachineCount";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -112,13 +113,8 @@ interface SettingsListSection {
 }
 
 function LocalSettingsRouteScreen() {
-  const gt = useGT();
-  const { savedConnectionsById } = useSavedRemoteConnections();
-  return (
-    <SettingsList
-      connections={[environmentsRow(gt`Noli Mesh`, Object.keys(savedConnectionsById).length)]}
-    />
-  );
+  const paired = usePairedMachineCount();
+  return <SettingsList connections={[environmentsRow(MESH_PRODUCT, paired)]} />;
 }
 
 function environmentsRow(label: string, count: number): SettingsListRow {

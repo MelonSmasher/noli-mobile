@@ -1,6 +1,7 @@
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+import { MESH_PRODUCT } from "./product";
 
 /** What the user was doing when a Mesh command failed. */
 export type MeshAction =
@@ -33,19 +34,19 @@ export interface Problem {
 function titleOf(action: MeshAction, resolve: MessageResolver): string {
   switch (action) {
     case "start":
-      return resolve(msg`${{ product: "Noli Mesh" }} didn't start`);
+      return resolve(msg`${{ product: MESH_PRODUCT }} didn't start`);
     case "discard":
       return resolve(msg("Couldn't discard the saved state"));
     case "turnOn":
-      return resolve(msg`Couldn't turn on ${{ product: "Noli Mesh" }}`);
+      return resolve(msg`Couldn't turn on ${{ product: MESH_PRODUCT }}`);
     case "turnOff":
-      return resolve(msg`Couldn't turn off ${{ product: "Noli Mesh" }}`);
+      return resolve(msg`Couldn't turn off ${{ product: MESH_PRODUCT }}`);
     case "signIn":
       return resolve(msg("Couldn't open sign-in"));
     case "newLink":
       return resolve(msg("Couldn't get a new sign-in link"));
     case "restart":
-      return resolve(msg`Couldn't restart ${{ product: "Noli Mesh" }}`);
+      return resolve(msg`Couldn't restart ${{ product: MESH_PRODUCT }}`);
     case "discover":
       return resolve(msg("Couldn't look for machines"));
     case "pair":

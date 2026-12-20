@@ -6271,7 +6271,6 @@
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["resetuje się za ", ["duration"]],
   "5c9546c1890c92e4": "Ustawienia",
-  "d917770295ead6f1": "Noli Mesh",
   "3d57efc5e941cd4b": "Wątki",
   "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
   "0fbd3d602ac34d33": "Dostawca",
@@ -6626,6 +6625,8 @@
   "78d84dfb70888176": "Żądanie środowiska nie powiodło się.",
   "7ecfc36e54bf413d": "Ta wiadomość już się zaczęła. Twoja edycja wróciła do kompozytora.",
   "0bb45e49433354bd": "Ta wiadomość już się zaczęła, więc edycja została odrzucona.",
+  "19c00dc24df5e198": "Routing zmienił się w międzyczasie",
+  "1e34f8cad33634cd": "Ustawienia routingu tej maszyny zmieniły się, odkąd to urządzenie je odczytało, więc Twoja zmiana nie została zapisana. Sprawdź je i zmień ponownie.",
   "719d5105db9c7521": "Zmiana routingu niepotwierdzona",
   "460e61b4e53bfb0d": "Ta maszyna nie potwierdziła jeszcze zmiany. Sprawdź ustawienia routingu, zanim zmienisz je ponownie.",
   "2766377be360c044": "Nie udało się zapisać ustawień",
@@ -7151,6 +7152,13 @@
   "97275f1e88685cc7": "Nie udało się załączyć wklejonego tekstu",
   "a2727c6c78833ec4": "Nie udało się zachować wiadomości w kolejce.",
   "c10c63f28bc019af": "Nie udało się przywrócić wiadomości w kolejce.",
+  "24f6f40b2809480b": "Inny komputer w międzyczasie przejął to środowisko z powrotem, więc nic nie zostało usunięte.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " w międzyczasie przeszedł do innego środowiska, więc nic nie usunięto. Zapomnij go ponownie, aby zobaczyć, co zostanie usunięte."
+  ],
+  "d3cdac60ca9e579f": "To środowisko w międzyczasie się zmieniło, więc nic nie zostało usunięte.",
+  "6c7cfb8c9e61f563": "Nic nie zostało usunięte",
   "86d82205f1fe5f7b": "Nie udało się odświeżyć statusu gita.",
   "ba2b444c4aebc6ec": "To połączenie nie może zaktualizować gałęzi wątku.",
   "0fa16fcdb2476ac4": "Odświeżanie statusu kontroli wersji",
@@ -8437,12 +8445,6 @@
   "6c2ab837f5dc2b79": "Szukanie komputerów z Noli…",
   "993d96318c292ca4": "Szukaj komputerów ponownie",
   "8484400932cb345a": "Zeskanuj kod parowania",
-  "24f6f40b2809480b": "Inny komputer w międzyczasie przejął to środowisko z powrotem, więc nic nie zostało usunięte.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " w międzyczasie przeszedł do innego środowiska, więc nic nie usunięto. Zapomnij go ponownie, aby zobaczyć, co zostanie usunięte."
-  ],
-  "d3cdac60ca9e579f": "To środowisko w międzyczasie się zmieniło, więc nic nie zostało usunięte.",
   "7d0e93b5b08f488f": ["Komputer ", ["machine"], " został zapomniany."],
   "4d0ebecd4b8cc39c": [
     "Komputer ",

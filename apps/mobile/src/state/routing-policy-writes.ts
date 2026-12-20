@@ -1,8 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type AtomCommandResult,
-  isAtomCommandOutcomeUnknown,
-} from "@noli/client-runtime/state/runtime";
+import type { AtomCommandResult } from "@noli/client-runtime/state/runtime";
 import type { EnvironmentId, RoutingPolicy } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
@@ -12,7 +9,9 @@ import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import {
   makeRoutingWriteQueue,
+  routingPatch,
   routingPolicyKey,
+  routingReply,
   type RoutingSendOutcome,
 } from "./routing-policy-queue";
 import { serverEnvironment } from "./server";
@@ -104,6 +103,11 @@ const queueFor = (environmentId: EnvironmentId) => {
   return queue;
 };
 
+/** Whether the machine refuses a write built on a policy it no longer shows (`routingPatch`). */
+const comparesRouting = (environmentId: EnvironmentId) =>
+  appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+    .routingCompareAndSet === true;
+
 /** Sends one write; a reply that never comes does not hold every later write. */
 async function sendPolicy(
   update: (call: {
@@ -114,12 +118,7 @@ async function sendPolicy(
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), REPLY_WAIT_MS);
   try {
-    const result = await update({ signal: abort.signal });
-    if (result._tag === "Success") return { _tag: "taken", stored: result.value.accountRouting };
-    // Cut off, or the connection lost before a reply: the machine may have taken it.
-    return abort.signal.aborted || isAtomCommandOutcomeUnknown(result)
-      ? { _tag: "unknown" }
-      : { _tag: "refused" };
+    return routingReply(await update({ signal: abort.signal }), abort.signal.aborted);
   } catch {
     return { _tag: "unknown" };
   } finally {
@@ -143,9 +142,20 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
     reportFailure: true,
   });
   const saving = (useAtomValue(routingWritesAtom).get(environmentId) ?? 0) > 0;
-  const send = (accountRouting: RoutingPolicy) =>
+  const changed = () =>
+    Dialog.alert(
+      gt`Routing changed meanwhile`,
+      gt`This machine's routing settings changed since this device read them, so your change was not saved. Check them and change them again.`,
+    );
+  const send = (accountRouting: RoutingPolicy, basedOn: RoutingPolicy) =>
     sendPolicy((call) =>
-      updateSettings({ environmentId, input: { patch: { accountRouting } } }, call),
+      updateSettings(
+        {
+          environmentId,
+          input: { patch: routingPatch(accountRouting, basedOn, comparesRouting(environmentId)) },
+        },
+        call,
+      ),
     );
   const unconfirmed = () =>
     Dialog.alert(
@@ -158,6 +168,6 @@ export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
       gt`This machine has not confirmed an earlier routing change, so this one was not sent. Check the routing settings and try again.`,
     );
   const write = (change: (current: RoutingPolicy) => RoutingPolicy) =>
-    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped });
+    queueFor(environmentId).enqueue({ change, send, unconfirmed, dropped, changed });
   return { saving, write };
 }

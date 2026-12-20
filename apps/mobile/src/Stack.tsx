@@ -82,6 +82,7 @@ import {
 import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { MeshPairingRouteScreen } from "./features/mesh/MeshPairingRouteScreen";
+import { MESH_PRODUCT } from "./features/mesh/product";
 import { FirstRunRouteScreen } from "./features/first-run/FirstRunRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
 import {
@@ -176,7 +177,7 @@ const { title: _compactBrandTitle, ...compactBrandHeaderOptions } = getCompactBr
 // route options stay plain objects because registerPresentedRoutes reads them at load.
 const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   Settings: msg("Settings"),
-  SettingsEnvironments: msg("Noli Mesh"),
+  SettingsEnvironments: MESH_PRODUCT,
   SettingsEnvironmentDetail: msg("Environment"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
@@ -222,7 +223,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   AddProject: msg("Add project"),
   ThreadFiles: msg("Files"),
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
-  Connections: msg("Noli Mesh"),
+  Connections: MESH_PRODUCT,
   MeshPairing: msg("Pair a machine"),
   FirstRun: msg("Welcome"),
 };
