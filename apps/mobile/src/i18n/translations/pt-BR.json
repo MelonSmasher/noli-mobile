@@ -7545,6 +7545,7 @@
   "f8cc34c0aba20100": ["Este dispositivo já está pareado com ", ["machine"], "."],
   "52f887d9c57d44e5": "Essa máquina não está na sua tailnet agora. O Noli precisa estar rodando nela, com o Noli Mesh ativado, e a sua tailnet precisa permitir que este dispositivo a alcance.",
   "29aa685875f7469e": "Procurar de novo",
+  "450a8f401dc04838": "A câmera parou. Escaneie novamente ou escolha a máquina na lista.",
   "a2e20069ef75fe6f": "O acesso à câmera está desativado para o Noli. Permita nos Ajustes para escanear um código de pareamento ou escolha a máquina na lista.",
   "9ae157941db9bc48": "O Noli precisa da câmera para escanear um código de pareamento. Você pode permitir da próxima vez ou escolher a máquina na lista.",
   "f3d8433d2cac6466": "Esta versão do Noli não consegue escanear. Escolha a máquina na lista.",
@@ -7552,7 +7553,13 @@
   "9fa06d30167925ae": "Visor da câmera. Aponte para o código de pareamento na tela da máquina; ele é lido automaticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Pareado com ", ["machine"], "."],
+  "160c08e77439bdaa": [
+    ["machine"],
+    " não está mais pareada com este dispositivo. Ela será pareada novamente quando estiver online."
+  ],
   "9107195b8b301a1c": ["Aguardando ", ["machine"], " ficar online."],
+  "6b1ca150ad07a73c": ["Pareando ", ["machine"], " novamente…"],
+  "4c984fbf7fce6c61": ["Parear ", ["machine"], " novamente"],
   "f464b7c8e8b43f5f": ["Emojis de comparação, em ordem: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Este pareamento não pode ser comparado: o código de comparação está malformado. Cancele e faça o pareamento de novo.",

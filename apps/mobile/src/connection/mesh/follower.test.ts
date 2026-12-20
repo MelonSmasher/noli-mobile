@@ -1265,6 +1265,65 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.effect("restarts nothing when a pairing completes for a machine it follows already", () => {
+    let store: (paired: string) => void = () => undefined;
+    const stored_ = new Promise<string | null>((resolve) => (store = resolve));
+    return run(fake({ pairingSettled: () => stored_ }), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        const sessions = () => driver.calls.filter((call) => call.startsWith("session")).length;
+        const before = sessions();
+        yield* follower.confirmPairing("request-1");
+        store(A);
+        for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+        // No new session (its loop was not restarted), and no Retry asked of the registry.
+        expect(sessions()).toBe(before);
+        const meanwhile = yield* Queue.clear(changes);
+        expect(meanwhile.filter((change) => change.startsWith("retry"))).toEqual([]);
+      }),
+    );
+  });
+
+  it.effect("follows a machine whose pairing completes while no loop runs for it", () => {
+    let store: (paired: string) => void = () => undefined;
+    const stored_ = new Promise<string | null>((resolve) => (store = resolve));
+    let read: () => void = () => undefined;
+    const readB = new Promise<void>((resolve) => (read = resolve));
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        pairingSettled: () => stored_,
+        descriptor: async (instanceId) => {
+          if (instanceId === B) read();
+          return instanceId === A ? descriptor(envA, "Studio") : descriptor(envB, "Laptop");
+        },
+      }),
+      stored(),
+      ({ follower, changes }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          // B, not refused, is paired; no status has listed it, so nothing follows it yet.
+          yield* follower.confirmPairing("request-1");
+          store(B);
+          yield* Effect.promise(() => readB);
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
+  it.effect("asks a stored machine's registration to reconnect on its Retry", () =>
+    run(fake(), stored(), ({ follower, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        yield* follower.retryMachine(A);
+        yield* until(changes, `retry ${envA}`);
+      }),
+    ),
+  );
+
   it.effect(
     "drops a refusal once the machine answers, though another record holds its environment",
     () => {

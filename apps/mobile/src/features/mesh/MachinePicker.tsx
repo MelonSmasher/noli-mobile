@@ -1,5 +1,5 @@
 import { useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { NoliMesh, type NodeStatus } from "../../../modules/noli-mesh";
@@ -22,6 +22,11 @@ export function MachinePicker(props: {
   readonly onPair: (peerId: string) => void;
   /** Offers "Scan a pairing code" when set. */
   readonly onScanCode?: (() => void) | undefined;
+  /**
+   * Probes the tailnet as the list opens; false while a Pair again is about to start, which the
+   * probe would hold up as busy. Its own button probes after.
+   */
+  readonly lookFirst?: boolean;
 }) {
   const gt = useGT();
   const { commands } = props;
@@ -32,11 +37,20 @@ export function MachinePicker(props: {
 
   const discover = () =>
     void commands.run("discover", () => NoliMesh.discover()).then((ok) => ok && setSearched(true));
-  const lookOnce = useEffectEvent(discover);
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once when the list opens
+  // Once, by itself: a probe that fails leaves the list's own button, not a retry loop.
+  const looked = useRef(false);
+  const lookOnce = useEffectEvent(() => {
+    if (looked.current || searched) return;
+    looked.current = true;
+    discover();
+  });
+  // Not while a Pair again it held back for is about to start, nor while another command runs
+  // (the probe would be refused as busy, and not asked again).
+  const mayLook = props.lookFirst !== false && commands.busy === null;
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- asks the native node to probe the tailnet once, when the list opens or as soon as it may
   useEffect(() => {
-    lookOnce();
-  }, []);
+    if (mayLook) lookOnce();
+  }, [mayLook]);
 
   const presence = (online: boolean | null) =>
     online === true

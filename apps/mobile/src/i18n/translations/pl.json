@@ -8492,6 +8492,7 @@
   "f8cc34c0aba20100": ["To urządzenie jest już sparowane z komputerem ", ["machine"], "."],
   "52f887d9c57d44e5": "Tego komputera nie ma teraz w Twoim tailnecie. Musi na nim działać Noli z włączonym Noli Mesh, a Twój tailnet musi pozwalać temu urządzeniu się z nim połączyć.",
   "29aa685875f7469e": "Szukaj ponownie",
+  "450a8f401dc04838": "Aparat się zatrzymał. Zeskanuj ponownie lub wybierz maszynę z listy.",
   "a2e20069ef75fe6f": "Dostęp do aparatu jest wyłączony dla Noli. Zezwól na niego w Ustawieniach, aby zeskanować kod parowania, albo wybierz komputer z listy.",
   "9ae157941db9bc48": "Noli potrzebuje aparatu, aby zeskanować kod parowania. Możesz na to zezwolić następnym razem albo wybrać komputer z listy.",
   "f3d8433d2cac6466": "Ta wersja Noli nie umie skanować. Wybierz komputer z listy.",
@@ -8499,7 +8500,13 @@
   "9fa06d30167925ae": "Wizjer aparatu. Skieruj go na kod parowania na ekranie komputera; zostanie odczytany automatycznie.",
   "4e8cd5d0917d4178": "to urządzenie",
   "1cc56541697daee4": ["Sparowano z ", ["machine"], "."],
+  "160c08e77439bdaa": [
+    ["machine"],
+    " nie jest już sparowana z tym urządzeniem. Zostanie sparowana ponownie, gdy będzie online."
+  ],
   "9107195b8b301a1c": ["Czekam, aż ", ["machine"], " będzie online."],
+  "6b1ca150ad07a73c": ["Ponowne parowanie: ", ["machine"], "…"],
+  "4c984fbf7fce6c61": ["Sparuj ponownie: ", ["machine"]],
   "f464b7c8e8b43f5f": ["Emoji do porównania, po kolei: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Tego parowania nie można porównać: jego kod porównawczy jest nieprawidłowy. Anuluj je i sparuj ponownie.",

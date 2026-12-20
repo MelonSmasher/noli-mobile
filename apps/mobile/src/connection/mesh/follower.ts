@@ -2939,18 +2939,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
                   Effect.flatMap((paired) =>
                     paired === null
                       ? Effect.void
-                      : Ref.get(routes).pipe(
-                          Effect.flatMap((all) =>
-                            all.get(paired)?.verdict?._tag === "denied"
-                              ? // Unsettled first: in the background the retry waits for the
-                                // next foreground, which keeps a settled refusal otherwise.
-                                toggle(settled, paired, false).pipe(
-                                  Effect.andThen(Effect.sync(() => recheck.add(paired))),
-                                  Effect.andThen(retryMachine(paired)),
-                                )
-                              : Effect.void,
-                          ),
-                        ),
+                      : Effect.gen(function* () {
+                          // Not refused: followed if no loop runs (a Retry that cleared the
+                          // refusal just before leaves none), checked under the loop lock.
+                          if ((yield* routeOf(paired)).verdict?._tag !== "denied") {
+                            return yield* startLoop(paired, yield* nameOf(paired), "missing");
+                          }
+                          // Unsettled first: in the background the retry waits for the next
+                          // foreground, which keeps a settled refusal otherwise.
+                          yield* toggle(settled, paired, false);
+                          recheck.add(paired);
+                          yield* retryMachine(paired);
+                        }),
                   ),
                   Effect.ignoreCause,
                 ),

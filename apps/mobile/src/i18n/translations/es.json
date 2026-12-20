@@ -7553,6 +7553,7 @@
   "f8cc34c0aba20100": ["Este dispositivo ya está emparejado con ", ["machine"], "."],
   "52f887d9c57d44e5": "Esa máquina no está en tu tailnet ahora mismo. Noli debe estar en ejecución en ella con Noli Mesh activado, y tu tailnet debe permitir que este dispositivo llegue a ella.",
   "29aa685875f7469e": "Buscar de nuevo",
+  "450a8f401dc04838": "La cámara se detuvo. Vuelve a escanear o elige la máquina de la lista.",
   "a2e20069ef75fe6f": "El acceso a la cámara está desactivado para Noli. Permítelo en Ajustes para escanear un código de emparejamiento, o elige la máquina de la lista.",
   "9ae157941db9bc48": "Noli necesita la cámara para escanear un código de emparejamiento. Puedes permitirlo la próxima vez, o elegir la máquina de la lista.",
   "f3d8433d2cac6466": "Esta compilación de Noli no puede escanear. Elige la máquina de la lista.",
@@ -7560,7 +7561,13 @@
   "9fa06d30167925ae": "Visor de la cámara. Apúntalo al código de emparejamiento de la pantalla de la máquina; se lee automáticamente.",
   "4e8cd5d0917d4178": "este dispositivo",
   "1cc56541697daee4": ["Emparejado con ", ["machine"], "."],
+  "160c08e77439bdaa": [
+    ["machine"],
+    " ya no está emparejada con este dispositivo. Se volverá a emparejar cuando esté en línea."
+  ],
   "9107195b8b301a1c": ["Esperando a que ", ["machine"], " se conecte."],
+  "6b1ca150ad07a73c": ["Emparejando de nuevo ", ["machine"], "…"],
+  "4c984fbf7fce6c61": ["Emparejar ", ["machine"], " de nuevo"],
   "f464b7c8e8b43f5f": ["Emojis de comparación, en orden: ", ["names"]],
   "7fc0e76d166360c4": [["phone"], " → ", ["machine"]],
   "3d1f6b10c3e21e1d": "Este emparejamiento no se puede comparar: su código de comparación tiene un formato incorrecto. Cancélalo y vuelve a emparejar.",
