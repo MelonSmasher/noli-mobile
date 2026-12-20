@@ -128,6 +128,7 @@ import { STATUS_GLYPHS } from "@noli/shared/brand/glyphs";
 import { BobbingGhost } from "../../components/brand/BobbingGhost";
 import { BrailleGlyph } from "../../components/brand/BrailleGlyph";
 import { BrailleSpinner } from "../../components/brand/BrailleSpinner";
+import { OpenRowRule } from "./thread-list-v2-open-rule";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -1084,6 +1085,9 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               onPress={() => onSelectPendingTask(pendingTask)}
               style={rowAppearance.cardStyle}
             >
+              {rowAppearance.openRule ? (
+                <OpenRowRule color={theme["--color-instrument-lit"]} />
+              ) : null}
               {sidebarPane ? (
                 rowContent
               ) : (
@@ -2120,6 +2124,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         }}
         style={cardStyle}
       >
+        {rowAppearance.openRule ? <OpenRowRule color={theme["--color-instrument-lit"]} /> : null}
         {sidebarPane ? (
           selectableCardContent
         ) : (
@@ -2162,6 +2167,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         }}
         style={slimStyle}
       >
+        {rowAppearance.openRule ? <OpenRowRule color={theme["--color-instrument-lit"]} /> : null}
         <View
           style={syncDimmed ? SYNC_DIMMED_STYLE : undefined}
           className={cn(

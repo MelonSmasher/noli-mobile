@@ -1,4 +1,3 @@
-import { GlassView, isGlassEffectAPIAvailable } from "expo-glass-effect";
 import { useNavigation } from "@react-navigation/native";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -11,7 +10,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGT } from "gt-react-native";
-import { withUniwind } from "uniwind";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -22,7 +20,6 @@ import { WorkspaceColumnMetricsContext } from "../../native/v5-workspace-context
 import { isDuoDevice } from "../../lib/device-type";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { APP_DRAWN_LIQUID_GLASS } from "../../native/native-glass";
 
 type BrowserBarProps = {
   readonly url: string;
@@ -181,7 +178,7 @@ function BrowserBar(
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-sm">
+            <BarTint ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-sm">
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -222,7 +219,7 @@ function BrowserBar(
                   tintColor={themeColorWithAlpha(inkColor, props.editable ? 0.85 : 0.35)}
                 />
               </Pressable>
-            </Glass>
+            </BarTint>
           </View>
           {props.trailing}
           {props.onMaximize ? (
@@ -248,11 +245,11 @@ function BrowserBar(
           accessibilityLabel={gt`Address ${{ url: props.url }}. Show the browser controls`}
           onPress={props.onExpand}
         >
-          <Glass ink={ink} className="h-7 justify-center rounded-sm px-3.5">
+          <BarTint ink={ink} className="h-7 justify-center rounded-sm px-3.5">
             <AppText numberOfLines={1} className="text-xs" style={{ color: inkColor }}>
               {hostOf(props.url)}
             </AppText>
-          </Glass>
+          </BarTint>
         </Pressable>
       </Animated.View>
       <Animated.View
@@ -327,8 +324,6 @@ function useBrowserBarLayout(inPane: boolean) {
 
 type Ink = "light" | "dark";
 
-const StyledGlassView = withUniwind(GlassView, { style: { fromClassName: "className" } });
-
 function BarButton(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
@@ -337,35 +332,23 @@ function BarButton(props: {
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-sm">
+      <BarTint ink={props.ink} className="size-10 items-center justify-center rounded-sm">
         <SymbolView
           name={props.icon}
           size={17}
           tintColor={props.ink === "light" ? "#ffffff" : "#000000"}
         />
-      </Glass>
+      </BarTint>
     </Pressable>
   );
 }
 
-/** Liquid glass where iOS has it, matched to the page's lightness rather than the app's. */
-function Glass(props: {
+/** A tint matched to the page's lightness rather than the app's; app-drawn surfaces are never glass. */
+function BarTint(props: {
   readonly ink: Ink;
   readonly className: string;
   readonly children: ReactNode;
 }) {
-  if (APP_DRAWN_LIQUID_GLASS && isGlassEffectAPIAvailable()) {
-    return (
-      <StyledGlassView
-        glassEffectStyle="regular"
-        colorScheme={props.ink === "light" ? "dark" : "light"}
-        isInteractive
-        className={props.className}
-      >
-        {props.children}
-      </StyledGlassView>
-    );
-  }
   return (
     <View
       className={props.className}

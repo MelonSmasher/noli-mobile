@@ -1,7 +1,8 @@
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
-import { Linking, Pressable, View, type TextInputInstance } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, Linking, Pressable, View, type TextInputInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -13,6 +14,7 @@ import { SearchField } from "../../components/ui/SearchField";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SheetScrollView } from "../../components/ui/SheetScrollView";
 import { SliderRow } from "../../components/ui/SliderRow";
+import { Toast } from "../../components/ui/Toast";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { BrailleTrace } from "./BrailleTrace";
@@ -109,7 +111,11 @@ function NowPlaying(props: { readonly snapshot: RadioSnapshot; readonly visible:
   );
 }
 
-function Transport(props: { readonly snapshot: RadioSnapshot; readonly radio: RadioController }) {
+function Transport(props: {
+  readonly snapshot: RadioSnapshot;
+  readonly radio: RadioController;
+  readonly onFavorite: (station: Station) => void;
+}) {
   const gt = useGT();
   const { radio } = props;
   const { station, settings, status } = props.snapshot;
@@ -138,7 +144,7 @@ function Transport(props: { readonly snapshot: RadioSnapshot; readonly radio: Ra
         icon={favorite ? "star.fill" : "star"}
         accessibilityLabel={gt`Favourite station: ${{ station: station.name }}`}
         selected={favorite}
-        onPress={() => radio.favorite(station)}
+        onPress={() => props.onFavorite(station)}
       />
       {homepage ? (
         <IconButton
@@ -156,6 +162,7 @@ function StationRow(props: {
   readonly current: boolean;
   readonly favorite: boolean;
   readonly radio: RadioController;
+  readonly onFavorite: (station: Station) => void;
 }) {
   const gt = useGT();
   const { station, current, favorite, radio } = props;
@@ -173,13 +180,17 @@ function StationRow(props: {
         icon={favorite ? "star.fill" : "star"}
         accessibilityLabel={gt`Favourite station: ${{ station: station.name }}`}
         selected={favorite}
-        onPress={() => radio.favorite(station)}
+        onPress={() => props.onFavorite(station)}
       />
     </View>
   );
 }
 
-function Stations(props: { readonly snapshot: RadioSnapshot; readonly radio: RadioController }) {
+function Stations(props: {
+  readonly snapshot: RadioSnapshot;
+  readonly radio: RadioController;
+  readonly onFavorite: (station: Station) => void;
+}) {
   const gt = useGT();
   const { snapshot, radio } = props;
   const inputRef = useRef<TextInputInstance | null>(null);
@@ -207,6 +218,7 @@ function Stations(props: { readonly snapshot: RadioSnapshot; readonly radio: Rad
             current={sameStation(station, snapshot.station)}
             favorite={favorites.some((item) => sameStation(item, station))}
             radio={radio}
+            onFavorite={props.onFavorite}
           />
         ))}
       </ListSection>
@@ -254,7 +266,25 @@ function RadioPlayer() {
   const navigation = useNavigation();
   const [snapshot, radio] = useRadio();
   const visible = useIsFocused();
+  const insets = useSafeAreaInsets();
   const { settings } = snapshot;
+  // A star with no room left says so: the favourites are at 200, or the saved settings are full.
+  const [fullNotices, setFullNotices] = useState(0);
+  // A star that fits ends the notice, so it never claims there is no room after some was made.
+  const favorite = (station: Station) => {
+    const result = radio.favorite(station);
+    if (result === "full") {
+      // A star in the search results leaves the keyboard up, which would hide the toast.
+      Keyboard.dismiss();
+      setFullNotices((count) => count + 1);
+    } else if (result !== null) setFullNotices(0);
+  };
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- dismisses the favourites-full toast after a short delay
+  useEffect(() => {
+    if (fullNotices === 0) return;
+    const timer = setTimeout(() => setFullNotices(0), 3500);
+    return () => clearTimeout(timer);
+  }, [fullNotices]);
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader title={gt`Radio`} onClose={() => navigation.goBack()} />
@@ -276,7 +306,7 @@ function RadioPlayer() {
                 />
               </ListSection>
             ) : null}
-            <Transport snapshot={snapshot} radio={radio} />
+            <Transport snapshot={snapshot} radio={radio} onFavorite={favorite} />
             <ListSection>
               <SliderRow
                 icon={settings.volume ? "speaker.wave.2" : "speaker.slash"}
@@ -289,7 +319,7 @@ function RadioPlayer() {
                 onChange={(value) => radio.setVolume(Math.round(value))}
               />
             </ListSection>
-            <Stations snapshot={snapshot} radio={radio} />
+            <Stations snapshot={snapshot} radio={radio} onFavorite={favorite} />
             {radio.development ? <Diagnostics snapshot={snapshot} radio={radio} /> : null}
           </>
         ) : (
@@ -302,6 +332,17 @@ function RadioPlayer() {
           </View>
         )}
       </SheetScrollView>
+      {fullNotices > 0 ? (
+        <View
+          // A new key per refusal, so a repeated one is announced again.
+          key={fullNotices}
+          pointerEvents="none"
+          className="absolute inset-x-6 z-50"
+          style={{ bottom: insets.bottom + 12 }}
+        >
+          <Toast tone="warning" message={gt`Favourites are full. Remove some to make room.`} />
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -3,7 +3,6 @@ import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { Chip } from "../../../components/ui/Chip";
 import { Menu } from "../../../components/ui/Menu";
 import type { MenuProps } from "../../../components/ui/Menu.types";
-import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 
 export function ListFilterMenu(props: {
   readonly label: string;
@@ -14,7 +13,6 @@ export function ListFilterMenu(props: {
   readonly actions: MenuProps["actions"];
   readonly onSelect: (id: string) => void;
 }) {
-  const { themeAppearance } = useAppearancePreferences();
   return (
     <Menu
       title={props.accessibilityLabel}
@@ -32,8 +30,6 @@ export function ListFilterMenu(props: {
           selected={props.active}
           icon={props.icon ? "line.3.horizontal.decrease" : props.selectionIcon}
           trailingIcon={props.icon ? undefined : "chevron.down"}
-          glass
-          colorScheme={themeAppearance}
         />
       </Pressable>
     </Menu>
