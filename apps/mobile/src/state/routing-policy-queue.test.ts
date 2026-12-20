@@ -32,9 +32,19 @@ function machine(
   const waiting: Array<{ key: string; resolve: (shown: boolean) => void }> = [];
   const onWait: Array<() => void> = [];
   let dropped = 0;
+  let unconfirmed = 0;
+  /** Each time the machine sends its settings, a new one, as a fresh config object is. */
+  let revision = 0;
   const showsKey = (key: string) => shown !== undefined && routingPolicyKey(shown) === key;
+  const notify = () => {
+    for (const wait of waiting.splice(0)) {
+      if (showsKey(wait.key)) wait.resolve(true);
+      else waiting.push(wait);
+    }
+  };
   const queue = makeRoutingWriteQueue({
     read: () => shown,
+    revision: () => revision,
     shows: (key) =>
       showsKey(key)
         ? Promise.resolve(true)
@@ -56,20 +66,27 @@ function machine(
   };
   return {
     write: (change: (current: RoutingPolicy) => RoutingPolicy) =>
-      queue.enqueue({ change, send, dropped: () => (dropped += 1) }),
+      queue.enqueue({
+        change,
+        send,
+        unconfirmed: () => (unconfirmed += 1),
+        dropped: () => (dropped += 1),
+      }),
     sent,
     dropped: () => dropped,
+    unconfirmed: () => unconfirmed,
+    /** The machine sends its settings, with what it stores. */
     echo: () => {
       shown = stored;
-      for (const wait of waiting.splice(0)) {
-        if (showsKey(wait.key)) wait.resolve(true);
-        else waiting.push(wait);
-      }
+      revision += 1;
+      notify();
     },
-    /** Another device's write, shown at once. */
+    /** Another device's write, which the machine sends at once. */
     elsewhere: (policy: RoutingPolicy | undefined) => {
-      shown = policy;
       stored = policy;
+      shown = policy;
+      revision += 1;
+      notify();
     },
     /** Once the queue waits for the machine to show a write, ends that wait unanswered. */
     expire: async () => {
@@ -106,29 +123,44 @@ describe("routing policy writes", () => {
     m.write(setFallback(!initial.apiKeyFallback));
     m.write(setAuto("on"));
     await m.sentCount(1);
-    // Another device changes something else first: the second still waits.
-    m.elsewhere({ ...initial, schedules: {} });
+    // Another device's change arrives first: the second write still waits.
+    const suggest = { ...initial, prewalk: { ...initial.prewalk, auto: "suggest" as const } };
+    m.elsewhere(suggest);
     await Promise.resolve();
     expect(m.sent).toHaveLength(1);
-    // The machine then shows this phone's write.
+    // The machine then applies this phone's write, which replaces the whole policy, and shows it.
     m.elsewhere({ ...initial, apiKeyFallback: !initial.apiKeyFallback });
-    m.echo();
     await m.sentCount(2);
-    expect(m.sent[1]?.apiKeyFallback).toBe(!initial.apiKeyFallback);
+    expect(m.sent[1]).toEqual({
+      ...initial,
+      apiKeyFallback: !initial.apiKeyFallback,
+      prewalk: { ...initial.prewalk, auto: "on" },
+    });
   });
 
-  it("drops, and says so, what is queued behind a write the machine never shows", async () => {
+  it("refuses, and says so, writes after one the machine never shows, until it shows its settings again", async () => {
     const m = machine();
     m.write(setFallback(!initial.apiKeyFallback));
     m.write(setAuto("on"));
     await m.expire();
     await m.settled();
     expect(m.sent).toHaveLength(1);
+    expect(m.unconfirmed()).toBe(1);
     expect(m.dropped()).toBe(1);
-    // Once the queue has drained, a new write starts from what the machine shows.
+    // A later write is refused too: the policy shown may lack the first.
+    m.write(setAuto("on"));
+    await m.settled();
+    expect(m.sent).toHaveLength(1);
+    expect(m.dropped()).toBe(2);
+    // Once the machine sends its settings (here holding the first write), writes start from them.
+    m.echo();
     m.write(setAuto("on"));
     await m.sentCount(2);
-    expect(m.sent[1]?.prewalk.auto).toBe("on");
+    expect(m.sent[1]).toEqual({
+      ...initial,
+      apiKeyFallback: !initial.apiKeyFallback,
+      prewalk: { ...initial.prewalk, auto: "on" },
+    });
   });
 
   it("drops what is queued behind a write that got no reply", async () => {
@@ -139,6 +171,7 @@ describe("routing policy writes", () => {
     m.write(setAuto("on"));
     await m.settled();
     expect(m.sent).toHaveLength(1);
+    expect(m.unconfirmed()).toBe(1);
     expect(m.dropped()).toBe(1);
   });
 

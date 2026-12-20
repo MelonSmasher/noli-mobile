@@ -14249,5 +14249,7 @@
   "ca4b49827e3a3dd5": "Nazwa wyświetlana nie może być pusta.",
   "438378baa8a40970": ["Nazwa wyświetlana może mieć najwyżej ", ["max"], " znaków."],
   "0f8cff52db49541b": "Ta maszyna nie wysłała jeszcze swoich kont.",
-  "3d0e7e2950487a9b": "Ta maszyna nie potwierdziła wcześniejszej zmiany routingu, więc ta nie została wysłana. Sprawdź ustawienia routingu i spróbuj ponownie."
+  "3d0e7e2950487a9b": "Ta maszyna nie potwierdziła wcześniejszej zmiany routingu, więc ta nie została wysłana. Sprawdź ustawienia routingu i spróbuj ponownie.",
+  "719d5105db9c7521": "Zmiana routingu niepotwierdzona",
+  "460e61b4e53bfb0d": "Ta maszyna nie potwierdziła jeszcze zmiany. Sprawdź ustawienia routingu, zanim zmienisz je ponownie."
 }

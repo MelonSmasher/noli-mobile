@@ -13178,5 +13178,7 @@
   "ca4b49827e3a3dd5": "Un nom affiché ne peut pas être vide.",
   "438378baa8a40970": ["Un nom affiché peut contenir au plus ", ["max"], " caractères."],
   "0f8cff52db49541b": "Cette machine n’a pas encore envoyé ses comptes.",
-  "3d0e7e2950487a9b": "Cette machine n’a pas confirmé une modification de routage précédente, celle-ci n’a donc pas été envoyée. Vérifiez les paramètres de routage et réessayez."
+  "3d0e7e2950487a9b": "Cette machine n’a pas confirmé une modification de routage précédente, celle-ci n’a donc pas été envoyée. Vérifiez les paramètres de routage et réessayez.",
+  "719d5105db9c7521": "Modification de routage non confirmée",
+  "460e61b4e53bfb0d": "Cette machine n’a pas encore confirmé la modification. Vérifiez les paramètres de routage avant de les modifier à nouveau."
 }
