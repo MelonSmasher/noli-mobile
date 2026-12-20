@@ -156,7 +156,9 @@ const current = (pid: number) => processes.get(pid)?.at(-1);
 let simLaunchd: number | null = null;
 let sweeps = 0;
 let lastLook: number | null = null;
-const gaps: number[] = [];
+// Each gap while capturing, ending when, and what was then under way.
+const gaps: Array<{ readonly seconds: number; readonly at: number; readonly during: string }> = [];
+let doing = "starting";
 // Services whose owner couldn't be read yet, and how often that's been tried.
 const tries = new Map<number, number>();
 const OWNER_TRIES = 5;
@@ -191,7 +193,8 @@ async function watchProcesses(): Promise<void> {
         throw new Error("launchd_sim not found");
       }
       // The look itself: what matters for a process coming and going unseen is how often ps runs.
-      if (capturing && lastLook !== null) gaps.push(now - lastLook);
+      if (capturing && lastLook !== null)
+        gaps.push({ seconds: now - lastLook, at: now, during: doing });
       lastLook = now;
       const seen = simulatorProcesses(
         rows,
@@ -306,6 +309,7 @@ async function phase(name: string, resolver: string): Promise<void> {
     10_000,
   ).catch(() => "");
   log(`phase ${name}`);
+  doing = `phase ${name}`;
   await sleep(1_000);
 }
 
@@ -317,6 +321,7 @@ async function control(): Promise<void> {
 
 async function flow(name: string): Promise<void> {
   log(`flow ${name}`);
+  doing = `flow ${name}`;
   await run(
     "maestro",
     [
@@ -411,9 +416,15 @@ async function session(resolver: string): Promise<void> {
 
 /** The watcher saw what it had to: no long gap between looks, and the app through each launch. */
 function coverage(): string | null {
-  const longest = Math.max(0, ...gaps);
-  if (longest > LONGEST_GAP_SECONDS) {
-    return `the process watcher went ${longest.toFixed(1)} s between looks, so a process could have come and gone unseen`;
+  const long = gaps.filter((gap) => gap.seconds > LONGEST_GAP_SECONDS);
+  if (long.length > 0) {
+    const when = long
+      .map(
+        (gap) =>
+          `${gap.seconds.toFixed(1)} s to ${new Date(gap.at * 1000).toISOString().slice(11, 19)}, during ${gap.during}`,
+      )
+      .join("; ");
+    return `the process watcher went too long between looks, so a process could have come and gone unseen: ${when}`;
   }
   if (unrooted)
     return "a look while capturing found no launchd_sim, so the simulator's processes went unseen";
@@ -449,7 +460,13 @@ function stopCapture(): Promise<void> {
     const result = await wrapper("stop");
     stopped = { ok: result.status === 0, said: result.said || `exit ${result.status}` };
     // The last stretch, from the last look to the capture's end, counts too.
-    if (lastLook !== null) gaps.push(Date.now() / 1000 - lastLook);
+    if (lastLook !== null) {
+      gaps.push({
+        seconds: Date.now() / 1000 - lastLook,
+        at: Date.now() / 1000,
+        during: "the capture's stop",
+      });
+    }
     capturing = false;
   })();
   return stopping;

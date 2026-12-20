@@ -5,9 +5,10 @@ appId: codes.noli.mobile
 # launch: leave it for now.
 - tapOn: "Not now"
 - tapOn: "Settings"
+# Settings may reopen where it was left: Appearance is near its top, so look upwards.
 - scrollUntilVisible:
     element: "Appearance"
-    direction: DOWN
+    direction: UP
     timeout: 30000
 - tapOn: "Appearance"
 - scrollUntilVisible:
