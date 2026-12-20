@@ -256,14 +256,14 @@ function RetiredSection(props: {
   return (
     <SettingsSection
       title={gt`Reset machines`}
-      footer={gt`This phone keeps what it cached from a machine's earlier environment until you let it go.`}
+      footer={gt`This device keeps what it cached from a machine's earlier environment until you let it go.`}
     >
       {props.retired.map(shown).map((retired) => (
         <ListActionRow
           key={retired.environmentId}
           icon="exclamationmark.triangle"
           label={gt`${{ machine: retired.machineName }} was reset`}
-          description={gt`Delete what this phone kept from before`}
+          description={gt`Delete what this device kept from before`}
           loading={props.commands.busy === "forget"}
           disabled={props.commands.busy !== null}
           onPress={() =>
@@ -284,7 +284,7 @@ function RetiredSection(props: {
                         ? gt`${{ machine: retired.machineName }} took that environment back meanwhile, so nothing was deleted.`
                         : outcome === "changed"
                           ? gt`That environment changed meanwhile, so nothing was deleted.`
-                          : gt`What this phone kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
+                          : gt`What this device kept from before ${{ machine: retired.machineName }} was reset is deleted.`,
                     );
                   }),
               ),
@@ -327,8 +327,8 @@ export function MachinesSection(props: {
         title={gt`Paired machines`}
         footer={
           list.machines.length === 0
-            ? gt`No machines are paired with this phone yet.`
-            : gt`Each machine approved this phone in its own Noli app. Forget one to stop trusting it here.`
+            ? gt`No machines are paired with this device yet.`
+            : gt`Each machine approved this device in its own Noli app. Forget one to stop trusting it here.`
         }
       >
         {list.machines.map((row) => (

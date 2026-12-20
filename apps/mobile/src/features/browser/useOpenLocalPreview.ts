@@ -14,7 +14,7 @@ export function useOpenLocalPreview() {
   ): "unavailable" => {
     Dialog.alert(
       gt`Local previews are unavailable`,
-      gt`This version of Noli cannot open a machine's local pages on the phone yet.`,
+      gt`This version of Noli cannot open a machine's local pages on this device yet.`,
     );
     return "unavailable";
   };

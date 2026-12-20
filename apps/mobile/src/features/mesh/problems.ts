@@ -63,7 +63,7 @@ function titleOf(action: MeshAction, resolve: MessageResolver): string {
     case "handOver":
       return resolve(msg("Couldn't use the older record's data"));
     case "reset":
-      return resolve(msg("Couldn't reset this phone's identity"));
+      return resolve(msg("Couldn't reset this device's identity"));
     case "acknowledge":
       return resolve(msg("Couldn't finish the new identity"));
     case "update":
@@ -90,19 +90,19 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       return action === "reset"
         ? resolve(
             msg(
-              "The phone's keychain is locked, so nothing changed. Unlock the phone and try again.",
+              "The device's keychain is locked, so nothing changed. Unlock the device and try again.",
             ),
           )
-        : resolve(msg("The phone's keychain is locked. Unlock the phone and try again."));
+        : resolve(msg("The device's keychain is locked. Unlock the device and try again."));
     case "key_unavailable":
       return resolve(
         msg(
-          "The phone's secure key storage didn't answer. Try again, and restart the phone if it keeps failing.",
+          "The device's secure key storage didn't answer. Try again, and restart the device if it keeps failing.",
         ),
       );
     case "storage":
       return resolve(
-        msg("Noli Mesh couldn't write to this phone's storage. Free some space and try again."),
+        msg("Noli Mesh couldn't write to this device's storage. Free some space and try again."),
       );
     case "busy":
       return resolve(msg("Noli Mesh is busy with another step. Try again in a moment."));
@@ -127,16 +127,16 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       return action === "pair" || action === "update"
         ? resolve(
             msg(
-              "The machine didn't answer. Noli must be running on it, and the tailnet must let this phone reach it.",
+              "The machine didn't answer. Noli must be running on it, and the tailnet must let this device reach it.",
             ),
           )
         : resolve(msg("Noli Mesh couldn't reach the tailnet in time."));
     case "not_started":
-      return resolve(msg("Noli Mesh hasn't started on this phone yet."));
+      return resolve(msg("Noli Mesh hasn't started on this device yet."));
     case "not_paired":
-      return resolve(msg("This phone isn't paired with that machine."));
+      return resolve(msg("This device isn't paired with that machine."));
     case "denied":
-      return resolve(msg("That machine no longer accepts this phone."));
+      return resolve(msg("That machine no longer accepts this device."));
     case "holder_online":
       return resolve(
         msg(
@@ -150,7 +150,7 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
     case "removal":
       return resolve(
         msg(
-          "This phone couldn't finish deleting yet. It tries again, at the latest when the app next starts.",
+          "This device couldn't finish deleting yet. It tries again, at the latest when the app next starts.",
         ),
       );
     case "claimant_unreachable":
@@ -165,13 +165,13 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       return action === "handOver"
         ? resolve(
             msg(
-              "This phone couldn't save the hand-over. It's safe to try again: the hand-over picks up where it stopped.",
+              "This device couldn't save the hand-over. It's safe to try again: the hand-over picks up where it stopped.",
             ),
           )
-        : resolve(msg("This phone couldn't save its list of machines. Try again."));
+        : resolve(msg("This device couldn't save its list of machines. Try again."));
     case "store_load":
       return resolve(
-        msg("This phone couldn't read its list of machines, so nothing changed. Try again."),
+        msg("This device couldn't read its list of machines, so nothing changed. Try again."),
       );
     case "update_refused":
       return resolve(
@@ -179,7 +179,7 @@ function hintFor(code: string | null, action: MeshAction, resolve: MessageResolv
       );
     case "update_forbidden":
       return resolve(
-        msg`This phone's pairing can't update that machine. Run ${{ command: "noli update" }} there.`,
+        msg`This device's pairing can't update that machine. Run ${{ command: "noli update" }} there.`,
       );
     case "targets_changed":
       return resolve(

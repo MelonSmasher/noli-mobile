@@ -237,7 +237,7 @@ function OpenVsxSearch(props: {
       ? results.length === 1
         ? gt`1 theme found`
         : gt`${{ count: results.length }} themes found`
-      : gt`Openly licensed VS Code color themes, checked and installed on this phone.`;
+      : gt`Openly licensed VS Code color themes, checked and installed on this device.`;
   return (
     <View className="gap-3">
       <Text className="px-2 font-chrome-medium text-chrome text-foreground-muted">
@@ -312,7 +312,7 @@ function OpenVsxSearch(props: {
           {gt`Outside Noli Mesh`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {gt`Searching and installing connect this phone directly to open-vsx.org and its download host, openvsx.eclipsecontent.org, outside Noli Mesh, and only when you search or install. Requests carry no cookies or credentials, and nothing about your threads or machines is sent.`}
+          {gt`Searching and installing connect this device directly to open-vsx.org and its download host, openvsx.eclipsecontent.org, outside Noli Mesh, and only when you search or install. Requests carry no cookies or credentials, and nothing about your threads or machines is sent.`}
         </Text>
       </View>
     </View>

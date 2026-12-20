@@ -77,10 +77,10 @@ function startFailedCopy(failure: StartFailure, resolve: MessageResolver): Stage
   switch (failure.code) {
     case "key_locked":
       return {
-        title: resolve(msg("Unlock this phone")),
+        title: resolve(msg("Unlock this device")),
         body: resolve(
           msg(
-            "Noli Mesh keeps its keys in this phone's keychain, which is locked. Unlock the phone and try again.",
+            "Noli Mesh keeps its keys in this device's keychain, which is locked. Unlock the device and try again.",
           ),
         ),
         detail,
@@ -90,7 +90,7 @@ function startFailedCopy(failure: StartFailure, resolve: MessageResolver): Stage
         title: resolve(msg("Saved state can't be read")),
         body: resolve(
           msg(
-            "Noli Mesh's saved state on this phone can't be read. Discarding it starts again with a new identity, and you pair your machines again.",
+            "Noli Mesh's saved state on this device can't be read. Discarding it starts again with a new identity, and you pair your machines again.",
           ),
         ),
         detail,
@@ -100,7 +100,7 @@ function startFailedCopy(failure: StartFailure, resolve: MessageResolver): Stage
         title: resolve(msg("Finish the reset")),
         body: resolve(
           msg(
-            "The reset is done, but the old key couldn't be deleted yet. Unlock the phone and try again.",
+            "The reset is done, but the old key couldn't be deleted yet. Unlock the device and try again.",
           ),
         ),
         detail,
@@ -129,14 +129,14 @@ export function stageCopy(
   phoneName: string | null,
   resolve: MessageResolver = m,
 ): StageCopy {
-  const phone = phoneName ?? resolve(msg("this phone"));
+  const phone = phoneName ?? resolve(msg("this device"));
   switch (stage.kind) {
     case "starting":
       return {
         title: resolve(msg`Starting ${{ product: "Noli Mesh" }}`),
         body: resolve(
           msg(
-            "This phone brings up its own Noli Mesh node. No VPN profile or system Tailscale is involved.",
+            "This device brings up its own Noli Mesh node. No VPN profile or system Tailscale is involved.",
           ),
         ),
         detail: null,
@@ -148,7 +148,7 @@ export function stageCopy(
         title: resolve(msg("No network")),
         body: resolve(
           msg(
-            "Connect this phone to Wi-Fi or mobile data. Noli Mesh carries on once the network is back.",
+            "Connect this device to Wi-Fi or mobile data. Noli Mesh carries on once the network is back.",
           ),
         ),
         detail: null,
@@ -158,7 +158,7 @@ export function stageCopy(
         title: resolve(msg`${{ product: "Noli Mesh" }} is off`),
         body: resolve(
           msg(
-            "Turn it on to reach your machines. This phone joins your Tailscale tailnet with its own node, and nothing else on the phone goes through it.",
+            "Turn it on to reach your machines. This device joins your Tailscale tailnet with its own node, and nothing else on the device goes through it.",
           ),
         ),
         detail: null,
@@ -199,7 +199,7 @@ export function stageCopy(
     case "failed":
       return {
         title: resolve(msg`${{ product: "Noli Mesh" }} stopped`),
-        body: resolve(msg("Noli Mesh hit an error on this phone. Try again.")),
+        body: resolve(msg("Noli Mesh hit an error on this device. Try again.")),
         detail: stage.detail,
       };
     case "suspended":
@@ -216,7 +216,7 @@ export function stageCopy(
       return {
         title: resolve(msg("On your tailnet")),
         body: resolve(
-          msg`${{ phone }} is on your tailnet. Being on the tailnet grants nothing by itself: each machine approves this phone when you pair.`,
+          msg`${{ phone }} is on your tailnet. Being on the tailnet grants nothing by itself: each machine approves this device when you pair.`,
         ),
         detail: stage.warning,
       };
@@ -228,12 +228,12 @@ export function stateResetCopy(reason: StateReset, resolve: MessageResolver = m)
   const why = {
     protected_key_without_state: resolve(
       msg(
-        "Noli Mesh's saved state on this phone was missing, so it started fresh with a new identity.",
+        "Noli Mesh's saved state on this device was missing, so it started fresh with a new identity.",
       ),
     ),
     protected_key_missing: resolve(
       msg(
-        "This phone's protection key was gone, after restoring a backup or reinstalling, so Noli Mesh started fresh with a new identity.",
+        "This device's protection key was gone, after restoring a backup or reinstalling, so Noli Mesh started fresh with a new identity.",
       ),
     ),
     unprotected_state_discarded: resolve(
@@ -244,7 +244,7 @@ export function stateResetCopy(reason: StateReset, resolve: MessageResolver = m)
   }[reason];
   return `${why} ${resolve(
     msg(
-      "Your machines no longer know this phone: pair them again before you start over, so each keeps what this phone holds for it. Each keeps this phone's old grant until you revoke it there.",
+      "Your machines no longer know this device: pair them again before you start over, so each keeps what this device holds for it. Each keeps this device's old grant until you revoke it there.",
     ),
   )}`;
 }

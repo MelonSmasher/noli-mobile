@@ -255,9 +255,9 @@ function StepHeading(props: {
     ) : null;
   }
   const detail: Partial<Record<FirstRunStep, string>> = {
-    mesh: gt`This phone joins your tailnet, so it can reach the machines where Noli runs.`,
-    pick: gt`Choose the machine this phone pairs with.`,
-    approve: gt`Approve this phone on the machine, checking its emoji against these.`,
+    mesh: gt`This device joins your tailnet, so it can reach the machines where Noli runs.`,
+    pick: gt`Choose the machine this device pairs with.`,
+    approve: gt`Approve this device on the machine, checking its emoji against these.`,
     confirm: gt`Check that the emoji match on both devices, then confirm.`,
   };
   // Once a pairing ended, the panel below says how; the step's own instruction no longer fits.

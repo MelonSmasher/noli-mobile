@@ -95,7 +95,7 @@ describe("the phone's node stage", () => {
 
   it("names the phone where the tailnet admin must approve it", () => {
     expect(stageCopy({ kind: "approval" }, "phone").body).toContain("approve phone");
-    expect(stageCopy({ kind: "approval" }, null).body).toContain("approve this phone");
+    expect(stageCopy({ kind: "approval" }, null).body).toContain("approve this device");
   });
 
   it("explains each state reset and what follows", () => {

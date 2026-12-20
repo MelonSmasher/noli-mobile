@@ -110,10 +110,10 @@ export function bootStorage(): Promise<void> {
  */
 function noticeDiscardedStorage(): void {
   Alert.alert(
-    m(msg("Noli started over on this phone")),
+    m(msg("Noli started over on this device")),
     m(
       msg(
-        "Noli couldn’t read the data it had saved on this phone, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
+        "Noli couldn’t read the data it had saved on this device, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
       ),
     ),
   );

@@ -695,7 +695,7 @@ describe("the Mesh route follower", () => {
     ),
   );
 
-  it.effect("stops asking a machine that denied this phone", () =>
+  it.effect("stops asking a machine that denied this device", () =>
     run(
       fake({
         ports: new Map([
@@ -714,7 +714,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
-            /no longer accepts this phone/,
+            /no longer accepts this device/,
           );
           // Neither time nor a status change asks it again; the status that brings a second
           // machine is handled once that machine forwards.
@@ -1058,7 +1058,7 @@ describe("the Mesh route follower", () => {
       ),
   );
 
-  it.effect("gives a machine that refused this phone its verdict, even on a descriptor read", () =>
+  it.effect("gives a machine that refused this device its verdict, even on a descriptor read", () =>
     run(
       fake({ descriptor: () => Promise.reject(nativeFailure("denied")) }),
       stored(),
@@ -1066,7 +1066,7 @@ describe("the Mesh route follower", () => {
         Effect.gen(function* () {
           const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
-            /no longer accepts this phone/,
+            /no longer accepts this device/,
           );
           expect(driver.calls).not.toContain("session a");
         }),
@@ -1358,7 +1358,7 @@ describe("the Mesh route follower", () => {
           driver.emitMachine({ instanceId: A, port: 50_001, reason: "denied" });
           const latest = yield* verdictFor(snapshots, envA);
           expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
-            /no longer accepts this phone/,
+            /no longer accepts this device/,
           );
           release(guardedGrant);
           yield* TestClock.adjust("5 minutes");
@@ -3296,7 +3296,7 @@ describe("the Mesh route follower", () => {
     );
 
   it.effect(
-    "lists a machine that denied this phone before it was learned, and asks it again",
+    "lists a machine that denied this device before it was learned, and asks it again",
     () => {
       let denying = true;
       return run(
@@ -4878,7 +4878,7 @@ describe("whether this phone has a paired machine", () => {
     ),
   );
 
-  it.effect("is true with a paired machine that denied this phone", () =>
+  it.effect("is true with a paired machine that denied this device", () =>
     run(
       fake({
         ports: new Map([[B, 50_002]]),

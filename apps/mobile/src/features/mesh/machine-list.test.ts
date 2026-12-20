@@ -124,10 +124,10 @@ describe("the Noli Mesh machines in Settings", () => {
     const waiting = list.machines.find((row) => row.instanceId === C)!;
     expect(canHandOver(waiting.state)).toBe(true);
     expect(machineDescription(waiting, null)).toBe(
-      "Waiting: it reports the same environment as Studio, which this phone keeps data for.",
+      "Waiting: it reports the same environment as Studio, which this device keeps data for.",
     );
     expect(machineDescription(list.machines[1]!, null)).toBe(
-      "This machine no longer accepts this phone.",
+      "This machine no longer accepts this device.",
     );
   });
 
