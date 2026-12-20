@@ -19,7 +19,14 @@ import {
 } from "../android-outbound/outbound.mts";
 import { ALLOWLIST, analyzeAndReport, displayFilter, type Host } from "./analyze.mts";
 import type { Process } from "./pktap.mts";
-import { domainOf, observe, parsePs, type PsRow, simulatorProcesses } from "./processes.mts";
+import {
+  domainOf,
+  droppedIn,
+  observe,
+  parsePs,
+  type PsRow,
+  simulatorProcesses,
+} from "./processes.mts";
 
 const { values: options } = NodeUtil.parseArgs({
   options: {
@@ -421,30 +428,54 @@ function coverage(): string | null {
   return null;
 }
 
-let stopFailed: string | null = null;
-async function cleanUp(): Promise<void> {
-  if (capturing) {
-    try {
-      await run("sudo", ["-n", WRAPPER, "stop", CAPTURE], 30_000);
-    } catch (error) {
-      stopFailed = String(error);
+/**
+ * The way down, shared by the session's end and a signal, each step run once whoever asks first:
+ * the capture stopped (its result kept, for both to report), then the simulator deleted.
+ */
+let stopped: { readonly ok: boolean; readonly said: string } | null = null;
+// Read through a function: the closures above set it, out of TypeScript's sight.
+const stopOutcome = () => stopped;
+let stopping: Promise<void> | null = null;
+let removing: Promise<void> | null = null;
+// Whether a capture was ever started: only then is there one to delete.
+let everCaptured = false;
+function stopCapture(): Promise<void> {
+  stopping ??= (async () => {
+    await starting?.catch(() => "");
+    if (!capturing) {
+      stopped = { ok: true, said: "" };
+      return;
     }
+    const result = await wrapper("stop");
+    stopped = { ok: result.status === 0, said: result.said || `exit ${result.status}` };
     // The last stretch, from the last look to the capture's end, counts too.
     if (lastLook !== null) gaps.push(Date.now() / 1000 - lastLook);
     capturing = false;
-  }
-  if (udid !== null) {
+  })();
+  return stopping;
+}
+function removeSimulator(): Promise<void> {
+  removing ??= (async () => {
     const owned = udid;
+    if (owned === null) return;
     udid = null;
     await run("xcrun", ["simctl", "shutdown", owned]).catch(() => "");
     await run("xcrun", ["simctl", "delete", owned]).catch(() => "");
-  }
+  })();
+  return removing;
 }
+async function cleanUp(): Promise<void> {
+  await stopCapture();
+  await removeSimulator();
+}
+const stopAdvice = () =>
+  `the capture didn't stop (${stopOutcome()?.said}): stop it with sudo -n ${WRAPPER} stop ${CAPTURE}`;
 /**
  * Deletes the capture, and confirms it's gone: the whole Mac's traffic never outlives a run
  * unnoticed. Returns why it couldn't, if it couldn't.
  */
 function clean(): string | null {
+  if (!everCaptured) return null;
   const result = NodeChildProcess.spawnSync("sudo", ["-n", WRAPPER, "clean", CAPTURE], {
     encoding: "utf8",
     timeout: 30_000,
@@ -491,13 +522,7 @@ function wrapper(action: "stop" | "clean"): Promise<{ status: number | null; sai
 /** How many packets tcpdump says the kernel dropped, from the wrapper's log; null if it doesn't say. */
 function dropped(): number | null {
   try {
-    const log = NodeFS.readFileSync(CAPTURED.replace(/\.pcapng$/, ".log"), "utf8");
-    // The kernel's count must be there; any count dropped by anything else adds to it.
-    if (!/\d+ packets? dropped by kernel/.test(log)) return null;
-    return [...log.matchAll(/(\d+) packets? dropped by \w+/g)].reduce(
-      (sum, match) => sum + Number(match[1]),
-      0,
-    );
+    return droppedIn(NodeFS.readFileSync(CAPTURED.replace(/\.pcapng$/, ".log"), "utf8"));
   } catch {
     return null;
   }
@@ -515,26 +540,27 @@ for (const [signal, code] of [
     if (interrupted) return;
     interrupted = true;
     void (async () => {
-      await starting?.catch(() => "");
+      // The same stop the session's end may already have begun: its result, either way.
+      await stopCapture();
       const said: string[] = [];
-      if (capturing) {
-        const stopped = await wrapper("stop");
-        if (stopped.status !== 0) {
-          said.push(
-            `the capture didn't stop (${stopped.said || `exit ${stopped.status}`}): stop it with sudo -n ${WRAPPER} stop ${CAPTURE}`,
-          );
-        }
-        capturing = false;
+      if (stopOutcome()?.ok === false) said.push(stopAdvice());
+      if (everCaptured) {
+        const cleaned = await wrapper("clean");
+        const left = confirmGone(cleaned.status, cleaned.said);
+        if (left !== null) said.push(left);
       }
-      const cleaned = await wrapper("clean");
-      const left = confirmGone(cleaned.status, cleaned.said);
-      if (left !== null) said.push(left);
       try {
-        console.error(["interrupted: the capture was stopped and deleted", ...said].join("\n"));
+        console.error(
+          said.length > 0
+            ? ["interrupted, and the capture's clean-up didn't finish:", ...said].join("\n")
+            : everCaptured
+              ? "interrupted: the capture was stopped and deleted"
+              : "interrupted before any capture began",
+        );
       } catch {
         // The terminal may be gone (SIGHUP).
       }
-      await cleanUp();
+      await removeSimulator();
       process.exit(code);
     })();
   });
@@ -565,6 +591,7 @@ try {
   // Never after an interrupt; set first, so a start that times out after tcpdump began is stopped.
   if (interrupted) throw new Error("interrupted");
   capturing = true;
+  everCaptured = true;
   starting = run("sudo", ["-n", WRAPPER, "start", CAPTURE]);
   await starting;
   if (interrupted) throw new Error("interrupted");
@@ -610,8 +637,8 @@ try {
     );
   }
   // A capture that didn't stop is said whatever else failed: tcpdump may still be running.
-  if (stopFailed !== null) {
-    console.error(`the capture didn't stop: ${stopFailed}`);
+  if (stopOutcome()?.ok === false) {
+    console.error(stopAdvice());
     failed ??= new Error("the capture didn't stop");
   }
   // A capture that lost packets may have lost a whole connection of the app's.

@@ -108,3 +108,15 @@ export function domainOf(procinfo: string): number | "system" | null {
   // Only the domains known to be no app's; anything else, a format this doesn't know, is unread.
   return /^(system|(user|gui|login)\/\d+)$/.test(domain) ? "system" : null;
 }
+
+/**
+ * How many packets tcpdump's log says it dropped: the kernel's count must be there, and any
+ * dropped by anything else adds to it. Null when the kernel's count isn't.
+ */
+export function droppedIn(log: string): number | null {
+  if (!/\d+ packets? dropped by kernel/.test(log)) return null;
+  return [...log.matchAll(/(\d+) packets? dropped by \w+/g)].reduce(
+    (sum, match) => sum + Number(match[1]),
+    0,
+  );
+}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Process } from "./pktap.mts";
 import {
   domainOf,
+  droppedIn,
   observe,
   parsePs,
   type PsRow,
@@ -85,5 +86,18 @@ describe("the iOS gate's process watcher", () => {
     expect(domainOf("\tdomain = com.apple.xpc.launchd.domain.pid.Noli.79574\n")).toBeNull();
     expect(domainOf("\tdomain = pid/unknown\n")).toBeNull();
     expect(domainOf("")).toBeNull();
+  });
+
+  it("reads tcpdump's drop count: the kernel's line required, every count summed", () => {
+    expect(
+      droppedIn(
+        "862 packets captured\n868 packets received by filter\n0 packets dropped by kernel\n",
+      ),
+    ).toBe(0);
+    expect(droppedIn("13107 packets dropped by kernel\n4 packets dropped by interface\n")).toBe(
+      13_111,
+    );
+    expect(droppedIn("862 packets captured\n")).toBeNull();
+    expect(droppedIn("")).toBeNull();
   });
 });

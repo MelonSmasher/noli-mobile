@@ -152,7 +152,10 @@ export function pktapPacketsFrom(
         candidate.party === party && packet.time <= candidate.to + CONNECTION_SLACK_SECONDS,
     );
     if (span === undefined) spans.push({ party, from: packet.time, to: packet.time });
-    else span.to = Math.max(span.to, packet.time);
+    else {
+      span.from = Math.min(span.from, packet.time);
+      span.to = Math.max(span.to, packet.time);
+    }
     connections.set(key, spans);
   }
   // The app's claim on a connection outranks any other's.
