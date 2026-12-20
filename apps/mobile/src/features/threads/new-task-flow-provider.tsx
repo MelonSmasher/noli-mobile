@@ -55,7 +55,8 @@ import {
   readPlanFirstArm,
   usePlanFirstArmed,
 } from "../../state/plan-first-arms";
-import { draftOnAuto, setAutoModelChoice, useAutoModelChoice } from "../../state/auto-model-picks";
+import { setAutoModelChoice, useAutoModelChoice } from "../../state/auto-model-picks";
+import { draftOnAutoFor } from "../../state/use-draft-auto-model";
 import { projectEnvironment } from "../../state/projects";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
@@ -417,8 +418,8 @@ export function NewTaskFlowProvider(
           : null;
   const activeNewTask = props.active === false ? null : { pendingKey: activePendingKey };
   const selectedProjectDraft = useComposerDraft(selectedProjectDraftKey);
-  // Hooks that read the draft's choices stay up here, before the model options: a hook between
-  // the options and their last use would cost them, and the context value, their compiler caching.
+  // These hooks stay above `buildModelOptions`: the compiler drops the model options' cache when a
+  // hook runs between it and `groupByProvider(modelOptions)`, their last use it can't prove reads.
   const autoModelChoice = useAutoModelChoice(selectedProjectDraftKey);
   const planFirstArmed = usePlanFirstArmed(selectedProjectDraftKey);
   const prompt = selectedProjectDraft.text;
@@ -559,15 +560,12 @@ export function NewTaskFlowProvider(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
   const autoModelOffered = selectedEnvironmentServerConfig?.autoModel === true;
-  const autoModelPicked =
-    selectedProjectDraftKey !== null &&
-    draftOnAuto({
-      offered: autoModelOffered,
-      choice: autoModelChoice,
-      draftModelSelection: selectedProjectDraft.modelSelection,
-      forNewThreads:
-        selectedEnvironmentServerConfig?.settings.accountRouting.autoModel.forNewThreads === true,
-    });
+  const autoModelPicked = draftOnAutoFor({
+    draftKey: selectedProjectDraftKey,
+    serverConfig: selectedEnvironmentServerConfig,
+    choice: autoModelChoice,
+    draftModelSelection: selectedProjectDraft.modelSelection,
+  });
   const prewalkFrom = selectedEnvironmentServerConfig?.settings.accountRouting.prewalk.from;
   const prewalkProviders = selectedEnvironmentServerConfig?.providers ?? [];
   const planFirst =
