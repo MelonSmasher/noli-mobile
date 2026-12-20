@@ -144,8 +144,9 @@ class MeshForwarder(
       }
     if (current == null) {
       // Another thread is closing it: return only once that close has finished,
-      // so a caller never goes on while this connection can still move a byte.
-      closeDone.await()
+      // so a caller never goes on while this connection can still move a byte. Not cut short by
+      // an interrupt: the last pump to stop still has the stream to release after this.
+      awaitUninterruptibly(closeDone)
       return
     }
     try {
@@ -335,6 +336,20 @@ class MeshForwarder(
 
         override fun close() = Unit
       }
+
+    /** Waits for [latch] whatever interrupts come meanwhile, and keeps the interrupt for after. */
+    fun awaitUninterruptibly(latch: CountDownLatch) {
+      var interrupted = false
+      while (true) {
+        try {
+          latch.await()
+          break
+        } catch (error: InterruptedException) {
+          interrupted = true
+        }
+      }
+      if (interrupted) Thread.currentThread().interrupt()
+    }
 
     fun closeQuietly(socket: Socket) {
       try {

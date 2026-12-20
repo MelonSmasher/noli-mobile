@@ -392,6 +392,30 @@ class ForwarderTest {
     assertTrue(eventually { forwarder.isClosed })
   }
 
+  @Test fun anInterruptedPumpStillReleasesTheStream() {
+    val stopReading = CountDownLatch(1)
+    val (client, forwarder, machine) = stalledForwarder(60_000, stopReading)
+    client.use {
+      it.getOutputStream().write(randomBytes(1024))
+      machine.read(ByteBuffer.allocate(1024))
+      stopReading.countDown()
+      it.getOutputStream().write(randomBytes(64 * 1024))
+      it.shutdownOutput()
+      // The up pump now waits for the stream's end; something interrupts it.
+      val up = eventually {
+        Thread.getAllStackTraces().keys.any { thread ->
+          thread.name == "noli-mesh-forward-up" && thread.state == Thread.State.TIMED_WAITING
+        }
+      }
+      assertTrue(up)
+      Thread.getAllStackTraces().keys.filter { it.name == "noli-mesh-forward-up" }
+        .forEach { it.interrupt() }
+      assertTrue(eventually { forwarder.isClosed })
+      assertTrue(eventually { forwarder.streamClosed })
+    }
+    machine.close()
+  }
+
   @Test fun aMachineStillAnsweringAfterItStoppedReadingKeepsTheConnection() {
     val stopReading = CountDownLatch(1)
     val (client, forwarder, machine) = stalledForwarder(1_000, stopReading)
