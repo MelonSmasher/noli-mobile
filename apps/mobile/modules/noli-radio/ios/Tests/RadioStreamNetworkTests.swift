@@ -91,6 +91,11 @@ final class RadioStreamNetworkTests: XCTestCase {
         return try Data(contentsOf: url)
     }
 
+    override func tearDown() {
+        StubProtocol.serve([:])
+        super.tearDown()
+    }
+
     private func pls(_ entry: String) -> StubProtocol.Answer {
         .body("audio/x-scpls", Data("[playlist]\nNumberOfEntries=1\nFile1=\(entry)\n".utf8))
     }
@@ -177,6 +182,8 @@ final class RadioStreamNetworkTests: XCTestCase {
         var seen: [OutputEvent] = []
         var radio: RadioStream?
         let asked = expectation(description: "the playlist's stream was asked for")
+        let quiet = expectation(description: "nothing reported")
+        quiet.isInverted = true
         StubProtocol.serve([station: pls(stream.absoluteString), stream: .hang]) { [stream] url in
             guard url == stream else { return }
             DispatchQueue.main.async {
@@ -186,11 +193,12 @@ final class RadioStreamNetworkTests: XCTestCase {
         }
         radio = RadioStream(
             url: station, volume: 0, sampling: false, samples: RadioSamples(), protocolClasses: [StubProtocol.self]
-        ) { seen.append($0) }
+        ) { event in
+            seen.append(event)
+            quiet.fulfill()
+        }
         radio?.start()
         wait(for: [asked], timeout: 15)
-        let quiet = expectation(description: "nothing reported after closing")
-        quiet.isInverted = true
         wait(for: [quiet], timeout: 1)
         XCTAssertEqual(seen, [])
         XCTAssertEqual(StubProtocol.requested, [station, stream])

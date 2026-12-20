@@ -191,8 +191,9 @@ final class RadioDecoder: RadioDecoding {
         guard let converter else { return 0 }
         // At a new stream's first packet the old stream ends: the converter drains what it holds of
         // it, and the next pass starts the new stream from a reset converter.
-        // A pass whose frames were all warm-up to drop goes round again.
-        for _ in 0..<4 {
+        // Passes repeat while they make progress without output: a pass whose frames were all
+        // warm-up to drop (a pre-skip may be 65,535 frames), or a link drained at a restart.
+        while true {
             if drained, restarts.first == consumedPackets {
                 restarts.removeFirst()
                 skipping = restartSkips.removeFirst()
@@ -215,7 +216,10 @@ final class RadioDecoder: RadioDecoding {
             }
             if status == .endOfStream { drained = true }
             let dropped = dropLeading(from: buffer)
-            if buffer.frameLength > 0 || (!drained && dropped == 0) { break }
+            if buffer.frameLength > 0 { break }
+            if dropped > 0 { continue }
+            if drained, restarts.first == consumedPackets { continue }
+            break
         }
         compact()
         return buffer.frameLength

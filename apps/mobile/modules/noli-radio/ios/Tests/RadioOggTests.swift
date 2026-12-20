@@ -149,6 +149,16 @@ final class RadioOggTests: XCTestCase {
         assertTone(trimmedChain, rate: format.sampleRate)
     }
 
+    func testAPreSkipLongerThanManyBuffersIsDroppedWhole() throws {
+        // OpusHead allows 65,535 frames; all the audio arrives at once, as at the end of a stream.
+        let once = try fixture("tone-1khz", "opus")
+        let (raw, _) = try settingPreSkip(0, in: once)
+        let (long, _) = try settingPreSkip(32_768, in: once)
+        let (untrimmed, _) = try decode(raw, with: OggDecoder(), chunk: once.count)
+        let (trimmed, _) = try decode(long, with: OggDecoder(), chunk: once.count)
+        XCTAssertEqual(untrimmed.count - trimmed.count, 32_768)
+    }
+
     func testAnotherStreamBeforeTheAudioIsIgnored() throws {
         // An Ogg Skeleton stream first, as some servers send: the Opus stream after it plays.
         let skeleton = page(serial: 99, sequence: 0, flags: 0x02, segments: [Array("fishead\u{0}".utf8) + [3, 0]])
