@@ -91,6 +91,7 @@ interface Fake {
   pairedNow?: ReadonlyArray<string>;
   /** Disconnecting the node fails. */
   disconnectFails?: boolean;
+  enableFails?: boolean;
   /** Disconnecting finds the node closed (`not_started`) while this holds. */
   disconnectClosed?: () => boolean;
   /** What the node's last discovery found online. */
@@ -233,6 +234,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     descriptor: (instanceId) => fake.descriptor(instanceId),
     enable: async () => {
       calls.push("enable");
+      if (fake.enableFails === true) throw nativeFailure("busy");
     },
     disconnect: async () => {
       calls.push("disconnect");
@@ -4107,6 +4109,37 @@ describe("the Mesh route follower", () => {
     );
   });
 
+  it.effect("asks a 404 again in a new foreground, whatever the last one heard", () => {
+    const answers: Array<"404" | "ok"> = ["404", "404", "ok"];
+    let reads = 0;
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 1) yield* Effect.yieldNow;
+          // Gone to the background before the second read: the next foreground starts afresh.
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [{ instanceId: B, port: 50_002 }],
+          });
+          while (reads < 3) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
   it.effect(
     "does not ask a machine on an older Noli again when another machine is forgotten",
     () => {
@@ -4303,6 +4336,18 @@ describe("the Mesh route follower", () => {
         expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
         yield* follower.turnOn;
         yield* until(changes, `resume ${envA}`);
+      }),
+    ),
+  );
+
+  it.effect("still reads that Mesh is off from the first status when turning it on failed", () =>
+    run(fake({ enableFails: true }), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        yield* follower.turnOn.pipe(Effect.flip);
+        driver.emitPaired([{ instanceId: A, name: "studio" }], false);
+        yield* until(changes, `suspend ${envA}`);
+        expect(driver.forwarding.has(A)).toBe(false);
       }),
     ),
   );

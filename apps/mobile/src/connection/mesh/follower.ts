@@ -170,9 +170,6 @@ const isNativeCallError = Schema.is(MeshNativeCallError);
 /** More pairing confirms than can be in flight at once: the acknowledgement takes them all. */
 const PAIRING_CONFIRMS = 64;
 
-/** How long the follower going away waits for forwards it asked to land, before refusing them. */
-const FORWARDS_LAND_MS = 5_000;
-
 const call = <A>(run: () => Promise<A>): Effect.Effect<A, MeshNativeCallError> =>
   Effect.tryPromise({
     try: run,
@@ -514,10 +511,6 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   /** How often each machine's forwarding was stopped: a turn that forwards checks none came between. */
   const stops = new Map<string, number>();
   const loops = yield* FiberMap.make<string>();
-  /** Forwards asked of the native module and not yet answered: shutdown waits for them. */
-  const forwardsAsked = new Set<Promise<unknown>>();
-  /** Listeners this follower asked to forward: the only ones its going away tells to refuse. */
-  const forwardedBy = new Set<string>();
   /** Retries a start that failed for a passing reason, while the app is in the foreground. */
   const starting = yield* FiberHandle.make();
   const applyLock = yield* Semaphore.make(1);
@@ -538,16 +531,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   const settledPairings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     pairingGate.withPermits(PAIRING_CONFIRMS)(oneCommand(effect));
   const scope = yield* Effect.scope;
-  // The follower going away leaves no listener forwarding behind it: its loops end, the forwards
-  // they had asked land (for a while), then each listener it asked to forward is told to refuse.
-  // One it never asked may be a newer follower's (a hot-swapped runtime), and is left alone.
+  // The follower going away leaves no listener forwarding behind it: its loops end (a forward
+  // under way lands first: it cannot be interrupted), then every listener it knows of is told to
+  // refuse, one a reload left forwarding included.
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       yield* FiberMap.clear(loops);
-      yield* Effect.promise(() => Promise.allSettled(forwardsAsked)).pipe(
-        Effect.timeoutOption(Duration.millis(FORWARDS_LAND_MS)),
-      );
-      for (const instanceId of forwardedBy) {
+      const known = new Set([
+        ...(yield* Ref.get(document)).machines.map((machine) => machine.instanceId),
+        ...(yield* Ref.get(pairedNames)).keys(),
+        ...(yield* Ref.get(routes)).keys(),
+      ]);
+      for (const instanceId of known) {
         yield* call(() => native.setForwarding(instanceId, false)).pipe(Effect.ignore);
       }
     }),
@@ -932,12 +927,18 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // again at once. Apart, as `settleRemovals` does: following takes the loop lock.
     if (moved) yield* Effect.forkIn(releaseClaims, scope);
     yield* unpend(instanceId);
-    const learned = yield* machineFor(instanceId);
-    if (learned !== undefined && !learned.enabled) {
-      yield* switchOffInRegistry(learned.environmentId);
-    } else if (learned !== undefined) {
-      pendingOff.delete(learned.environmentId);
-    }
+    // Read and switched under the apply lock, as a switch-on is: one that lands meanwhile is
+    // never undone by a switch-off read before it.
+    yield* applyLock.withPermits(1)(
+      Effect.gen(function* () {
+        const learned = yield* machineFor(instanceId);
+        if (learned !== undefined && !learned.enabled) {
+          yield* switchOffInRegistry(learned.environmentId);
+        } else if (learned !== undefined) {
+          pendingOff.delete(learned.environmentId);
+        }
+      }),
+    );
     return true;
   });
 
@@ -1302,13 +1303,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       recheck.delete(instanceId);
     }
     const stopsBefore = stops.get(instanceId) ?? 0;
-    const forwarding = yield* call(() => {
-      const asked = native.setForwarding(instanceId, true);
-      forwardedBy.add(instanceId);
-      forwardsAsked.add(asked);
-      void asked.finally(() => forwardsAsked.delete(asked)).catch(() => undefined);
-      return asked;
-    }).pipe(
+    const forwarding = yield* call(() => native.setForwarding(instanceId, true)).pipe(
       Effect.as(null),
       Effect.catch((error) => Effect.succeed(error.code)),
       // Waited for even when the turn is given up: the stop that follows then lands after it.
@@ -1416,6 +1411,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     // Within a foreground, a verdict stands until the user asks again (Retry, or switching it on)
     // or an update the phone saw end retries it. A foreground asks a version skew again.
     if (how === "retry") {
+      olderOnce.delete(instanceId);
       yield* toggle(settled, instanceId, false);
       recheck.add(instanceId);
     } else if ((yield* Ref.get(settled)).has(instanceId)) return;
@@ -1596,6 +1592,7 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         ),
     );
     yield* Ref.set(verified, new Set());
+    olderOnce.clear();
     for (const listener of event.listeners) {
       yield* setRoute(listener.instanceId, (route) => ({ ...route, port: listener.port }));
     }
@@ -2230,8 +2227,13 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
         });
         if (taken) return yield* setEnabled(environmentId, enabled);
         if (!enabled) return yield* switchOffInRegistry(environmentId);
-        pendingOff.delete(environmentId);
-        return yield* registry.setEnabled(environmentId, true);
+        // Under the apply lock, as a stored machine's switch-on: no install walks it meanwhile.
+        return yield* applyLock.withPermits(1)(
+          Effect.suspend(() => {
+            pendingOff.delete(environmentId);
+            return registry.setEnabled(environmentId, true);
+          }),
+        );
       }
       if (!enabled) {
         // Still on afterwards (not saved, interrupted, or it moved to another environment while
@@ -2511,8 +2513,9 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
   }).pipe(Effect.withSpan("mobile.mesh.turnOff"));
 
   const turnOn: MeshFollower["turnOn"] = Effect.gen(function* () {
-    offFromStatus = false;
     yield* callOpen(() => native.enable());
+    // Only once it took: a node still off then says so in its first status.
+    offFromStatus = false;
     yield* Ref.set(off, false);
     yield* followAll;
   }).pipe(Effect.withSpan("mobile.mesh.turnOn"));
