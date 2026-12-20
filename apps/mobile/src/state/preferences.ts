@@ -1,11 +1,18 @@
-import { createRuntimeCommand } from "@noli/client-runtime/state/runtime";
+import {
+  createRuntimeCommand,
+  runAtomCommand,
+  type AtomCommandResult,
+} from "@noli/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import { msg } from "gt-react-native";
 import { Alert } from "react-native";
 
-import { m } from "../i18n/messages";
+import {
+  reportUnreadableSettings,
+  type ResetOutcome,
+  type ResetSettings,
+} from "../features/settings/resetSettings";
 import { subscribeAppReturn } from "../lib/appState";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 import * as Runtime from "../lib/runtime";
@@ -29,9 +36,12 @@ export interface PreferencesReadRetry {
   readonly delayMs: (failures: number) => number;
   /** Calls `retry` each time the app comes back to the foreground; returns an unsubscribe. */
   readonly onReturn: (retry: () => void) => () => void;
-  /** After this many failed reads in a row, `report` is called, once per launch. */
+  /**
+   * After this many failed reads in a row, `report` is called, once per launch. `reset` replaces
+   * an unreadable stored copy with the defaults; only the user's confirmation calls it.
+   */
   readonly reportAfter: number;
-  readonly report: () => void;
+  readonly report: (reset: ResetSettings) => void;
 }
 
 /**
@@ -46,6 +56,34 @@ export function createMobilePreferencesState(
   const storedPreferencesAtom = runtime
     .atom(MobilePreferences.MobilePreferencesStore.pipe(Effect.flatMap((store) => store.load)))
     .pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:stored"));
+
+  const optimisticPatchAtom = Atom.make<OptimisticPreferences>({ values: {}, versions: {} }).pipe(
+    Atom.keepAlive,
+    Atom.withLabel("mobile:preferences:optimistic-patch"),
+  );
+  const confirmedPreferencesAtom = Atom.make<MobilePreferences.Preferences>({}).pipe(
+    Atom.keepAlive,
+    Atom.withLabel("mobile:preferences:confirmed"),
+  );
+
+  const reset = Effect.fn("MobilePreferencesState.reset")(function* (
+    _: void,
+    registry: AtomRegistry.AtomRegistry,
+  ) {
+    const store = yield* MobilePreferences.MobilePreferencesStore;
+    const outcome = yield* store.reset;
+    // A copy kept because it reads again keeps any change saved or in flight since.
+    if (outcome.reset) {
+      registry.set(optimisticPatchAtom, { values: {}, versions: {} });
+      registry.set(confirmedPreferencesAtom, {});
+    }
+    registry.refresh(storedPreferencesAtom);
+    return outcome;
+  });
+  const resetPreferences = createRuntimeCommand(runtime, {
+    label: "mobile:preferences:reset",
+    execute: reset,
+  });
 
   let failedReads = 0;
   let reported = false;
@@ -62,11 +100,14 @@ export function createMobilePreferencesState(
     }
     if (!reported && failedReads >= retry.reportAfter) {
       reported = true;
+      const registry = get.registry;
       // Outside this computation, and caught: an alert that throws must not fail every
       // preferences reader, nor reach the global error handler.
       queueMicrotask(() => {
         try {
-          retry.report();
+          retry.report(() =>
+            runAtomCommand(registry, resetPreferences, undefined).then(resetOutcome),
+          );
         } catch (error) {
           console.warn("[mobile-preferences] could not report unreadable preferences", error);
         }
@@ -81,14 +122,6 @@ export function createMobilePreferencesState(
     });
   }).pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:read-retry"));
 
-  const optimisticPatchAtom = Atom.make<OptimisticPreferences>({ values: {}, versions: {} }).pipe(
-    Atom.keepAlive,
-    Atom.withLabel("mobile:preferences:optimistic-patch"),
-  );
-  const confirmedPreferencesAtom = Atom.make<MobilePreferences.Preferences>({}).pipe(
-    Atom.keepAlive,
-    Atom.withLabel("mobile:preferences:confirmed"),
-  );
   let nextPatchVersion = 0;
 
   const preferencesAtom = Atom.make((get) => {
@@ -169,24 +202,23 @@ export function createMobilePreferencesState(
     execute: save,
   });
 
-  return { preferencesAtom, save, savePreferences } as const;
+  return { preferencesAtom, save, savePreferences, resetPreferences } as const;
+}
+
+/** What a reset command's result tells the user: reset, kept because it reads again, or failed. */
+export function resetOutcome(
+  result: AtomCommandResult<MobilePreferences.PreferencesReset, unknown>,
+): ResetOutcome {
+  if (!AsyncResult.isSuccess(result)) return "failed";
+  return result.value.reset ? "reset" : "readable";
 }
 
 const defaultReadRetry: PreferencesReadRetry = {
   delayMs: (failures) => Math.min(15_000, 1_000 * 2 ** (failures - 1)),
   onReturn: (retry) => subscribeAppReturn(retry),
   reportAfter: 3,
-  report: () => {
-    // The system alert: the app's own dialog host may not be mounted this early.
-    Alert.alert(
-      m(msg("Noli can’t read its settings")),
-      m(
-        msg(
-          "Your settings are kept, but Noli can’t read them right now, so it shows its defaults and won’t save changes to settings. Close Noli and open it again.",
-        ),
-      ),
-    );
-  },
+  // The system alert: the app's own dialog host may not be mounted this early.
+  report: (reset) => reportUnreadableSettings(Alert.alert, reset),
 };
 
 const mobilePreferencesRuntime = Atom.runtime(Runtime.layer);
@@ -194,6 +226,11 @@ const mobilePreferencesState = createMobilePreferencesState(mobilePreferencesRun
 
 export const mobilePreferencesAtom = mobilePreferencesState.preferencesAtom;
 export const saveMobilePreferences = mobilePreferencesState.savePreferences;
+export const resetMobilePreferences = mobilePreferencesState.resetPreferences;
+/** Stored preferences that can't be read: the defaults show, and saves are refused. */
+export const mobilePreferencesUnreadableAtom = Atom.make((get) =>
+  AsyncResult.isFailure(get(mobilePreferencesAtom)),
+);
 export const usageLimitsShowUsedAtom = Atom.make((get): boolean | null => {
   const preferences = get(mobilePreferencesAtom);
   if (!AsyncResult.isSuccess(preferences) || preferences.waiting) return null;

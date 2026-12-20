@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { SYSTEM_LANGUAGE } from "@noli/client-runtime/locales";
 import { SavedViewIdentity } from "@noli/client-runtime/saved-views";
 import { readSearchQueryHistory } from "@noli/client-runtime/search-query-history";
 import {
@@ -219,6 +220,12 @@ export interface Preferences {
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
 }
 
+export interface PreferencesReset {
+  /** False when the stored copy could be read again, so it was kept. */
+  readonly reset: boolean;
+  readonly preferences: Preferences;
+}
+
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
   "MobilePreferencesLoadError",
   { cause: Schema.Defect() },
@@ -268,6 +275,11 @@ export class MobilePreferencesStore extends Context.Service<
     readonly update: (
       transform: (current: Preferences) => Partial<Preferences>,
     ) => Effect.Effect<Preferences, MobilePreferencesSaveError>;
+    /**
+     * Replaces a stored copy that can't be read with the defaults. Only the user's confirmed reset
+     * calls it, and a copy that reads again by then is kept rather than reset.
+     */
+    readonly reset: Effect.Effect<PreferencesReset, MobilePreferencesSaveError>;
   }
 >()("@noli/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
@@ -620,14 +632,19 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
   const saveJson = Effect.fn("MobilePreferencesStore.saveJson")(function* (
     payload: string,
     updatedAt?: number,
+    // While the database can't be read, the fallback is the copy loads read: a database write
+    // that succeeds keeps it current rather than removing it.
+    databaseReadable = true,
   ) {
     const timestamp = updatedAt ?? (yield* nextUpdatedAt);
     yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, timestamp));
     const databaseResult = yield* Effect.result(database.savePreferencesJson(payload, timestamp));
-    if (databaseResult._tag === "Failure") {
-      yield* Effect.logWarning("Database unavailable; saving preferences to secure storage.").pipe(
-        Effect.annotateLogs({ cause: databaseResult.failure }),
-      );
+    if (databaseResult._tag === "Failure" || !databaseReadable) {
+      if (databaseResult._tag === "Failure") {
+        yield* Effect.logWarning(
+          "Database unavailable; saving preferences to secure storage.",
+        ).pipe(Effect.annotateLogs({ cause: databaseResult.failure }));
+      }
       const fallback = yield* encode(PREFERENCES_FALLBACK_KEY, { payload, updatedAt: timestamp });
       yield* secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback);
       return;
@@ -643,7 +660,7 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       );
   });
 
-  const loadUnlocked = Effect.gen(function* () {
+  const loadState = Effect.gen(function* () {
     const databaseResult = yield* Effect.result(database.loadPreferencesJson);
     const databaseAvailable = databaseResult._tag === "Success";
     const storedJson = databaseAvailable
@@ -717,8 +734,12 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       }
     }
 
-    return parsed === null ? {} : sanitizePreferences(parsed);
+    return {
+      preferences: parsed === null ? {} : sanitizePreferences(parsed),
+      databaseReadable: databaseAvailable,
+    };
   });
+  const loadUnlocked = loadState.pipe(Effect.map((state) => state.preferences));
 
   const load = lock
     .withPermits(1)(loadUnlocked)
@@ -729,14 +750,14 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       lock
         .withPermits(1)(
           Effect.gen(function* () {
-            const current = yield* loadUnlocked;
+            const { preferences: current, databaseReadable } = yield* loadState;
             const patch = yield* Effect.try({
               try: () => transform(current),
               catch: (cause) => new MobilePreferencesSaveError({ cause }),
             });
             const next: Preferences = { ...current, ...patch };
             const payload = yield* encode(PREFERENCES_KEY, next);
-            yield* saveJson(payload);
+            yield* saveJson(payload, undefined, databaseReadable);
             return next;
           }),
         )
@@ -747,10 +768,29 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
         ),
   );
 
+  // The first run stays completed, so Welcome doesn't reopen (an empty Home still leads to
+  // pairing), and the language follows the device, as it did while the copy couldn't be read.
+  const resetPreferences: Preferences = { firstRunCompleted: true, language: SYSTEM_LANGUAGE };
+  const reset = lock
+    .withPermits(1)(
+      Effect.gen(function* () {
+        // A copy that reads again by the time the user confirms is theirs: kept, never reset.
+        const current = yield* Effect.result(loadUnlocked);
+        if (current._tag === "Success") return { reset: false, preferences: current.success };
+        const payload = yield* encode(PREFERENCES_KEY, resetPreferences);
+        // The fallback too, however the copy was unreadable: it reads while the database can't.
+        yield* saveJson(payload, undefined, false);
+        // Reset only once the defaults read back.
+        return { reset: true, preferences: yield* loadUnlocked };
+      }),
+    )
+    .pipe(Effect.mapError((cause) => new MobilePreferencesSaveError({ cause })));
+
   return MobilePreferencesStore.of({
     load,
     update,
     savePatch: Effect.fn("MobilePreferencesStore.savePatch")((patch) => update(() => patch)),
+    reset,
   });
 });
 

@@ -13160,5 +13160,13 @@
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
   "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
   "e338b141f19842b4": "Noli ne peut pas lire ses réglages",
-  "f8436270d9dbef9f": "Vos réglages sont conservés, mais Noli ne peut pas les lire pour le moment : il affiche donc les valeurs par défaut et n’enregistrera pas les modifications de réglages. Fermez Noli et rouvrez-le."
+  "6e0ff2b561b15cda": "Réinitialiser les réglages ?",
+  "a9e85e5a312ecfcf": "Noli n’a pas pu réinitialiser ses réglages",
+  "4bcb631a2eec7e00": "Fermez Noli, rouvrez-le et réessayez.",
+  "b99db00e74b877f3": "Réinitialiser les réglages…",
+  "1a63769ad63d7607": "Vos réglages sur cet appareil sont conservés, mais Noli ne peut pas les lire pour le moment : il affiche donc leurs valeurs par défaut et n’enregistrera pas leurs modifications. Fermez Noli et rouvrez-le. Si le problème persiste, réinitialisez-les.",
+  "c4b39aed1fe7f179": "Les réglages de Noli sur cet appareil reviennent à leurs valeurs par défaut, y compris la langue, l’apparence et les thèmes installés, les favoris de Radio, les vues enregistrées et les modèles favoris. Les conversations, les brouillons, les machines appairées et les réglages de ces machines ne sont pas concernés.",
+  "248948441f622486": "Réinitialiser les réglages",
+  "eea716f49f6172d5": "Noli peut de nouveau lire ses réglages, rien n’a donc été réinitialisé.",
+  "d835d8e550e1b335": "En attendant, Noli affiche les valeurs par défaut de ses réglages sur cet appareil et n’enregistrera pas leurs modifications. La réinitialisation les remplace par les valeurs par défaut."
 }
