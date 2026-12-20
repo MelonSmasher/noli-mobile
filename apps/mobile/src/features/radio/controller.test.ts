@@ -451,7 +451,8 @@ describe("dictation ducking", () => {
     expect(engine.holds).toEqual([false, true, false]);
     expect(engine.yields).toEqual([2]);
     expect(radio.getSnapshot().ducked).toBe(false);
-    // Paused, it takes its full gain at once rather than fading up unheard.
+    // It fades back up as usual: iOS has no focus to yield, and plays on.
+    vi.advanceTimersByTime(DUCK_RECOVERY_MS);
     expect(engine.gains.at(-1)).toBe(0.8);
   });
 

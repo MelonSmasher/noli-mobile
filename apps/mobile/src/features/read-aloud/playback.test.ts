@@ -412,32 +412,38 @@ async function generatedReading(overrides: { readonly backgroundPlayback?: boole
   return { emit: (status: Partial<AudioStatus>) => emit(status) };
 }
 
-it("yields the radio when another app's audio pauses a generated reading", async () => {
-  const releases: boolean[] = [];
-  const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
-    if (!ducked) releases.push(yieldFocus);
-  });
-  try {
-    const reading = await generatedReading();
-    // The player stopped on its own, ready and not buffering, while the reading still plays.
-    reading.emit({
-      isLoaded: true,
-      playing: false,
-      isBuffering: false,
-      timeControlStatus: "paused",
-      playbackState: "ready",
-      duration: 10,
-      currentTime: 1,
-      didJustFinish: false,
+it.each(["ios", "android"] as const)(
+  "yields the radio when another app's audio pauses a generated reading on %s",
+  async (os) => {
+    const platform = vi.spyOn(Platform, "OS", "get").mockReturnValue(os);
+    const releases: boolean[] = [];
+    const unsubscribeDuck = subscribeRadioDuck((ducked, yieldFocus) => {
+      if (!ducked) releases.push(yieldFocus);
     });
-    expect(readAloudController.getSnapshot().status).toBe("paused");
-    await Promise.resolve();
-    expect(releases).toEqual([true]);
-  } finally {
-    unsubscribeDuck();
-    readAloudController.stop();
-  }
-});
+    try {
+      const reading = await generatedReading();
+      // The player stopped on its own, ready and not buffering, while the reading still plays.
+      // Android's streamed speech has no known duration.
+      reading.emit({
+        isLoaded: true,
+        playing: false,
+        isBuffering: false,
+        timeControlStatus: "paused",
+        playbackState: "ready",
+        duration: os === "android" ? 0 : 10,
+        currentTime: os === "android" ? 0 : 1,
+        didJustFinish: false,
+      });
+      expect(readAloudController.getSnapshot().status).toBe("paused");
+      await Promise.resolve();
+      expect(releases).toEqual([true]);
+    } finally {
+      platform.mockRestore();
+      unsubscribeDuck();
+      readAloudController.stop();
+    }
+  },
+);
 
 it("does not yield the radio when dictation takes the session from a reading", async () => {
   const releases: boolean[] = [];

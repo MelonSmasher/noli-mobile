@@ -332,9 +332,8 @@ export class RadioController {
   private setDucked(ducked: boolean, yieldFocus = false): void {
     this.set({ ducked });
     this.engineInstance?.setDictationHold(ducked, yieldFocus);
-    // Ducking drops at once; recovery fades back over 3 s, unless the radio yielded and is paused:
-    // then the full gain is set at once, for when it is played again.
-    this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked && !yieldFocus);
+    // Ducking drops at once; recovery fades back over 3 s. iOS plays on through a yield.
+    this.fader.set(outputGain(this.snapshot.settings.volume, ducked), !ducked);
   }
 
   private startMetadata(restart: boolean): void {
