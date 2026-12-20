@@ -9,12 +9,18 @@ import { useGT } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { appAtomRegistry } from "./atom-registry";
-import { makeRoutingWriteQueue, type RoutingSendOutcome } from "./routing-policy-queue";
+import { environmentPresentations } from "./presentation";
+import {
+  makeRoutingWriteQueue,
+  routingPolicyKey,
+  type RoutingSendOutcome,
+} from "./routing-policy-queue";
 import { serverEnvironment } from "./server";
 import { useAtomCommand } from "./use-atom-command";
 
-/** How long a write waits for its reply before the next goes on. */
+/** How long a write waits for its reply, then for the machine to show what it stored. */
 const REPLY_WAIT_MS = 30_000;
+const SHOWN_WAIT_MS = 10_000;
 
 /** Routing policy writes queued or in flight, per machine. */
 const routingWritesAtom = Atom.make<ReadonlyMap<EnvironmentId, number>>(
@@ -24,18 +30,62 @@ const routingWritesAtom = Atom.make<ReadonlyMap<EnvironmentId, number>>(
 const shownPolicy = (environmentId: EnvironmentId) =>
   appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings.accountRouting;
 
+/** True once the machine shows the policy with this key; false after `SHOWN_WAIT_MS`. */
+const machineShows = (environmentId: EnvironmentId, key: string) =>
+  new Promise<boolean>((resolve) => {
+    let unsubscribe: (() => void) | undefined;
+    let done = false;
+    const finish = (shown: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      unsubscribe?.();
+      resolve(shown);
+    };
+    const check = () => {
+      const policy = shownPolicy(environmentId);
+      if (policy !== undefined && routingPolicyKey(policy) === key) finish(true);
+    };
+    const timer = setTimeout(() => finish(false), SHOWN_WAIT_MS);
+    unsubscribe = appAtomRegistry.subscribe(
+      serverEnvironment.configValueAtom(environmentId),
+      check,
+    );
+    if (done) unsubscribe();
+    check();
+  });
+
+/**
+ * Counts each fresh account of a machine's settings: their content changing (the config keeps the
+ * settings object while only other parts change), or the machine connecting again.
+ */
+const deliveries = new Map<EnvironmentId, number>();
+const countDeliveries = (environmentId: EnvironmentId) => {
+  const count = () => deliveries.set(environmentId, (deliveries.get(environmentId) ?? 0) + 1);
+  let settings = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings;
+  appAtomRegistry.subscribe(serverEnvironment.configValueAtom(environmentId), (config) => {
+    if (config?.settings === settings) return;
+    settings = config?.settings;
+    count();
+  });
+  let phase = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId))
+    ?.connection.phase;
+  appAtomRegistry.subscribe(environmentPresentations.presentationAtom(environmentId), (shown) => {
+    const next = shown?.connection.phase;
+    if (next === "connected" && phase !== "connected") count();
+    phase = next;
+  });
+};
+
 const queues = new Map<EnvironmentId, ReturnType<typeof makeRoutingWriteQueue>>();
 const queueFor = (environmentId: EnvironmentId) => {
   let queue = queues.get(environmentId);
   if (queue === undefined) {
+    countDeliveries(environmentId);
     queue = makeRoutingWriteQueue({
       read: () => shownPolicy(environmentId),
-      // The settings object, which the config keeps while only providers or other parts change.
-      revision: () =>
-        appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.settings,
-      watch: (onChange) =>
-        appAtomRegistry.subscribe(serverEnvironment.configValueAtom(environmentId), onChange),
-      now: Date.now,
+      delivery: () => deliveries.get(environmentId) ?? 0,
+      shows: (key) => machineShows(environmentId, key),
       onPending: (count) => {
         const next = new Map(appAtomRegistry.get(routingWritesAtom));
         if (count > 0) next.set(environmentId, count);
@@ -72,8 +122,9 @@ async function sendPolicy(
 }
 
 /**
- * Writes a machine's routing policy as a change to the newest policy known, one write at a time.
- * A write with no reply, and those refused after it, are said to be (`makeRoutingWriteQueue`).
+ * Writes a machine's routing policy as a change to the policy it shows, one write at a time,
+ * each once the machine shows the one before. A write it does not confirm, and edits refused
+ * after it until its settings change or it connects again, are said to be (`makeRoutingWriteQueue`).
  */
 export function useRoutingPolicyWriter(environmentId: EnvironmentId): {
   readonly saving: boolean;

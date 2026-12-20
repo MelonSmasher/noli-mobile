@@ -24,78 +24,34 @@ export type RoutingSendOutcome =
 export interface RoutingWrite {
   readonly change: (current: RoutingPolicy) => RoutingPolicy;
   readonly send: (policy: RoutingPolicy) => Promise<RoutingSendOutcome>;
-  /** This write got no reply: whether the machine holds it is not known. */
+  /** The machine has not shown this write: until it sends its settings again, edits are refused. */
   readonly unconfirmed: () => void;
   /** This write was not sent: an earlier one is still unconfirmed. */
   readonly dropped: () => void;
 }
 
-/** How long writes stay refused after one with no reply when the machine's settings never change. */
-export const UNCONFIRMED_MS = 120_000;
-/** How long a reply's policy outranks the settings shown while the machine has not shown it. */
-export const REPLIED_MS = 30_000;
-
 /**
- * One machine's routing policy writes, one at a time, each built from the newest policy known:
- * the one the machine replied it stored for the last write until it shows that policy (settings
- * it shows before then are older), then what it shows. After a write with no reply, later writes
- * are refused, and said to be, until the settings change, it shows that write, or a while passes.
+ * One machine's routing policy writes, one at a time: each is built from the policy the machine
+ * shows when its turn comes, and the next waits until the machine shows exactly what it stored.
+ * When it does not (no reply, or no sign of it for a while), edits are refused, and said to be,
+ * until the machine sends its settings again.
  */
 export function makeRoutingWriteQueue(machine: {
   /** The policy the machine shows now; undefined before it loads. */
   readonly read: () => RoutingPolicy | undefined;
-  /** The machine's settings as last sent: a new one only when their content changes. */
-  readonly revision: () => unknown;
-  /** Calls `onChange` whenever the machine sends its settings; returns the unsubscribe. */
-  readonly watch: (onChange: () => void) => () => void;
+  /** What the machine last sent: a new value each time it sends its settings or its config. */
+  readonly delivery: () => unknown;
+  /** True once the machine shows the policy with this key; false if it has not after a while. */
+  readonly shows: (key: string) => Promise<boolean>;
   readonly onPending: (count: number) => void;
-  readonly now: () => number;
 }) {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
-  /** The last reply's stored policy, which the machine has not shown yet. */
-  let replied:
-    | {
-        readonly policy: RoutingPolicy;
-        readonly key: string;
-        readonly at: number;
-        readonly unwatch: () => void;
-      }
-    | undefined;
-  const forgetReply = () => {
-    replied?.unwatch();
-    replied = undefined;
-  };
-  /** Watched as the machine's settings arrive, not only at a write's turn: what shows after it is newer. */
-  const seen = () => {
-    const shown = machine.read();
-    if (replied !== undefined && shown !== undefined && routingPolicyKey(shown) === replied.key) {
-      forgetReply();
-    }
-  };
-  let unconfirmed:
-    | { readonly revision: unknown; readonly sent: string; readonly at: number }
-    | undefined;
+  /** What the machine had last sent when a write went unconfirmed. */
+  let unconfirmed: { readonly delivery: unknown } | undefined;
   const settle = (change: 1 | -1) => {
     pending += change;
     machine.onPending(pending);
-  };
-  /** The newest policy known, or undefined while a write with no reply is unresolved. */
-  const latest = (): RoutingPolicy | undefined => {
-    const shown = machine.read();
-    if (shown === undefined) return undefined;
-    if (
-      unconfirmed !== undefined &&
-      (machine.revision() !== unconfirmed.revision ||
-        routingPolicyKey(shown) === unconfirmed.sent ||
-        machine.now() - unconfirmed.at >= UNCONFIRMED_MS)
-    ) {
-      unconfirmed = undefined;
-    }
-    if (unconfirmed !== undefined) return undefined;
-    seen();
-    if (replied !== undefined && machine.now() - replied.at >= REPLIED_MS) forgetReply();
-    return replied?.policy ?? shown;
   };
   /** False, with nothing queued, while the machine's policy has not loaded. */
   const enqueue = (write: RoutingWrite): boolean => {
@@ -103,28 +59,20 @@ export function makeRoutingWriteQueue(machine: {
     settle(1);
     tail = tail
       .then(async () => {
-        const current = latest();
-        if (current === undefined) return write.dropped();
+        if (unconfirmed !== undefined && machine.delivery() !== unconfirmed.delivery) {
+          unconfirmed = undefined;
+        }
+        const current = machine.read();
+        if (current === undefined || unconfirmed !== undefined) return write.dropped();
         const next = write.change(current);
         if (routingPolicyKey(next) === routingPolicyKey(current)) return;
         const outcome = await write.send(next);
-        if (outcome._tag === "taken") {
-          // The machine sends its settings in order: until this phone has them up to this write,
-          // what it shows is older than what it stored.
-          forgetReply();
-          replied = {
-            policy: outcome.stored,
-            key: routingPolicyKey(outcome.stored),
-            at: machine.now(),
-            unwatch: machine.watch(seen),
-          };
-          seen();
-        } else if (outcome._tag === "unknown") {
-          unconfirmed = {
-            revision: machine.revision(),
-            sent: routingPolicyKey(next),
-            at: machine.now(),
-          };
+        if (outcome._tag === "refused") return;
+        if (
+          outcome._tag === "unknown" ||
+          !(await machine.shows(routingPolicyKey(outcome.stored)))
+        ) {
+          unconfirmed = { delivery: machine.delivery() };
           write.unconfirmed();
         }
       })
