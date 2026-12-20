@@ -197,6 +197,7 @@ final class RadioStreamNetworkTests: XCTestCase {
             seen.append(event)
             quiet.fulfill()
         }
+        defer { radio?.close() }
         radio?.start()
         wait(for: [asked], timeout: 15)
         wait(for: [quiet], timeout: 1)
