@@ -38,7 +38,7 @@ export interface PairingFlowProps {
   readonly onStep?: (step: PairingFlowStep, outcome?: PairingOutcome) => void;
   /**
    * Offers "Scan a pairing code" on the machine list: the code a machine shows under Settings ›
-   * Connections › Noli Mesh › Pair a phone picks it among those discovered, by instance id.
+   * Environments › Noli Mesh › Pair a phone picks it among those discovered, by instance id.
    */
   readonly scanCodes?: boolean;
   /**

@@ -13723,5 +13723,16 @@
   "0269d2097ee461cb": ["Ciemno przez cały dzień, ", ["timeZone"]],
   "d3ed24a765874133": ["Szacowany dzień od ", ["from"], " do ", ["to"]],
   "d62c9d476544b035": ["Przybliżony dzień od ", ["from"], " do ", ["to"], ", ", ["timeZone"]],
-  "cf1e1abe06049684": "Podąża za światłem dziennym szacowanym na podstawie strefy czasowej."
+  "cf1e1abe06049684": "Podąża za światłem dziennym szacowanym na podstawie strefy czasowej.",
+  "3ff3442f7f39ee15": [
+    "Na komputerze ",
+    ["machine"],
+    " otwórz Noli › Ustawienia › Środowiska › Noli Mesh i zatwierdź ",
+    ["phone"],
+    ". Pojawi się pytanie, czy ten telefon otrzyma „Pełna kontrola” czy „Tylko czat”."
+  ],
+  "daf81eb83d3cd3db": "Na komputerze otwórz Ustawienia › Środowiska › Noli Mesh i w sekcji „Sparuj telefon” wybierz „Pokaż kod”. Kod wskazuje tylko komputer: nadal porównujesz emoji, a ten telefon zatwierdza komputer.",
+  "e1e5d6850e7c8e98": "To nie jest kod parowania Noli. Na komputerze otwórz Ustawienia › Środowiska › Noli Mesh i pokaż kod w sekcji „Sparuj telefon”.",
+  "b33b6ee36f00a7b7": "Nie znaleziono komputerów. Komputer pojawia się tu tylko wtedy, gdy działa na nim Noli, a Noli Mesh jest włączony w sekcji Ustawienia › Środowiska › Noli Mesh. Sprawdź też, czy Twój tailnet pozwala temu telefonowi się z nim połączyć.",
+  "c691e323bc18d000": "Zgubiony telefon? Na każdym komputerze unieważnij go w Noli › Ustawienia › Środowiska › Noli Mesh, a potem usuń go w konsoli administracyjnej Tailscale. Telefonu, który jest offline, nie można stąd wymazać."
 }
