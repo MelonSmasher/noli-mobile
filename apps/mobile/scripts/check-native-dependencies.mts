@@ -75,13 +75,14 @@ const ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android";
 /** The element tree of `aapt2 dump xmltree` output, nested by indentation. */
 export function manifestElements(xmltree: string): {
   readonly elements: ManifestElement[];
-  /** Element and attribute lines this parser can't read, which a gate must not skip. */
+  /** Lines this parser can't read, which a gate must not skip. */
   readonly unread: string[];
 } {
   const elements: ManifestElement[] = [];
   const open: ManifestElement[] = [];
   const unread: string[] = [];
   for (const line of xmltree.split("\n")) {
+    if (line.trim() === "") continue;
     const depth = line.length - line.trimStart().length;
     // The local name, after any namespace: the system matches elements by it.
     const element = /^\s*E: (?:\S+:)?([\w.-]+) \(line=\d+\)$/.exec(line);
@@ -98,31 +99,26 @@ export function manifestElements(xmltree: string): {
       open.push(node);
       continue;
     }
-    // Any namespace, or none: `A: <namespace>:<name>(<id>)=<value>`.
-    const attribute = /^\s*A: (?:(\S+?):)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(.*)$/.exec(
-      line,
-    );
-    if (/^\s*[EA]: /.test(line) && (attribute === null || open.length === 0)) {
-      unread.push(line.trim());
-      continue;
-    }
+    // `A: [<namespace>:]<name>[(<id>)]=<value>`, the value whole: quoted with no quote inside
+    // (then its Raw form), or bare. A value split over lines by a newline can't match both ends.
+    const attribute =
+      /^\s*A: (?:(\S+?):)?([A-Za-z_][\w.-]*)(?:\(0x[0-9a-fA-F]+\))?=(?:"([^"]*)"(?: \(Raw: "[^"]*"\))?|([^"\s]+))$/.exec(
+        line,
+      );
     if (attribute && open.length > 0) {
+      const [, namespace, localName, quoted, bare] = attribute;
       const node = open.at(-1)!;
-      const [, namespace, localName, value] = attribute as unknown as [
-        string,
-        string | undefined,
-        string,
-        string,
-      ];
-      const quoted = /^"((?:[^"\\]|\\.)*)"/.exec(value);
-      if (node.attributes.has(localName)) node.repeated.add(localName);
-      node.attributes.set(localName, {
-        text: quoted ? quoted[1]! : value.replace(/\s*\(Raw: .*\)$/, "").trim(),
-        quoted: quoted !== null,
+      if (node.attributes.has(localName!)) node.repeated.add(localName!);
+      node.attributes.set(localName!, {
+        text: quoted ?? bare!,
+        quoted: quoted !== undefined,
         // Only the namespace's URI: a custom prefix can be declared to any string, "android" too.
         android: namespace === ANDROID_NAMESPACE,
       });
+      continue;
     }
+    // A namespace declaration is the only other line a release manifest's dump has.
+    if (!/^\s*N: \S+=\S+ \(line=\d+\)$/.test(line)) unread.push(line.trim());
   }
   return { elements, unread };
 }
@@ -223,18 +219,24 @@ export function assessGradleDependencies(report: string): string[] {
   return [...coordinates].sort().map((coordinate) => `dependency ${coordinate}`);
 }
 
-/** Swift packages from Google's Firebase, App Check, ML Kit or measurement families. */
+/** Swift packages and products from Google's Firebase, App Check, ML Kit or measurement families. */
 const DENIED_SWIFT_PACKAGE =
-  /firebase|GoogleUtilities|GoogleAppMeasurement|GoogleDataTransport|app-check|mlkit|recaptcha/i;
+  /firebase|GoogleUtilities|GoogleAppMeasurement|GoogleDataTransport|app-?check|mlkit|recaptcha/i;
 
 /** Each denied Swift package, remote or local, an Xcode project names; a Podfile.lock never lists them. */
 export function assessSwiftPackages(pbxproj: string): string[] {
   if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
-  // A remote package's URL or a local one's path, its key quoted or not.
-  return [...pbxproj.matchAll(/"?(?:repositoryURL|relativePath)"?\s*=\s*"?([^";\s]+)"?\s*;/g)]
-    .map((match) => match[1]!)
-    .filter((url) => DENIED_SWIFT_PACKAGE.test(url))
-    .map((url) => `Swift package ${url}`);
+  // A remote package's URL, a local one's path, or a product's name, its key quoted or not.
+  const keys = [...pbxproj.matchAll(/\b(?:repositoryURL|relativePath|productName)\b/g)].length;
+  const values = [
+    ...pbxproj.matchAll(
+      /"?(?:repositoryURL|relativePath|productName)"?\s*=\s*(?:"([^"]*)"|([^";\s]+))\s*;/g,
+    ),
+  ].map((match) => match[1] ?? match[2]!);
+  if (values.length !== keys) return ["a Swift package entry this gate can't read"];
+  return values
+    .filter((value) => DENIED_SWIFT_PACKAGE.test(value))
+    .map((value) => `Swift package ${value}`);
 }
 
 /** Each denied pod in a Podfile.lock's PODS section. */

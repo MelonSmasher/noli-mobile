@@ -173,6 +173,26 @@ describe("the merged manifest", () => {
     ]);
   });
 
+  it("fails a line it can't read whole, so a value with a newline can't add lines", () => {
+    // A label whose value runs over three lines, its middle line shaped like an attribute.
+    expect(
+      assessManifest(
+        dump(
+          element(1, "uses-permission"),
+          [2, `A: ${ANDROID}:label(0x01010001)="x`],
+          [2, `A: ${ANDROID}:name(0x01010003)="android.permission.CAMERA"`],
+          [2, `" (Raw: "x`],
+          named(1, "android.permission.READ_CONTACTS"),
+          [2, `T: 'text'`],
+        ),
+      ),
+    ).toEqual([
+      `the manifest dump has a line this gate can't read: A: ${ANDROID}:label(0x01010001)="x`,
+      `the manifest dump has a line this gate can't read: " (Raw: "x`,
+      "the manifest dump has a line this gate can't read: T: 'text'",
+    ]);
+  });
+
   it("fails anything that offers or binds a VPN service", () => {
     expect(
       assessManifest(
@@ -287,6 +307,8 @@ describe("Swift packages", () => {
       '\trepositoryURL="https://github.com/google/app-check";',
       '\t"repositoryURL" = "https://github.com/firebase/firebase-ios-sdk-mirror";',
       '\trelativePath = "../GoogleUtilities";',
+      "\tproductName = FirebaseAnalytics;",
+      '\tproductName = "Noli Preview";',
     ].join("\n");
     expect(assessSwiftPackages(project)).toEqual([
       "Swift package https://github.com/firebase/firebase-ios-sdk",
@@ -294,7 +316,13 @@ describe("Swift packages", () => {
       "Swift package https://github.com/google/app-check",
       "Swift package https://github.com/firebase/firebase-ios-sdk-mirror",
       "Swift package ../GoogleUtilities",
+      "Swift package FirebaseAnalytics",
     ]);
+    expect(
+      assessSwiftPackages(
+        '// !$*UTF8*$!\n\trepositoryURL = "https://github.com/firebase/firebase-ios-sdk" /* x */;',
+      ),
+    ).toEqual(["a Swift package entry this gate can't read"]);
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });
 });
