@@ -73,6 +73,11 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
   const againStarted = again !== undefined && againUsed === again;
   /** The peer whose pairing is starting, so only its own button says so. */
   const [pairingPeer, setPairingPeer] = useState<string | null>(null);
+  /**
+   * A pairing this flow started that status has not reported yet: the list waits rather than
+   * probe, whose discovery would hold up the comparison about to show.
+   */
+  const [unreported, setUnreported] = useState<string | null>(null);
   const [ownership] = useState(() => pairingOwnership(cancel));
   // Read from the owners every flow shares: this flow's own (started or taken over) show how they
   // ended, and no flow takes another's as left over.
@@ -142,7 +147,10 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
       const requestId = requestIdOf(
         await NoliMesh.pairStart(peerId).finally(() => setPairingPeer(null)),
       );
-      if (requestId !== null && ownership.started(requestId)) kept = requestId;
+      if (requestId !== null && ownership.started(requestId)) {
+        kept = requestId;
+        setUnreported(requestId);
+      }
     });
     started?.(kept);
   };
@@ -158,6 +166,12 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
     outcomes.some((outcome) => outcome.pairing.request_id === scannedRequest);
   if (scanReported) setScan({ kind: "off" });
   const scan: ScanState = scanReported ? { kind: "off" } : scanState;
+  if (
+    unreported !== null &&
+    outcomes.some((outcome) => outcome.pairing.request_id === unreported)
+  ) {
+    setUnreported(null);
+  }
   const discover = () => void commands.run("discover", () => NoliMesh.discover());
   const scanned = (text: string) => {
     const code = readPairingCode(text, Date.now());
@@ -240,7 +254,9 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone, again }: P
         <MachinePicker
           status={status}
           commands={commands}
-          lookFirst={againStarted || pairAgainTarget(again, status, false) === null}
+          lookFirst={
+            unreported === null && (againStarted || pairAgainTarget(again, status, false) === null)
+          }
           onPair={(peerId) => void pair(peerId)}
           onScanCode={scanCodes === true ? () => setScan({ kind: "camera" }) : undefined}
         />
