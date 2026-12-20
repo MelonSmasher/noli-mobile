@@ -34,12 +34,15 @@ const mocks = vi.hoisted(() => {
         ? Promise.reject(new Error("keychain unavailable"))
         : Promise.resolve(values.get(key) ?? null),
     ),
+    // Writing or deleting an item that can't be decrypted replaces it, as on a device.
     setItemAsync: vi.fn((key: string, value: string) => {
       values.set(key, value);
+      if (key === unreadableSecureKey) unreadableSecureKey = null;
       return Promise.resolve();
     }),
     deleteItemAsync: vi.fn((key: string) => {
       values.delete(key);
+      if (key === unreadableSecureKey) unreadableSecureKey = null;
       return Promise.resolve();
     }),
     database: {
@@ -107,7 +110,7 @@ vi.mock("react-native", () => ({
   },
 }));
 
-import { loadPreferences, savePreferencesPatch } from "../persistence/imperative";
+import { loadPreferences, resetPreferences, savePreferencesPatch } from "../persistence/imperative";
 import { openStorageGateForTests } from "./storageGate.test-support";
 
 void openStorageGateForTests(mocks.database);
@@ -194,6 +197,37 @@ describe("mobile connection storage", () => {
 
     mocks.setSecureStoreReadFailure(null);
     await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 23 });
+  });
+
+  it("resets preferences it can't read to the defaults, and saves again after", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
+    await mocks.setItemAsync("noli.preferences.fallback", "corrupt");
+    mocks.setSecureStoreReadFailure("noli.preferences.fallback");
+    await expect(loadPreferences()).rejects.toBeDefined();
+
+    await expect(resetPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    // Both copies replaced: the database's row, and the fallback that kept every read failing.
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
+      firstRunCompleted: true,
+      baseFontSize: 19,
+    });
+  });
+
+  it("resets into the fallback when SQLite can't be written, which wins once it can", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
+    mocks.setDatabaseFailures(true, true);
+    await expect(loadPreferences()).rejects.toBeDefined();
+
+    await expect(resetPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
+
+    mocks.setDatabaseFailures(false, false);
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true });
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ firstRunCompleted: true });
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
   });
 
   it("reads the fallback saved while SQLite could not be read", async () => {

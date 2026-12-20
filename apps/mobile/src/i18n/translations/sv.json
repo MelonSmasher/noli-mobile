@@ -13015,5 +13015,13 @@
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
   "e338b141f19842b4": "Noli kan inte läsa sina inställningar",
-  "f8436270d9dbef9f": "Dina inställningar finns kvar, men Noli kan inte läsa dem just nu, så appen visar standardvärden och sparar inte ändringar av inställningarna. Stäng Noli och öppna det igen."
+  "4945b1f3457502d7": "Dina inställningar finns kvar, men Noli kan inte läsa dem just nu, så appen visar standardvärden och sparar inte ändringar av inställningarna. Stäng Noli och öppna det igen. Om det fortsätter att hända återställer du inställningarna.",
+  "56e0afa0cf738054": "Återställ inställningar…",
+  "6e0ff2b561b15cda": "Återställa inställningarna?",
+  "e41b20542eb14b0c": "Alla Nolis inställningar återgår till standardvärdena, även utseende och installerade teman, Radio-favoriter, sparade vyer och favoritmodeller. Trådar, utkast och parkopplade datorer påverkas inte.",
+  "cd0dd98431c3293d": "Återställ inställningar",
+  "a9e85e5a312ecfcf": "Noli kunde inte återställa sina inställningar",
+  "4bcb631a2eec7e00": "Stäng Noli, öppna det igen och försök igen.",
+  "c6ac3d93c95f2914": "Tills dess visar Noli standardvärden och sparar inte ändringar av inställningarna. En återställning ersätter de sparade inställningarna med standardvärdena.",
+  "b99db00e74b877f3": "Återställ inställningar…"
 }

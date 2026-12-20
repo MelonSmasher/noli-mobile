@@ -268,6 +268,11 @@ export class MobilePreferencesStore extends Context.Service<
     readonly update: (
       transform: (current: Preferences) => Partial<Preferences>,
     ) => Effect.Effect<Preferences, MobilePreferencesSaveError>;
+    /**
+     * Replaces whatever is stored, readable or not, with the defaults. Only the user's confirmed
+     * reset calls it: an unreadable copy is never discarded otherwise.
+     */
+    readonly reset: Effect.Effect<Preferences, MobilePreferencesSaveError>;
   }
 >()("@noli/mobile/persistence/mobile-preferences/MobilePreferencesStore") {}
 
@@ -747,10 +752,37 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
         ),
   );
 
+  // The first run stays completed: a reset comes from an install already in use.
+  const resetPreferences: Preferences = { firstRunCompleted: true };
+  const reset = lock
+    .withPermits(1)(
+      Effect.gen(function* () {
+        const payload = yield* encode(PREFERENCES_KEY, resetPreferences);
+        const timestamp = yield* nextUpdatedAt;
+        const databaseResult = yield* Effect.result(
+          database.savePreferencesJson(payload, timestamp),
+        );
+        if (databaseResult._tag === "Success") {
+          // Not caught, unlike a save's: an unreadable fallback left behind keeps every read failing.
+          yield* secureStorage.removeItem(PREFERENCES_FALLBACK_KEY);
+        } else {
+          // Newer than the database's copy, so it also wins once the database can be read again.
+          const fallback = yield* encode(PREFERENCES_FALLBACK_KEY, {
+            payload,
+            updatedAt: timestamp,
+          });
+          yield* secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback);
+        }
+        return resetPreferences;
+      }),
+    )
+    .pipe(Effect.mapError((cause) => new MobilePreferencesSaveError({ cause })));
+
   return MobilePreferencesStore.of({
     load,
     update,
     savePatch: Effect.fn("MobilePreferencesStore.savePatch")((patch) => update(() => patch)),
+    reset,
   });
 });
 
