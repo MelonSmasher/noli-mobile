@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   let preferencesUpdatedAt = 0;
   let loadPreferencesFails = false;
   let savePreferencesFails = false;
+  let unreadableSecureKey: string | null = null;
   return {
     clear: () => {
       values.clear();
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => {
       preferencesUpdatedAt = 0;
       loadPreferencesFails = false;
       savePreferencesFails = false;
+      unreadableSecureKey = null;
     },
     getStoredValue: (key: string) => values.get(key) ?? null,
     getPreferencesJson: () => preferencesJson,
@@ -24,7 +26,14 @@ const mocks = vi.hoisted(() => {
       loadPreferencesFails = load;
       savePreferencesFails = save;
     },
-    getItemAsync: vi.fn((key: string) => Promise.resolve(values.get(key) ?? null)),
+    setSecureStoreReadFailure: (key: string | null) => {
+      unreadableSecureKey = key;
+    },
+    getItemAsync: vi.fn((key: string) =>
+      key === unreadableSecureKey
+        ? Promise.reject(new Error("keychain unavailable"))
+        : Promise.resolve(values.get(key) ?? null),
+    ),
     setItemAsync: vi.fn((key: string, value: string) => {
       values.set(key, value);
       return Promise.resolve();
@@ -132,24 +141,52 @@ describe("mobile connection storage", () => {
     expect(fallback.updatedAt).toEqual(expect.any(Number));
   });
 
-  it("refuses to save preferences it cannot read, and finds them intact once it can", async () => {
-    mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
-    mocks.setDatabaseFailures(true, true);
+  it.each([
+    ["no fallback was saved", false],
+    ["the fallback can't be read either", true],
+  ])(
+    "refuses to save preferences SQLite cannot read when %s, and finds them intact once it can",
+    async (_case, fallbackUnreadable) => {
+      mocks.setPreferencesJson(JSON.stringify({ firstRunCompleted: true, baseFontSize: 17 }), 10);
+      mocks.setDatabaseFailures(true, true);
+      mocks.setSecureStoreReadFailure(fallbackUnreadable ? "noli.preferences.fallback" : null);
+      await expect(loadPreferences()).rejects.toBeDefined();
+      await expect(savePreferencesPatch({ baseFontSize: 19 })).rejects.toBeDefined();
+      // Nothing was written over them: not to SQLite, and no fallback to win on the next read.
+      expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+      expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({
+        firstRunCompleted: true,
+        baseFontSize: 17,
+      });
+
+      mocks.setDatabaseFailures(false, false);
+      mocks.setSecureStoreReadFailure(null);
+      await expect(loadPreferences()).resolves.toEqual({
+        firstRunCompleted: true,
+        baseFontSize: 17,
+      });
+      await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
+        firstRunCompleted: true,
+        baseFontSize: 19,
+      });
+    },
+  );
+
+  it("does not save over a newer fallback it cannot read", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
+    const fallback = JSON.stringify({
+      payload: JSON.stringify({ firstRunCompleted: true, baseFontSize: 23 }),
+      updatedAt: 40,
+    });
+    await mocks.setItemAsync("noli.preferences.fallback", fallback);
+    mocks.setSecureStoreReadFailure("noli.preferences.fallback");
     await expect(loadPreferences()).rejects.toBeDefined();
     await expect(savePreferencesPatch({ baseFontSize: 19 })).rejects.toBeDefined();
-    // Nothing was written over them: not to SQLite, and no fallback to win on the next read.
-    expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
-    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({
-      firstRunCompleted: true,
-      baseFontSize: 17,
-    });
+    expect(mocks.getStoredValue("noli.preferences.fallback")).toBe(fallback);
+    expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ baseFontSize: 17 });
 
-    mocks.setDatabaseFailures(false, false);
-    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 17 });
-    await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({
-      firstRunCompleted: true,
-      baseFontSize: 19,
-    });
+    mocks.setSecureStoreReadFailure(null);
+    await expect(loadPreferences()).resolves.toEqual({ firstRunCompleted: true, baseFontSize: 23 });
   });
 
   it("reads the fallback saved while SQLite could not be read", async () => {

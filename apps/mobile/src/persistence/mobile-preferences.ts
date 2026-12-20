@@ -240,8 +240,8 @@ export class MobilePreferencesSaveError extends Schema.TaggedError<MobilePrefere
 const isMobilePreferencesSaveError = Schema.is(MobilePreferencesSaveError);
 
 /**
- * The database could not be read and no fallback stands in for it, so what is stored is unknown:
- * never read as empty, which a later save would write over the stored preferences with.
+ * The database or the fallback could not be read, so the newest stored copy is unknown: never read
+ * as empty or as the older copy, which a later save would write over the stored preferences with.
  */
 export class MobilePreferencesUnreadable extends Schema.TaggedError<MobilePreferencesUnreadable>()(
   "MobilePreferencesUnreadable",
@@ -656,16 +656,12 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     }
 
     const fallbackResult = yield* Effect.result(secureStorage.getItem(PREFERENCES_FALLBACK_KEY));
-    let fallbackJson: string | null = null;
-    if (fallbackResult._tag === "Success") {
-      fallbackJson = fallbackResult.success;
-    } else if (Option.isNone(storedJson)) {
-      return yield* fallbackResult.failure;
-    } else {
-      yield* Effect.logWarning("Could not inspect the mobile preferences fallback.").pipe(
-        Effect.annotateLogs({ error: fallbackResult.failure }),
-      );
+    // A fallback that can't be inspected may be newer than the database's copy, and the next
+    // database save would remove it unread.
+    if (fallbackResult._tag === "Failure") {
+      return yield* new MobilePreferencesUnreadable({ cause: fallbackResult.failure });
     }
+    const fallbackJson = fallbackResult.success;
 
     const fallback = parseFallback(fallbackJson);
     // Unreadable, not absent: with no database read and no fallback, a load must fail. Empty

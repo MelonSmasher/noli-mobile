@@ -72,6 +72,7 @@ interface AppearancePreferencesContextValue {
   readonly themeVariablesByAppearance: Readonly<
     Record<MobileThemeAppearance, MobileThemeVariables>
   >;
+  /** The preferences' first read has ended, even if it failed and the defaults show. */
   readonly isReady: boolean;
   readonly setThemeIdForAppearance: (
     appearance: MobileThemeAppearance,
@@ -254,7 +255,9 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     () => resolveAppearance({ baseFontSize, codeFontSize, codeWordBreak, terminalFontSize }),
     [baseFontSize, codeFontSize, codeWordBreak, terminalFontSize],
   );
-  const isReady = AsyncResult.isSuccess(preferencesResult);
+  // Settled, not only read: a failed read launches on the defaults (saves wait for a read), rather
+  // than holding the splash screen for as long as the preferences stay unreadable.
+  const isReady = !AsyncResult.isInitial(preferencesResult);
   const updatePreferences = (patch: Partial<Preferences>) => {
     startTransition(() => {
       void savePreferences(patch);
