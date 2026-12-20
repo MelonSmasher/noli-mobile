@@ -176,7 +176,7 @@ export const readAloudController = createReadAloudController(
         throw new Error(
           m(
             msg(
-              "No voice on this phone reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
+              "No voice on this device reads this language offline. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.",
             ),
           ),
         );

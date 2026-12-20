@@ -96,6 +96,41 @@ private extension ReviewDiffContentView {
     check(fileHeaderMetaFont.fontName == fileHeaderFont.fontName, "Counts take the chrome face")
     check(fileHeaderSubtextFont.fontName == UIFont.systemFont(ofSize: size, weight: .medium).fontName,
           "Notices and comments stay prose")
+    // The real JetBrains Mono, as the app bundles it: regular, medium and bold, with no semibold.
+    let files = (ProcessInfo.processInfo.environment["NOLI_CHROME_FONTS"] ?? "").split(separator: ":")
+    check(files.count == 3, "The runner passes the three bundled JetBrains Mono files")
+    for file in files {
+      var error: Unmanaged<CFError>?
+      let url = URL(fileURLWithPath: String(file)) as CFURL
+      if !CTFontManagerRegisterFontsForURL(url, .process, &error) {
+        // Registered by an earlier call in this process: the same file, so it stands.
+        let failure = error?.takeRetainedValue()
+        check(failure.map { CFErrorGetCode($0) == CTFontManagerError.alreadyRegistered.rawValue } ?? false,
+              "\(file) registers: \(failure.map { CFErrorCopyDescription($0) as String } ?? "no error")"
+                + " (a JetBrains Mono installed on this Mac may shadow the bundled file)")
+      }
+    }
+    // The bundled file drew it, not a copy of JetBrains Mono installed on the Mac.
+    func path(_ file: Substring) -> String {
+      URL(fileURLWithPath: String(file)).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+    func source(_ font: UIFont) -> String? {
+      (CTFontCopyAttribute(font as CTFont, kCTFontURLAttribute) as? URL)?
+        .resolvingSymlinksInPath().standardizedFileURL.path
+    }
+    let shadowHint = " (a JetBrains Mono installed on this Mac may shadow the bundled file)"
+    try use(",\"chromeFontFamily\":\"JetBrainsMono-Regular\"")
+    check(fileHeaderFont.fontName == "JetBrainsMono-Bold",
+          "A semibold header draws JetBrains Mono's bold, not the nearer medium: \(fileHeaderFont.fontName)")
+    check(fileHeaderMetaFont.fontName == "JetBrainsMono-Bold", "Semibold counts draw its bold too")
+    check(source(fileHeaderFont) == path(files[2]), "The bold comes from the bundled file" + shadowHint)
+    style = ReviewDiffNativeStyle.resolve(try JSONDecoder().decode(ReviewDiffNativeStylePayload.self, from: Data(
+      "{\"fileHeaderFontSize\":11,\"fileHeaderMetaFontSize\":11,\"fileHeaderFontWeight\":\"medium\",\"fileHeaderMetaFontWeight\":\"medium\",\"chromeFontFamily\":\"JetBrainsMono-Regular\"}".utf8
+    )))
+    check(fileHeaderFont.fontName == "JetBrainsMono-Medium",
+          "A medium header draws its medium, as Android now does: \(fileHeaderFont.fontName)")
+    check(fileHeaderMetaFont.fontName == "JetBrainsMono-Medium", "Medium counts draw its medium too")
+    check(source(fileHeaderFont) == path(files[1]), "The medium comes from the bundled file" + shadowHint)
   }
 }
 try ReviewDiffContentView(frame: CGRect(x: 0, y: 0, width: 390, height: 844)).checkChromeFonts()

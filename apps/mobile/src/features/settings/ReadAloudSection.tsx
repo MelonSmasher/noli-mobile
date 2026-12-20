@@ -355,7 +355,7 @@ export function ReadAloudSection() {
       {noOfflineVoice && (
         <ListSection
           title={gt`No offline voice`}
-          footer={gt`No voice on this phone reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.`}
+          footer={gt`No voice on this device reads this language without the internet, and Noli doesn’t send replies to an online voice. Install one in Android’s text-to-speech settings, or read aloud with a paired machine.`}
         >
           <ListActionRow
             label={gt`Read aloud with a paired machine`}

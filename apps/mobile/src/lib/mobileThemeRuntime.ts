@@ -8,6 +8,7 @@ import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@noli/shared/themePalet
 import {
   DEFAULT_MOBILE_THEME_ID,
   isInstalledThemeId,
+  nativeSchemeChanges,
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeMode,
@@ -80,12 +81,7 @@ export function createMobileThemeRuntimeOperations(
     }
   }
 
-  // Day and night changes the forced scheme at sunrise and sunset, within one mode.
-  if (
-    previous === null ||
-    previous.themeMode !== next.themeMode ||
-    (next.themeMode === "day-night" && previous.themeAppearance !== next.themeAppearance)
-  ) {
+  if (nativeSchemeChanges(previous, next)) {
     operations.push({
       kind: "set-appearance-mode",
       appearance: next.themeAppearance,

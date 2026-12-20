@@ -392,14 +392,51 @@ check(
   OPEN_VSX_CODE.some((file) => read(file).includes("https://open-vsx.org/")),
   `control: ${OPEN_VSX_CODE.length} Open VSX files read, and they name its API host (https://open-vsx.org/)`,
 );
+// A quoted host without a scheme is a destination too, if it ends in a country code (bar common
+// file extensions) or a suffix below. Not seen, so review still counts: rarer suffixes, the
+// excluded codes (.so, .md, .rs, .py), protocol-relative or wss:// URLs, regex-written hosts.
+const GENERIC_SUFFIXES =
+  "com|org|net|edu|gov|info|biz|dev|app|codes|xyz|cloud|tech|site|online|store|page|link|" +
+  "example|test|invalid|localhost|website|space|live|digital|network|systems|software|run|sh";
+// A leading dot (a suffix allow-list) allows every subdomain, so it reads as `*.host`; a port,
+// path, query, fragment or interpolation may follow.
+const BARE_HOST = new RegExp(
+  `["'\`](\\.?)((?:[a-z0-9-]+\\.)+(?:(?!(?:js|ts|md|py|rb|go|rs|kt|gz|xz|db|so|mm)["'\`])[a-z]{2}|${GENERIC_SUFFIXES}))(?=[:/?#$\\s"'\`])`,
+  "gi",
+);
+const bareHosts = (text: string) =>
+  [...text.matchAll(BARE_HOST)].map((match) => `${match[1] ? "*." : ""}${match[2]!.toLowerCase()}`);
+check(
+  bareHosts(
+    'const HOSTS = ["open-vsx.org", "planted.xyz", "planted.ai", "planted.co.uk", ".planted.example", "planted.example/x", "planted.example:8443", "planted.example?q=1", `planted.example${path}`];',
+  ).join() ===
+    "open-vsx.org,planted.xyz,planted.ai,planted.co.uk,*.planted.example,planted.example,planted.example,planted.example,planted.example" &&
+    bareHosts(
+      'read("package.json"); read("a.ts"); "1.0.0"; colors["editor.background"]; "x.vsixmanifest"',
+    ).length === 0,
+  "control: a bare host name on a recognised suffix is read as a destination, and a file name, version or colour key is not",
+);
+check(
+  OPEN_VSX_CODE.some((file) => bareHosts(read(file)).includes("openvsx.eclipsecontent.org")),
+  "control: the Open VSX code's bare redirect host (openvsx.eclipsecontent.org) is read",
+);
+// Plain http:// too: the Open VSX code is TypeScript, with no XML namespaces to mistake for one.
+const webHosts = (text: string) =>
+  [...text.matchAll(/https?:\/\/([a-z0-9*][a-z0-9.*-]*)/gi)].map((match) =>
+    match[1]!.toLowerCase(),
+  );
+check(
+  webHosts('fetch("http://planted.example/x")').join() === "planted.example",
+  "control: a plain http:// host is read as a destination too",
+);
 const unlistedOpenVsxHosts = OPEN_VSX_CODE.flatMap((file) =>
-  httpsHosts(read(file))
+  [...webHosts(read(file)), ...bareHosts(read(file))]
     .filter((host) => !openVsxHostAllowed(host))
     .map((host) => `${file}: ${host}`),
 );
 check(
   unlistedOpenVsxHosts.length === 0,
-  `Open VSX code names only the hosts listed for it${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
+  `Open VSX code names only the hosts listed for it, with or without a scheme${unlistedOpenVsxHosts.length ? `: ${unlistedOpenVsxHosts.slice(0, 5).join(", ")}` : ""}`,
 );
 
 if (failures.length > 0) {

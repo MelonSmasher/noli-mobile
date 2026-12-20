@@ -54,7 +54,7 @@ export function ScanPanel(props: {
           {gt`Scan a pairing code`}
         </Text>
         <Text textRole="body" className="text-foreground-muted">
-          {gt`On the machine, open Settings › Environments › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this phone.`}
+          {gt`On the machine, open Settings › Environments › Noli Mesh and choose Show code under Pair a phone. The code only picks the machine: you still compare the emoji, and the machine approves this device.`}
         </Text>
       </View>
       {state.kind === "camera" ? (
@@ -83,7 +83,7 @@ export function ScanPanel(props: {
       ) : null}
       {state.kind === "looking" && match?.kind === "paired" ? (
         <View className="gap-3">
-          <Notice message={gt`This phone is already paired with ${{ machine: match.name }}.`} />
+          <Notice message={gt`This device is already paired with ${{ machine: match.name }}.`} />
           <View className="flex-row flex-wrap gap-3">
             {scanAgain}
             {back}
@@ -93,7 +93,7 @@ export function ScanPanel(props: {
       {state.kind === "looking" && match?.kind === "notFound" ? (
         <View className="gap-3">
           <Notice
-            message={gt`That machine isn't on your tailnet right now. Noli must be running on it with Noli Mesh on, and your tailnet must let this phone reach it.`}
+            message={gt`That machine isn't on your tailnet right now. Noli must be running on it with Noli Mesh on, and your tailnet must let this device reach it.`}
           />
           <View className="flex-row flex-wrap gap-3">
             <Button

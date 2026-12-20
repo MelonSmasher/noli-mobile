@@ -47,8 +47,8 @@ describe("a scanned pairing code", () => {
       kind: "refused",
       problem: "expired",
     });
-    expect(refusalCopy("expired")).toContain("date and time on this phone and on the machine");
-    expect(refusalCopy("future")).toContain("date and time on this phone and on the machine");
+    expect(refusalCopy("expired")).toContain("date and time on this device and on the machine");
+    expect(refusalCopy("future")).toContain("date and time on this device and on the machine");
     expect(refusalCopy("outdated")).toContain("Noli 0.1");
     expect(refusalCopy("unknown_version")).toContain("newer Noli");
     for (const problem of ["not_noli", "malformed", "oversized"] as const) {

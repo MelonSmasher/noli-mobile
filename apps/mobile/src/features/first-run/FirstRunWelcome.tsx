@@ -32,7 +32,7 @@ export function FirstRunWelcome(props: {
             {gt`Welcome to Noli`}
           </Text>
           <Text className="text-center text-base text-foreground-muted">
-            {gt`Follow and steer the coding agents on your machines from this phone. It reaches them over Noli Mesh, on your own tailnet.`}
+            {gt`Follow and steer the coding agents on your machines from this device. It reaches them over Noli Mesh, on your own tailnet.`}
           </Text>
         </View>
       </View>

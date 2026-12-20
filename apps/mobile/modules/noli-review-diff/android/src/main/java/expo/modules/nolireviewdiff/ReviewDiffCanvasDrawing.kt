@@ -36,7 +36,15 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
 
   private val assets = context.assets
   private var typefaces =
-    ReviewDiffTypefaces(assets, "monospace", "sans-serif", "sans-serif", "sans-serif", "sans-serif")
+    ReviewDiffTypefaces(
+      assets,
+      "monospace",
+      "sans-serif",
+      "sans-serif",
+      "sans-serif",
+      "sans-serif",
+      "sans-serif",
+    )
 
   init {
     textPaint.typeface = typefaces.regular
@@ -52,6 +60,7 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
       style.uiBoldFontFamily,
       style.chromeFontFamily,
       style.chromeBoldFontFamily,
+      style.chromeMediumFontFamily,
     )
     textPaint.typeface = typefaces.regular
   }
@@ -181,7 +190,11 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
 
   /** File paths and counts: the chrome face, as Noli's design language sets them. */
   fun configureChromePaint(paint: Paint, color: Int, size: Float, weight: String) {
-    paint.typeface = if (isBoldFontWeight(weight)) typefaces.chromeBold else typefaces.chrome
+    paint.typeface = when (chromeFaceForWeight(weight)) {
+      ChromeFace.BOLD -> typefaces.chromeBold
+      ChromeFace.MEDIUM -> typefaces.chromeMedium
+      ChromeFace.REGULAR -> typefaces.chrome
+    }
     configureTextPaint(paint, color, size)
   }
 
@@ -619,6 +632,18 @@ internal class ReviewDiffCanvasDrawing(context: Context) {
     Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 }
 
+internal enum class ChromeFace { REGULAR, MEDIUM, BOLD }
+
+/**
+ * The chrome face a weight draws, as iOS picks it: JetBrains Mono ships no semibold, so semibold
+ * and heavier draw its bold, and medium its medium.
+ */
+internal fun chromeFaceForWeight(weight: String): ChromeFace = when (weight.lowercase()) {
+  "medium" -> ChromeFace.MEDIUM
+  "semibold", "semi-bold", "bold", "heavy", "black" -> ChromeFace.BOLD
+  else -> ChromeFace.REGULAR
+}
+
 /** Family names come from React Native; `monospace` and `sans-serif` select the platform fonts. */
 private class ReviewDiffTypefaces(
   assets: AssetManager,
@@ -626,7 +651,8 @@ private class ReviewDiffTypefaces(
   private val uiFamily: String,
   private val uiBoldFamily: String,
   private val chromeFamily: String,
-  private val chromeBoldFamily: String
+  private val chromeBoldFamily: String,
+  private val chromeMediumFamily: String
 ) {
   private val fonts = ReactFontManager.getInstance()
   val regular: Typeface = fonts.getTypeface(codeFamily, Typeface.NORMAL, assets)
@@ -645,13 +671,15 @@ private class ReviewDiffTypefaces(
   val uiBold: Typeface = fonts.getTypeface(uiBoldFamily, Typeface.BOLD, assets)
   val chrome: Typeface = fonts.getTypeface(chromeFamily, Typeface.NORMAL, assets)
   val chromeBold: Typeface = fonts.getTypeface(chromeBoldFamily, Typeface.BOLD, assets)
+  val chromeMedium: Typeface = fonts.getTypeface(chromeMediumFamily, Typeface.NORMAL, assets)
 
   fun matches(style: DiffStyle): Boolean =
     style.codeFontFamily == codeFamily &&
       style.uiFontFamily == uiFamily &&
       style.uiBoldFontFamily == uiBoldFamily &&
       style.chromeFontFamily == chromeFamily &&
-      style.chromeBoldFontFamily == chromeBoldFamily
+      style.chromeBoldFontFamily == chromeBoldFamily &&
+      style.chromeMediumFontFamily == chromeMediumFamily
 
   fun forWeight(weight: String): Typeface = when (weight.lowercase()) {
     "medium", "semibold", "semi-bold" -> medium

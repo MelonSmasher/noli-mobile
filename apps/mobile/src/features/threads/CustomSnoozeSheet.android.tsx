@@ -26,13 +26,13 @@ import {
   resolveCustomSnooze,
   type CustomSnoozeInput,
 } from "@noli/client-runtime/state/thread-settled";
-import { requireNativeModule } from "expo";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useEffect, useState } from "react";
-import { AppState, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { useWindowDimensions } from "react-native";
 
 import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
+import { useSystem24HourClock } from "../../lib/systemClock";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useChromeTextRole, useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import {
@@ -61,23 +61,13 @@ const units = [
   { value: "days", label: msg("Days") },
 ] as const;
 
-function systemUses24HourClock() {
-  return requireNativeModule<{ is24HourFormat(): boolean }>("NoliNativeControls").is24HourFormat();
-}
-
 export function CustomSnoozeSheet(props: Props) {
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
   const { themeAppearance, themeVariables: colors, fontFamilies } = useAppearancePreferences();
-  const [is24Hour, setIs24Hour] = useState(systemUses24HourClock);
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- subscribes to AppState to re-read the native 24-hour clock setting when the app resumes
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setIs24Hour(systemUses24HourClock());
-    });
-    return () => subscription.remove();
-  }, []);
+  // Android always reads the setting; false only if the native module gave nothing.
+  const is24Hour = useSystem24HourClock() ?? false;
   const titleTypography = { ...useScaledTextRole("title"), fontFamily: fontFamilies.semibold };
   const bodyTypography = { ...useScaledTextRole("footnote"), fontFamily: fontFamilies.regular };
   // The sheet's actions are buttons, so chrome.

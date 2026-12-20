@@ -16,6 +16,7 @@ import { confirmDiscardState } from "./confirmations";
 import { type MeshCommands, type NodeView, settled } from "./hooks";
 import type { MeshAction, Problem } from "./problems";
 import { stageCopy } from "./stage";
+import { THIS_DEVICE_SYMBOL } from "../../lib/thisDeviceSymbol";
 
 interface StageAction {
   readonly action: MeshAction;
@@ -140,9 +141,9 @@ export function NodeSection(props: { readonly view: NodeView; readonly commands:
 
   return (
     <View className="gap-3">
-      <SettingsSection title={gt`This phone`} footer={copy.body}>
+      <SettingsSection title={gt`This device`} footer={copy.body}>
         <ListRowLayout
-          icon="iphone"
+          icon={THIS_DEVICE_SYMBOL}
           label={copy.title}
           description={status?.name || undefined}
           accessory={waiting ? <AppActivityIndicator /> : undefined}

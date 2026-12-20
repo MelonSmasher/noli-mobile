@@ -37,11 +37,7 @@ function BrailleActivityIndicator({
         style={{ width: side, height: side }}
       >
         {animating || !hidesWhenStopped ? (
-          <BrailleSpinner
-            size={side}
-            animating={animating}
-            color={typeof color === "string" ? color : undefined}
-          />
+          <BrailleSpinner size={side} animating={animating} color={color} />
         ) : null}
       </View>
     </View>

@@ -186,7 +186,7 @@ export function PairingFlow({ onDone, onStep, scanCodes, onEndedDone }: PairingF
         <ComparePanel
           key={step.pairing.request_id}
           pairing={step.pairing}
-          phoneName={status?.name || gt`this phone`}
+          phoneName={status?.name || gt`this device`}
           commands={commands}
           onConfirming={ownership.confirming}
           onConfirmed={confirm}

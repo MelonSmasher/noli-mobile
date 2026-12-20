@@ -1,13 +1,14 @@
 import { formatBytes } from "@noli/shared/formatBytes";
 import { Image } from "expo-image";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { View, type TextInputInstance } from "react-native";
 
 import { AppText as Text } from "../../../../components/ui/AppText";
 import { Button } from "../../../../components/ui/Button";
 import { Chip } from "../../../../components/ui/Chip";
 import { ListChoiceRow } from "../../../../components/ui/ListChoiceRow";
+import { Notice } from "../../../../components/ui/Notice";
 import { SearchField } from "../../../../components/ui/SearchField";
 import { SegmentedControl } from "../../../../components/ui/SegmentedControl";
 import type { MobileThemeAppearance } from "../../../../lib/mobileTheme";
@@ -73,16 +74,49 @@ function InstalledThemeRows(props: {
     const installed = props.installed.get(installedVariantId(props.theme.id, variant.label));
     return installed ? [installed] : [];
   });
+  // The colour scheme a pick switched to, so the change is said here, beside the pick, and not
+  // only in the mode cards far above.
+  const [switched, setSwitched] = useState<{
+    readonly to: MobileThemeAppearance;
+    readonly variantId: string;
+    /** The mode has reached `to`; it is set a moment after the pick. */
+    readonly reached: boolean;
+  } | null>(null);
   const select = (variant: InstalledVariant) => {
     const mode = modeForPickedVariant(themeMode, themeAppearance, variant.appearance);
-    if (mode !== null) setThemeMode(mode);
+    if (mode !== null) {
+      setThemeMode(mode);
+      setSwitched({ to: variant.appearance, variantId: variant.id, reached: false });
+    } else {
+      // A pick that switches nothing ends the note, so picking the first variant again later
+      // does not bring it back.
+      setSwitched(null);
+    }
     setThemeIdForAppearance(variant.appearance, variant.id);
   };
+  // Once the mode has reached the scheme, leaving it forgets the switch, so choosing that scheme
+  // by hand later does not bring the note back.
+  if (switched !== null && !switched.reached && themeMode === switched.to) {
+    setSwitched({ ...switched, reached: true });
+  } else if (switched?.reached && themeMode !== switched.to) {
+    setSwitched(null);
+  }
+  // Only while this variant is still the one shown: a later pick elsewhere leaves no stale note.
+  const switchedTo =
+    switched !== null && themeMode === switched.to && themeIds[switched.to] === switched.variantId
+      ? switched.to
+      : null;
+  const switchNote =
+    switchedTo === null
+      ? null
+      : switchedTo === "light"
+        ? gt`Color scheme set to Light to show this theme.`
+        : gt`Color scheme set to Dark to show this theme.`;
   const appearanceLabel = (appearance: MobileThemeAppearance) =>
     appearance === "light"
       ? gt({ context: "light appearance" })`Light`
       : gt({ context: "dark appearance" })`Dark`;
-  return (
+  const section = (
     <SettingsSection
       title={props.theme.name}
       trailing={
@@ -109,6 +143,14 @@ function InstalledThemeRows(props: {
         />
       ))}
     </SettingsSection>
+  );
+  return switchNote === null ? (
+    section
+  ) : (
+    <>
+      {section}
+      <Notice message={switchNote} icon={switchedTo === "light" ? "sun.max" : "moon"} />
+    </>
   );
 }
 
@@ -237,7 +279,7 @@ function OpenVsxSearch(props: {
       ? results.length === 1
         ? gt`1 theme found`
         : gt`${{ count: results.length }} themes found`
-      : gt`Openly licensed VS Code color themes, checked and installed on this phone.`;
+      : gt`Openly licensed VS Code color themes, checked and installed on this device.`;
   return (
     <View className="gap-3">
       <Text className="px-2 font-chrome-medium text-chrome text-foreground-muted">
@@ -312,7 +354,7 @@ function OpenVsxSearch(props: {
           {gt`Outside Noli Mesh`}
         </Text>
         <Text textRole="footnote" className="text-foreground-muted">
-          {gt`Searching and installing connect this phone directly to open-vsx.org and its download host, openvsx.eclipsecontent.org, outside Noli Mesh, and only when you search or install. Requests carry no cookies or credentials, and nothing about your threads or machines is sent.`}
+          {gt`Searching and installing connect this device directly to open-vsx.org and its download host, openvsx.eclipsecontent.org, outside Noli Mesh, and only when you search or install. Requests carry no cookies or credentials, and nothing about your threads or machines is sent.`}
         </Text>
       </View>
     </View>

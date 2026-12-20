@@ -845,6 +845,7 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - the Android release builds of the three variants, each with its signer, one Go runtime, 16 KB pages (`check-16k.mts`), and the native dependency gate with a permission allowlist (`check-native-dependencies.mts`);
     - the iOS simulator release build of the production app, checking the share extension, one Go runtime, no dev launcher Bonjour service, and no denied pod;
     - a reproducible prebuild of both platforms (`check-prebuild-reproducible.mts`; `withDeterministicXcodeUuids` makes the iOS project reproducible);
+    - the built identity check (`check-identity --built`), after those prebuilds, over a Metro export (`expo export --platform all --no-bytecode`) and the prebuilt projects. The licence list credits the vendored react-native-screens fork with its upstream URL; the mobile table names that list (`BUILT_LICENCE_RECORDS`), and Noli #328 exempts only its exact records;
     - Vitest (the `unit` and `react` projects).
   - **Manual until automated.** Each promotion run lists these in its summary (`manual-gates`):
     - **Maestro:** flows for 0.2's first run (`mesh-needs-login` rewritten), the Android emulator (KVM, as 0.1.x's hosted smoke used) and an iOS Simulator. The simulator app is the `ios-simulator` artifact. The flows aren't written yet.
@@ -852,13 +853,8 @@ Rewritten as `vp` scripts. All of it is protocol-independent:
     - **The 0.1.2 → 0.2.0 upgrade test** (section 6.1): a phone of each platform, or an emulator and a simulator, with 0.1.2 installed and its data in place. A device upgrade needs 0.1.2 and 0.2.0 signed with the same key.
     - **The dynamic outbound gate** (section 10.2): the scripted session on the emulator with `-tcpdump`, and on the iOS Simulator on the Mac with pf or `nettop`, which needs root there. It also needs `.noli-port/outbound-allowed.json`.
     - **The signed iOS archive:** the paid team and the App Store Connect key. `release.yml` archives and signs on a `v*` tag; before that, it is signed by hand.
-    - **Native module tests:**
-      - the Mesh module's Swift tests, run by `modules/noli-mesh/scripts/ios-tests.sh`, which needs a simulator and XcodeGen;
-      - its Kotlin tests;
-      - the vault's and radio's hosted unit tests.
-
-      The Kotlin tests aren't reachable as unit-test tasks in the app's Gradle build yet.
-    - **Built identity** (`check-identity --built`): a Metro export (`apps/mobile/dist`) next to the prebuilt projects.
+    - **Native module tests on iOS:** on a simulator, the Mesh module's and storage's Swift tests (`scripts/ios-tests.sh` in each; the Mesh one needs XcodeGen), the composer editor's and review diff's (`tests/run-ios.sh`), and the hosted unit tests of the vault, radio and the QR scanner (their podspecs' `test_spec`). The modules' JVM tests (Kotlin, with Robolectric where they need Android) run in CI's development release build: every module with `android/src/test`, and review diff's own test project (`tests/run-android.sh`). `scripts/ci.test.ts` keeps that step whole, and keeps these manual lines naming every suite nothing runs.
+    - **Android instrumented module tests:** the `androidTest` suites of the Mesh module (its fd tests against the real library, section 10.4), storage, the vault, radio and the QR scanner, as `connectedDebugAndroidTest` on an emulator.
 - **Release:** `old:.github/workflows/release.yml`, with the same steps:
   - a `v*` tag on `master` that matches the app version;
   - a GitHub release with notes;

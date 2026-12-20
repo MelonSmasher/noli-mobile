@@ -1,9 +1,6 @@
 // Copied from the `themes` subpath of @melonsmasher/noli-presentation 0.1.0 (palette.js and
 // type-guard.js; PORT-PLAN.md §9.2), typed. The colours kept now include those the desktop's
 // VS Code import reads (noli:apps/web/src/vscodeThemeImport.ts); theme-colors.ts maps them.
-// The ESM build: Metro cannot follow the UMD main's wrapped requires ("./impl/format").
-import { parse, type ParseError } from "jsonc-parser/lib/esm/main.js";
-
 export type Appearance = "light" | "dark";
 
 /** Shared object guard for JSON boundaries. Fields still require checks. */
@@ -119,13 +116,6 @@ export const USED_COLOR_KEYS: ReadonlySet<string> = new Set<string>([
   ...Object.values(TERMINAL_KEYS),
 ]);
 
-/** Parses JSON with comments and trailing commas; null when it is not a JSON object. */
-export function parseJsonc(source: string): Record<string, unknown> | null {
-  const errors: ParseError[] = [];
-  const value: unknown = parse(source, errors, { allowTrailingComma: true });
-  return errors.length === 0 && isRecord(value) ? value : null;
-}
-
 export interface Rgba {
   readonly r: number;
   readonly g: number;
@@ -163,13 +153,25 @@ export function luminance(color: { readonly r: number; readonly g: number; reado
   return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
 }
 
-/** Dark or light, judged from the editor surface when the contribution doesn't say. */
+/** Whether a colour is dark, the one threshold the appearance and the palette's derivation share. */
+export function isDark(color: { readonly r: number; readonly g: number; readonly b: number }) {
+  return luminance(color) < 0.179;
+}
+
+/**
+ * Dark or light, judged from the canvas Noli draws: the editor surface over black, as
+ * theme-colors.ts composites a translucent one. The status and navigation bars follow this, so a
+ * theme that declares the wrong `uiTheme` still gets bars that read. The install refuses a theme
+ * with no editor surface, so `uiTheme` decides only for a variant saved some other way.
+ */
 export function appearanceOf(
   colors: Readonly<Record<string, string>>,
   declared: unknown,
 ): Appearance {
-  if (declared === "vs" || declared === "light" || declared === "hc-light") return "light";
-  if (declared === "vs-dark" || declared === "dark" || declared === "hc-black") return "dark";
   const bg = parseColor(colors["editor.background"] ?? colors["editorPane.background"]);
-  return bg && luminance(bg) > 0.179 ? "light" : "dark";
+  if (bg) {
+    const canvas = { r: bg.r * bg.a, g: bg.g * bg.a, b: bg.b * bg.a };
+    return isDark(canvas) ? "dark" : "light";
+  }
+  return declared === "vs" || declared === "light" || declared === "hc-light" ? "light" : "dark";
 }

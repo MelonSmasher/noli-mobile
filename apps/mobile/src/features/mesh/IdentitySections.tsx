@@ -17,6 +17,7 @@ import { SettingsSection } from "../settings/components/SettingsSection";
 import { confirmResetIdentity, confirmStateResetAcknowledged } from "./confirmations";
 import { type MeshCommands, settled } from "./hooks";
 import { stateResetCopy } from "./stage";
+import { THIS_DEVICE_SYMBOL } from "../../lib/thisDeviceSymbol";
 
 /**
  * Mesh Core replaced this phone's identity. Until the user acknowledges it, the machines paired
@@ -34,7 +35,7 @@ export function StateResetSection(props: {
   if (reason === undefined) return null;
   const { commands } = props;
   return (
-    <SettingsSection title={gt`This phone has a new identity`}>
+    <SettingsSection title={gt`This device has a new identity`}>
       <View className="px-4 py-3">
         <Text textRole="footnote" className="text-foreground">
           {stateResetCopy(reason, resolve)}
@@ -73,15 +74,19 @@ export function IdentitySection(props: {
   return (
     <SettingsSection
       title={gt`Identity`}
-      footer={gt`Lost this phone? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A phone that is offline can't be erased from here.`}
+      footer={gt`Lost this device? On each machine, revoke it in Noli › Settings › Environments › Noli Mesh, then remove it in the Tailscale admin console. A device that is offline can't be erased from here.`}
     >
       {status?.instance_id ? (
-        <ListRowLayout icon="iphone" label={gt`This phone's ID`} description={status.instance_id} />
+        <ListRowLayout
+          icon={THIS_DEVICE_SYMBOL}
+          label={gt`This device's ID`}
+          description={status.instance_id}
+        />
       ) : null}
       <ListActionRow
         icon="trash"
         tone="danger"
-        label={gt`Reset this phone's identity`}
+        label={gt`Reset this device's identity`}
         loading={commands.busy === "reset"}
         disabled={commands.busy !== null || status === null}
         onPress={() =>
@@ -96,12 +101,12 @@ export function IdentitySection(props: {
                   const outcome = await settled(reset(bindings));
                   if (outcome === "leftover") {
                     Dialog.alert(
-                      gt`This phone's identity was reset`,
+                      gt`This device's identity was reset`,
                       gt`What it keeps for your earlier machines could not be deleted yet. Forget each of them below before you pair it again.`,
                     );
                   } else if (outcome === "incomplete") {
                     Dialog.alert(
-                      gt`This phone's identity was reset`,
+                      gt`This device's identity was reset`,
                       gt`Its old key could not be deleted yet. Noli Mesh deletes it the next time it starts.`,
                     );
                   }

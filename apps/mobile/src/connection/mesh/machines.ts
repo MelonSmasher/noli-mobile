@@ -262,7 +262,7 @@ export async function confirmForgetMachine(
     [
       unsentSummary(counts),
       m(
-        msg`This phone stops trusting ${{ name }} and deletes its cached threads here. It does not revoke this phone on ${{ name }}: revoke it there to end its access. Switch it off instead to keep it saved.`,
+        msg`This device stops trusting ${{ name }} and deletes its cached threads here. It does not revoke this device on ${{ name }}: revoke it there to end its access. Switch it off instead to keep it saved.`,
       ),
     ].join("\n\n"),
     [

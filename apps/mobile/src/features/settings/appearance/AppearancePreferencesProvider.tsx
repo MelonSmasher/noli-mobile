@@ -53,6 +53,7 @@ import { readInstalledThemes, type InstalledThemes } from "./openvsx/store";
 import {
   DEVICE_DAYLIGHT_CLOCK,
   makeDaylightAtom,
+  makeDaylightDarkAtom,
   readDaylight,
   type DaylightReading,
 } from "./dayNight";
@@ -64,8 +65,6 @@ interface AppearancePreferencesContextValue {
   /** The themes installed from Open VSX; pass them to the theme resolvers with `themeId`. */
   readonly installedThemes: InstalledThemes;
   readonly themeMode: MobileThemeMode;
-  /** Day and night's estimate while that mode is on, else null. */
-  readonly daylight: DaylightReading | null;
   readonly androidNavigationStyle: AndroidNavigationStyle;
   readonly setAndroidNavigationStyle: (value: AndroidNavigationStyle) => void;
   readonly themeAppearance: MobileThemeAppearance;
@@ -122,6 +121,14 @@ const daylightAtom = makeDaylightAtom({
   clock: DEVICE_DAYLIGHT_CLOCK,
   subscribeForeground: subscribeAppActive,
 });
+
+/** The appearance changes at sunrise and sunset, not when a new day's times arrive at midnight. */
+const daylightDarkAtom = makeDaylightDarkAtom(daylightAtom);
+
+/** Day and night's estimate while that mode is on, else null; only its readout needs it. */
+export function useDaylightEstimate(): DaylightReading | null {
+  return useAtomValue(daylightAtom);
+}
 
 /** The appearance whose theme is on screen; System's is read from the native scheme. */
 export function resolveThemeAppearance(
@@ -227,8 +234,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     process.env.EXPO_PUBLIC_NOLI_FLOATING_TABS === "1",
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
-  const daylight = useAtomValue(daylightAtom);
-  const themeAppearance = resolveMobileThemeAppearance(themeMode, systemColorScheme, daylight);
+  const daylightDark = useAtomValue(daylightDarkAtom);
+  const themeAppearance = resolveMobileThemeAppearance(themeMode, systemColorScheme, daylightDark);
   const resolvedThemeIds = resolveMobileThemeIds(
     storedPreferences ?? {},
     readInstalledThemes(storedPreferences?.themes),
@@ -342,7 +349,6 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeIds,
       installedThemes,
       themeMode,
-      daylight,
       androidNavigationStyle,
       setAndroidNavigationStyle,
       themeAppearance,
@@ -371,7 +377,6 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeIds,
       installedThemes,
       themeMode,
-      daylight,
       androidNavigationStyle,
       setAndroidNavigationStyle,
       themeAppearance,

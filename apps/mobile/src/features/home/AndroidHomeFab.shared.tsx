@@ -6,9 +6,40 @@ export function AndroidHomeFabLayout(props: {
   readonly sidebar?: boolean;
   readonly paneWidth?: number;
   readonly disabled?: boolean;
+  /** Keeps the layout (floating navigation's clearance) but shows no New thread FAB. */
+  readonly fabHidden?: boolean;
   readonly reserveSafeAreaBottom?: boolean;
 }) {
   return <>{props.children}</>;
+}
+
+/**
+ * Compact Settings shows no FAB: its pages hold their own actions, which the FAB covered. Floating
+ * navigation keeps it, as New thread is its row's own button and its insets clear the whole row.
+ */
+export function androidSettingsHidesFab(input: {
+  readonly compactSettings: boolean;
+  readonly floatingTabs: boolean;
+}): boolean {
+  return input.compactSettings && !input.floatingTabs;
+}
+
+/** Whether the New thread FAB shows over a pane (Android only). */
+export function androidHomeFabActive(input: {
+  readonly active: boolean;
+  readonly fabHidden: boolean;
+  readonly suppressed: boolean;
+  readonly sidebar: boolean;
+  readonly floatingTabs: boolean;
+  readonly hasConnections: boolean;
+}): boolean {
+  return (
+    input.active &&
+    !input.fabHidden &&
+    !input.suppressed &&
+    (!input.sidebar || input.floatingTabs) &&
+    input.hasConnections
+  );
 }
 
 /**

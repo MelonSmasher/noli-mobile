@@ -104,6 +104,26 @@ export function resolveMobileThemeAppearance(
   return mode;
 }
 
+interface ShownAppearance {
+  readonly themeMode: MobileThemeMode;
+  readonly themeAppearance: MobileThemeAppearance;
+}
+
+/**
+ * Whether the native scheme must be set again: first, when the mode changes, and at sunrise and
+ * sunset within Day and night. Under System the OS flips it, so the app never forces it then.
+ */
+export function nativeSchemeChanges(
+  previous: ShownAppearance | null,
+  next: ShownAppearance,
+): boolean {
+  return (
+    previous === null ||
+    previous.themeMode !== next.themeMode ||
+    (next.themeMode === "day-night" && previous.themeAppearance !== next.themeAppearance)
+  );
+}
+
 /** Each slot's theme; a removed or mismatched installed variant falls back to the default. */
 export function resolveMobileThemeIds(
   preferences: {

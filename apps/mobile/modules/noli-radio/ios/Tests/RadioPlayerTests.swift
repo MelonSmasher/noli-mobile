@@ -270,6 +270,31 @@ final class RadioPlayerTests: XCTestCase {
         XCTAssertNil(radio.output)
     }
 
+    private func fixtureStation(_ name: String, _ ext: String) throws -> RadioStation {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext))
+        return RadioStation(id: name, name: name, url: url, provider: "Tests")
+    }
+
+    func testOggStationsPlayThroughTheRadiosOwnDecoder() async throws {
+        for station in [try fixtureStation("tone-1khz", "opus"), try fixtureStation("tone-1khz-flac", "ogg")] {
+            radio.play(station, queue: [station], gain: 0.01)
+            try await waitUntil("\(station.name) live") { radio.state.status == .live }
+            XCTAssertNil(radio.state.error)
+            radio.stop()
+        }
+    }
+
+    func testAnUnsupportedStreamIsAnErrorThatTheNextStationClears() async throws {
+        let vorbis = try fixtureStation("tone-vorbis", "ogg")
+        radio.play(vorbis, queue: [vorbis, stations[0]], gain: 0.01)
+        try await waitUntil("the unsupported format's error") { radio.state.status == .error }
+        XCTAssertEqual(radio.state.error, "This station's stream format is not supported.")
+        XCTAssertNil(radio.output, "the stream is torn down")
+        try await playLive()
+        XCTAssertNil(radio.state.error)
+        XCTAssertNotNil(radio.output)
+    }
+
     func testOnlyCredentialFreeHttpsStreamsPlay() {
         radio.allowFileURLs = false
         let plain = RadioStation(
