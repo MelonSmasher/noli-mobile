@@ -633,7 +633,10 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
 /** Under the ten minutes a machine keeps a grant pending, with room for the send to land. */
 export const REFERENCE_GRANT_REUSE_MS = 5 * 60 * 1000;
 
-/** Each message's last grants, by the payload they were issued for. */
+/** At most this many messages' grants are kept; the oldest go first. */
+const KEPT_REFERENCE_GRANTS_MAX = 100;
+
+/** Each message's last grants, by the payload they were issued for, oldest first. */
 const keptReferenceGrants = new Map<
   string,
   {
@@ -671,7 +674,9 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
   const payload = referencePayload(queuedMessage);
   const now = yield* Clock.currentTimeMillis;
   for (const [messageId, kept] of keptReferenceGrants) {
-    if (now - kept.at >= REFERENCE_GRANT_REUSE_MS) keptReferenceGrants.delete(messageId);
+    // A clock set back counts as expired too: the grants' own lifetime runs on the machines.
+    const age = now - kept.at;
+    if (age < 0 || age >= REFERENCE_GRANT_REUSE_MS) keptReferenceGrants.delete(messageId);
   }
   const kept = keptReferenceGrants.get(queuedMessage.messageId);
   if (kept?.payload === payload) {
@@ -682,6 +687,11 @@ export const grantReferencesFor = Effect.fnUntraced(function* (
     grant({ destination, sources, context: queuedMessage.context, isCurrent }),
   );
   if (outcome.ok && sources.length > 0) {
+    keptReferenceGrants.delete(queuedMessage.messageId);
+    const oldest = keptReferenceGrants.keys().next();
+    if (keptReferenceGrants.size >= KEPT_REFERENCE_GRANTS_MAX && oldest.done !== true) {
+      keptReferenceGrants.delete(oldest.value);
+    }
     keptReferenceGrants.set(queuedMessage.messageId, {
       payload,
       at: now,

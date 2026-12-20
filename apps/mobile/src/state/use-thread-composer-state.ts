@@ -629,15 +629,14 @@ export function useThreadComposerState(input: {
       draftAttachments: draft.attachments,
       uploaded: prepared.value.attachments,
     });
-    const granted =
-      references.sources.length === 0
-        ? { ok: true as const, context: payload.context }
-        : await grantQueuedThreadReferences({
-            destination: { environmentId: thread.environmentId, threadId: thread.id },
-            sources: references.sources,
-            context: payload.context,
-            isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
-          });
+    // Called with no sources too, as a send does: a reference copied from an earlier message, or to
+    // a machine linked since, is dropped from the context rather than saved with a stale grant.
+    const granted = await grantQueuedThreadReferences({
+      destination: { environmentId: thread.environmentId, threadId: thread.id },
+      sources: references.sources,
+      context: payload.context,
+      isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
+    });
     if (!granted.ok) {
       savingQueuedEditRef.current = false;
       setIsSavingQueuedEdit(false);

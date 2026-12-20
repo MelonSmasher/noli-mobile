@@ -542,4 +542,33 @@ describe("thread outbox reference grants", () => {
       expect(fake.issued).toHaveLength(5);
     }),
   );
+
+  it.effect(
+    "never reuses grants for another destination or context, but does for a rebuilt copy",
+    () =>
+      Effect.gen(function* () {
+        const fake = machines();
+        const message = referring("message-moved");
+        yield* grantReferencesFor(message, () => true, fake.grant);
+        for (const changed of [
+          { ...message, threadId: ThreadId.make("thread-elsewhere") },
+          { ...message, environmentId: EnvironmentId.make("environment-elsewhere") },
+          { ...message, context: { version: 1 as const, records: [], note: "edited" } as never },
+        ]) {
+          const before = fake.issued.length;
+          yield* grantReferencesFor(changed, () => true, fake.grant);
+          expect(fake.issued).toHaveLength(before + 1);
+          expect(fake.issued.at(-1)?.destination).toEqual({
+            environmentId: changed.environmentId,
+            threadId: changed.threadId,
+          });
+          // Back to the original, which the changed attempt replaced.
+          yield* grantReferencesFor(message, () => true, fake.grant);
+        }
+        // The same message read back from the outbox, an equal copy, reuses the last grants.
+        const issued = fake.issued.length;
+        yield* grantReferencesFor(structuredClone(message), () => true, fake.grant);
+        expect(fake.issued).toHaveLength(issued);
+      }),
+  );
 });
