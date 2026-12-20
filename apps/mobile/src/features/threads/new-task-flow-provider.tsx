@@ -544,13 +544,14 @@ export function NewTaskFlowProvider(
   const pickedModelSelection =
     draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection;
   // The usage fallback can move the task to another account: list it too, so it keeps its controls.
+  const fallbackInstanceId = selectNewThreadModel(pickedModelSelection)?.instanceId;
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
     pickedModelSelection,
     undefined,
     selectedProject?.id ?? null,
     false,
-    selectNewThreadModel(pickedModelSelection)?.instanceId,
+    fallbackInstanceId === pickedModelSelection?.instanceId ? undefined : fallbackInstanceId,
   );
 
   const selectedDefaultModel = resolveNewTaskModelSelection({
