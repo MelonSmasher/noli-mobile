@@ -1,0 +1,103 @@
+import type { RoutingPolicy } from "@noli/contracts";
+
+const canonical = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, canonical(Reflect.get(value, key))]),
+        )
+      : value;
+
+/** The same for the same policy, whatever order its keys came in. */
+export const routingPolicyKey = (policy: RoutingPolicy): string =>
+  JSON.stringify(canonical(policy));
+
+/** `taken` carries the policy the machine stored; `unknown`: no reply came, so it may have. */
+export type RoutingSendOutcome =
+  | { readonly _tag: "taken"; readonly stored: RoutingPolicy }
+  | { readonly _tag: "refused" }
+  | { readonly _tag: "unknown" };
+
+export interface RoutingWrite {
+  readonly change: (current: RoutingPolicy) => RoutingPolicy;
+  readonly send: (policy: RoutingPolicy) => Promise<RoutingSendOutcome>;
+  /** The machine has not shown this write: until it sends its settings again, edits are refused. */
+  readonly unconfirmed: () => void;
+  /** This write was not sent: an earlier one is still unconfirmed. */
+  readonly dropped: () => void;
+}
+
+/**
+ * One machine's routing policy writes, one at a time: each is built from the policy the machine
+ * shows when its turn comes, and the next waits until the machine shows exactly what it stored.
+ * When it does not (no reply, or no sign of it for a while), edits are refused, and said to be,
+ * until the machine sends its settings again.
+ */
+export function makeRoutingWriteQueue(machine: {
+  /** The policy the machine shows now; undefined before it loads. */
+  readonly read: () => RoutingPolicy | undefined;
+  /**
+   * Calls `onDelivery` on each fresh account of the machine's settings (their content changing,
+   * or the machine connecting again); returns the unsubscribe. Watched only while edits are refused.
+   */
+  readonly watch: (onDelivery: () => void) => () => void;
+  /** True once the machine shows the policy with this key; false if it has not after a while. */
+  readonly shows: (key: string) => Promise<boolean>;
+  readonly onPending: (count: number) => void;
+}) {
+  let tail: Promise<void> = Promise.resolve();
+  let pending = 0;
+  /** Set while edits are refused after an unconfirmed write: the watch that ends it. */
+  let unconfirmed: { readonly unwatch: () => void; told: boolean } | undefined;
+  const confirm = () => {
+    unconfirmed?.unwatch();
+    unconfirmed = undefined;
+  };
+  const settle = (change: 1 | -1) => {
+    pending += change;
+    // Each burst of edits made while refused is told once, the next burst again.
+    if (pending === 0 && unconfirmed !== undefined) unconfirmed.told = false;
+    machine.onPending(pending);
+  };
+  /** False, with nothing queued, while the machine's policy has not loaded. */
+  const enqueue = (write: RoutingWrite): boolean => {
+    if (machine.read() === undefined) return false;
+    settle(1);
+    tail = tail
+      .then(async () => {
+        const current = machine.read();
+        if (current === undefined) return write.dropped();
+        const next = write.change(current);
+        if (routingPolicyKey(next) === routingPolicyKey(current)) return;
+        if (unconfirmed !== undefined) {
+          // Said once while edits are refused, not once per tap.
+          if (!unconfirmed.told) write.dropped();
+          unconfirmed.told = true;
+          return;
+        }
+        const outcome = await write.send(next);
+        if (outcome._tag === "refused") return;
+        const confirmed =
+          outcome._tag === "taken"
+            ? await machine.shows(routingPolicyKey(outcome.stored))
+            : // No reply, but the machine already shows it: it took the write.
+              routingPolicyKey(machine.read() ?? current) === routingPolicyKey(next);
+        if (!confirmed) {
+          confirm();
+          unconfirmed = { unwatch: machine.watch(confirm), told: false };
+          write.unconfirmed();
+        }
+      })
+      // A fault of its own loses the edit: said to be, and the queue goes on.
+      .catch(() => write.dropped())
+      .finally(() => settle(-1))
+      .catch(() => undefined);
+    return true;
+  };
+  /** Resolves once every write queued so far has had its turn. */
+  const settled = () => tail;
+  return { enqueue, settled };
+}
