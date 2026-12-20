@@ -7,6 +7,7 @@ import {
 } from "@noli/client-runtime/connection";
 import { EnvironmentId } from "@noli/contracts";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -75,6 +76,8 @@ interface Fake {
   cleaned?: Set<EnvironmentId>;
   /** Asked before a new entry is installed: true leaves it out, as a failed install does. */
   skipsInstall?: (environmentId: EnvironmentId) => boolean;
+  /** Skips a snapshot equal to the last applied, as the real registry does, saying `reconcile`. */
+  dedupes?: boolean;
   /** The identity reset fails: before it commits (a locked key), or after (`reset_incomplete`). */
   resetFails?: "key_locked" | "reset_incomplete";
   /** What the node itself reports as paired, whatever status was emitted. */
@@ -281,6 +284,7 @@ const makeRegistry = (
     duringRemoval,
     cleaned,
     skipsInstall,
+    dedupes,
   }: Pick<
     Fake,
     | "beforeResume"
@@ -290,6 +294,7 @@ const makeRegistry = (
     | "duringRemoval"
     | "cleaned"
     | "skipsInstall"
+    | "dedupes"
   >,
 ) =>
   Effect.gen(function* () {
@@ -313,6 +318,7 @@ const makeRegistry = (
         ReadonlyMap<EnvironmentId, { connectionId: string; blocked: boolean }>
       >();
     const changes = yield* Queue.unbounded<string>();
+    let applied: ReadonlyArray<PlatformConnectionRegistration> | undefined;
     const violations: string[] = [];
     const entries = new Map<
       EnvironmentId,
@@ -321,6 +327,8 @@ const makeRegistry = (
         suspended: boolean;
         enabled: boolean;
         blocked: boolean;
+        /** The registration's verdict text, shown while it is blocked. */
+        reason?: string;
         /** A verdict the connection reached itself: it outlives registrations for one address. */
         refused?: boolean;
       }
@@ -363,7 +371,12 @@ const makeRegistry = (
             {
               target: { _tag: "BearerConnectionTarget", connectionId: entry.connectionId },
               enabled: entry.enabled,
-              ...(entry.blocked || entry.refused === true ? { unsupportedReason: "blocked" } : {}),
+              // The connection's own verdict shows over the registration's, as the registry keeps it.
+              ...(entry.refused === true
+                ? { unsupportedReason: "refused by the connection" }
+                : entry.blocked
+                  ? { unsupportedReason: entry.reason ?? "blocked" }
+                  : {}),
             },
           ]),
         ),
@@ -376,6 +389,11 @@ const makeRegistry = (
       reconcilePlatform: (registrations: ReadonlyArray<PlatformConnectionRegistration>) =>
         Effect.gen(function* () {
           yield* Effect.yieldNow;
+          if (dedupes === true) {
+            yield* Queue.offer(changes, "reconcile");
+            if (applied !== undefined && Equal.equals(applied, registrations)) return;
+            applied = registrations;
+          }
           const seen = new Set<EnvironmentId>();
           for (const registration of registrations) {
             if (registration._tag !== "BearerConnectionRegistration") continue;
@@ -396,6 +414,9 @@ const makeRegistry = (
               suspended: previous?.suspended ?? registration.suspended === true,
               enabled: previous?.enabled ?? true,
               blocked: registration.unsupported !== undefined,
+              ...(registration.unsupported === undefined
+                ? {}
+                : { reason: registration.unsupported.reason }),
               refused:
                 previous?.connectionId === registration.target.connectionId &&
                 previous.refused === true,
@@ -468,7 +489,7 @@ const makeRegistry = (
     /** The connection reaching a verdict itself, as an incompatible configuration does. */
     const refuse = (environmentId: EnvironmentId) =>
       registry.setCompatibility(environmentId, "incompatible");
-    return { registry, snapshots, installs, changes, violations, refuse };
+    return { registry, snapshots, installs, changes, violations, refuse, listed };
   });
 
 const memoryStore = (
@@ -519,6 +540,10 @@ const run = <E>(
     installs: Queue.Queue<ReadonlyMap<EnvironmentId, { connectionId: string; blocked: boolean }>>;
     saves: Queue.Queue<MeshMachinesDocument>;
     refuse: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** The registry's entries, as the follower reads them. */
+    entries: SubscriptionRef.SubscriptionRef<
+      ReadonlyMap<EnvironmentId, { readonly unsupportedReason?: string }>
+    >;
   }) => Effect.Effect<void, E>,
   options: Partial<Follower.MeshFollowerOptions> = {},
 ) =>
@@ -528,12 +553,8 @@ const run = <E>(
     const saves = yield* Queue.unbounded<MeshMachinesDocument>();
     const driver = makeNative(fake, sessions);
     const memory = memoryStore(initial, fake, reads, saves);
-    const { registry, snapshots, installs, changes, violations, refuse } = yield* makeRegistry(
-      memory.current,
-      driver.forwarding,
-      driver.refusing,
-      fake,
-    );
+    const { registry, snapshots, installs, changes, violations, refuse, listed } =
+      yield* makeRegistry(memory.current, driver.forwarding, driver.refusing, fake);
     yield* Effect.gen(function* () {
       const follower = yield* Follower.make({ clientVersion: "0.2.0", ...options }).pipe(
         Effect.provide(
@@ -555,6 +576,7 @@ const run = <E>(
         saves,
         installs,
         refuse,
+        entries: listed as never,
       });
       expect(violations).toEqual([]);
     }).pipe(Effect.scoped);
@@ -2934,6 +2956,72 @@ describe("the Mesh route follower", () => {
       ),
   );
 
+  it.effect("shows a machine's own verdict over one the connection reached itself", () => {
+    let denying = false;
+    return run(
+      fake({
+        session: async () => {
+          if (denying) throw nativeFailure("denied");
+          return guardedGrant;
+        },
+      }),
+      stored(),
+      ({ snapshots, changes, refuse }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* refuse(envA);
+          yield* until(changes, `refuse ${envA}`);
+          denying = true;
+          yield* TestClock.adjust("20 seconds");
+          // The connection's own verdict goes first, so the registry shows the machine's denial.
+          const latest = yield* verdictFor(snapshots, envA);
+          expect(machineIn(latest, envA)?.unsupported?.reason).toMatch(
+            /no longer accepts this device/,
+          );
+          yield* until(changes, `clear ${envA}`);
+        }),
+    );
+  });
+
+  it.effect("keeps a machine's own verdict when the machine gives it again", () =>
+    run(
+      fake({ descriptor: () => Promise.reject(nativeFailure("denied")), dedupes: true }),
+      stored(),
+      ({ follower, snapshots, changes, entries }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          yield* Queue.takeAll(changes);
+          // Denied again: the registry skips the same snapshot, so nothing may clear the verdict.
+          yield* follower.retry(envA);
+          yield* until(changes, `suspend ${envA}`);
+          yield* until(changes, "reconcile");
+          expect((yield* SubscriptionRef.get(entries)).get(envA)?.unsupportedReason).toBeDefined();
+        }),
+    ),
+  );
+
+  it.effect("shows a machine's denial again over a verdict the connection reached since", () =>
+    run(
+      fake({ descriptor: () => Promise.reject(nativeFailure("denied")), dedupes: true }),
+      stored(),
+      ({ follower, snapshots, changes, entries, refuse }) =>
+        Effect.gen(function* () {
+          yield* verdictFor(snapshots, envA);
+          yield* refuse(envA);
+          yield* until(changes, `refuse ${envA}`);
+          // Denied again: the connection's verdict is cleared, and the registry, which skips a
+          // snapshot it has applied, is given one without the denial before the denial itself.
+          yield* follower.retry(envA);
+          yield* until(changes, `clear ${envA}`);
+          yield* until(changes, "reconcile");
+          yield* until(changes, "reconcile");
+          expect((yield* SubscriptionRef.get(entries)).get(envA)?.unsupportedReason).toMatch(
+            /no longer accepts this device/,
+          );
+        }),
+    ),
+  );
+
   it.effect("connects a machine whose new name could not be saved", () =>
     run(
       fake({
@@ -3263,6 +3351,48 @@ describe("the Mesh route follower", () => {
     },
   );
 
+  it.effect(
+    "registers a retired environment the launch could not install before forgetting it, data and all",
+    () => {
+      let skipping = true;
+      const cleaned = new Set<EnvironmentId>();
+      return run(
+        fake({
+          session: () => new Promise(() => undefined),
+          skipsInstall: (environmentId) => skipping && environmentId === envB,
+          cleaned,
+        }),
+        {
+          machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+          retired: [{ instanceId: B, environmentId: envB, label: "Laptop" }],
+        },
+        ({ follower, stored: current }) =>
+          Effect.gen(function* () {
+            yield* follower.retry(envA);
+            // Still not registered: Forget says so, and the binding stays listed for a later try.
+            const failed = yield* follower
+              .forgetRetired({ instanceId: B, environmentId: envB })
+              .pipe(Effect.flip);
+            expect(failed).toMatchObject({ _tag: "PlatformEnvironmentRemovalError" });
+            expect(current().forgetting).toEqual([
+              { instanceId: B, environmentId: envB, label: "Laptop" },
+            ]);
+            expect(cleaned.has(envB)).toBe(false);
+            // Settings shows it as a removal still under way.
+            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set([envB]));
+            // Registered now: the removal runs its cleanup before the record lets it go.
+            skipping = false;
+            expect(yield* follower.forgetRetired({ instanceId: B, environmentId: envB })).toBe(
+              "forgotten",
+            );
+            expect(cleaned.has(envB)).toBe(true);
+            expect(current().forgetting).toBeUndefined();
+            expect(yield* SubscriptionRef.get(follower.forgetting)).toEqual(new Set());
+          }),
+      );
+    },
+  );
+
   it.live("reports Forget done only once the stored record no longer lists the removal", () => {
     let saves = 0;
     return run(
@@ -3448,6 +3578,38 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "forgets a mixed batch whole: one binding registered, one the launch could not install",
+    () => {
+      let skipping = true;
+      const cleaned = new Set<EnvironmentId>();
+      return run(
+        fake({ cleaned, skipsInstall: (environmentId) => skipping && environmentId === envB }),
+        {
+          machines: [{ instanceId: A, environmentId: envA, label: "Studio", enabled: true }],
+          retired: [{ instanceId: A, environmentId: envB, label: "Studio" }],
+        },
+        ({ follower, changes, installs, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            skipping = false;
+            yield* follower.resetIdentity([
+              { instanceId: A, environmentId: envA },
+              { instanceId: A, environmentId: envB },
+            ]);
+            // Neither is removed before it is marked, so both leave the record, data and all.
+            expect(current()).toEqual({ machines: [], retired: [] });
+            expect([...cleaned].sort()).toEqual([envA, envB].sort());
+            // The machine stays registered as itself until it goes, so its own credential goes.
+            const held = [...(yield* Queue.takeAll(installs))].map((each) => each.get(envA));
+            expect(
+              held.filter((entry) => entry?.connectionId.startsWith("mesh-retired:") === true),
+            ).toEqual([]);
+          }),
+      );
+    },
+  );
 
   it.effect("keeps every machine when the identity reset fails, and follows them again", () =>
     run(fake({ resetFails: "key_locked" }), stored(), ({ follower, changes, stored: current }) =>
@@ -4505,6 +4667,52 @@ describe("the Mesh route follower", () => {
           yield* Effect.yieldNow;
           yield* Effect.yieldNow;
           expect((yield* SubscriptionRef.get(follower.pending)).has(A)).toBe(false);
+        }),
+    );
+  });
+
+  it.effect("follows a machine waiting for an environment again once its holder moves away", () => {
+    let aReports: EnvironmentId = envA;
+    const envC = EnvironmentId.make("environment-c");
+    return run(
+      fake({
+        ports: new Map([
+          [A, 50_001],
+          [B, 50_002],
+        ]),
+        descriptor: (instanceId) =>
+          Promise.resolve(
+            instanceId === A ? descriptor(aReports, "Studio") : descriptor(envA, "Studio"),
+          ),
+        // A moved server hands out a new token, which has the descriptor read again.
+        session: (instanceId) =>
+          instanceId !== A
+            ? new Promise(() => undefined)
+            : Promise.resolve(
+                aReports === envA
+                  ? guardedGrant
+                  : { ...guardedGrant, body: guardedGrant.body.replace("fresh", "moved") },
+              ),
+      }),
+      stored(),
+      ({ follower, driver, changes, stored: current }) =>
+        Effect.gen(function* () {
+          yield* until(changes, `resume ${envA}`);
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([
+            { instanceId: A, name: "studio" },
+            { instanceId: B, name: "studio" },
+          ]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.holder?.instanceId === A);
+          // A now reports another environment: its old one is retired, and B takes it over.
+          aReports = envC;
+          yield* follower.retryMachine(A);
+          yield* pendingWhen(follower, (all) => !all.has(B));
+          expect(
+            current()
+              .machines.map((machine) => `${machine.instanceId}:${machine.environmentId}`)
+              .sort(),
+          ).toEqual([`${A}:${envC}`, `${B}:${envA}`].sort());
         }),
     );
   });

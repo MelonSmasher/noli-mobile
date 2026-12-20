@@ -7473,6 +7473,11 @@
   "40c22a888a8d427a": "Máquinas Noli na sua tailnet",
   "61c217ec482bf580": "Nenhuma máquina encontrada. Uma máquina só aparece aqui enquanto o Noli está em execução nela, com o Noli Mesh ativado em Configurações › Ambientes › Noli Mesh. Verifique também se a sua tailnet permite que este dispositivo a alcance.",
   "88584769f9d71043": "Cada máquina aprova este dispositivo no próprio app Noli. Parear uma não concede nada nas outras.",
+  "4ffbce4531323ff5": [
+    "Mesmo nome ou dispositivo da tailnet de ",
+    ["machine"],
+    ", que já está pareada e também responde, então esta é outra máquina."
+  ],
   "b4b61e98c362ee99": [
     "Mesmo nome ou dispositivo da tailnet de ",
     ["machine"],
@@ -7491,20 +7496,24 @@
   ],
   "e17cd3ba698ee307": "Usar os dados do registro anterior",
   "0dc6bc1ddbb98c3a": ["Conectar a ", ["machine"]],
+  "75e14d341dcf4c88": "Exclusões não concluídas",
   "b109d886a5f7bffd": "Máquinas redefinidas",
+  "ac47e36da18d37a2": "Uma exclusão que você confirmou ainda não terminou. Toque nela para tentar de novo.",
   "fafa03cfb7f1e4ab": "Este dispositivo mantém o que guardou em cache de um ambiente anterior de uma máquina até você liberar.",
-  "37e6f16500490065": [["machine"], " foi redefinida"],
-  "b85cdece97ff7a05": "Excluir o que este dispositivo guardou antes",
   "0933921f56d8faee": [
     ["machine"],
     " assumiu esse ambiente nesse meio-tempo, então nada foi excluído."
   ],
   "d3cdac60ca9e579f": "Esse ambiente mudou nesse meio-tempo, então nada foi excluído.",
+  "ad6e430ad308e6f3": ["O que este dispositivo guardou de ", ["machine"], " foi excluído."],
   "28901dae7243fe26": [
     "O que este dispositivo guardou de antes de ",
     ["machine"],
     " ser redefinida foi excluído."
   ],
+  "61e75b555840008b": ["Ainda excluindo o que este dispositivo guardou de ", ["machine"]],
+  "37e6f16500490065": [["machine"], " foi redefinida"],
+  "b85cdece97ff7a05": "Excluir o que este dispositivo guardou antes",
   "3b565e6005a3950f": "Máquinas pareadas",
   "2f2559ee9cfe992f": "Nenhuma máquina está pareada com este dispositivo ainda.",
   "c05f968f830feac9": "Cada máquina aprovou este dispositivo no próprio app Noli. Esqueça uma para deixar de confiar nela aqui.",

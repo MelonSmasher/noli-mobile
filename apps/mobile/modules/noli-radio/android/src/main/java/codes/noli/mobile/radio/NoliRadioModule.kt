@@ -78,7 +78,7 @@ class NoliRadioModule : Module() {
 
             OnDestroy {
                 if (attached) RadioEngine.removeObserver(token)
-                // A reload or lost runtime mid-dictation must not leave the player ignoring audio focus.
+                // A reload or lost runtime mid-duck must not leave the player ignoring audio focus.
                 main.post { RadioEngine.releaseDictationHold(token) }
             }
 

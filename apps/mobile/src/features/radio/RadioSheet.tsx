@@ -22,7 +22,7 @@ import type { RadioController, RadioSnapshot } from "./controller";
 import { RadioDisclosure } from "./Disclosure";
 import { statusLabel, useRadio, useTrace } from "./hooks";
 import { RadioBoundary } from "./RadioBoundary";
-import { isDictationRecording, setDictationRecording } from "./recording-signal";
+import { isDictationRecording, setDictationRecording } from "./duck-signal";
 import { pickerStations, sameStation, type Station } from "./stations";
 import { freshnessLabel } from "./trace";
 import { useStationSearch } from "./useStationSearch";
