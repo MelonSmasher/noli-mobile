@@ -6009,8 +6009,6 @@
   "4a9289e77a1b2b26": "Teilen-Menü wird geöffnet…",
   "02a856cd05be1a3a": "Teilen",
   "cb565eccaa34e3e7": "Speichern oder teilen",
-  "e338b141f19842b4": "Noli kann seine Einstellungen nicht lesen",
-  "f8436270d9dbef9f": "Deine Einstellungen bleiben erhalten, aber Noli kann sie gerade nicht lesen. Es zeigt daher die Standardwerte und speichert keine Änderungen an den Einstellungen. Schließe Noli und öffne es erneut.",
   "e08b80d1dd34d864": "Refs konnten nicht geladen werden.",
   "ee22957b5fbb641a": "Diese Verbindung kann keine Host-Dateien durchsuchen.",
   "24d9cbd49d4a3685": "Die Verbindung brach ab, bevor dies fertig war.",
@@ -7538,10 +7536,6 @@
   "993d96318c292ca4": "Erneut nach Rechnern suchen",
   "8484400932cb345a": "Kopplungscode scannen",
   "24f6f40b2809480b": "Ein anderer Rechner hat diese Umgebung inzwischen zurückgenommen, daher wurde nichts gelöscht.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
-  ],
   "7d0e93b5b08f488f": [["machine"], " wurde vergessen."],
   "4d0ebecd4b8cc39c": [
     ["machine"],
@@ -13144,5 +13138,19 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "e338b141f19842b4": "Noli kann seine Einstellungen nicht lesen",
+  "6e0ff2b561b15cda": "Einstellungen zurücksetzen?",
+  "a9e85e5a312ecfcf": "Noli konnte seine Einstellungen nicht zurücksetzen",
+  "4bcb631a2eec7e00": "Schließe Noli, öffne es erneut und versuche es noch einmal.",
+  "b99db00e74b877f3": "Einstellungen zurücksetzen…",
+  "1a63769ad63d7607": "Deine Einstellungen auf diesem Gerät bleiben erhalten, aber Noli kann sie gerade nicht lesen. Es zeigt daher ihre Standardwerte und speichert keine Änderungen daran. Schließe Noli und öffne es erneut. Wenn das weiterhin passiert, setze sie zurück.",
+  "c4b39aed1fe7f179": "Nolis Einstellungen auf diesem Gerät werden auf die Standardwerte zurückgesetzt, darunter Sprache, Darstellung und installierte Themes, Radio-Favoriten, gespeicherte Ansichten und Lieblingsmodelle. Threads, Entwürfe, gekoppelte Rechner und die Einstellungen auf diesen Rechnern sind nicht betroffen.",
+  "248948441f622486": "Einstellungen zurücksetzen",
+  "eea716f49f6172d5": "Noli kann seine Einstellungen wieder lesen, daher wurde nichts zurückgesetzt.",
+  "d835d8e550e1b335": "Bis dahin zeigt Noli die Standardwerte für seine Einstellungen auf diesem Gerät und speichert keine Änderungen daran. Beim Zurücksetzen werden sie durch die Standardwerte ersetzt.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " ist inzwischen in eine andere Umgebung gewechselt, daher wurde nichts gelöscht. Vergiss ihn erneut, um zu sehen, was dabei gelöscht wird."
+  ]
 }

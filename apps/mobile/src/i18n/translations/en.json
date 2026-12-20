@@ -5856,8 +5856,6 @@
   "4a9289e77a1b2b26": "Opening share sheet…",
   "02a856cd05be1a3a": "Share",
   "cb565eccaa34e3e7": "Save or share",
-  "e338b141f19842b4": "Noli can’t read its settings",
-  "f8436270d9dbef9f": "Your settings are kept, but Noli can’t read them right now, so it shows its defaults and won’t save changes to settings. Close Noli and open it again.",
   "e08b80d1dd34d864": "Failed to load refs.",
   "ee22957b5fbb641a": "This connection cannot search host files.",
   "24d9cbd49d4a3685": "The connection dropped before this finished.",
@@ -7369,10 +7367,6 @@
   "993d96318c292ca4": "Look for machines again",
   "8484400932cb345a": "Scan a pairing code",
   "24f6f40b2809480b": "Another machine took that environment back meanwhile, so nothing was deleted.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes."
-  ],
   "7d0e93b5b08f488f": [["machine"], " was forgotten."],
   "4d0ebecd4b8cc39c": [
     ["machine"],
@@ -12960,5 +12954,19 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "e338b141f19842b4": "Noli can’t read its settings",
+  "6e0ff2b561b15cda": "Reset settings?",
+  "a9e85e5a312ecfcf": "Noli couldn’t reset its settings",
+  "4bcb631a2eec7e00": "Close Noli, open it again and try again.",
+  "b99db00e74b877f3": "Reset settings…",
+  "1a63769ad63d7607": "Your settings on this device are kept, but Noli can’t read them right now, so it shows their defaults and won’t save changes to them. Close Noli and open it again. If this keeps happening, reset them.",
+  "c4b39aed1fe7f179": "Noli’s settings on this device go back to their defaults, including language, appearance and installed themes, Radio favourites, saved views and favourite models. Threads, drafts, paired machines and the settings on those machines are not affected.",
+  "248948441f622486": "Reset settings",
+  "eea716f49f6172d5": "Noli can read its settings again, so nothing was reset.",
+  "d835d8e550e1b335": "Until it can, Noli shows the defaults for its settings on this device and won’t save changes to them. Resetting replaces them with the defaults.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " moved to another environment meanwhile, so nothing was deleted. Forget it again to see what that deletes."
+  ]
 }

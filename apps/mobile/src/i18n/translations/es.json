@@ -5971,8 +5971,6 @@
   "4a9289e77a1b2b26": "Abriendo la hoja para compartir…",
   "02a856cd05be1a3a": "Compartir",
   "cb565eccaa34e3e7": "Guardar o compartir",
-  "e338b141f19842b4": "Noli no puede leer sus ajustes",
-  "f8436270d9dbef9f": "Tus ajustes se conservan, pero Noli no puede leerlos ahora, así que muestra los valores predeterminados y no guardará cambios en los ajustes. Cierra Noli y vuelve a abrirlo.",
   "e08b80d1dd34d864": "No se pudieron cargar las refs.",
   "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
   "24d9cbd49d4a3685": "La conexión se cortó antes de que esto terminara.",
@@ -7497,10 +7495,6 @@
   "993d96318c292ca4": "Buscar máquinas de nuevo",
   "8484400932cb345a": "Escanear un código de emparejamiento",
   "24f6f40b2809480b": "Entretanto otra máquina recuperó ese entorno, así que no se eliminó nada.",
-  "f3c8960e14b7f302": [
-    ["machine"],
-    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
-  ],
   "7d0e93b5b08f488f": ["Se olvidó ", ["machine"], "."],
   "4d0ebecd4b8cc39c": [
     "Entretanto ",
@@ -13134,5 +13128,19 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "e338b141f19842b4": "Noli no puede leer sus ajustes",
+  "6e0ff2b561b15cda": "¿Restablecer los ajustes?",
+  "a9e85e5a312ecfcf": "Noli no pudo restablecer sus ajustes",
+  "4bcb631a2eec7e00": "Cierra Noli, vuelve a abrirlo e inténtalo de nuevo.",
+  "b99db00e74b877f3": "Restablecer ajustes…",
+  "1a63769ad63d7607": "Tus ajustes en este dispositivo se conservan, pero Noli no puede leerlos ahora, así que muestra sus valores predeterminados y no guardará cambios en ellos. Cierra Noli y vuelve a abrirlo. Si sigue ocurriendo, restablécelos.",
+  "c4b39aed1fe7f179": "Los ajustes de Noli en este dispositivo vuelven a sus valores predeterminados, incluidos el idioma, la apariencia y los temas instalados, los favoritos de Radio, las vistas guardadas y los modelos favoritos. Los hilos, los borradores, las máquinas emparejadas y los ajustes de esas máquinas no se ven afectados.",
+  "248948441f622486": "Restablecer ajustes",
+  "eea716f49f6172d5": "Noli vuelve a poder leer sus ajustes, así que no se restableció nada.",
+  "d835d8e550e1b335": "Hasta entonces, Noli muestra los valores predeterminados de sus ajustes en este dispositivo y no guardará cambios en ellos. Al restablecerlos, se sustituyen por los predeterminados.",
+  "f3c8960e14b7f302": [
+    ["machine"],
+    " se pasó a otro entorno mientras tanto, así que no se borró nada. Olvídala de nuevo para ver qué se borra."
+  ]
 }

@@ -5,6 +5,10 @@ import { AppState } from "react-native";
 
 import { loadNoliRadio } from "../../../modules/noli-radio";
 import { setAudioSessionHolder } from "../../lib/audioSession";
+import {
+  disposeOnFoundationReplace,
+  type FoundationHotModule,
+} from "../../lib/foundation-fast-refresh";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { saveMobilePreferences } from "../../state/preferences";
 import { ArtistCache } from "./artists";
@@ -44,7 +48,28 @@ function preferenceFile(saved: string | null): TextFile {
   };
 }
 
+declare const module: { readonly hot?: FoundationHotModule } | undefined;
+
 let instance: RadioController | null = null;
+
+// A hot reload replaces this module, and the next radio attaches to the same native player.
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
+  instance?.dispose();
+  setAudioSessionHolder(() => false);
+});
+
+const instanceListeners = new Set<() => void>();
+
+/** The process's radio if it has been made, without making it. */
+export function peekRadio(): RadioController | null {
+  return instance;
+}
+
+/** Calls `listener` once the process's radio is made. */
+export function subscribeRadioInstance(listener: () => void): () => void {
+  instanceListeners.add(listener);
+  return () => instanceListeners.delete(listener);
+}
 
 /**
  * The process's radio, made the first time it is asked for, from the saved `radio` preference.
@@ -70,5 +95,6 @@ export function getRadio(saved: string | null): RadioController {
     const status = radio.getSnapshot().status;
     return status === "live" || status === "connecting";
   });
+  for (const listener of Array.from(instanceListeners)) listener();
   return radio;
 }

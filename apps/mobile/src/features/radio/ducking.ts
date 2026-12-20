@@ -1,15 +1,15 @@
-/** How long the output takes to return to the selected volume after dictation (desktop: 3 s). */
+/** How long the output takes to return to the selected volume once unducked (desktop: 3 s). */
 export const DUCK_RECOVERY_MS = 3000;
 /** Fade step, as desktop's `applyVolume`. */
 export const FADE_STEP_MS = 25;
 
 /**
- * Output gain (0–1) for a selected volume (0–100). While dictation records it
- * is `min(volume, 50) / 100 × 0.2` (desktop `player.ts:357`); the selected
- * volume itself is never changed.
+ * Output gain (0–1) for a selected volume (0–100). While ducked (dictation records or read aloud
+ * reads) it is `min(volume, 50) / 100 × 0.2` (desktop `player.ts:357`); the selected volume itself
+ * is never changed.
  */
-export function outputGain(volume: number, recording: boolean): number {
-  return recording ? (Math.min(volume, 50) / 100) * 0.2 : volume / 100;
+export function outputGain(volume: number, ducked: boolean): number {
+  return ducked ? (Math.min(volume, 50) / 100) * 0.2 : volume / 100;
 }
 
 export interface FadeClock {

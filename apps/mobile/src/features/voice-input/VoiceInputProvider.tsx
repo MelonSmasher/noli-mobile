@@ -28,7 +28,7 @@ import { VoiceInputSession } from "./voiceInputSession";
 import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import { voiceRouteAtom } from "./voiceDestination";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
-import { setDictationRecording } from "../radio/recording-signal";
+import { setDictationRecording } from "../radio/duck-signal";
 import {
   acquireAudioSession,
   activateAudioSession,
