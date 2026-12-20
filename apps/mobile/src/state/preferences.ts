@@ -6,7 +6,7 @@ import {
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 
 import {
   reportUnreadableSettings,
@@ -34,6 +34,8 @@ type PreferencesUpdate =
 export interface PreferencesReadRetry {
   /** The wait before the next read, after `failures` failed reads in a row. */
   readonly delayMs: (failures: number) => number;
+  /** Runs `read` once after `ms`, and returns what cancels it. */
+  readonly after: (ms: number, read: () => void) => () => void;
   /** Calls `retry` each time the app comes back to the foreground; returns an unsubscribe. */
   readonly onReturn: (retry: () => void) => () => void;
   /**
@@ -114,10 +116,10 @@ export function createMobilePreferencesState(
       });
     }
     const read = () => get.refresh(storedPreferencesAtom);
-    const timer = setTimeout(read, retry.delayMs(failedReads));
+    const cancel = retry.after(retry.delayMs(failedReads), read);
     const unsubscribe = retry.onReturn(read);
     get.addFinalizer(() => {
-      clearTimeout(timer);
+      cancel();
       unsubscribe();
     });
   }).pipe(Atom.keepAlive, Atom.withLabel("mobile:preferences:read-retry"));
@@ -213,8 +215,21 @@ export function resetOutcome(
   return result.value.reset ? "reset" : "readable";
 }
 
+/** The wait before reading again after `failures` failed reads in a row: doubling, up to 15 s. */
+export function readRetryDelayMs(failures: number): number {
+  return Math.min(15_000, 1_000 * 2 ** (failures - 1));
+}
+
 const defaultReadRetry: PreferencesReadRetry = {
-  delayMs: (failures) => Math.min(15_000, 1_000 * 2 ** (failures - 1)),
+  delayMs: readRetryDelayMs,
+  // In the background a due read waits for the return to the foreground, which reads anyway. Only
+  // the background: a passing "inactive" is no return, so a read skipped then would never come.
+  after: (ms, read) => {
+    const timer = setTimeout(() => {
+      if (AppState.currentState !== "background") read();
+    }, ms);
+    return () => clearTimeout(timer);
+  },
   onReturn: (retry) => subscribeAppReturn(retry),
   reportAfter: 3,
   // The system alert: the app's own dialog host may not be mounted this early.

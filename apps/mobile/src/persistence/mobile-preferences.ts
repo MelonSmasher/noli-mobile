@@ -629,6 +629,24 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
     return [next, next] as const;
   });
 
+  // Once the database holds the newest copy, the fallback goes. One that can't be removed is
+  // overwritten with that copy instead, so it can't stand in later with older preferences.
+  const retireFallback = (payload: string, updatedAt: number) =>
+    secureStorage.removeItem(PREFERENCES_FALLBACK_KEY).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not remove the mobile preferences fallback.").pipe(
+          Effect.annotateLogs({ error }),
+          Effect.andThen(encode(PREFERENCES_FALLBACK_KEY, { payload, updatedAt })),
+          Effect.flatMap((fallback) => secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback)),
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not overwrite the mobile preferences fallback.").pipe(
+              Effect.annotateLogs({ cause }),
+            ),
+          ),
+        ),
+      ),
+    );
+
   const saveJson = Effect.fn("MobilePreferencesStore.saveJson")(function* (
     payload: string,
     updatedAt?: number,
@@ -649,15 +667,7 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       yield* secureStorage.setItem(PREFERENCES_FALLBACK_KEY, fallback);
       return;
     }
-    yield* secureStorage
-      .removeItem(PREFERENCES_FALLBACK_KEY)
-      .pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not remove the mobile preferences fallback.").pipe(
-            Effect.annotateLogs({ error }),
-          ),
-        ),
-      );
+    yield* retireFallback(payload, timestamp);
   });
 
   const loadState = Effect.gen(function* () {
@@ -704,15 +714,7 @@ const make = Effect.fn("MobilePreferencesStore.make")(function* () {
       parsed = storedPreferences;
       yield* Ref.update(lastUpdatedAt, (last) => Math.max(last, storedJson.value.updatedAt));
       if (fallbackJson !== null) {
-        yield* secureStorage
-          .removeItem(PREFERENCES_FALLBACK_KEY)
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Could not remove a stale mobile preferences fallback.").pipe(
-                Effect.annotateLogs({ error }),
-              ),
-            ),
-          );
+        yield* retireFallback(storedJson.value.payload, storedJson.value.updatedAt);
       }
     }
 

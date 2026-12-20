@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   let loadPreferencesFails = false;
   let savePreferencesFails = false;
   let unreadableSecureKey: string | null = null;
+  let undeletableSecureKey: string | null = null;
   return {
     clear: () => {
       values.clear();
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => {
       loadPreferencesFails = false;
       savePreferencesFails = false;
       unreadableSecureKey = null;
+      undeletableSecureKey = null;
     },
     getStoredValue: (key: string) => values.get(key) ?? null,
     getPreferencesJson: () => preferencesJson,
@@ -29,6 +31,9 @@ const mocks = vi.hoisted(() => {
     setSecureStoreReadFailure: (key: string | null) => {
       unreadableSecureKey = key;
     },
+    setSecureStoreDeleteFailure: (key: string | null) => {
+      undeletableSecureKey = key;
+    },
     getItemAsync: vi.fn((key: string) =>
       key === unreadableSecureKey
         ? Promise.reject(new Error("keychain unavailable"))
@@ -41,6 +46,7 @@ const mocks = vi.hoisted(() => {
       return Promise.resolve();
     }),
     deleteItemAsync: vi.fn((key: string) => {
+      if (key === undeletableSecureKey) return Promise.reject(new Error("keychain unavailable"));
       values.delete(key);
       if (key === unreadableSecureKey) unreadableSecureKey = null;
       return Promise.resolve();
@@ -261,6 +267,22 @@ describe("mobile connection storage", () => {
     });
     expect(mocks.getPreferencesJson()).toBe(stored);
     expect(mocks.getStoredValue("noli.preferences.fallback")).toBeNull();
+  });
+
+  it("overwrites a fallback it can't remove, so it never stands in with older preferences", async () => {
+    mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
+    await mocks.setItemAsync(
+      "noli.preferences.fallback",
+      JSON.stringify({ payload: JSON.stringify({ baseFontSize: 15 }), updatedAt: 5 }),
+    );
+    mocks.setSecureStoreDeleteFailure("noli.preferences.fallback");
+
+    await expect(loadPreferences()).resolves.toEqual({ baseFontSize: 17 });
+    await expect(savePreferencesPatch({ baseFontSize: 19 })).resolves.toEqual({ baseFontSize: 19 });
+
+    // The database becomes unreadable: the fallback stands in with the newest copy, not 15.
+    mocks.setDatabaseFailures(true, true);
+    await expect(loadPreferences()).resolves.toEqual({ baseFontSize: 19 });
   });
 
   it("reads the fallback saved while SQLite could not be read", async () => {

@@ -28,7 +28,7 @@ vi.mock("../lib/runtime", async () => {
 });
 
 import type { ResetSettings } from "../features/settings/resetSettings";
-import { createMobilePreferencesState } from "./preferences";
+import { createMobilePreferencesState, readRetryDelayMs } from "./preferences";
 import { useAtomCommand } from "./use-atom-command";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 
@@ -199,6 +199,7 @@ describe("mobile preferences that can't be read", () => {
       const state = createMobilePreferencesState(Atom.runtime(layer), {
         // Only a return to the foreground reads again here; the backoff never comes due.
         delayMs: () => 3_600_000,
+        after: () => () => undefined,
         onReturn: (read) => {
           readOnReturn = read;
           return () => {
@@ -284,6 +285,7 @@ describe("mobile preferences that can't be read", () => {
       const layer = Layer.succeed(MobilePreferences.MobilePreferencesStore, service);
       const state = createMobilePreferencesState(Atom.runtime(layer), {
         delayMs: () => 3_600_000,
+        after: () => () => undefined,
         onReturn: (read) => {
           readOnReturn = read;
           return () => {
@@ -317,4 +319,63 @@ describe("mobile preferences that can't be read", () => {
       registry.dispose();
     }),
   );
+
+  it.effect("read again after each backoff, and stop once a read succeeds", () =>
+    Effect.gen(function* () {
+      let failuresLeft = 3;
+      const scheduled: Array<{ ms: number; read: () => void; cancelled: boolean }> = [];
+      const service = MobilePreferences.MobilePreferencesStore.of({
+        load: Effect.suspend(() => {
+          if (failuresLeft === 0) return Effect.succeed({ firstRunCompleted: true });
+          failuresLeft -= 1;
+          return Effect.fail(new MobilePreferences.MobilePreferencesLoadError({ cause: "busy" }));
+        }),
+        savePatch: () => Effect.die("not saved here"),
+        update: () => Effect.die("not saved here"),
+        reset: Effect.die("not reset here"),
+      });
+      const state = createMobilePreferencesState(
+        Atom.runtime(Layer.succeed(MobilePreferences.MobilePreferencesStore, service)),
+        {
+          delayMs: readRetryDelayMs,
+          after: (ms, read) => {
+            const timer = { ms, read, cancelled: false };
+            scheduled.push(timer);
+            return () => {
+              timer.cancelled = true;
+            };
+          },
+          onReturn: () => () => undefined,
+          reportAfter: 10,
+          report: () => undefined,
+        },
+      );
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(state.preferencesAtom);
+      const settled = () =>
+        AtomRegistry.getResult(registry, state.preferencesAtom, { suspendOnWaiting: true });
+
+      expect(Exit.isFailure(yield* Effect.exit(settled()))).toBe(true);
+      for (let failures = 1; failures < 3; failures += 1) {
+        expect(scheduled.at(-1)?.ms).toBe(readRetryDelayMs(failures));
+        scheduled.at(-1)!.read();
+        expect(Exit.isFailure(yield* Effect.exit(settled()))).toBe(true);
+      }
+      expect(scheduled.map((timer) => timer.ms)).toEqual([1_000, 2_000, 4_000]);
+      scheduled.at(-1)!.read();
+      expect(yield* settled()).toEqual({ firstRunCompleted: true });
+      // Every timer is cancelled once replaced or once a read succeeds, and none follows success.
+      expect(scheduled).toHaveLength(3);
+      expect(scheduled.every((timer) => timer.cancelled)).toBe(true);
+
+      unmount();
+      registry.dispose();
+    }),
+  );
+
+  it("waits twice as long after each failed read, up to 15 seconds", () => {
+    expect([1, 2, 3, 4, 5, 6, 20].map(readRetryDelayMs)).toEqual([
+      1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000,
+    ]);
+  });
 });
