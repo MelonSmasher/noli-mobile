@@ -39,3 +39,12 @@ export const MOBILE_TEXT_CLASSES = {
   largeTitle: "text-2xl",
   display: "text-3xl",
 } as const satisfies Record<keyof typeof MOBILE_TYPOGRAPHY, string>;
+
+// Code and chrome (paths, branches, commands, counts) are monospace identifiers: a hyphen Android
+// adds inside one reads as part of the name, so they keep Android's default of no hyphenation.
+const IDENTIFIER_FONT = /(?:^|\s)font-(?:mono|chrome)(?:\s|$)/;
+
+/** How Android may break a word too long for its line: prose hyphenates, identifiers never do. */
+export function androidHyphenation(className: string | undefined): "none" | "normal" {
+  return className !== undefined && IDENTIFIER_FONT.test(className) ? "none" : "normal";
+}

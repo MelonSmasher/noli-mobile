@@ -7,7 +7,7 @@ import {
   type TextProps as RNTextProps,
 } from "react-native";
 
-import { MOBILE_TEXT_CLASSES } from "../../lib/typography";
+import { androidHyphenation, MOBILE_TEXT_CLASSES } from "../../lib/typography";
 
 import { cn } from "../../lib/cn";
 
@@ -27,8 +27,9 @@ const BALANCED_ROLES = new Set<AppTextProps["textRole"]>([
 export function AppText({ className, textRole, ...props }: AppTextProps) {
   return (
     <RNText
-      // Android breaks a word too long for its line at any letter unless asked to hyphenate it.
-      android_hyphenationFrequency="normal"
+      // Without hyphenation, Android breaks a word too long for its line at any letter. With it, it
+      // may also hyphenate an ordinary word where that evens out the lines.
+      android_hyphenationFrequency={androidHyphenation(className)}
       textBreakStrategy={BALANCED_ROLES.has(textRole) ? "balanced" : undefined}
       className={cn(
         "font-sans text-foreground",
