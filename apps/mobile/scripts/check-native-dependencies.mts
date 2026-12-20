@@ -159,7 +159,10 @@ export function assessManifest(xmltree: string): string[] {
     (permission) =>
       !elements.some(
         (node) =>
-          PERMISSION_ELEMENTS.has(node.element) && androidValue(node, "name") === permission,
+          PERMISSION_ELEMENTS.has(node.element) &&
+          androidValue(node, "name") === permission &&
+          // A permission capped at an old SDK isn't requested on today's phones.
+          androidValue(node, "maxSdkVersion") === undefined,
       ),
   ).map((permission) => `the manifest lacks ${permission}, which Mesh Core needs`);
   for (const node of elements) {
@@ -234,7 +237,8 @@ export function openStepTokens(
   const tokens: Array<{ kind: "string" | "word" | "mark"; text: string }> = [];
   for (let at = 0; at < text.length;) {
     const rest = text.slice(at);
-    const skip = /^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)/.exec(rest);
+    // A line comment ends at any line break, CR included, as Xcode's reader ends it.
+    const skip = /^(?:\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)/.exec(rest);
     if (skip) {
       at += skip[0].length;
       continue;
@@ -261,7 +265,7 @@ export function openStepTokens(
       at += index + 1;
       continue;
     }
-    const word = /^[\w$./:-]+/.exec(rest);
+    const word = /^[\w$./:+-]+/.exec(rest);
     if (word) {
       tokens.push({ kind: "word", text: word[0] });
       at += word[0].length;
@@ -284,7 +288,11 @@ const SWIFT_PACKAGE_KEYS = new Set(["repositoryURL", "relativePath", "productNam
 export function assessSwiftPackages(pbxproj: string): string[] {
   if (!pbxproj.startsWith("// !$*UTF8*$!")) return ["not an Xcode project file"];
   const tokens = openStepTokens(pbxproj);
-  if (tokens === null) return ["an Xcode project this gate can't read"];
+  // A control: a project's objects must be read, or the file wasn't understood.
+  const hasObjects = tokens?.some(
+    (token, index) => token.text === "objects" && tokens[index + 1]?.text === "=",
+  );
+  if (tokens === null || hasObjects !== true) return ["an Xcode project this gate can't read"];
   const problems: string[] = [];
   tokens.forEach((token, index) => {
     if (!SWIFT_PACKAGE_KEYS.has(token.text) || tokens[index + 1]?.text !== "=") return;

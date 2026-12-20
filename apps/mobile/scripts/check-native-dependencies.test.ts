@@ -95,6 +95,19 @@ describe("the merged manifest", () => {
       "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
       "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
     ]);
+    // A permission capped at an old SDK isn't requested on today's phones.
+    expect(
+      assessManifest(
+        [
+          "  E: manifest (line=2)",
+          "    E: uses-permission (line=3)",
+          `      A: ${ANDROID}:name(0x01010003)="android.permission.INTERNET"`,
+          `      A: ${ANDROID}:maxSdkVersion(0x01010271)=22`,
+          "    E: uses-permission (line=4)",
+          `      A: ${ANDROID}:name(0x01010003)="android.permission.ACCESS_NETWORK_STATE"`,
+        ].join("\n"),
+      ),
+    ).toEqual(["the manifest lacks android.permission.INTERNET, which Mesh Core needs"]);
     expect(assessManifest("  E: manifest (line=2)")).toEqual([
       "the manifest lacks android.permission.INTERNET, which Mesh Core needs",
       "the manifest lacks android.permission.ACCESS_NETWORK_STATE, which Mesh Core needs",
@@ -314,6 +327,7 @@ describe("Swift packages", () => {
   it("fails Firebase and Google's measurement packages an Xcode project names", () => {
     const project = [
       "// !$*UTF8*$!",
+      "objects = {",
       "/* Begin XCRemoteSwiftPackageReference section */",
       '    repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
       '    repositoryURL = "https://github.com/google/GoogleAppMeasurement.git";',
@@ -335,17 +349,20 @@ describe("Swift packages", () => {
     // A comment is read past; a key inside a longer name neither counts nor reads.
     expect(
       assessSwiftPackages(
-        '// !$*UTF8*$!\n\trepositoryURL = "https://github.com/firebase/firebase-ios-sdk" /* mirror */;\n\tmyproductName = Safe;',
+        '// !$*UTF8*$!\nobjects = {\n\trepositoryURL = "https://github.com/firebase/firebase-ios-sdk" /* mirror */;\n\tmyproductName = Safe;',
       ),
     ).toEqual(["Swift package https://github.com/firebase/firebase-ios-sdk"]);
     expect(
-      assessSwiftPackages('// !$*UTF8*$!\n\trepositoryURL = "https://example.com/x" "y";'),
+      assessSwiftPackages(
+        '// !$*UTF8*$!\nobjects = {\n\trepositoryURL = "https://example.com/x" "y";',
+      ),
     ).toEqual(["a repositoryURL this gate can't read"]);
     // A key inside a string is no key; an escaped key or value is read as Xcode reads it.
     expect(
       assessSwiftPackages(
         [
           "// !$*UTF8*$!",
+          "objects = {",
           '\tshellScript = "echo productName = FirebaseAnalytics;\\n";',
           '\t"repositor\\U0079URL" = "https://github.com/Fire\\U0062ase/x";',
         ].join("\n"),
@@ -354,6 +371,18 @@ describe("Swift packages", () => {
     expect(assessSwiftPackages('// !$*UTF8*$!\n\tname = "unterminated;')).toEqual([
       "an Xcode project this gate can't read",
     ]);
+    // A carriage return ends the header's comment; a project with no objects wasn't read.
+    expect(
+      assessSwiftPackages(
+        '// !$*UTF8*$!\robjects = {\rrepositoryURL = "https://github.com/firebase/x";\r};',
+      ),
+    ).toEqual(["Swift package https://github.com/firebase/x"]);
+    expect(assessSwiftPackages("// !$*UTF8*$!\n{ archiveVersion = 1; }")).toEqual([
+      "an Xcode project this gate can't read",
+    ]);
+    expect(assessSwiftPackages("// !$*UTF8*$!\nobjects = { path = UIKit+AFNetworking; };")).toEqual(
+      [],
+    );
     expect(assessSwiftPackages("PODS:\n")).toEqual(["not an Xcode project file"]);
   });
 });
