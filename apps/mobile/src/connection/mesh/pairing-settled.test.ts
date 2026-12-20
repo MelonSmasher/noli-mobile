@@ -60,7 +60,7 @@ describe("a confirmed pairing settling", () => {
 
   it("waits while the pairing is approved, and settles once it is stored", async () => {
     const stream = source();
-    const settled = untilPairingSettles("request-1", stream.status, 10_000);
+    const settled = untilPairingSettles("request-1", stream.status, undefined, 10_000);
     stream.emit("approved");
     expect(await settledYet(settled)).toBe(false);
     // A snapshot from before the confirm is no answer.
@@ -85,20 +85,20 @@ describe("a confirmed pairing settling", () => {
         };
       },
     };
-    await untilPairingSettles("request-1", status, 10_000);
+    await untilPairingSettles("request-1", status, undefined, 10_000);
     expect(subscribed).toBe(0);
   });
 
   it("settles on a failed or gone pairing, on a closed node, and at its limit", async () => {
     for (const end of ["error", "expired", null] as const) {
       const stream = source();
-      const settled = untilPairingSettles("request-1", stream.status, 10_000);
+      const settled = untilPairingSettles("request-1", stream.status, undefined, 10_000);
       stream.emit(end);
       expect(await settledYet(settled)).toBe(true);
       expect(await settled).toBeNull();
     }
     const closing = source();
-    const closed = untilPairingSettles("request-1", closing.status, 10_000);
+    const closed = untilPairingSettles("request-1", closing.status, undefined, 10_000);
     // A failure the stream retries is no reason to stop waiting; a closed node is.
     closing.fail("internal");
     expect(await settledYet(closed)).toBe(false);
@@ -106,10 +106,23 @@ describe("a confirmed pairing settling", () => {
     expect(await settledYet(closed)).toBe(true);
     vi.useFakeTimers();
     const waiting = source();
-    const limited = untilPairingSettles("request-1", waiting.status, 10_000);
+    const limited = untilPairingSettles("request-1", waiting.status, undefined, 10_000);
     waiting.emit("approved");
     vi.advanceTimersByTime(10_000);
     expect(await settledYet(limited)).toBe(true);
     expect(waiting.subscribed()).toBe(0);
+  });
+
+  it("stops waiting, as unsettled, once the wait is given up", async () => {
+    const waiting = source();
+    const giveUp = new AbortController();
+    const settled = untilPairingSettles("request-1", waiting.status, giveUp.signal);
+    waiting.emit("approved");
+    expect(await settledYet(settled)).toBe(false);
+    giveUp.abort();
+    expect(await settled).toBeNull();
+    expect(waiting.subscribed()).toBe(0);
+    // Given up before it began: it never waits.
+    expect(await untilPairingSettles("request-1", source().status, giveUp.signal)).toBeNull();
   });
 });

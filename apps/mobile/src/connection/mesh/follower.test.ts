@@ -91,6 +91,7 @@ interface Fake {
   pairedNow?: ReadonlyArray<string>;
   /** Disconnecting the node fails. */
   disconnectFails?: boolean;
+  enableFails?: boolean;
   /** Disconnecting finds the node closed (`not_started`) while this holds. */
   disconnectClosed?: () => boolean;
   /** What the node's last discovery found online. */
@@ -144,7 +145,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
   let lifecycle: ((event: Follower.MeshLifecycle) => void) | undefined;
   let machine: ((event: { instanceId: string; port: number; reason: string }) => void) | undefined;
   let pairedListener:
-    | ((machines: ReadonlyArray<{ instanceId: string; name: string }>) => void)
+    | ((machines: ReadonlyArray<{ instanceId: string; name: string }>, enabled: boolean) => void)
     | undefined;
   let closedListener: (() => void) | undefined;
   let subscribed: () => void = () => undefined;
@@ -233,6 +234,7 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     descriptor: (instanceId) => fake.descriptor(instanceId),
     enable: async () => {
       calls.push("enable");
+      if (fake.enableFails === true) throw nativeFailure("busy");
     },
     disconnect: async () => {
       calls.push("disconnect");
@@ -285,12 +287,12 @@ function makeNative(fake: Fake, sessions: Queue.Queue<string>) {
     },
     /** The status stream finds the node not running. */
     emitClosed: () => closedListener?.(),
-    emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>) => {
+    emitPaired: (machines: ReadonlyArray<{ instanceId: string; name: string }>, enabled = true) => {
       paired = new Set(machines.map((machine) => machine.instanceId));
       for (const instanceId of [...grants, ...forwarding]) {
         if (unpaired(instanceId)) revoke(instanceId);
       }
-      pairedListener?.(machines);
+      pairedListener?.(machines, enabled);
     },
   };
 }
@@ -490,8 +492,9 @@ const makeRegistry = (
           if (entry === undefined)
             return yield* new EnvironmentNotRegisteredError({ environmentId });
           if (entry !== undefined) entry.enabled = enabled;
-          // As the real one does: switching on retries a verdict the connection reached itself.
-          if (enabled) entry.refused = false;
+          // As the real one does: switching on retries a verdict the connection reached itself,
+          // unless the platform's own registration is refused (then only its next word can).
+          if (enabled && !entry.blocked) entry.refused = false;
           check(environmentId);
           yield* publish;
           yield* Queue.offer(changes, `${enabled ? "enable" : "disable"} ${environmentId}`);
@@ -3391,6 +3394,38 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect(
+    "clears the connection's verdict at the grant after switching on, beside a denial",
+    () => {
+      let denying = true;
+      return run(
+        fake({
+          descriptor: async () => {
+            if (denying) throw nativeFailure("denied");
+            return descriptor(envA, "Studio");
+          },
+        }),
+        stored(),
+        ({ follower, snapshots, changes, entries, refuse }) =>
+          Effect.gen(function* () {
+            yield* verdictFor(snapshots, envA);
+            yield* refuse(envA);
+            yield* until(changes, `refuse ${envA}`);
+            yield* follower.setEnabled(envA, false);
+            // Both verdicts stand as it is switched on: the platform's registration is refused, so
+            // the registry keeps the connection's. The grant that follows, with the same token,
+            // clears it.
+            denying = false;
+            yield* follower.setEnabled(envA, true);
+            yield* until(changes, `clear ${envA}`);
+            expect(
+              (yield* SubscriptionRef.get(entries)).get(envA)?.unsupportedReason,
+            ).toBeUndefined();
+          }),
+      );
+    },
+  );
+
   it.effect("connects a machine whose new name could not be saved", () =>
     run(
       fake({
@@ -3969,6 +4004,8 @@ describe("the Mesh route follower", () => {
           Effect.gen(function* () {
             yield* Effect.promise(() => driver.pairedReady);
             driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+            // A 404 counts once a second read, a backoff later, answers the same.
+            while (reads < 2) yield* TestClock.adjust("1 second");
             const listed = yield* pendingWhen(follower, (all) => all.has(B));
             expect(listed.get(B)).toEqual({ instanceId: B, name: "laptop", reason: "older" });
             // Settled: no timer asks again, however long it waits.
@@ -3984,6 +4021,157 @@ describe("the Mesh route follower", () => {
       );
     },
   );
+
+  it.effect("asks again before listing a machine whose descriptor answered 404 once", () => {
+    let reads = 0;
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          reads += 1;
+          // A route not mounted yet, say: the next read finds it.
+          return reads === 1 ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 2) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+          expect((yield* pendingWhen(follower, () => true)).get(B)).toBeUndefined();
+        }),
+    );
+  });
+
+  it.effect("lists a machine that refused this phone, then answered 404, as older", () => {
+    let denying = true;
+    let reads = 0;
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          reads += 1;
+          if (denying) throw nativeFailure("denied");
+          return { status: 404, body: "" };
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* pendingWhen(follower, (all) => all.get(B)?.reason === "denied");
+          denying = false;
+          let asked = reads;
+          yield* follower.retryMachine(B);
+          while (reads < asked + 2) yield* TestClock.adjust("1 second");
+          yield* pendingWhen(follower, (all) => all.get(B)?.reason === "older");
+          // Older is no verdict that stands: the next foreground asks again.
+          asked = reads;
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [{ instanceId: B, port: 50_002 }],
+          });
+          while (reads === asked) yield* TestClock.adjust("1 second");
+        }),
+    );
+  });
+
+  it.effect("takes a 404 before a denial as no part of a later 404", () => {
+    const answers: Array<"404" | "denied" | "ok"> = ["404", "denied", "404", "ok"];
+    let reads = 0;
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          if (answer === "denied") throw nativeFailure("denied");
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ follower, driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 2) yield* TestClock.adjust("1 second");
+          yield* pendingWhen(follower, (all) => all.get(B)?.reason === "denied");
+          // After Retry, one 404 is asked again, as a first one is: the machine is learned.
+          yield* follower.retryMachine(B);
+          while (reads < 4) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
+  it.effect("asks a 404 again in a new foreground, whatever the last one heard", () => {
+    const answers: Array<"404" | "ok"> = ["404", "404", "ok"];
+    let reads = 0;
+    let firstRead: () => void = () => undefined;
+    const readOnce = new Promise<void>((resolve) => (firstRead = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          firstRead();
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* Effect.promise(() => readOnce);
+          // Gone to the background before the second read: the next foreground starts afresh.
+          driver.emitLifecycle({ phase: "background", epoch: "3", listeners: [] });
+          driver.emitLifecycle({
+            phase: "foreground",
+            epoch: "4",
+            listeners: [{ instanceId: B, port: 50_002 }],
+          });
+          while (reads < 3) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
+
+  it.effect("asks a 404 again once Mesh Core dropped and paired the machine again", () => {
+    const answers: Array<"404" | "ok"> = ["404", "404", "ok"];
+    let reads = 0;
+    let firstRead: () => void = () => undefined;
+    const readOnce = new Promise<void>((resolve) => (firstRead = resolve));
+    return run(
+      fake({
+        ports: new Map([[B, 50_002]]),
+        descriptor: async () => {
+          const answer = answers[Math.min(reads, answers.length - 1)];
+          reads += 1;
+          firstRead();
+          return answer === "404" ? { status: 404, body: "" } : descriptor(envB, "Laptop");
+        },
+      }),
+      { machines: [], retired: [] },
+      ({ driver, changes }) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => driver.pairedReady);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          yield* Effect.promise(() => readOnce);
+          // Dropped and paired again: it starts clean.
+          driver.emitPaired([]);
+          driver.emitPaired([{ instanceId: B, name: "laptop" }]);
+          while (reads < 3) yield* TestClock.adjust("1 second");
+          yield* until(changes, `resume ${envB}`);
+        }),
+    );
+  });
 
   it.effect(
     "does not ask a machine on an older Noli again when another machine is forgotten",
@@ -4010,6 +4198,7 @@ describe("the Mesh route follower", () => {
               { instanceId: A, name: "studio" },
               { instanceId: B, name: "laptop" },
             ]);
+            while (readsOfB < 2) yield* TestClock.adjust("1 second");
             yield* pendingWhen(follower, (all) => all.get(B)?.reason === "older");
             const asked = readsOfB;
             // A Forget lets go of claims machines waited on; an older Noli waits on none.
@@ -4162,6 +4351,40 @@ describe("the Mesh route follower", () => {
     ),
   );
 
+  it.effect("reads that Mesh is off from the node's first status, until it is turned on", () =>
+    run(fake(), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        // Turned off before this launch: the node keeps it, and its first status says so. The
+        // machine stops as a switch-off would stop it.
+        driver.emitPaired([{ instanceId: A, name: "studio" }], false);
+        yield* until(changes, `suspend ${envA}`);
+        expect(driver.forwarding.has(A)).toBe(false);
+        const off = driver.calls.length;
+        // A later snapshot decides nothing: one from before a command can come after it. Opening
+        // the node (Settings does) leaves Mesh off too.
+        driver.emitPaired([{ instanceId: A, name: "studio" }], true);
+        yield* follower.start;
+        yield* TestClock.adjust("2 minutes");
+        expect(driver.calls.slice(off).filter((call) => call.startsWith("session"))).toEqual([]);
+        yield* follower.turnOn;
+        yield* until(changes, `resume ${envA}`);
+      }),
+    ),
+  );
+
+  it.effect("still reads that Mesh is off from the first status when turning it on failed", () =>
+    run(fake({ enableFails: true }), stored(), ({ follower, driver, changes }) =>
+      Effect.gen(function* () {
+        yield* until(changes, `resume ${envA}`);
+        yield* follower.turnOn.pipe(Effect.flip);
+        driver.emitPaired([{ instanceId: A, name: "studio" }], false);
+        yield* until(changes, `suspend ${envA}`);
+        expect(driver.forwarding.has(A)).toBe(false);
+      }),
+    ),
+  );
+
   it.effect("forgets every binding once the phone's identity is reset", () => {
     const cleaned = new Set<EnvironmentId>();
     return run(
@@ -4307,6 +4530,34 @@ describe("the Mesh route follower", () => {
         }),
     );
   });
+
+  it.effect(
+    "runs a Forget while an acknowledgement waits for a confirmed pairing to settle",
+    () => {
+      let store: () => void = () => undefined;
+      const stored_ = new Promise<string | null>((resolve) => (store = () => resolve(null)));
+      return run(
+        fake({ pairingSettled: () => stored_ }),
+        stored(),
+        ({ follower, changes, stored: current }) =>
+          Effect.gen(function* () {
+            yield* until(changes, `resume ${envA}`);
+            const confirming = yield* follower.confirmPairing("request-1").pipe(Effect.forkChild);
+            for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+            const acknowledging = yield* follower
+              .acknowledgeStateReset([{ instanceId: A, environmentId: envA }])
+              .pipe(Effect.forkChild);
+            for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+            // The acknowledgement waits on the pairing, not on the command lock: a Forget goes on.
+            expect(yield* follower.forget(envA)).toBe("forgotten");
+            expect(current().machines).toHaveLength(0);
+            yield* Fiber.join(confirming);
+            store();
+            yield* Fiber.join(acknowledging);
+          }),
+      );
+    },
+  );
 
   it.effect(
     "fails a confirm Mesh Core refused at once, and lets the acknowledgement go ahead",
