@@ -1,10 +1,8 @@
 const { withSettingsGradle } = require("expo/config-plugins");
 
-// A pluginManagement block with no repositories falls back to Gradle's plugin portal alone, which
-// then serves the settings plugins' own dependencies (kotlin-stdlib, guava, gson) as a Maven
-// proxy; its outages failed whole Android builds. Google and Maven Central hold all of them. Of the
-// plugins libraries apply by id, only Spotless (formatting) has its marker on the portal alone; its
-// plugin itself is on Maven Central, so the id is resolved to that.
+// Without repositories, pluginManagement falls back to the plugin portal alone, which then serves
+// the settings plugins' dependencies too; its outages failed whole builds. Google and Maven Central
+// hold them all. Spotless's id has its marker only on the portal, so it maps to its Central module.
 const OPENING = "pluginManagement {\n";
 const REPOSITORIES = `  repositories {
     google()
