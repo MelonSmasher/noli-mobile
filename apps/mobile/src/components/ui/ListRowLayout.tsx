@@ -33,7 +33,7 @@ export function ListRowLayout({
   return (
     <View
       className={cn(
-        "min-h-14 flex-row items-center gap-3 px-4 py-3",
+        "min-h-14 flex-row flex-wrap items-center gap-3 px-4 py-3",
         description && "min-h-18",
         disabled && "opacity-45",
       )}
@@ -51,7 +51,7 @@ export function ListRowLayout({
       ) : leading ? (
         <View className="size-6 items-center justify-center">{leading}</View>
       ) : null}
-      <View className="min-w-0 flex-1 gap-1">
+      <View className="min-w-[50%] flex-1 gap-1">
         <AppText
           textRole="body"
           className={tone === "danger" ? "text-danger-foreground" : "text-foreground"}
@@ -80,7 +80,7 @@ export function ListRowLayout({
           {detail}
         </AppText>
       ) : null}
-      {accessory}
+      {accessory ? <View className="ml-auto max-w-full shrink">{accessory}</View> : null}
     </View>
   );
 }

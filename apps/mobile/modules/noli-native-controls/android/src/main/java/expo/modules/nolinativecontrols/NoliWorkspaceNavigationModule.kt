@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -55,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -202,7 +207,7 @@ class NoliWorkspaceNavigationView(
                     selected = selectedTab == tab,
                     onClick = { onTabSelected(mapOf("tab" to tab)) },
                     icon = { Icon(tabIconPainter(tab), contentDescription = null) },
-                    label = { Text(tabTitle(tab), fontSize = (12 * textScale).sp) },
+                    label = { tabLabel(tabTitle(tab)) },
                     colors = NavigationBarItemDefaults.colors(
                       selectedIconColor = Color(selectedColor),
                       selectedTextColor = Color(selectedColor),
@@ -218,6 +223,28 @@ class NoliWorkspaceNavigationView(
         }
       },
       LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    )
+  }
+
+  /**
+   * A bar label on one line. The bar keeps its height at any system text size, so the label stops
+   * growing past [MAX_LABEL_FONT_SCALE] and a long word shrinks to fit rather than wrapping.
+   */
+  @Composable
+  private fun tabLabel(text: String) {
+    val density = LocalDensity.current
+    val largest = with(density) {
+      (12f * textScale * density.fontScale.coerceAtMost(MAX_LABEL_FONT_SCALE)).dp.toSp()
+    }
+    val smallest = with(density) { (9f * textScale).dp.toSp() }
+    BasicText(
+      text,
+      style = LocalTextStyle.current.merge(
+        TextStyle(color = LocalContentColor.current, fontSize = largest, lineHeight = largest * 1.25f)
+      ),
+      maxLines = 1,
+      softWrap = false,
+      autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = largest, stepSize = 0.5.sp),
     )
   }
 
@@ -453,6 +480,8 @@ class NoliWorkspaceNavigationView(
     val ICON_SIZE = 24.dp
     val RAIL_SHADOW = 6.dp
     const val DISABLED_ALPHA = 0.4f
+    // The 80dp bar fits its icon, indicator and one label line up to 130% system text.
+    const val MAX_LABEL_FONT_SCALE = 1.3f
 
     // Labels fade in over the second half of the widening, once there is room for them, and
     // fade out over the first half of the narrowing, before the surface clips them.
