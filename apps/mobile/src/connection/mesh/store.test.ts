@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import * as MobileSecureStorage from "../../persistence/mobile-secure-storage-service";
+import { MeshMachinesDocument } from "./machines-document";
 import { MESH_MACHINES_KEY, make, UNREADABLE_MESH_MACHINES_KEY } from "./store";
 
 const studio = { instanceId: "a", environmentId: "environment-a", label: "Studio", enabled: true };
@@ -57,7 +59,7 @@ describe("the stored Mesh machines, as kept", () => {
           bindings: [{ instanceId: "a", environmentId: "environment-a" }],
         },
       };
-      yield* (yield* store).update(() => full as never);
+      yield* (yield* store).update(() => Schema.decodeSync(MeshMachinesDocument)(full));
       const again = storeOver({ [MESH_MACHINES_KEY]: values.get(MESH_MACHINES_KEY) ?? "" });
       expect(yield* (yield* again.store).read).toEqual(full);
       expect(again.values.has(UNREADABLE_MESH_MACHINES_KEY)).toBe(false);
