@@ -5166,8 +5166,11 @@ describe("the Mesh route follower", () => {
   it.effect("drops an older reset's intent when a reset has nothing to delete", () => {
     const intent = { identity: "phone", bindings: [{ instanceId: A, environmentId: envA }] };
     return run(
-      // The older reset failed before it committed: the same identity, so nothing settles it.
-      fake({ session: () => new Promise(() => undefined), resetFails: undefined }),
+      // In the background nothing settles it, so only the reset can drop it.
+      fake({
+        session: () => new Promise(() => undefined),
+        lifecycle: async () => ({ phase: "background", epoch: "1", listeners: [] }),
+      }),
       { machines: [], retired: [], resetting: intent },
       ({ follower, stored: current }) =>
         Effect.gen(function* () {

@@ -1915,13 +1915,16 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
     );
     // Taken back by a machine meanwhile: its data is in use again, and nothing was deleted.
     if (!removed && (yield* holderOf(environmentId)) !== undefined) return "takenOver" as const;
-    // Another machine's now: nothing was deleted. Gone altogether, it was deleted meanwhile.
+    // Another machine's now, or registered again: nothing was deleted. Gone altogether, it was
+    // deleted meanwhile.
     if (!removed) {
       const latest = yield* Ref.get(document);
       const listed = [...latest.retired, ...forgettingOf(latest)].some(
         (binding) => binding.environmentId === environmentId,
       );
-      return listed ? ("changed" as const) : ("forgotten" as const);
+      return listed || (yield* registered(environmentId))
+        ? ("changed" as const)
+        : ("forgotten" as const);
     }
     return "forgotten" as const;
   });
@@ -2599,7 +2602,10 @@ export const make = Effect.fn("mobile.mesh.makeFollower")(function* (options: Me
       ),
     );
     return Effect.forkIn(passes, scope).pipe(Effect.asVoid);
-  });
+  }).pipe(
+    // Never cut between the flag and the fork: a flag left set would drop every later request.
+    Effect.uninterruptible,
+  );
 
   /** The bindings of machines Mesh Core no longer pairs, asked of the node itself. */
   const unpairedBindings = Effect.gen(function* () {
