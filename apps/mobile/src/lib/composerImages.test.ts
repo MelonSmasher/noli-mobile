@@ -182,8 +182,9 @@ describe("native pasted image cleanup", () => {
   it("stores owned pastes in an attachment file and deletes the source", async () => {
     const uri =
       "file:///private/var/mobile/Containers/Data/Application/app/tmp/noli-composer-paste/id.png";
+    // expo-paste-input's pastes, patched into the purged cache, are owned the same way.
     const gif =
-      "file:///private/var/mobile/Containers/Data/Application/app/tmp/noli-composer-paste/anim.gif";
+      "file:///private/var/mobile/Containers/Data/Application/app/Library/Caches/noli-cache/noli-composer-paste/anim.gif";
     files.set(uri, { base64: "aGVsbG8=", deleted: false });
     files.set(gif, { base64: "R0lGODlh", deleted: false });
 

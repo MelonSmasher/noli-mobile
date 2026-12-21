@@ -475,8 +475,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/src/lib/composerImages.ts`,
     "Paths.cache",
-    1,
-    "only recognises document picker copies, to delete them",
+    2,
+    "only recognises the document and image pickers' copies, to delete them",
   ],
   [
     `${APP}/src/lib/purgedCache.ts`,

@@ -402,8 +402,10 @@ patchedDependencies:
   effect@4.2.0: 15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca
   expo-audio@58.0.12: ba2ac6874680097b41e03051641696887cc84e875ca157075aa7aeb33e200cb2
   expo-dev-launcher@58.0.21: 31b4eb7bfda084e763c5608599e04ff1eec9874c35c4bfe8604bdf43333f2d12
+  expo-document-picker@58.0.5: bbedfe1c8b6031caeafeb2ddb310b9cd3aa0e6750b3dc63bce0240347389ebdd
   expo-modules-core@58.1.0: 4b88525ef8e527c9dae7175f7333efebf3d491645310933b4dd839bb78994183
   expo-network@58.0.5: 159c2d760d1cd5102e95df51c20600111e7a72096ef0daea8215d50cae48bd98
+  expo-paste-input@0.2.2: f297fc38af09f0a0c40cd520f49dd373772436fad03b823e77b66f0a8d48205b
   expo-sharing@58.0.23: e886a75e866008d250bcbab91b8e7ea430a47fd53fbcb9acfec9d6fb47bc4728
   expo-speech@58.0.4: 4659c0c0b671c626f4b5e21c68ecb5bb7342193dd27a4cf728d2de2f9394b856
   expo-video@58.0.14: d0bd281ebef17c69ab0bb15248c0ade62ef524b9b87ad1cc29bc62085a6bd6a5
@@ -571,7 +573,7 @@ importers:
         version: 58.0.5(expo@58.0.26)
       expo-document-picker:
         specifier: ~58.0.5
-        version: 58.0.5(expo@58.0.26)
+        version: 58.0.5(patch_hash=bbedfe1c8b6031caeafeb2ddb310b9cd3aa0e6750b3dc63bce0240347389ebdd)(expo@58.0.26)
       expo-file-system:
         specifier: ~58.0.14
         version: 58.0.14(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))
@@ -604,7 +606,7 @@ importers:
         version: 58.0.5(patch_hash=159c2d760d1cd5102e95df51c20600111e7a72096ef0daea8215d50cae48bd98)(expo@58.0.26)(react@19.3.0)
       expo-paste-input:
         specifier: ^0.2.2
-        version: 0.2.2(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+        version: 0.2.2(patch_hash=f297fc38af09f0a0c40cd520f49dd373772436fad03b823e77b66f0a8d48205b)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-quick-actions:
         specifier: ^6.0.2
         version: 6.0.2(expo@58.0.26)(supports-color@8.1.1)
@@ -9794,7 +9796,7 @@ snapshots:
       expo: 58.0.26(a032941f444b95d1cac6a9bff9496742)
       ua-parser-js: 0.7.41
 
-  expo-document-picker@58.0.5(expo@58.0.26):
+  expo-document-picker@58.0.5(patch_hash=bbedfe1c8b6031caeafeb2ddb310b9cd3aa0e6750b3dc63bce0240347389ebdd)(expo@58.0.26):
     dependencies:
       expo: 58.0.26(a032941f444b95d1cac6a9bff9496742)
 
@@ -9907,7 +9909,7 @@ snapshots:
       expo: 58.0.26(a032941f444b95d1cac6a9bff9496742)
       react: 19.3.0
 
-  expo-paste-input@0.2.2(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+  expo-paste-input@0.2.2(patch_hash=f297fc38af09f0a0c40cd520f49dd373772436fad03b823e77b66f0a8d48205b)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
       expo: 58.0.26(a032941f444b95d1cac6a9bff9496742)
       react: 19.3.0

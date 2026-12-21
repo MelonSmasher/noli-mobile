@@ -21,6 +21,7 @@ import { estimateBase64ByteSize } from "./base64";
 import {
   isComposerAttachmentFileRetained,
   isDocumentPickerCacheFile,
+  isImagePickerCacheFile,
 } from "./composerAttachmentFiles";
 import { composerAttachmentStore } from "./composerAttachmentStore";
 import { holdWhileInUse } from "./purgedCacheFiles";
@@ -553,6 +554,13 @@ export async function pickComposerMedia(input: {
   } finally {
     if (source !== "library") {
       for (const asset of result.assets) await removeTemporaryPhoto(asset.uri);
+    } else {
+      // The picker copied each library pick into its cache folder; each was copied on above.
+      const { Paths } = await import("expo-file-system");
+      for (const asset of result.assets) {
+        if (isImagePickerCacheFile(asset.uri, Paths.cache.uri))
+          await removeTemporaryPhoto(asset.uri);
+      }
     }
   }
 }
