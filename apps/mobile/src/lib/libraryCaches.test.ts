@@ -16,7 +16,13 @@ describe("the libraries' folders in the system cache directory", () => {
       }),
       (message) => warned.push(message),
     );
-    expect(deleted).toEqual(["ImagePicker", "ExpoAudio", "AudioStream"]);
+    expect(deleted).toEqual([
+      "ImagePicker",
+      "Camera",
+      "ImageManipulator",
+      "ExpoAudio",
+      "AudioStream",
+    ]);
     expect(warned).toEqual(["[storage] could not purge the Audio cache folder"]);
   });
 

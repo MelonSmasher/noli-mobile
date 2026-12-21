@@ -9,9 +9,11 @@ export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
 }> = [
   { name: "ImagePicker", writer: "expo-image-picker's camera and library copies" },
   { name: "DocumentPicker", writer: "expo-document-picker's copies" },
+  { name: "Camera", writer: "expo-camera's photos (the composer's camera)" },
+  { name: "ImageManipulator", writer: "expo-image-manipulator's output (captures, fitted images)" },
   { name: "Audio", writer: "expo-audio's recordings on Android" },
   { name: "ExpoAudio", writer: "expo-audio's recordings on iOS" },
-  { name: "AudioStream", writer: "expo-audio's streamed recordings on iOS" },
+  { name: "AudioStream", writer: "expo-audio's streamed recordings" },
 ];
 
 /** Deletes each listed folder under the cache directory; one that fails doesn't stop the rest. */
