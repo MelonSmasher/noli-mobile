@@ -205,6 +205,32 @@ describe("native pasted image cleanup", () => {
     expect(files.get(uri)?.deleted).toBe(true);
     expect(files.get(gif)?.deleted).toBe(true);
   });
+
+  it("keeps a later paste through a purge until it is read", async () => {
+    const { isKeptThroughPurge } = await import("./purgedCacheFiles");
+    const { normalizePurgeUri } = await import("./purgeDirectory");
+    const first =
+      "file:///private/var/mobile/Containers/Data/Application/app/Library/Caches/noli-cache/noli-composer-paste/one.png";
+    const second =
+      "file:///private/var/mobile/Containers/Data/Application/app/Library/Caches/noli-cache/noli-composer-paste/two.png";
+    const keptWhileFirstRead: boolean[] = [];
+    const entry = { deleted: false };
+    Object.defineProperty(entry, "base64", {
+      enumerable: true,
+      get: () => {
+        keptWhileFirstRead.push(isKeptThroughPurge(normalizePurgeUri(second)));
+        return "aGVsbG8=";
+      },
+    });
+    files.set(first, entry as { base64: string; deleted: boolean });
+    files.set(second, { base64: "aGVsbG8=", deleted: false });
+
+    await convertPastedImagesToAttachments({ uris: [first, second], existingCount: 0 });
+
+    expect(keptWhileFirstRead.length).toBeGreaterThan(0);
+    expect(keptWhileFirstRead.every(Boolean)).toBe(true);
+    expect(isKeptThroughPurge(normalizePurgeUri(second))).toBe(false);
+  });
 });
 
 describe("composerStripAttachments", () => {

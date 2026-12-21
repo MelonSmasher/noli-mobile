@@ -723,6 +723,26 @@ export async function convertPastedImagesToAttachments(input: {
   readonly attachments: ReadonlyArray<DraftComposerImageAttachment>;
   readonly error: string | null;
 }> {
+  // The purged cache holds the pastes; one going to the background mid-conversion must not
+  // delete a paste before it is read.
+  const releases = input.uris.map((uri) =>
+    isOwnedPastedImageUri(uri) ? holdWhileInUse(uri) : undefined,
+  );
+  try {
+    return await convertHeldPastedImages(input);
+  } finally {
+    for (const release of releases) release?.();
+  }
+}
+
+async function convertHeldPastedImages(input: {
+  readonly uris: ReadonlyArray<string>;
+  readonly existingCount?: number;
+  readonly previewNames?: ReadonlyArray<string>;
+}): Promise<{
+  readonly attachments: ReadonlyArray<DraftComposerImageAttachment>;
+  readonly error: string | null;
+}> {
   const { File } = await import("expo-file-system");
   const remainingSlots =
     input.existingCount === undefined

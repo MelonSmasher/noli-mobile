@@ -1,8 +1,8 @@
 diff --git a/ios/DocumentPickerModule.swift b/ios/DocumentPickerModule.swift
-index cdca147be7cb2d2a416b0e3adb2229c94527b2e1..09763618f77b4d50ea6ac4ff1409412c686d0cbc 100644
+index cdca147be7cb2d2a416b0e3adb2229c94527b2e1..5e598cc7b866ba418430742bb2f8d202e99190a0 100644
 --- a/ios/DocumentPickerModule.swift
 +++ b/ios/DocumentPickerModule.swift
-@@ -130,6 +130,16 @@ public class DocumentPickerModule: Module, PickingResultHandler {
+@@ -130,6 +130,17 @@ public class DocumentPickerModule: Module, PickingResultHandler {
      // Convert to milliseconds and ensure integer value to match the Web API spec.
      let lastModifiedMs = Int64((lastModified ?? Date().timeIntervalSince1970) * 1000)
  
@@ -10,9 +10,10 @@ index cdca147be7cb2d2a416b0e3adb2229c94527b2e1..09763618f77b4d50ea6ac4ff1409412c
 +      // Noli: `asCopy` first put the pick in tmp/<bundle id>-Inbox; the copy above replaces it.
 +      let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
 +      let picked = documentUrl.resolvingSymlinksInPath()
++      // The resolved path is for the check only; the pick's own URL is what gets removed.
 +      if picked.path.hasPrefix(temporary + "/"),
 +         picked.deletingLastPathComponent().lastPathComponent.hasSuffix("-Inbox") {
-+        try? FileManager.default.removeItem(at: picked)
++        try? FileManager.default.removeItem(at: documentUrl)
 +      }
 +    }
 +

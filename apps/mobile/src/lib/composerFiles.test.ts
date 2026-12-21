@@ -322,6 +322,23 @@ describe("composer file attachments", () => {
       expect(mocks.delete).not.toHaveBeenCalled();
     });
 
+    it("deletes the picker's own copies once each is stored", async () => {
+      const copied = {
+        ...video,
+        uri: "file:///caches/ImagePicker/0f8fad5b-d9cb-469f-a165-70867728950e.mov",
+      };
+      mocks.pickMedia.mockResolvedValue({ canceled: false, assets: [image, copied] });
+      mocks.size.mockImplementation((uri: string) => (uri.endsWith(".mov") ? video.fileSize : 3));
+
+      await pickComposerMedia({ existingCount: 0, maxVideoBytes: 50 * 1024 * 1024 });
+
+      expect(mocks.copy).toHaveBeenCalledWith(
+        copied.uri,
+        "file:///documents/noli-composer-attachments/attachment-id-clip.mov",
+      );
+      expect(mocks.delete.mock.calls).toEqual([[copied.uri]]);
+    });
+
     it.each([
       {
         reason: "actual size exceeds the server limit",
