@@ -28,6 +28,11 @@ export interface IncomingShareInboxDependencies {
   readonly cleanupReplayedPayloads?: (payloads: ReadonlyArray<SharePayload>) => Promise<void>;
   readonly idForPayloads: (payloads: ReadonlyArray<SharePayload>) => Promise<string>;
   readonly now: () => string;
+  /**
+   * Deletes what an earlier process's unacknowledged handoff left (Android's copies in
+   * cache/expo-sharing). Called once, at the first native read that finds nothing pending.
+   */
+  readonly clearStaleNativeFiles?: () => void;
   readonly onClearError?: (error: unknown) => void;
   readonly onCleanupError?: (error: unknown) => void;
 }
@@ -52,6 +57,7 @@ export class IncomingShareInbox {
   private readonly operations = new SerializedAsyncQueue();
   // Every write to the stored drafts runs in this queue, so after an operation memory holds them.
   private drafts: ReadonlyArray<IncomingShareDraft> | null = null;
+  private staleNativeFilesCleared = false;
 
   constructor(private readonly dependencies: IncomingShareInboxDependencies) {}
 
@@ -89,6 +95,14 @@ export class IncomingShareInbox {
   refresh(options: { readonly ingestNative: boolean }): Promise<ReadonlyArray<IncomingShareDraft>> {
     return this.runExclusive(async () => {
       const payloads = options.ingestNative ? this.dependencies.getPayloads() : [];
+      if (options.ingestNative && payloads.length === 0 && !this.staleNativeFilesCleared) {
+        this.staleNativeFilesCleared = true;
+        try {
+          this.dependencies.clearStaleNativeFiles?.();
+        } catch (error) {
+          this.dependencies.onClearError?.(error);
+        }
+      }
       // A resume without a native handoff has nothing new to read.
       if (options.ingestNative && payloads.length === 0 && this.drafts !== null) {
         return this.drafts;

@@ -443,6 +443,8 @@ const incomingShareInbox = new IncomingShareInbox({
   removeDraft: removeIncomingShareDraft,
   getPayloads: Platform.OS === "ios" ? getQueuedShare : getIncomingSharePayloads,
   clearPayloads: Platform.OS === "ios" ? clearQueuedShare : clearSharedPayloads,
+  // A kill before acknowledgement leaves Android's copies until the next share (issue #81).
+  clearStaleNativeFiles: Platform.OS === "android" ? clearSharedPayloads : undefined,
   buildDraft: async ({ payloads, id, createdAt }) => {
     const cleanupUris = new Set<string>();
     const persistedUris = new Set<string>();

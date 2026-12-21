@@ -1,9 +1,10 @@
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { appAtomRegistry } from "../state/atom-registry";
 import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
-import { purgeLibraryCaches } from "./libraryCaches";
+import { LAUNCHED_AT } from "./launchTime";
+import { ANDROID_PASTE_FILE, purgeEarlierEntries, purgeLibraryCaches } from "./libraryCaches";
 import { forgetSentImagesUnder } from "./sentImageHandoff";
 import { purgeGenerationAtom } from "./purgeGeneration";
 import { makePurgeSchedule } from "./purgeSchedule";
@@ -17,10 +18,30 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
   try {
     const { Directory, File, Paths } = await import("expo-file-system");
     if (when === "launch") {
-      purgeLibraryCaches(
-        (name) => new Directory(Paths.cache, name),
-        (message, cause) => console.warn(message, cause),
-      );
+      const warn = (message: string, cause: unknown) => console.warn(message, cause);
+      const cache = Paths.cache;
+      purgeLibraryCaches((name) => new Directory(cache, name), warn);
+      // Pasted images (and, on iOS, the document picker's Inbox copies) outside those folders.
+      const earlier = (directory: InstanceType<typeof Directory>) =>
+        directory.exists
+          ? directory.list().map((entry) => ({
+              name: entry.name,
+              modified: entry.info().modificationTime,
+              delete: () => entry.delete(),
+            }))
+          : [];
+      if (Platform.OS === "ios") {
+        // Library/Caches → the container → tmp. Nothing of the app keeps a file there across a launch.
+        const tmp = new Directory(cache.parentDirectory.parentDirectory, "tmp");
+        purgeEarlierEntries(earlier(tmp), () => true, LAUNCHED_AT, warn);
+      } else {
+        purgeEarlierEntries(
+          earlier(cache),
+          (name) => ANDROID_PASTE_FILE.test(name),
+          LAUNCHED_AT,
+          warn,
+        );
+      }
     }
     // Asked of the file system: a listing can return a folder as a File, by its URL's form.
     const wrap = (uri: string): PurgeEntry => {

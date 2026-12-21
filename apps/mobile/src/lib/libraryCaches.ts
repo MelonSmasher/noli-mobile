@@ -14,6 +14,8 @@ export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
   { name: "Audio", writer: "expo-audio's recordings on Android" },
   { name: "ExpoAudio", writer: "expo-audio's recordings on iOS" },
   { name: "AudioStream", writer: "expo-audio's streamed recordings" },
+  // Until the fork keeps images in memory: the Android OkHttp disk cache of inline images.
+  { name: "enrm_image_cache", writer: "react-native-enriched-markdown's image cache on Android" },
 ];
 
 /** Deletes each listed folder under the cache directory; one that fails doesn't stop the rest. */
@@ -27,6 +29,40 @@ export function purgeLibraryCaches(
       if (directory.exists) directory.delete();
     } catch (cause) {
       warn(`[storage] could not purge the ${name} cache folder`, cause);
+    }
+  }
+}
+
+/** An entry of a directory, as a launch purge sees it. */
+export interface PurgeCandidate {
+  readonly name: string;
+  /** Milliseconds since the epoch, if known. */
+  readonly modified: number | undefined;
+  delete(): void;
+}
+
+/** expo-paste-input's Android files in the cache root: `<millis>_<n>.png|jpg`, `<millis>_<nanos>.gif`. */
+export const ANDROID_PASTE_FILE = /^\d+_\d+\.(?:png|jpg|gif)$/;
+
+/**
+ * Deletes the entries `matches` picks that an earlier process wrote: older than `launchedAt`. One
+ * with no known time is left. Used for iOS's tmp (the document picker's Inbox copies, pasted images:
+ * everything there) and for pasted images in Android's cache root.
+ */
+export function purgeEarlierEntries(
+  entries: ReadonlyArray<PurgeCandidate>,
+  matches: (name: string) => boolean,
+  launchedAt: number,
+  warn: (message: string, cause: unknown) => void,
+): void {
+  for (const entry of entries) {
+    if (!matches(entry.name) || entry.modified === undefined || entry.modified >= launchedAt) {
+      continue;
+    }
+    try {
+      entry.delete();
+    } catch (cause) {
+      warn(`[storage] could not purge ${entry.name}`, cause);
     }
   }
 }

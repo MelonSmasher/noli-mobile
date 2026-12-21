@@ -56,6 +56,23 @@ function createHarness(overrides: Partial<IncomingShareInboxDependencies> = {}) 
 }
 
 describe("IncomingShareInbox", () => {
+  it("clears what an earlier process left once, at the first read with nothing pending", async () => {
+    const clearStaleNativeFiles = vi.fn();
+    const { inbox } = createHarness({ getPayloads: () => [], clearStaleNativeFiles });
+    await inbox.refresh({ ingestNative: false });
+    expect(clearStaleNativeFiles).not.toHaveBeenCalled();
+    await inbox.refresh({ ingestNative: true });
+    await inbox.refresh({ ingestNative: true });
+    expect(clearStaleNativeFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a pending handoff's files alone at start", async () => {
+    const clearStaleNativeFiles = vi.fn();
+    const { inbox } = createHarness({ clearStaleNativeFiles });
+    await inbox.refresh({ ingestNative: true });
+    expect(clearStaleNativeFiles).not.toHaveBeenCalled();
+  });
+
   it("coalesces a replay of an already-persisted native handoff", async () => {
     const buildDraft = vi.fn(async ({ id, createdAt }) => ({
       draft: draft(id, createdAt),
