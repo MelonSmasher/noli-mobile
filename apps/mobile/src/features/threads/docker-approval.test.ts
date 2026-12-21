@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { m } from "../../i18n/messages";
-import { approvalLabel, dockerApprovalAnswers } from "./docker-approval";
+import type { DockerApprovalDetail } from "@noli/contracts";
+
+import {
+  approvalLabel,
+  dockerApprovalAnswers,
+  dockerApprovalQuestion,
+  dockerFactLabel,
+  dockerWhyAsked,
+} from "./docker-approval";
 
 const all = { decline: true, allowOnce: true, allowProject: true, allowThread: true };
 const every = ["allowOnce", "allowProject", "allowThread", "decline"] as const;
@@ -38,6 +46,108 @@ describe("dockerApprovalAnswers", () => {
   it("names Docker in the project-wide answer when Codex asks", () => {
     const [project] = dockerApprovalAnswers({ answers: ["allowProject"], source: "codex" }, all);
     expect(m(project!.label)).toBe("Always for Docker in this project");
+  });
+});
+
+const proxy = (detail: Partial<DockerApprovalDetail>): DockerApprovalDetail => ({
+  operation: "create container web",
+  resource: "web",
+  breaks: [],
+  source: "proxy",
+  answers: every,
+  ...detail,
+});
+
+const symlinkedFolder = {
+  rule: "bindMounts",
+  value: "/work/data",
+  resolved: "/srv/shared/data",
+} as const;
+
+describe("dockerApprovalQuestion", () => {
+  it("asks to mount one folder, with where it resolves: the folder Always allows", () => {
+    const question = dockerApprovalQuestion(proxy({ asks: [symlinkedFolder] }));
+    expect(question).toEqual({ kind: "policy", asks: [symlinkedFolder], mount: symlinkedFolder });
+  });
+
+  it("asks to allow the request when it asks for more than one folder", () => {
+    const capabilities = { rule: "capabilities", value: "SYS_ADMIN" } as const;
+    const question = dockerApprovalQuestion(proxy({ asks: [symlinkedFolder, capabilities] }));
+    expect(question).toEqual({
+      kind: "policy",
+      asks: [symlinkedFolder, capabilities],
+      mount: null,
+    });
+  });
+
+  it("lists the stacks an access answer shares, and says nothing else is only when none is", () => {
+    const stack = { rule: "stack", value: "shop", members: ["shop-db", "shop-web"] } as const;
+    expect(dockerApprovalQuestion(proxy({ rule: "access", asks: [stack] }))).toEqual({
+      kind: "access",
+      stacks: [stack],
+      sharesNothingElse: false,
+    });
+    expect(dockerApprovalQuestion(proxy({ rule: "access", asks: [] }))).toEqual({
+      kind: "access",
+      stacks: [],
+      sharesNothingElse: true,
+    });
+  });
+
+  it("keeps the server's sentence for a server that says nothing of what was asked", () => {
+    expect(dockerApprovalQuestion(proxy({}))).toEqual({ kind: "sentence" });
+    // An access question without asks cannot say which stacks it shares, so it says nothing else.
+    expect(dockerApprovalQuestion(proxy({ rule: "access" }))).toEqual({ kind: "sentence" });
+    expect(dockerApprovalQuestion(proxy({ asks: [] }))).toEqual({ kind: "sentence" });
+    expect(dockerApprovalQuestion(proxy({ source: "codex", asks: [symlinkedFolder] }))).toEqual({
+      kind: "codex",
+    });
+  });
+
+  it("names each fact and why it was asked as the desktop does", () => {
+    expect(m(dockerFactLabel("bindMounts"))).toBe("folder");
+    expect(m(dockerFactLabel("publishedPorts"))).toBe("ports on");
+    expect(m(dockerWhyAsked("bindMounts", "catalog"))).toBe(
+      "It is outside catalog and its worktrees, and folders outside the project are set to Ask.",
+    );
+    expect(m(dockerWhyAsked("bindMounts", null))).toBe(
+      "It is outside the project and its worktrees, and folders outside the project are set to Ask.",
+    );
+    expect(m(dockerWhyAsked("gpus", "catalog"))).toBe("GPUs are set to Ask.");
+  });
+});
+
+describe("dockerApprovalAnswers' lasting answer", () => {
+  const lasting = (detail: DockerApprovalDetail, project: string | null) =>
+    m(
+      dockerApprovalAnswers(detail, all, project).find(({ choice }) => choice === "allowProject")!
+        .label,
+    );
+
+  it("names what Always allows, and in which project", () => {
+    expect(lasting(proxy({ asks: [symlinkedFolder] }), "catalog")).toBe(
+      "Always allow this folder in catalog",
+    );
+    expect(lasting(proxy({ asks: [symlinkedFolder, symlinkedFolder] }), "catalog")).toBe(
+      "Always allow these folders in catalog",
+    );
+    expect(
+      lasting(
+        proxy({ asks: [symlinkedFolder, { rule: "privileged", value: "privileged" }] }),
+        "catalog",
+      ),
+    ).toBe("Always allow these in catalog");
+    expect(lasting(proxy({ asks: [{ rule: "gpus", value: "all" }] }), "catalog")).toBe(
+      "Always allow GPUs in catalog",
+    );
+  });
+
+  it("falls back to the plain answer when it cannot name the project or what was asked", () => {
+    expect(lasting(proxy({ asks: [symlinkedFolder] }), null)).toBe("Always for this project");
+    expect(lasting(proxy({}), "catalog")).toBe("Always for this project");
+    expect(lasting(proxy({ source: "codex", asks: [symlinkedFolder] }), "catalog")).toBe(
+      "Always for Docker in this project",
+    );
   });
 });
 

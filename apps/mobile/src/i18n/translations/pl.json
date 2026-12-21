@@ -6468,8 +6468,14 @@
   "cca73d77b4caa2c8": ["Nie udało się wczytać lokalnego katalogu połączeń: ", ["cause"]],
   "170a1b2663000416": ["Nie udało się zapisać lokalnego katalogu połączeń: ", ["cause"]],
   "aa068f21963581f9": ["Nie udało się usunąć lokalnego katalogu połączeń: ", ["cause"]],
+  "d94cfdba233c0d29": "Nie udało się uruchomić Noli",
+  "510df06912ff4c48": "Podczas ładowania Noli coś poszło nie tak. Zamknij Noli i otwórz je ponownie.",
+  "744985ab3a0d1e4e": "Anuluj",
+  "b35f3e01cce70c76": "Resetuj",
   "a62be71183d9bef2": "Noli nie może otworzyć swoich danych",
   "18f2d5782f83692d": "Noli nie zdołał dokończyć przygotowania pamięci, więc nie otworzy jeszcze zapisanych danych. Zamknij Noli i otwórz go ponownie.",
+  "1aac222c9e6eb9a5": "Resetowanie…",
+  "cb50f0766902ed16": "Zresetuj dane lokalne",
   "8d312dd412580772": "Połącz się ponownie z tym środowiskiem i spróbuj ponownie.",
   "083d5ea0ddfdc86c": "Nie udało się odczytać tego pliku.",
   "5cc512fd5cc02f57": "Lokalny plik jest niedostępny.",
@@ -6547,6 +6553,11 @@
   ],
   "9f6a98531511798e": "Noli nie może chronić swoich danych",
   "4dc5b08e23e88552": "iOS nie pozwolił Noli wyłączyć swoich danych z kopii zapasowych, więc Noli nie otworzy jeszcze zapisanych danych. Przełącz się na inną aplikację i wróć, aby spróbować ponownie.",
+  "2e919d8ef7102247": "Noli nie udało się zresetować danych. Zamknij Noli i otwórz je ponownie.",
+  "eff6c2e2d7f6bf9d": "Noli zresetowało dane. Aby kontynuować, zamknij Noli i otwórz je ponownie.",
+  "c2707858c3314f8d": "Noli zresetowało dane i otwiera je ponownie.",
+  "295a8c260c2a518d": "Zresetować dane lokalne?",
+  "8a884fa114917cb6": "To usunie z tego urządzenia zapisane w pamięci podręcznej czaty, niewysłane szkice i wiadomości oraz ustawienia. Sparowane maszyny i tożsamość Mesh tego urządzenia zostaną zachowane, a na Twoich maszynach nic się nie zmieni.",
   "5c096da59920f00f": "Punkt listy",
   "f92b4a0c6d770bb0": "Zagnieżdżony punkt listy",
   "28ea3e1a9f9cf7ad": ["Element listy ", ["n"]],
@@ -7262,7 +7273,6 @@
   "bb48cde32e9806cb": "Zamknij inspektor",
   "5f8a3e7eb86b1879": "Zamknij wyszukiwanie",
   "dacf5e91681c0bf1": "Wstecz",
-  "744985ab3a0d1e4e": "Anuluj",
   "e65bbe9fcd576a10": "OK",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "Nie udało się otworzyć dokumentu",
@@ -8549,7 +8559,6 @@
   "32578456ec9577e5": ["Zaktualizuj Noli na ", ["machine"]],
   "6cfe39a69d1b4000": "Zresetować tożsamość tego urządzenia?",
   "2ed671310713fa2b": "To urządzenie dostanie nową tożsamość Noli Mesh. Jego klucze, wszystkie parowania, logowanie do Tailscale i zapisane tutaj w pamięci podręcznej wątki każdego komputera zostaną usunięte. Wątki na Twoich komputerach nie zostaną tknięte. Każdy komputer zachowuje dotychczasowe uprawnienia tego urządzenia, dopóki ich tam nie cofniesz.",
-  "b35f3e01cce70c76": "Resetuj",
   "c88c08f497716f29": "Zacząć od nowa z nową tożsamością?",
   "454e3cb83515fe0e": "Najpierw sparuj swoje komputery ponownie: każdy sparowany ponownie zachowa tutaj swoje wątki, szkice i skrzynkę nadawczą. Ten, który wróci z nową tożsamością, zachowa je dopiero, gdy użyjesz dla niego danych starszego rekordu. Pozostałe zostaną zapomniane razem z tym, co to urządzenie o nich przechowuje.",
   "3cdc82d6554f7846": "Kontynuuj",
@@ -11741,6 +11750,11 @@
   "66f7a4348b77956c": "Wartość czasu trwania",
   "409315b93a11c682": "Jednostka czasu trwania",
   "5b5b588ee3da3387": "Anuluj niestandardowe uśpienie",
+  "b2a484a4d811fc07": "żądanie",
+  "0b1920479ae39419": "stack",
+  "1d07fb0eceac1fb5": "reguły",
+  "071602ac065beb3b": "po zgodzie",
+  "e687aa4e4489f266": "dlaczego pytanie",
   "4ab63dac213f3c11": [
     "Piaskownica Codex blokuje Dockera. Uruchomić ",
     {
@@ -11760,6 +11774,50 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "Dać temu wątkowi dostęp do twojego zasobu:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "7860a9a1e5288423": "Ten wątek może na tym działać, dopóki nie cofniesz dostępu w panelu Docker wątku.",
+  "a58d558bd3c667b5": "Nic innego twojego nie jest udostępniane.",
+  "8074a801afa86861": [
+    "Zamontować",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "w",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "?"
+  ],
+  "fd408132a3d289e7": [
+    "Zezwolić na",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "9256984fd5c18bff": [
+    "wskazuje na ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", folder, na który zezwala „Zawsze zezwalaj”"
   ],
   "a2bf0a2fd737c8ab": "Odpowiadanie na żądania Dockera wymaga dostępu do terminala na tym komputerze.",
   "0ced932c4cb4e668": ["Wybierz środowisko, ", ["label"], ", Offline"],
@@ -12752,6 +12810,43 @@
   "4222a1f88e11aacb": "Zawsze w tym projekcie",
   "53ba69bbc26f9ad6": "Zezwól dla tego wątku",
   "173c8f4c7ea2e6c9": "Zawsze dla Dockera w tym projekcie",
+  "9ca53d32661440ca": "folder",
+  "3199e016d67ce584": "uprzywilejowany",
+  "ad4c6feb7d06ba9e": "capabilities",
+  "40a3aa94b3a38f5a": "bezpieczeństwo",
+  "da62924120f90918": "urządzenia",
+  "e6372acf966c53e8": "GPU",
+  "762a234acea58b57": "sysctl",
+  "e911ac54eba0dbf4": "przestrzenie nazw",
+  "c9dc3e9de0aa9ea3": "sterownik woluminu",
+  "0c86869c58ae189c": "porty na",
+  "51a35f758baae988": "Jest poza projektem i jego worktree, a foldery poza projektem mają ustawione Pytaj.",
+  "872112fe0863ccf3": [
+    "Jest poza ",
+    ["project"],
+    " i jego worktree, a foldery poza projektem mają ustawione Pytaj."
+  ],
+  "d7535c9b96622368": "Kontenery uprzywilejowane mają ustawione Pytaj.",
+  "60f74871386e8efa": "Dodane capabilities mają ustawione Pytaj.",
+  "6f396c6c685f8ce7": "Nieograniczone opcje bezpieczeństwa mają ustawione Pytaj.",
+  "bb1485e10977adb0": "Urządzenia hosta mają ustawione Pytaj.",
+  "096548024affd8d1": "GPU mają ustawione Pytaj.",
+  "8bbce7a27c66c419": "Parametry jądra mają ustawione Pytaj.",
+  "d0daf816aca12a26": "Przestrzenie nazw hosta mają ustawione Pytaj.",
+  "ff51e63a32b1ac39": "Sterowniki i opcje woluminów mają ustawione Pytaj.",
+  "48ad74b687587171": "Porty otwarte na sieć mają ustawione Pytaj.",
+  "5b57e51e5156efe3": ["Zawsze zezwalaj na to w ", ["project"]],
+  "f38f522574796033": ["Zawsze zezwalaj na ten folder w ", ["project"]],
+  "bce00482265234be": ["Zawsze zezwalaj na te foldery w ", ["project"]],
+  "b87c39503aca42e8": ["Zawsze zezwalaj na kontenery uprzywilejowane w ", ["project"]],
+  "a290a0251f145bdc": ["Zawsze zezwalaj na dodane capabilities w ", ["project"]],
+  "9eba9a310cfa1675": ["Zawsze zezwalaj na nieograniczone opcje bezpieczeństwa w ", ["project"]],
+  "5d0c5ff783f8fa1a": ["Zawsze zezwalaj na urządzenia hosta w ", ["project"]],
+  "16f6a2794423c921": ["Zawsze zezwalaj na GPU w ", ["project"]],
+  "baeef5d15f7bda29": ["Zawsze zezwalaj na parametry jądra w ", ["project"]],
+  "477e716cda61808e": ["Zawsze zezwalaj na przestrzenie nazw hosta w ", ["project"]],
+  "65a9cd585e12cc93": ["Zawsze zezwalaj na sterowniki woluminów w ", ["project"]],
+  "af1df85aef9f292a": ["Zawsze zezwalaj na otwarte porty w ", ["project"]],
   "e7afa80cd7612584": "Zatwierdzenie Dockera",
   "c9abb1f1d73b02f5": "Zatwierdzenie polecenia",
   "477d148a74f0ac47": "Zatwierdzenie zmiany pliku",
@@ -14268,14 +14363,5 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "d94cfdba233c0d29": "Nie udało się uruchomić Noli",
-  "510df06912ff4c48": "Podczas ładowania Noli coś poszło nie tak. Zamknij Noli i otwórz je ponownie.",
-  "295a8c260c2a518d": "Zresetować dane lokalne?",
-  "8a884fa114917cb6": "To usunie z tego urządzenia zapisane w pamięci podręcznej czaty, niewysłane szkice i wiadomości oraz ustawienia. Sparowane maszyny i tożsamość Mesh tego urządzenia zostaną zachowane, a na Twoich maszynach nic się nie zmieni.",
-  "2e919d8ef7102247": "Noli nie udało się zresetować danych. Zamknij Noli i otwórz je ponownie.",
-  "eff6c2e2d7f6bf9d": "Noli zresetowało dane. Aby kontynuować, zamknij Noli i otwórz je ponownie.",
-  "c2707858c3314f8d": "Noli zresetowało dane i otwiera je ponownie.",
-  "1aac222c9e6eb9a5": "Resetowanie…",
-  "cb50f0766902ed16": "Zresetuj dane lokalne"
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

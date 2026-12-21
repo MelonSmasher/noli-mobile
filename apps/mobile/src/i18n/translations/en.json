@@ -5716,8 +5716,14 @@
   "cca73d77b4caa2c8": ["Could not load the local connection catalog: ", ["cause"]],
   "170a1b2663000416": ["Could not save the local connection catalog: ", ["cause"]],
   "aa068f21963581f9": ["Could not delete the local connection catalog: ", ["cause"]],
+  "d94cfdba233c0d29": "Noli couldn’t start",
+  "510df06912ff4c48": "Something went wrong while Noli was loading. Close Noli and open it again.",
+  "744985ab3a0d1e4e": "Cancel",
+  "b35f3e01cce70c76": "Reset",
   "a62be71183d9bef2": "Noli can’t open its data",
   "18f2d5782f83692d": "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
+  "1aac222c9e6eb9a5": "Resetting…",
+  "cb50f0766902ed16": "Reset local data",
   "8d312dd412580772": "Reconnect to this environment and try again.",
   "083d5ea0ddfdc86c": "Could not read this file.",
   "5cc512fd5cc02f57": "The local file is unavailable.",
@@ -5783,6 +5789,11 @@
   ],
   "9f6a98531511798e": "Noli can’t protect its data",
   "4dc5b08e23e88552": "iOS didn’t let Noli keep its data out of backups, so Noli won’t open your saved data yet. Switch to another app and back to try again.",
+  "2e919d8ef7102247": "Noli couldn’t reset its data. Close Noli and open it again.",
+  "eff6c2e2d7f6bf9d": "Noli reset its data. Close Noli and open it again to continue.",
+  "c2707858c3314f8d": "Noli reset its data and is opening it again.",
+  "295a8c260c2a518d": "Reset local data?",
+  "8a884fa114917cb6": "This erases this device’s cached chats, unsent drafts and messages, and settings. Paired machines and this device’s Mesh identity are kept, and nothing on your machines is affected.",
   "5c096da59920f00f": "Bullet point",
   "f92b4a0c6d770bb0": "Nested bullet point",
   "28ea3e1a9f9cf7ad": ["List item ", ["n"]],
@@ -6298,7 +6309,6 @@
   "bb48cde32e9806cb": "Close inspector",
   "5f8a3e7eb86b1879": "Close search",
   "dacf5e91681c0bf1": "Back",
-  "744985ab3a0d1e4e": "Cancel",
   "e65bbe9fcd576a10": "OK",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "Could not open document",
@@ -7474,7 +7484,6 @@
   "32578456ec9577e5": ["Update Noli on ", ["machine"]],
   "6cfe39a69d1b4000": "Reset this device's identity?",
   "2ed671310713fa2b": "This device gets a new Noli Mesh identity. Its keys, every pairing, its Tailscale sign-in, and every machine's cached threads here are deleted. Threads on your machines are not touched. Each machine keeps this device's old grant until you revoke it there.",
-  "b35f3e01cce70c76": "Reset",
   "c88c08f497716f29": "Start over with the new identity?",
   "454e3cb83515fe0e": "Pair your machines again first: each one you pair again keeps its threads, drafts and outbox here. One that comes back under a new identity keeps them only once you use the older record's data for it. The rest are forgotten, with what this device keeps of them.",
   "3cdc82d6554f7846": "Continue",
@@ -10557,6 +10566,11 @@
   "66f7a4348b77956c": "Duration amount",
   "409315b93a11c682": "Duration unit",
   "5b5b588ee3da3387": "Cancel custom snooze",
+  "b2a484a4d811fc07": "request",
+  "0b1920479ae39419": "stack",
+  "1d07fb0eceac1fb5": "rules",
+  "071602ac065beb3b": "after yes",
+  "e687aa4e4489f266": "why asked",
   "4ab63dac213f3c11": [
     "Codex's sandbox blocks Docker. Run",
     " ",
@@ -10578,6 +10592,51 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "Give this thread access to your",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "7860a9a1e5288423": "This thread may act on it until you revoke it in the thread's Docker panel.",
+  "a58d558bd3c667b5": "Nothing else of yours is shared.",
+  "8074a801afa86861": [
+    "Mount",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "into",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "?"
+  ],
+  "fd408132a3d289e7": [
+    "Allow",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "9256984fd5c18bff": [
+    "resolves to",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", the folder Always allows"
   ],
   "a2bf0a2fd737c8ab": "Answering Docker requests needs terminal access to this machine.",
   "0ced932c4cb4e668": ["Choose environment, ", ["label"], ", Offline"],
@@ -11529,6 +11588,43 @@
   "4222a1f88e11aacb": "Always for this project",
   "53ba69bbc26f9ad6": "Allow for this thread",
   "173c8f4c7ea2e6c9": "Always for Docker in this project",
+  "9ca53d32661440ca": "folder",
+  "3199e016d67ce584": "privileged",
+  "ad4c6feb7d06ba9e": "capabilities",
+  "40a3aa94b3a38f5a": "security",
+  "da62924120f90918": "devices",
+  "e6372acf966c53e8": "GPUs",
+  "762a234acea58b57": "sysctls",
+  "e911ac54eba0dbf4": "namespaces",
+  "c9dc3e9de0aa9ea3": "volume driver",
+  "0c86869c58ae189c": "ports on",
+  "51a35f758baae988": "It is outside the project and its worktrees, and folders outside the project are set to Ask.",
+  "872112fe0863ccf3": [
+    "It is outside ",
+    ["project"],
+    " and its worktrees, and folders outside the project are set to Ask."
+  ],
+  "d7535c9b96622368": "Privileged containers are set to Ask.",
+  "60f74871386e8efa": "Added capabilities are set to Ask.",
+  "6f396c6c685f8ce7": "Unconfined security options are set to Ask.",
+  "bb1485e10977adb0": "Host devices are set to Ask.",
+  "096548024affd8d1": "GPUs are set to Ask.",
+  "8bbce7a27c66c419": "Kernel parameters are set to Ask.",
+  "d0daf816aca12a26": "Host namespaces are set to Ask.",
+  "ff51e63a32b1ac39": "Volume drivers and options are set to Ask.",
+  "48ad74b687587171": "Ports open to the network are set to Ask.",
+  "5b57e51e5156efe3": ["Always allow these in ", ["project"]],
+  "f38f522574796033": ["Always allow this folder in ", ["project"]],
+  "bce00482265234be": ["Always allow these folders in ", ["project"]],
+  "b87c39503aca42e8": ["Always allow privileged containers in ", ["project"]],
+  "a290a0251f145bdc": ["Always allow added capabilities in ", ["project"]],
+  "9eba9a310cfa1675": ["Always allow unconfined security options in ", ["project"]],
+  "5d0c5ff783f8fa1a": ["Always allow host devices in ", ["project"]],
+  "16f6a2794423c921": ["Always allow GPUs in ", ["project"]],
+  "baeef5d15f7bda29": ["Always allow kernel parameters in ", ["project"]],
+  "477e716cda61808e": ["Always allow host namespaces in ", ["project"]],
+  "65a9cd585e12cc93": ["Always allow volume drivers in ", ["project"]],
+  "af1df85aef9f292a": ["Always allow open ports in ", ["project"]],
   "e7afa80cd7612584": "Docker approval",
   "c9abb1f1d73b02f5": "Command approval",
   "477d148a74f0ac47": "File change approval",
@@ -12993,14 +13089,5 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "d94cfdba233c0d29": "Noli couldn’t start",
-  "510df06912ff4c48": "Something went wrong while Noli was loading. Close Noli and open it again.",
-  "295a8c260c2a518d": "Reset local data?",
-  "8a884fa114917cb6": "This erases this device’s cached chats, unsent drafts and messages, and settings. Paired machines and this device’s Mesh identity are kept, and nothing on your machines is affected.",
-  "2e919d8ef7102247": "Noli couldn’t reset its data. Close Noli and open it again.",
-  "eff6c2e2d7f6bf9d": "Noli reset its data. Close Noli and open it again to continue.",
-  "c2707858c3314f8d": "Noli reset its data and is opening it again.",
-  "1aac222c9e6eb9a5": "Resetting…",
-  "cb50f0766902ed16": "Reset local data"
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
 }

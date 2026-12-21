@@ -5855,8 +5855,14 @@
     ["cause"]
   ],
   "aa068f21963581f9": ["Der lokale Verbindungskatalog konnte nicht gelöscht werden: ", ["cause"]],
+  "d94cfdba233c0d29": "Noli konnte nicht starten",
+  "510df06912ff4c48": "Beim Laden von Noli ist etwas schiefgelaufen. Schließe Noli und öffne es erneut.",
+  "744985ab3a0d1e4e": "Abbrechen",
+  "b35f3e01cce70c76": "Zurücksetzen",
   "a62be71183d9bef2": "Noli kann seine Daten nicht öffnen",
   "18f2d5782f83692d": "Noli konnte seinen Speicher nicht fertig vorbereiten und öffnet deine gespeicherten Daten deshalb noch nicht. Schließe Noli und öffne es erneut.",
+  "1aac222c9e6eb9a5": "Wird zurückgesetzt …",
+  "cb50f0766902ed16": "Lokale Daten zurücksetzen",
   "8d312dd412580772": "Verbinde dich erneut mit dieser Umgebung und versuche es noch einmal.",
   "083d5ea0ddfdc86c": "Diese Datei konnte nicht gelesen werden.",
   "5cc512fd5cc02f57": "Die lokale Datei ist nicht verfügbar.",
@@ -5936,6 +5942,11 @@
   ],
   "9f6a98531511798e": "Noli kann seine Daten nicht schützen",
   "4dc5b08e23e88552": "iOS hat nicht zugelassen, dass Noli seine Daten aus Backups heraushält, daher öffnet Noli deine gespeicherten Daten noch nicht. Wechsle zu einer anderen App und zurück, um es erneut zu versuchen.",
+  "2e919d8ef7102247": "Noli konnte seine Daten nicht zurücksetzen. Schließe Noli und öffne es erneut.",
+  "eff6c2e2d7f6bf9d": "Noli hat seine Daten zurückgesetzt. Schließe Noli und öffne es erneut, um fortzufahren.",
+  "c2707858c3314f8d": "Noli hat seine Daten zurückgesetzt und öffnet sie erneut.",
+  "295a8c260c2a518d": "Lokale Daten zurücksetzen?",
+  "8a884fa114917cb6": "Dadurch werden die zwischengespeicherten Chats, nicht gesendeten Entwürfe und Nachrichten sowie die Einstellungen auf diesem Gerät gelöscht. Gekoppelte Maschinen und die Mesh-Identität dieses Geräts bleiben erhalten, und auf deinen Maschinen ändert sich nichts.",
   "5c096da59920f00f": "Aufzählungspunkt",
   "f92b4a0c6d770bb0": "Verschachtelter Aufzählungspunkt",
   "28ea3e1a9f9cf7ad": ["Listenelement ", ["n"]],
@@ -6455,7 +6466,6 @@
   "bb48cde32e9806cb": "Inspektor schließen",
   "5f8a3e7eb86b1879": "Suche schließen",
   "dacf5e91681c0bf1": "Zurück",
-  "744985ab3a0d1e4e": "Abbrechen",
   "e65bbe9fcd576a10": "OK",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "Dokument konnte nicht geöffnet werden",
@@ -7647,7 +7657,6 @@
   "32578456ec9577e5": ["Noli auf ", ["machine"], " aktualisieren"],
   "6cfe39a69d1b4000": "Identität dieses Geräts zurücksetzen?",
   "2ed671310713fa2b": "Dieses Gerät erhält eine neue Noli-Mesh-Identität. Seine Schlüssel, jede Kopplung, seine Tailscale-Anmeldung und die hier zwischengespeicherten Threads aller Rechner werden gelöscht. Threads auf deinen Rechnern bleiben unberührt. Jeder Rechner behält die alte Berechtigung dieses Geräts, bis du sie dort widerrufst.",
-  "b35f3e01cce70c76": "Zurücksetzen",
   "c88c08f497716f29": "Mit der neuen Identität neu beginnen?",
   "454e3cb83515fe0e": "Koppel zuerst deine Rechner erneut: Jeder erneut gekoppelte Rechner behält hier seine Threads, Entwürfe und seinen Postausgang. Einer, der mit neuer Identität zurückkommt, behält sie erst, wenn du die Daten des älteren Eintrags für ihn verwendest. Die übrigen werden vergessen, samt dem, was dieses Gerät von ihnen behält.",
   "3cdc82d6554f7846": "Weiter",
@@ -10706,6 +10715,11 @@
   "66f7a4348b77956c": "Dauer",
   "409315b93a11c682": "Einheit der Dauer",
   "5b5b588ee3da3387": "Benutzerdefiniertes Zurückstellen abbrechen",
+  "b2a484a4d811fc07": "Anfrage",
+  "0b1920479ae39419": "Stack",
+  "1d07fb0eceac1fb5": "Regeln",
+  "071602ac065beb3b": "nach Ja",
+  "e687aa4e4489f266": "warum gefragt",
   "4ab63dac213f3c11": [
     "Die Sandbox von Codex blockiert Docker. ",
     {
@@ -10725,6 +10739,46 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "Diesem Thread Zugriff auf dein",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " geben?"
+  ],
+  "7860a9a1e5288423": "Dieser Thread kann darauf zugreifen, bis du den Zugriff im Docker-Bereich des Threads widerrufst.",
+  "a58d558bd3c667b5": "Sonst wird nichts von dir geteilt.",
+  "8074a801afa86861": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "in",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " einbinden?"
+  ],
+  "fd408132a3d289e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " erlauben?"
+  ],
+  "9256984fd5c18bff": [
+    "verweist auf ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", den Ordner, den „Immer erlauben“ freigibt"
   ],
   "a2bf0a2fd737c8ab": "Zum Beantworten von Docker-Anfragen ist Terminalzugriff auf diesen Rechner nötig.",
   "0ced932c4cb4e668": ["Umgebung wählen, ", ["label"], ", Offline"],
@@ -11700,6 +11754,43 @@
   "4222a1f88e11aacb": "Immer für dieses Projekt",
   "53ba69bbc26f9ad6": "Für diesen Thread erlauben",
   "173c8f4c7ea2e6c9": "Immer für Docker in diesem Projekt",
+  "9ca53d32661440ca": "Ordner",
+  "3199e016d67ce584": "privilegiert",
+  "ad4c6feb7d06ba9e": "Capabilities",
+  "40a3aa94b3a38f5a": "Sicherheit",
+  "da62924120f90918": "Geräte",
+  "e6372acf966c53e8": "GPUs",
+  "762a234acea58b57": "Sysctls",
+  "e911ac54eba0dbf4": "Namespaces",
+  "c9dc3e9de0aa9ea3": "Volume-Treiber",
+  "0c86869c58ae189c": "Ports auf",
+  "51a35f758baae988": "Er liegt außerhalb des Projekts und seiner Worktrees, und für Ordner außerhalb des Projekts ist Fragen eingestellt.",
+  "872112fe0863ccf3": [
+    "Er liegt außerhalb von ",
+    ["project"],
+    " und seinen Worktrees, und für Ordner außerhalb des Projekts ist Fragen eingestellt."
+  ],
+  "d7535c9b96622368": "Für privilegierte Container ist Fragen eingestellt.",
+  "60f74871386e8efa": "Für zusätzliche Capabilities ist Fragen eingestellt.",
+  "6f396c6c685f8ce7": "Für gelockerte Sicherheitsoptionen ist Fragen eingestellt.",
+  "bb1485e10977adb0": "Für Host-Geräte ist Fragen eingestellt.",
+  "096548024affd8d1": "Für GPUs ist Fragen eingestellt.",
+  "8bbce7a27c66c419": "Für Kernel-Parameter ist Fragen eingestellt.",
+  "d0daf816aca12a26": "Für Host-Namespaces ist Fragen eingestellt.",
+  "ff51e63a32b1ac39": "Für Volume-Treiber und -Optionen ist Fragen eingestellt.",
+  "48ad74b687587171": "Für im Netzwerk offene Ports ist Fragen eingestellt.",
+  "5b57e51e5156efe3": ["Diese immer erlauben in ", ["project"]],
+  "f38f522574796033": ["Diesen Ordner immer erlauben in ", ["project"]],
+  "bce00482265234be": ["Diese Ordner immer erlauben in ", ["project"]],
+  "b87c39503aca42e8": ["Privilegierte Container immer erlauben in ", ["project"]],
+  "a290a0251f145bdc": ["Zusätzliche Capabilities immer erlauben in ", ["project"]],
+  "9eba9a310cfa1675": ["Gelockerte Sicherheitsoptionen immer erlauben in ", ["project"]],
+  "5d0c5ff783f8fa1a": ["Host-Geräte immer erlauben in ", ["project"]],
+  "16f6a2794423c921": ["GPUs immer erlauben in ", ["project"]],
+  "baeef5d15f7bda29": ["Kernel-Parameter immer erlauben in ", ["project"]],
+  "477e716cda61808e": ["Host-Namespaces immer erlauben in ", ["project"]],
+  "65a9cd585e12cc93": ["Volume-Treiber immer erlauben in ", ["project"]],
+  "af1df85aef9f292a": ["Offene Ports immer erlauben in ", ["project"]],
   "e7afa80cd7612584": "Docker-Genehmigung",
   "c9abb1f1d73b02f5": "Befehlsgenehmigung",
   "477d148a74f0ac47": "Genehmigung der Dateiänderung",
@@ -13177,14 +13268,5 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "d94cfdba233c0d29": "Noli konnte nicht starten",
-  "510df06912ff4c48": "Beim Laden von Noli ist etwas schiefgelaufen. Schließe Noli und öffne es erneut.",
-  "295a8c260c2a518d": "Lokale Daten zurücksetzen?",
-  "8a884fa114917cb6": "Dadurch werden die zwischengespeicherten Chats, nicht gesendeten Entwürfe und Nachrichten sowie die Einstellungen auf diesem Gerät gelöscht. Gekoppelte Maschinen und die Mesh-Identität dieses Geräts bleiben erhalten, und auf deinen Maschinen ändert sich nichts.",
-  "2e919d8ef7102247": "Noli konnte seine Daten nicht zurücksetzen. Schließe Noli und öffne es erneut.",
-  "eff6c2e2d7f6bf9d": "Noli hat seine Daten zurückgesetzt. Schließe Noli und öffne es erneut, um fortzufahren.",
-  "c2707858c3314f8d": "Noli hat seine Daten zurückgesetzt und öffnet sie erneut.",
-  "1aac222c9e6eb9a5": "Wird zurückgesetzt …",
-  "cb50f0766902ed16": "Lokale Daten zurücksetzen"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }
