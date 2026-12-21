@@ -152,6 +152,8 @@ class CacheVaultTest {
     @Test
     fun resetErasesTheKeysAndTheCacheThenStartsEmpty() {
         seed()
+        // Left by an earlier attempt that failed after its erase: the reset settles it.
+        CacheVault.notePendingDiscard(CacheVault.Discard.KEY_MISSING, database)
         store.loadFailing = true
         vault.reset(directory, "noli-cache.db", "attachments")
         store.loadFailing = false
@@ -234,6 +236,29 @@ class CacheVaultTest {
         assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(cold))
         assertNotEquals("rows of the old cache survived", 0, rows())
         assertEquals(0, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun discardIsReportedAfterTheEraseFailedPartway() {
+        seed()
+        val cold = CacheVault(store)
+        store.stored = null
+        // A folder in the attachments that can't be emptied: the database goes, then the erase fails.
+        val stuck = File(attachments, "stuck").apply { mkdirs() }
+        File(stuck, "x").writeText("x")
+        stuck.setWritable(false, false)
+        try {
+            assertEquals(CacheVault.Outcome.Unavailable, prepare(cold))
+        } finally {
+            stuck.setWritable(true, true)
+        }
+        assertTrue("the erase didn't start", !database.exists())
+
+        // The next attempt finds new keys and no database: only the note says why it was replaced.
+        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
+        assertTrue(!File(database.path + ".discarded").exists())
+        // Reported once.
+        assertEquals(CacheVault.Outcome.Ready(null), prepare(CacheVault(store)))
     }
 
     @Test

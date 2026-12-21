@@ -348,6 +348,12 @@ const ALLOWED: ReadonlyArray<
     "the vault's wrapped key, under no_backup",
   ],
   [
+    `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/CacheVault.kt`,
+    "Android file write",
+    1,
+    "notes a pending discard's reason (key_missing or undecryptable) beside the database, under no_backup",
+  ],
+  [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/SealedFile.kt`,
     "Android file write",
     10,
@@ -362,8 +368,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/ios/CacheVault.swift`,
     "iOS file write",
-    1,
-    "creates the vault's storage directory",
+    2,
+    "creates the vault's storage directory, and notes a pending discard's reason (key_missing or undecryptable) beside the database",
   ],
   [
     `${APP}/modules/noli-vault/ios/SealedFile.swift`,

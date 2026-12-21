@@ -172,6 +172,27 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), [])
     }
 
+    func testDiscardIsReportedAfterTheEraseFailedPartway() throws {
+        try seed()
+        let cold = CacheVault(keyStore: store)
+        store.stored = nil
+        // A folder in the attachments that can't be emptied: the database goes, then the erase fails.
+        let stuck = attachments.appendingPathComponent("stuck", isDirectory: true)
+        try FileManager.default.createDirectory(at: stuck, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: stuck.appendingPathComponent("x"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: stuck.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stuck.path) }
+        XCTAssertEqual(try prepare(cold), .unavailable)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: database.path), "the erase didn't start")
+
+        // The next attempt finds new keys and no database: only the note says why it was replaced.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stuck.path)
+        XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: .keyMissing))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: database.path + ".discarded"))
+        // Reported once.
+        XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: nil))
+    }
+
     func testCacheTheKeyDoesNotOpenStartsEmpty() throws {
         try seed()
         let cold = CacheVault(keyStore: store)

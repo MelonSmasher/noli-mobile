@@ -146,6 +146,7 @@ class CacheVault(
             refuse(Outcome.Unavailable)
             keyStore.delete()
             erase(File(directory, name), File(directory, folder))
+            pendingDiscardFile(File(directory, name)).delete()
         }
     }
 
@@ -191,7 +192,9 @@ class CacheVault(
                 fileKey = keys.copyOfRange(VaultNative.DB_KEY_LENGTH, KeystoreVaultKeyStore.KEYS_LENGTH)
                 database = databaseFile
                 attachments = attachmentsDir
-                Outcome.Ready(if (reopened != null) Discard.UNDECRYPTABLE else discard)
+                // A discard noted by an earlier attempt that failed after its erase is reported now.
+                val pending = takePendingDiscard(databaseFile)
+                Outcome.Ready(if (reopened != null) Discard.UNDECRYPTABLE else discard ?: pending)
             } finally {
                 keys.fill(0)
                 selected.fill(0)
@@ -217,6 +220,7 @@ class CacheVault(
         if (stored != null && hasDatabase) return stored to null
         stored?.fill(0)
         val keys = keyStore.create()
+        if (stored == null && (hasDatabase || hasFiles)) notePendingDiscard(Discard.KEY_MISSING, database)
         if (hasDatabase || hasFiles) erase(database, attachments)
         val lost = stored == null && (hasDatabase || hasFiles)
         return keys to if (lost) Discard.KEY_MISSING else null
@@ -243,6 +247,7 @@ class CacheVault(
                 // New keys stored first: a locked or failing keystore throws
                 // here with nothing erased.
                 val fresh = keyStore.create()
+                notePendingDiscard(Discard.UNDECRYPTABLE, database)
                 erase(database, attachments)
                 if (probe(fresh) != VaultNative.OK) {
                     fresh.fill(0)
@@ -296,6 +301,27 @@ class CacheVault(
                     KeystoreVaultKeyStore(File(context.applicationContext.noBackupFilesDir, "noli-vault/cache-v2-keys")),
                 ).also { product = it }
             }
+
+        /**
+         * Noted before an erase that is reported, and taken with the next ready: a failure right
+         * after the erase would otherwise lose why the database was replaced. A failed note loses
+         * only that.
+         */
+        fun notePendingDiscard(
+            discard: Discard,
+            database: File,
+        ) {
+            runCatching { pendingDiscardFile(database).writeText(discard.wire) }
+        }
+
+        fun takePendingDiscard(database: File): Discard? {
+            val file = pendingDiscardFile(database)
+            val wire = runCatching { file.readText() }.getOrNull() ?: return null
+            file.delete()
+            return Discard.entries.firstOrNull { it.wire == wire }
+        }
+
+        fun pendingDiscardFile(database: File) = File(database.path + ".discarded")
 
         fun databaseFiles(database: File): List<File> =
             listOf("", "-wal", "-shm", "-journal").map { File(database.path + it) }
