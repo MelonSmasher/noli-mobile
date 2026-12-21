@@ -79,10 +79,16 @@ function workspaceDetailState<
   const reused =
     live.findLast((route) => showsDetail(route, detail)) ??
     (page?.name === detail.name ? page : undefined);
+  // The first run stays on top, mounted with any pairing under way: a link opens beneath it and
+  // shows once the first run is done.
+  const firstRun = state.routes
+    .slice(0, state.index + 1)
+    .find((route) => route.name === "FirstRun");
   const routes = [
     home,
     reused ? { ...reused, params: detail.params } : { name: detail.name, params: detail.params },
     ...(sheet ? [sheet] : []),
+    ...(firstRun ? [firstRun] : []),
   ];
   return { ...state, index: routes.length - 1, routes };
 }

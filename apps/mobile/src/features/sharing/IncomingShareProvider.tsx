@@ -59,6 +59,7 @@ import {
 } from "../../state/use-composer-drafts";
 import {
   EMPTY_INCOMING_SHARE_PRESENTATION_STATE,
+  holdsIncomingShares,
   transitionIncomingSharePresentation,
 } from "./incoming-share-presentation";
 import {
@@ -693,7 +694,7 @@ const refreshIncomingShares = coalescedRun(async () => {
 export function presentPendingIncomingShare(): void {
   if (!rootNavigationRef.isReady()) return;
   const state = rootNavigationRef.getRootState();
-  if (!state) return;
+  if (!state || holdsIncomingShares(state.routes)) return;
   const route = state.routes[state.index];
   if (route && isDraftThreadRoute(route)) handPendingShareToOpenDraft(route);
   const transition = transitionIncomingSharePresentation(presentation, {

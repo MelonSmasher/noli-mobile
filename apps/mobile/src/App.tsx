@@ -227,6 +227,9 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // Cached shells are local reads that end in a fraction of this time; the limit keeps a failed
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
+// The first route waits longer, on its own limit: reading the stored Mesh machines can outlast the
+// cached shells, and Home must not show before the first run opens over it.
+const FIRST_ROUTE_WAIT_MS = 5_000;
 
 function SplashScreenCoordinator({
   welcomePending = false,
@@ -239,12 +242,17 @@ function SplashScreenCoordinator({
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
   const [waitEnded, setWaitEnded] = useState(false);
+  const [routeWaitEnded, setRouteWaitEnded] = useState(false);
   const hidden = useRef(false);
 
-  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- starts the limit on how long the native splash screen waits for cached shells and their rows
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- starts the limits on how long the native splash screen waits for cached shells and their rows, and for the first route
   useEffect(() => {
     const timer = setTimeout(() => setWaitEnded(true), SPLASH_WAIT_MS);
-    return () => clearTimeout(timer);
+    const routeTimer = setTimeout(() => setRouteWaitEnded(true), FIRST_ROUTE_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(routeTimer);
+    };
   }, []);
 
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- hides the native splash screen once preferences have loaded and the cached rows are laid out
@@ -257,11 +265,18 @@ function SplashScreenCoordinator({
       homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
       waitEnded,
     });
-    if (!canHide || hidden.current || (welcomePending && !waitEnded)) return;
+    if (!canHide || hidden.current || (welcomePending && !routeWaitEnded)) return;
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
-  }, [preferencesRead, shellCachesRead, homeRowsPending, waitEnded, welcomePending]);
+  }, [
+    preferencesRead,
+    shellCachesRead,
+    homeRowsPending,
+    waitEnded,
+    routeWaitEnded,
+    welcomePending,
+  ]);
 
   return null;
 }

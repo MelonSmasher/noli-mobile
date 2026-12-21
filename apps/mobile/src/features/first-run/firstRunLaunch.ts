@@ -35,6 +35,19 @@ export function decideFirstRunLaunch(input: FirstRunLaunchInput): FirstRunLaunch
   return input.pendingShare ? "share" : "show";
 }
 
+/**
+ * Whether the splash still waits for the first route. Preferences that can't be read never hold it:
+ * the first run isn't known to be due, so this launch treats it as done.
+ */
+export function firstRunHoldsSplash(input: {
+  readonly decision: FirstRunLaunch;
+  readonly routed: boolean;
+  readonly preferencesFailed: boolean;
+}): boolean {
+  if (input.preferencesFailed) return false;
+  return input.decision === "waiting" || (input.decision === "show" && !input.routed);
+}
+
 /** A launch that a link, a notification or a share already took elsewhere keeps its route. */
 export function launchShowsHomeOnly(
   routes: ReadonlyArray<{ readonly name: string }> | undefined,

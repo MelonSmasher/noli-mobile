@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { decideFirstRunLaunch, launchShowsHomeOnly } from "./firstRunLaunch";
+import { decideFirstRunLaunch, firstRunHoldsSplash, launchShowsHomeOnly } from "./firstRunLaunch";
 
 const fresh = {
   firstRunCompleted: false,
@@ -55,5 +55,26 @@ describe("the first run at launch", () => {
     expect(launchShowsHomeOnly([{ name: "Home" }, { name: "Thread" }])).toBe(false);
     expect(launchShowsHomeOnly([{ name: "Settings" }])).toBe(false);
     expect(launchShowsHomeOnly(undefined)).toBe(false);
+  });
+});
+
+describe("the splash while the first route is chosen", () => {
+  it("waits until the first run is decided and on screen", () => {
+    const hold = (
+      decision: Parameters<typeof firstRunHoldsSplash>[0]["decision"],
+      routed = false,
+    ) => firstRunHoldsSplash({ decision, routed, preferencesFailed: false });
+    expect(hold("waiting")).toBe(true);
+    expect(hold("show")).toBe(true);
+    expect(hold("show", true)).toBe(false);
+    expect(hold("done")).toBe(false);
+    expect(hold("paired")).toBe(false);
+    expect(hold("share")).toBe(false);
+  });
+
+  it("doesn't wait on preferences that can't be read: the first run isn't known to be due", () => {
+    expect(
+      firstRunHoldsSplash({ decision: "waiting", routed: false, preferencesFailed: true }),
+    ).toBe(false);
   });
 });
