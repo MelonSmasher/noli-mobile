@@ -79,10 +79,15 @@ internal object WebViewData {
         )
     }
 
-    /** Whether the top of the app's task is another app's activity, one the app started. */
-    private fun coveredByAnotherApp(context: Context): Boolean {
-        val manager = context.getSystemService(ActivityManager::class.java) ?: return false
-        val top = manager.appTasks.firstOrNull()?.taskInfo?.topActivity ?: return false
-        return top.packageName != context.packageName
-    }
+    /**
+     * Whether the top of the app's task is another app's activity, one the app started. When that
+     * can't be told (no task, or it went from Recents meanwhile: getTaskInfo throws), the app is
+     * taken as left, so the data is cleared.
+     */
+    private fun coveredByAnotherApp(context: Context): Boolean =
+        runCatching {
+            val manager = context.getSystemService(ActivityManager::class.java)
+            val top = manager?.appTasks?.firstOrNull()?.taskInfo?.topActivity
+            top != null && top.packageName != context.packageName
+        }.getOrDefault(false)
 }
