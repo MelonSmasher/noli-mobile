@@ -108,9 +108,10 @@ final class ShareIntoViewController: UIViewController {
         return ["kind": "url", "url": url.absoluteString]
       }
       // A link registered as a string that isn't a URL is still what the user shared: as text.
-      if let text = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
-         urlFrom(item, .url) == nil {
-        return ["kind": "text", "text": text]
+      if let text = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+        return text.utf16.count > maxTextUnits
+          ? ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
+          : ["kind": "text", "text": text]
       }
     }
     // A selection of text (Notes, Mail, a web page) also offers rich text or HTML; with plain text
@@ -152,20 +153,22 @@ final class ShareIntoViewController: UIViewController {
     urlFrom(await loadItem(provider, type), type)
   }
 
+  /// A link has a scheme: from iOS 17, URL(string:) also takes plain words as a relative URL.
   private static func urlFrom(_ item: NSSecureCoding?, _ type: UTType) -> URL? {
+    let url: URL?
     switch item {
-    case let url as URL: return url
-    case let text as String:
-      // A link has a scheme: from iOS 17, URL(string:) also takes plain words as a relative URL.
-      let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
-      return url?.scheme == nil ? nil : url
+    case let value as URL: url = value
+    case let text as String: url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
     case let data as Data:
-      return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
-    default: return nil
+      url = (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+    default: url = nil
     }
+    return url?.scheme == nil ? nil : url
   }
 
-  private static let plainTextTypes: [UTType] = [.utf8PlainText, .plainText, .utf16PlainText]
+  private static let plainTextTypes: [UTType] = [
+    .utf8PlainText, .plainText, .utf16PlainText, .utf16ExternalPlainText,
+  ]
 
   /// Plain text itself first, then the types that conform to it (source code, say), until one reads
   /// as non-empty text.

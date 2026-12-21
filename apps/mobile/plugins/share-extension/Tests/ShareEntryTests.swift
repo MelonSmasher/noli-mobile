@@ -204,4 +204,22 @@ final class ShareEntryTests: XCTestCase {
     XCTAssertEqual(item["kind"] as? String, "file", "\(provider.registeredTypeIdentifiers)")
     XCTAssertEqual(try copied(item), try Data(contentsOf: url))
   }
+
+  /// A selection from Notes, Mail or a web page: rich forms with the plain text beside them.
+  func testARichTextSelectionIsSharedAsText() async throws {
+    let provider = NSItemProvider()
+    for (type, value) in [
+      (UTType.rtf, "{\\rtf1 Hello}"), (UTType.html, "<b>Hello</b>"), (UTType.utf8PlainText, "Hello"),
+    ] {
+      provider.registerItem(forTypeIdentifier: type.identifier) { completion, _, _ in
+        completion?(value as NSString, nil)
+      }
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text", "\(provider.registeredTypeIdentifiers)")
+    XCTAssertEqual(item["text"] as? String, "Hello")
+    XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+  }
 }
