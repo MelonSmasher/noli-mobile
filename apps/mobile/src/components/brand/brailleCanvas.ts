@@ -31,7 +31,8 @@ export function brailleCanvas(size: number, halo: boolean): BrailleCanvas {
   const { columns, rows } = BRAILLE_CELL;
   const edge = Math.min(columns[0], rows[0], cellWidth - columns[1], cellHeight - rows[3]);
   const reach = HALO_RADIUS - edge;
-  const bleed = Math.ceil(reach * scale);
+  // A quarter point more keeps the halo's anti-aliased rim off the canvas edge.
+  const bleed = Math.ceil(reach * scale + 0.25);
   const canvasWidth = width + 2 * bleed;
   const canvasHeight = height + 2 * bleed;
   return {

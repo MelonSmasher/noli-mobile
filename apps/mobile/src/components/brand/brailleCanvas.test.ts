@@ -21,8 +21,8 @@ function place(canvas: ReturnType<typeof brailleCanvas>, x: number, y: number) {
 }
 
 describe("brailleCanvas", () => {
-  it.each([12, 13, 14, 15, 18, 20, 13.5])(
-    "keeps a halo's glyph where it is without one, and fits every halo, at %d pt",
+  it.each([12, 13, 14, 15, 18, 20, 21, 13.5])(
+    "keeps a halo's glyph where it is without one, and fits every halo, at %s pt",
     (size) => {
       const plain = brailleCanvas(size, false);
       const halo = brailleCanvas(size, true);
@@ -44,10 +44,10 @@ describe("brailleCanvas", () => {
           [0, HALO_RADIUS],
         ] as const) {
           const edge = place(halo, cx + dx, cy + dy);
-          expect(edge.x).toBeGreaterThanOrEqual(halo.margin - 1e-9);
-          expect(edge.x).toBeLessThanOrEqual(halo.width + halo.margin + 1e-9);
-          expect(edge.y).toBeGreaterThanOrEqual(halo.margin - 1e-9);
-          expect(edge.y).toBeLessThanOrEqual(halo.height + halo.margin + 1e-9);
+          expect(edge.x).toBeGreaterThanOrEqual(halo.margin + 0.25 - 1e-9);
+          expect(edge.x).toBeLessThanOrEqual(halo.width + halo.margin - 0.25 + 1e-9);
+          expect(edge.y).toBeGreaterThanOrEqual(halo.margin + 0.25 - 1e-9);
+          expect(edge.y).toBeLessThanOrEqual(halo.height + halo.margin - 0.25 + 1e-9);
         }
       }
     },
