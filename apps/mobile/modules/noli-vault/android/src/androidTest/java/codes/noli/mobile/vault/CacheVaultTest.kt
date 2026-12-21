@@ -275,6 +275,19 @@ class CacheVaultTest {
     }
 
     @Test
+    fun aNoteThatCannotBeRenamedIntoPlaceLeavesNoPart() {
+        // A non-empty folder where the note goes: the rename fails, and the part is deleted.
+        val blocker = File(database.path + ".discarded").apply { mkdirs() }
+        File(blocker, "x").writeText("x")
+        try {
+            CacheVault.notePendingDiscard(CacheVault.Discard.KEY_MISSING, database)
+            assertTrue(!File(database.path + ".discarded.part").exists())
+        } finally {
+            blocker.deleteRecursively()
+        }
+    }
+
+    @Test
     fun cacheTheKeyDoesNotOpenStartsEmpty() {
         seed()
         val cold = CacheVault(store)
