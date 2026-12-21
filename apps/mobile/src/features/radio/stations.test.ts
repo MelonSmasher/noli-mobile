@@ -281,9 +281,9 @@ describe("favourites and the picker", () => {
 describe("search results", () => {
   it("leave out a station too long to save, so every star shown can be set", () => {
     const long = station("long", `https://radio.example/${"x".repeat(1100)}.mp3`);
-    expect(savableResults([station("a"), long, station("b")]).map((item) => item.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    const longId = station("i".repeat(200));
+    expect(
+      savableResults([station("a"), long, longId, station("b")]).map((item) => item.id),
+    ).toEqual(["a", "b"]);
   });
 });

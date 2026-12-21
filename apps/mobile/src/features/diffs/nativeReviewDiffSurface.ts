@@ -27,19 +27,12 @@ interface ExpoGlobalWithViewConfig {
 }
 
 /**
- * The weight names both native diffs parse (NoliReviewDiffView.swift, ReviewDiffCanvasDrawing.kt):
- * a numeric weight such as "600" draws bold on iOS but regular on Android.
+ * The weights both native diffs draw alike in their chrome faces (NoliReviewDiffView.swift,
+ * ReviewDiffCanvasDrawing.kt).
+ * A number such as "600" draws bold on iOS but regular on Android, and Android draws light weights
+ * as regular and heavy ones as bold, so those aren't offered.
  */
-export type NativeDiffFontWeight =
-  | "ultralight"
-  | "thin"
-  | "light"
-  | "regular"
-  | "medium"
-  | "semibold"
-  | "bold"
-  | "heavy"
-  | "black";
+export type NativeDiffFontWeight = "regular" | "medium" | "semibold" | "bold";
 
 export interface NativeReviewDiffRow {
   readonly kind: "file" | "hunk" | "line" | "notice" | "comment";
