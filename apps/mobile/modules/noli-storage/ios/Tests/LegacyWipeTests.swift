@@ -23,7 +23,8 @@ final class LegacyWipeTests: XCTestCase {
             caches: try make("Library/Caches"),
             temporary: try make("tmp"),
             appGroup: (identifier: "group.codes.noli.mobile.storage-tests", container: try make("Group")),
-            preferencesDomain: Self.preferencesDomain
+            preferencesDomain: Self.preferencesDomain,
+            library: try make("Library")
         )
     }
 
@@ -62,10 +63,19 @@ final class LegacyWipeTests: XCTestCase {
     }
 
     /// What 0.1.2 left: its cache database, sealed attachments, share inbox and Mesh state in
-    /// Application Support, files in Documents, caches, temporary files, and its share queue
-    /// (`Shares/`) in the App Group, next to iOS's own container metadata.
+    /// Application Support, files in Documents, caches, temporary files, URL loading's records and
+    /// cookies, and its share queue (`Shares/`) in the App Group, next to iOS's own container
+    /// metadata.
     private func seedLegacyState() throws {
         UserDefaults.standard.set("#000", forKey: Self.legacyPreferenceKey)
+        let cookie = HTTPCookie(properties: [
+            .domain: "open-vsx.org", .path: "/", .name: "legacy", .value: "0.1.x",
+            .expires: Date(timeIntervalSinceNow: 3600),
+        ])!
+        HTTPCookieStorage.shared.setCookie(cookie)
+        let library = layout.library!
+        try write("HTTPStorages/\(Self.preferencesDomain)/httpstorages.sqlite", under: library)
+        try write("Cookies/Cookies.binarycookies", under: library)
         let group = layout.appGroup!.container
         try write("noli-storage/noli-cache.db", under: layout.applicationSupport)
         try write("noli-storage/noli-cache.db-wal", under: layout.applicationSupport)
@@ -89,6 +99,10 @@ final class LegacyWipeTests: XCTestCase {
         XCTAssertEqual(children(layout.storageDirectory), ["legacy-wipe"], file: file, line: line)
         XCTAssertEqual(children(layout.caches), [], file: file, line: line)
         XCTAssertEqual(children(layout.temporary), [], file: file, line: line)
+        let library = layout.library!
+        XCTAssertEqual(children(library.appendingPathComponent("HTTPStorages")), [], file: file, line: line)
+        XCTAssertEqual(children(library.appendingPathComponent("Cookies")), [], file: file, line: line)
+        XCTAssertEqual(HTTPCookieStorage.shared.cookies ?? [], [], file: file, line: line)
     }
 
     // MARK: - Tests
