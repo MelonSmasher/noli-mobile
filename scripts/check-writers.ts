@@ -501,8 +501,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/plugins/share-extension/ShareIntoViewController.swift`,
     "iOS file write",
-    4,
-    "a share's folder, files and manifest in Shares-v2, each protected at creation",
+    5,
+    "a share's folder, files (created protected, then written from the file opened) and manifest in Shares-v2",
   ],
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,
