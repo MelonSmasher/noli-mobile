@@ -2,6 +2,7 @@ package codes.noli.mobile.storage
 
 import android.app.ActivityManager
 import android.content.Context
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -40,43 +41,57 @@ internal object WebViewData {
      * previewed app stays signed in for the session.
      */
     fun clearDefaultProfile(context: Context) {
-        WebView(context).apply {
-            clearCache(true)
-            destroy()
+        // Each step on its own: one failing (a WebView provider mid-update) doesn't skip the rest.
+        step("cache") {
+            WebView(context).apply {
+                clearCache(true)
+                destroy()
+            }
         }
         // Service workers and Cache Storage survive deleteAllData; deleteBrowsingData takes them
         // too where the WebView has it. Older ones keep them until the next launch deletes them.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {}
-        } else {
-            WebStorage.getInstance().deleteAllData()
+        step("storage") {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+                WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {}
+            } else {
+                WebStorage.getInstance().deleteAllData()
+            }
         }
         // Flushed once the removal has applied: removeAllCookies is asynchronous.
-        CookieManager.getInstance().apply { removeAllCookies { flush() } }
+        step("cookies") { CookieManager.getInstance().apply { removeAllCookies { flush() } } }
     }
+
+    private inline fun step(
+        name: String,
+        run: () -> Unit,
+    ) {
+        runCatching(run).onFailure { Log.w(TAG, "could not clear the WebView $name", it) }
+    }
+
+    private const val TAG = "NoliWebViewData"
 
     private var clearsOnBackground = false
 
     /**
      * From the first WebView on (main thread): clears the default profile each time the app really
-     * leaves the foreground, the process's last activity stopped with the app's own activity on top
-     * of its task (Home, Recents, another app). Not React Native's "background", which an Activity
-     * pause sends, nor while something a WebView opened covers the app: a file picker, a
-     * permission prompt or the share sheet runs over the app's task, and clearing then would sign
-     * the page out mid-upload.
+     * leaves the foreground: the process's last activity stopped with the app's own activity on top
+     * of its task (Home, Recents, another app, the screen locking). Not React Native's
+     * "background", which any Activity pause sends (a permission prompt, the share sheet), nor
+     * while another app's activity runs inside the app's task (a file picker or camera a WebView
+     * opened): clearing then would sign the page out mid-upload.
      */
     fun clearOnBackground(context: Context) {
         if (clearsOnBackground) return
-        clearsOnBackground = true
         val appContext = context.applicationContext
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {
                     if (coveredByAnotherApp(appContext)) return
-                    runCatching { clearDefaultProfile(appContext) }
+                    clearDefaultProfile(appContext)
                 }
             },
         )
+        clearsOnBackground = true
     }
 
     /**

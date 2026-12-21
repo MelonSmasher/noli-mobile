@@ -29,13 +29,18 @@ let clearsOnBackground = false;
 function clearOnBackground(): void {
   if (clearsOnBackground || Platform.OS !== "android") return;
   clearsOnBackground = true;
+  // A registration that failed is tried again by the next WebView.
+  const failed = (cause: unknown) => {
+    clearsOnBackground = false;
+    warn("[webview] could not watch for the background", cause);
+  };
   try {
     (require("../../modules/noli-storage") as typeof import("../../modules/noli-storage"))
       .noliStorage()
       .clearWebViewDataOnBackground()
-      .catch((cause: unknown) => warn("[webview] could not watch for the background", cause));
+      .catch(failed);
   } catch (cause) {
-    warn("[webview] could not watch for the background", cause);
+    failed(cause);
   }
 }
 
