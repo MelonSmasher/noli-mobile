@@ -531,6 +531,22 @@ describe("thread outbox reference grants", () => {
     }),
   );
 
+  it.effect("keeps the last hundred messages' grants, dropping the oldest first", () =>
+    Effect.gen(function* () {
+      const fake = machines();
+      const messages = Array.from({ length: 101 }, (_, index) =>
+        referring(`message-kept-${index}`),
+      );
+      for (const message of messages) yield* grantReferencesFor(message, () => true, fake);
+      expect(fake.issued).toHaveLength(101);
+      // The newest is still reused; the oldest went to make room and is granted again.
+      yield* grantReferencesFor(messages[100]!, () => true, fake);
+      expect(fake.issued).toHaveLength(101);
+      yield* grantReferencesFor(messages[0]!, () => true, fake);
+      expect(fake.issued).toHaveLength(102);
+    }),
+  );
+
   it.effect("grants again for a changed message, a failed grant, or grants near expiry", () =>
     Effect.gen(function* () {
       const fake = machines();

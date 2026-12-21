@@ -291,3 +291,57 @@ export function contextWithThreadReferences(
     ),
   };
 }
+
+/**
+ * Before an edit of a message the server has queued is saved: the live grants its thread
+ * references need, as the desktop prepares them, so a thread chip added in the edit has access.
+ * The context comes back carrying them; or the machine that can't serve references (`blocked`), or
+ * why the grant failed.
+ */
+export async function grantEditedMessageReferences(input: {
+  readonly destination: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+  readonly text: string;
+  readonly context: OrchestrationMessageContext | undefined;
+  readonly linkedEnvironments: ReadonlyMap<EnvironmentId, string>;
+  readonly serves: (environmentId: EnvironmentId) => boolean;
+  readonly isCurrent: () => boolean;
+  readonly grant: (input: {
+    readonly destination: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
+    readonly sources: ReadonlyArray<ThreadReferenceSource>;
+    readonly context: OrchestrationMessageContext | undefined;
+    readonly isCurrent: () => boolean;
+  }) => Promise<
+    | { readonly ok: true; readonly context: OrchestrationMessageContext | undefined }
+    | { readonly ok: false; readonly reason: ThreadReferenceFailure; readonly message: string }
+  >;
+}): Promise<
+  | { readonly ok: true; readonly context: OrchestrationMessageContext | undefined }
+  | { readonly ok: false; readonly blocked: EnvironmentId }
+  | { readonly ok: false; readonly reason: ThreadReferenceFailure; readonly message: string }
+> {
+  const references = messageThreadReferences({
+    environmentId: input.destination.environmentId,
+    text: input.text,
+    records: input.context?.records ?? [],
+    linkedEnvironments: input.linkedEnvironments,
+    serves: input.serves,
+  });
+  if (references.blocked !== null) {
+    return {
+      ok: false,
+      blocked: input.serves(input.destination.environmentId)
+        ? references.blocked.environmentId
+        : input.destination.environmentId,
+    };
+  }
+  // Nothing to grant: a reference id copied from another message is dropped, as a send drops it.
+  if (references.sources.length === 0) {
+    return { ok: true, context: contextWithThreadReferences(input.context, new Map()) };
+  }
+  return input.grant({
+    destination: input.destination,
+    sources: references.sources,
+    context: input.context,
+    isCurrent: input.isCurrent,
+  });
+}
