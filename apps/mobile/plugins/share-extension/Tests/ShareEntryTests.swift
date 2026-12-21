@@ -17,6 +17,7 @@ final class ShareEntryTests: XCTestCase {
   }
 
   override func tearDownWithError() throws {
+    ShareIntoViewController.appGroupContainer = nil
     try? manager.removeItem(at: root)
   }
 
@@ -57,6 +58,46 @@ final class ShareEntryTests: XCTestCase {
   }
 
   // MARK: - Tests
+
+  func testAFileInsideTheAppGroupIsRefusedNotCopied() async throws {
+    // The queue of earlier shares, as a sharing app could name it.
+    let group = root.appendingPathComponent("Group", isDirectory: true)
+    ShareIntoViewController.appGroupContainer = group
+    let earlier = group.appendingPathComponent("Shares-v2/earlier/0.pdf")
+    try manager.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 7, count: 64).write(to: earlier)
+    // The same file named through a link outside the container is refused too.
+    let link = root.appendingPathComponent("link.pdf")
+    try manager.createSymbolicLink(at: link, withDestinationURL: earlier)
+
+    // Only a file URL makes the extension read the path itself. A file representation is read by
+    // the sharing app's own process, which can't open Noli's App Group.
+    for url in [earlier, link] {
+      let provider = NSItemProvider()
+      registerFileURL(url, on: provider)
+
+      let item = await entry(provider)
+
+      XCTAssertEqual(item["kind"] as? String, "unreadable", "\(url.lastPathComponent)")
+      XCTAssertEqual(item["reason"] as? String, "not_allowed")
+      XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+    }
+  }
+
+  func testAFileBesideTheAppGroupIsStillCopied() async throws {
+    ShareIntoViewController.appGroupContainer = root.appendingPathComponent("Group", isDirectory: true)
+    // A sibling whose name starts like the container's.
+    let url = root.appendingPathComponent("Group-other/notes.pdf")
+    try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 1, count: 32).write(to: url)
+    let provider = NSItemProvider()
+    registerFileURL(url, on: provider)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "file")
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
 
   func testAFileOfferedOnlyAsAFileURLIsCopiedWithItsNameSizeAndType() async throws {
     let url = try document("notes.sqlite", bytes: 4096)
@@ -116,6 +157,14 @@ final class ShareEntryTests: XCTestCase {
     }
     let asString = NSItemProvider(item: link.absoluteString as NSString, typeIdentifier: UTType.url.identifier)
 
+    // A string registered as an item comes back as the string, so it takes the string branch.
+    let loaded = await withCheckedContinuation { continuation in
+      asString.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { item, _ in
+        continuation.resume(returning: item is String)
+      }
+    }
+    XCTAssertTrue(loaded)
+
     for provider in [NSItemProvider(object: link as NSURL), registered, asString] {
       let item = await entry(provider)
 
@@ -151,6 +200,7 @@ final class ShareEntryTests: XCTestCase {
     let url = try document("export.csv", bytes: 300)
     let provider = NSItemProvider(object: url as NSURL)
     // Only URL types, so the file comes through the file URL, which `loadItem` hands over as data.
+    // The exact list is iOS's current behaviour for NSURL; the test pins it so a change shows.
     XCTAssertEqual(provider.registeredTypeIdentifiers, [UTType.fileURL.identifier, UTType.url.identifier])
 
     let item = await entry(provider)
@@ -168,6 +218,54 @@ final class ShareEntryTests: XCTestCase {
 
     XCTAssertEqual(item["kind"] as? String, "text")
     XCTAssertEqual(item["text"] as? String, "see the notes on page 3")
+  }
+
+  func testALinkStringWithSpacesInsideIsText() async throws {
+    // From iOS 17 this parses as a URL with the scheme "note".
+    let provider = NSItemProvider(item: "Note: buy milk" as NSString, typeIdentifier: UTType.url.identifier)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text")
+    XCTAssertEqual(item["text"] as? String, "Note: buy milk")
+  }
+
+  func testAURLObjectWithNoSchemeIsText() async throws {
+    let relative = try XCTUnwrap(URL(string: "docs/readme"))
+    let provider = NSItemProvider()
+    provider.registerItem(forTypeIdentifier: UTType.url.identifier) { completion, _, _ in
+      completion?(relative as NSURL, nil)
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text")
+    XCTAssertEqual(item["text"] as? String, "docs/readme")
+  }
+
+  func testAnOversizedLinkIsListedTooLong() async throws {
+    let link = "https://example.com/" + String(repeating: "a", count: 1024 * 1024)
+    let provider = NSItemProvider(item: link as NSString, typeIdentifier: UTType.url.identifier)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "unreadable")
+    XCTAssertEqual(item["reason"] as? String, "too_long")
+  }
+
+  func testTextOfferedOnlyAsExternalUTF16IsRead() async throws {
+    let text = "Only in UTF-16"
+    let provider = NSItemProvider()
+    provider.registerDataRepresentation(forTypeIdentifier: UTType.utf16ExternalPlainText.identifier, visibility: .all) {
+      completion in
+      completion(text.data(using: .utf16), nil)
+      return nil
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text", "\(provider.registeredTypeIdentifiers)")
+    XCTAssertEqual(item["text"] as? String, text)
   }
 
   func testALinkStringWithSurroundingSpaceIsALink() async throws {

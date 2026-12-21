@@ -21,6 +21,12 @@ final class ShareIntoViewController: UIViewController {
   /// Text one item may carry, in UTF-16 code units; a longer item is listed as unreadable.
   private static let maxTextUnits = 1024 * 1024
   private static let protection = FileProtectionType.completeUntilFirstUserAuthentication
+  /// The App Group container, which holds the queue of earlier shares. A sharing app names the
+  /// file URL it offers and the extension reads it, so one naming a file in there is refused rather
+  /// than copied into a new share. Internal so its tests can point it at a folder of their own.
+  static var appGroupContainer: URL? = info("AppGroupId").flatMap {
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)
+  }
 
   private var started = false
 
@@ -45,10 +51,7 @@ final class ShareIntoViewController: UIViewController {
 
   /// Copies every provider into a new share; false when nothing could be written.
   private static func save(_ providers: [NSItemProvider]) async -> Bool {
-    guard let group = info("AppGroupId"),
-      let container = FileManager.default.containerURL(
-        forSecurityApplicationGroupIdentifier: group)
-    else { return false }
+    guard let container = appGroupContainer else { return false }
     let shares = container.appendingPathComponent("Shares-v2", isDirectory: true)
     let id = UUID().uuidString.lowercased()
     let partial = shares.appendingPathComponent(".partial-\(id)", isDirectory: true)
@@ -105,10 +108,16 @@ final class ShareIntoViewController: UIViewController {
     if !isFile, types.contains(where: { $0.conforms(to: .url) }) {
       let item = await loadItem(provider, .url)
       if let url = urlFrom(item, .url), !url.isFileURL {
-        return ["kind": "url", "url": url.absoluteString]
+        let link = url.absoluteString
+        return link.utf16.count > maxTextUnits
+          ? ["kind": "unreadable", "name": "Shared link", "reason": "too_long"]
+          : ["kind": "url", "url": link]
       }
-      // A link registered as a string that isn't a URL is still what the user shared: as text.
-      if let text = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+      // A link that isn't one (a string with no scheme or with spaces, a URL object with no scheme)
+      // is still what the user shared: as text.
+      let text = ((item as? String) ?? urlObject(item, .url)?.relativeString)?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      if let text, !text.isEmpty {
         return text.utf16.count > maxTextUnits
           ? ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
           : ["kind": "text", "text": text]
@@ -153,17 +162,27 @@ final class ShareIntoViewController: UIViewController {
     urlFrom(await loadItem(provider, type), type)
   }
 
-  /// A link has a scheme: from iOS 17, URL(string:) also takes plain words as a relative URL.
+  /// A link has a scheme and no spaces: from iOS 17, URL(string:) also takes plain words as a
+  /// relative URL, and "Note: buy milk" as one with the scheme "note".
   private static func urlFrom(_ item: NSSecureCoding?, _ type: UTType) -> URL? {
     let url: URL?
     switch item {
-    case let value as URL: url = value
-    case let text as String: url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
-    case let data as Data:
-      url = (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
-    default: url = nil
+    case let text as String:
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      url = trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil ? URL(string: trimmed) : nil
+    default: url = urlObject(item, type)
     }
     return url?.scheme == nil ? nil : url
+  }
+
+  /// The URL object a provider hands over, itself or as its data.
+  private static func urlObject(_ item: NSSecureCoding?, _ type: UTType) -> URL? {
+    switch item {
+    case let value as URL: return value
+    case let data as Data:
+      return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+    default: return nil
+    }
   }
 
   private static let plainTextTypes: [UTType] = [
@@ -218,6 +237,9 @@ final class ShareIntoViewController: UIViewController {
   /// Copies one file into the share's folder; a folder or package (Pages, a folder from Files), or a
   /// file over the size limit, is listed as unreadable instead.
   private static func copy(_ url: URL, name: String, type: UTType, index: Int, into directory: URL) -> [String: Any] {
+    if isInAppGroup(url) {
+      return ["kind": "unreadable", "name": name, "reason": "not_allowed"]
+    }
     let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
     if values?.isDirectory == true {
       return ["kind": "unreadable", "name": name, "reason": "not_a_file"]
@@ -239,6 +261,14 @@ final class ShareIntoViewController: UIViewController {
     } catch {
       return ["kind": "unreadable", "name": name]
     }
+  }
+
+  /// Whether `url`, its links resolved, is the App Group container or inside it.
+  private static func isInAppGroup(_ url: URL) -> Bool {
+    guard let container = appGroupContainer?.resolvingSymlinksInPath().standardizedFileURL.path
+    else { return false }
+    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+    return path == container || path.hasPrefix(container + "/")
   }
 
   /// `suggestedName` often lacks the extension the file has ("IMG_0001" for a HEIC photo).
