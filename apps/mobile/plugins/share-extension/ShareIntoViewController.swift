@@ -115,8 +115,8 @@ final class ShareIntoViewController: UIViewController {
       }
       // A link that isn't one (a string with no scheme or with spaces, a URL object with no scheme)
       // is still what the user shared: as text.
-      let text = ((item as? String) ?? urlObject(item, .url)?.relativeString)?
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+      let schemeless = urlObject(item, .url).flatMap { $0.scheme == nil ? $0.relativeString : nil }
+      let text = ((item as? String) ?? schemeless)?.trimmingCharacters(in: .whitespacesAndNewlines)
       if let text, !text.isEmpty {
         return text.utf16.count > maxTextUnits
           ? ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
@@ -234,17 +234,25 @@ final class ShareIntoViewController: UIViewController {
     }
   }
 
-  /// Copies one file into the share's folder; a folder or package (Pages, a folder from Files), or a
-  /// file over the size limit, is listed as unreadable instead.
+  /// Copies one file into the share's folder; a folder or package (Pages, a folder from Files), a
+  /// file in the App Group, or a file over the size limit, is listed as unreadable instead. The file
+  /// is opened once and every check is made on what was opened, so a link the sharing app swaps
+  /// meanwhile can't change what gets copied, and a link is never copied as a link.
   private static func copy(_ url: URL, name: String, type: UTType, index: Int, into directory: URL) -> [String: Any] {
-    if isInAppGroup(url) {
-      return ["kind": "unreadable", "name": name, "reason": "not_allowed"]
-    }
-    let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
-    if values?.isDirectory == true {
+    let unreadable: [String: Any] = ["kind": "unreadable", "name": name]
+    let descriptor = Darwin.open(url.path, O_RDONLY | O_NONBLOCK)
+    guard descriptor >= 0 else { return unreadable }
+    let source = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    var status = stat()
+    guard fstat(descriptor, &status) == 0 else { return unreadable }
+    if status.st_mode & S_IFMT == S_IFDIR {
       return ["kind": "unreadable", "name": name, "reason": "not_a_file"]
     }
-    let size = values?.fileSize ?? 0
+    guard status.st_mode & S_IFMT == S_IFREG, let opened = openedPath(descriptor) else { return unreadable }
+    if isInAppGroup(opened) {
+      return ["kind": "unreadable", "name": name, "reason": "not_allowed"]
+    }
+    let size = Int(status.st_size)
     guard size <= maxFileBytes else {
       return ["kind": "unreadable", "name": name, "reason": "too_large"]
     }
@@ -252,15 +260,28 @@ final class ShareIntoViewController: UIViewController {
     let file = "\(index)\(ext)"
     let target = directory.appendingPathComponent(file)
     do {
-      try FileManager.default.copyItem(at: url, to: target)
-      try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: target.path)
+      guard FileManager.default.createFile(atPath: target.path, contents: nil, attributes: [.protectionKey: protection])
+      else { return unreadable }
+      let output = try FileHandle(forWritingTo: target)
+      defer { try? output.close() }
+      while let chunk = try source.read(upToCount: 1 << 20), !chunk.isEmpty {
+        try output.write(contentsOf: chunk)
+      }
       let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? type.preferredMIMEType
       var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": size]
       if let mime { item["mimeType"] = mime }
       return item
     } catch {
-      return ["kind": "unreadable", "name": name]
+      try? FileManager.default.removeItem(at: target)
+      return unreadable
     }
+  }
+
+  /// The real path of the file `descriptor` has open, links and `..` resolved by the kernel.
+  private static func openedPath(_ descriptor: Int32) -> URL? {
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(descriptor, F_GETPATH, &buffer) != -1 else { return nil }
+    return URL(fileURLWithPath: String(cString: buffer))
   }
 
   /// Whether `url`, its links resolved, is the App Group container or inside it.

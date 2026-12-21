@@ -84,6 +84,56 @@ final class ShareEntryTests: XCTestCase {
     }
   }
 
+  func testAFileReachedThroughALinkedFolderOrDotDotIsRefused() async throws {
+    let group = root.appendingPathComponent("Group", isDirectory: true)
+    ShareIntoViewController.appGroupContainer = group
+    let earlier = group.appendingPathComponent("Shares-v2/earlier/0.pdf")
+    try manager.createDirectory(at: earlier.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 7, count: 64).write(to: earlier)
+    // A folder outside that links into the container, and a `..` taken after that link.
+    let linked = root.appendingPathComponent("linked", isDirectory: true)
+    try manager.createSymbolicLink(at: linked, withDestinationURL: group.appendingPathComponent("Shares-v2/earlier"))
+    let viaFolder = linked.appendingPathComponent("0.pdf")
+    let viaDotDot = URL(fileURLWithPath: linked.path + "/../earlier/0.pdf")
+
+    for url in [viaFolder, viaDotDot] {
+      let provider = NSItemProvider()
+      registerFileURL(url, on: provider)
+
+      let item = await entry(provider)
+
+      XCTAssertEqual(item["reason"] as? String, "not_allowed", url.path)
+      XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+    }
+  }
+
+  func testALinkToAFileIsCopiedAsTheFileNotAsALink() async throws {
+    let url = try document("real.txt", bytes: 40)
+    let link = root.appendingPathComponent("link.txt")
+    try manager.createSymbolicLink(at: link, withDestinationURL: url)
+    let provider = NSItemProvider()
+    registerFileURL(link, on: provider)
+
+    let item = await entry(provider)
+
+    let file = try XCTUnwrap(item["file"] as? String)
+    let copiedURL = share.appendingPathComponent(file)
+    XCTAssertNil(try? manager.destinationOfSymbolicLink(atPath: copiedURL.path))
+    XCTAssertEqual(try Data(contentsOf: copiedURL), try Data(contentsOf: url))
+  }
+
+  func testAFileURLOfferedOnlyAsAURLIsNotText() async throws {
+    let url = try document("notes.txt", bytes: 10)
+    let provider = NSItemProvider()
+    provider.registerItem(forTypeIdentifier: UTType.url.identifier) { completion, _, _ in
+      completion?(url as NSURL, nil)
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertNotEqual(item["kind"] as? String, "text", "\(item)")
+  }
+
   func testAFileBesideTheAppGroupIsStillCopied() async throws {
     ShareIntoViewController.appGroupContainer = root.appendingPathComponent("Group", isDirectory: true)
     // A sibling whose name starts like the container's.
