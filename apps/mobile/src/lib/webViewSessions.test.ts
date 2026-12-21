@@ -46,6 +46,28 @@ describe("WebView sessions", () => {
     expect(clears).toBe(1);
   });
 
+  it("clears once for WebViews opened and closed twice in one turn, and again after it", () => {
+    let clears = 0;
+    const turns: Array<() => void> = [];
+    const sessions = createWebViewSessions(
+      async () => {
+        clears += 1;
+      },
+      () => undefined,
+      (run) => turns.push(run),
+    );
+    sessions.opened()();
+    sessions.opened()();
+    expect(turns).toHaveLength(1);
+    turns.shift()?.();
+    expect(clears).toBe(1);
+    // The next close, after that turn, clears again.
+    sessions.opened()();
+    expect(turns).toHaveLength(1);
+    turns.shift()?.();
+    expect(clears).toBe(2);
+  });
+
   it("warns when clearing fails", async () => {
     let reported!: (message: string) => void;
     const warned = new Promise<string>((resolve) => {
