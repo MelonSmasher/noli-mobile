@@ -14,6 +14,7 @@ import {
 import {
   buildAccountChoice,
   buildModelOptions,
+  implicitNewTaskModelSelection,
   describeUnavailableModelSelection,
   groupByProvider,
   isModelSelectionUnavailable,
@@ -543,7 +544,33 @@ describe("a new task's options when the usage fallback moves it", () => {
 
     expect(providersOf(buildModelOptions(config, picked, undefined, null))).toEqual([work]);
     expect(
-      providersOf(buildModelOptions(config, picked, undefined, null, false, personal)),
+      providersOf(
+        buildModelOptions(config, picked, undefined, null, false, {
+          instanceId: personal,
+          model: "opus",
+        }),
+      ),
     ).toEqual([work, personal]);
+
+    // Nothing picked: the default is the options' own, and the fallback's selection gets a row
+    // with its controls, even where its model is hidden on that account.
+    expect(implicitNewTaskModelSelection(config, null)).toEqual(
+      buildModelOptions(config, null, undefined, null).find((option) => option.isDefault)
+        ?.selection,
+    );
+    const hiding = {
+      ...config,
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        providerModelPreferences: { [personal]: { hiddenModels: ["opus"], modelOrder: [] } },
+      },
+    } as unknown as ServerConfig;
+    const fallback = { instanceId: personal, model: "opus" };
+    const options = buildModelOptions(hiding, null, undefined, null, false, fallback);
+    expect(
+      options.find(
+        (option) => option.selection.instanceId === personal && option.selection.model === "opus",
+      )?.selection,
+    ).toEqual(fallback);
   });
 });

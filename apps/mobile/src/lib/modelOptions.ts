@@ -346,6 +346,24 @@ export function resolveNewTaskModelSelection(input: {
   );
 }
 
+/**
+ * A new task's default when nothing picks one: the options' own default, from the options built
+ * with nothing picked. Worked out apart from them, so the account a usage fallback then moves it to
+ * can join the options without changing it (as the desktop's
+ * `resolveProjectDefaultProviderModelSelection`).
+ */
+export function implicitNewTaskModelSelection(
+  config: NoliServerConfig | null | undefined,
+  projectId: ProjectId | null,
+): ModelSelection | null {
+  return resolveNewTaskModelSelection({
+    draftSelection: null,
+    projectDefaultSelection: null,
+    stickySelection: null,
+    modelOptions: buildModelOptions(config, null, undefined, projectId),
+  });
+}
+
 /** The thread's model, or the first usable one when its unstarted seed's agent can't run. */
 export function resolveThreadModelSelection(
   config: NoliServerConfig | null | undefined,
@@ -384,8 +402,8 @@ export function withStoredThreadModelOptions(
 const modelOptionsCache = new WeakMap<NoliServerConfig, Map<string, ReadonlyArray<ModelOption>>>();
 
 /**
- * `alsoPicked` is an account to list beside the selection's own: one a new task's usage fallback
- * moved the selection to, so it keeps its controls.
+ * `alsoPicked` is a selection to list beside the picked one, with its own row: the one a new task's
+ * usage fallback moved it to, so it keeps its controls even when that model is hidden there.
  */
 export function buildModelOptions(
   config: NoliServerConfig | null | undefined,
@@ -393,7 +411,7 @@ export function buildModelOptions(
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden = false,
-  alsoPicked?: ModelSelection["instanceId"],
+  alsoPicked?: ModelSelection,
 ): ReadonlyArray<ModelOption> {
   if (!config) {
     return computeModelOptions(
@@ -500,8 +518,9 @@ function computeModelOptions(
   providerInstanceId: ModelSelection["instanceId"] | undefined,
   projectId: ProjectId | null,
   includeHidden: boolean,
-  alsoPicked: ModelSelection["instanceId"] | undefined,
+  alsoPicked: ModelSelection | undefined,
 ): ReadonlyArray<ModelOption> {
+  const selectionPicked = fallbackModelSelection ?? undefined;
   const options = new Map<string, ModelOption>();
   const isOffered = offeredProvider(config, providerInstanceId, projectId);
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
@@ -557,7 +576,7 @@ function computeModelOptions(
     config?.providers ?? [],
     [
       ...(fallbackModelSelection ? [fallbackModelSelection.instanceId] : []),
-      ...(alsoPicked ? [alsoPicked] : []),
+      ...(alsoPicked ? [alsoPicked.instanceId] : []),
     ],
     (provider) => isOffered(provider) && provider.models.length > 0,
   );
@@ -621,12 +640,15 @@ function computeModelOptions(
     }
   }
 
-  // Auto is no model: a draft saved on it gets no "auto" row of its own.
-  if (
-    fallbackModelSelection &&
-    !isAutoModelSelection(fallbackModelSelection) &&
-    (providerInstanceId === undefined || fallbackModelSelection.instanceId === providerInstanceId)
-  ) {
+  // Each picked selection keeps a row of its own. Auto is no model: a draft saved on it gets no
+  // "auto" row.
+  for (const fallbackModelSelection of [selectionPicked, alsoPicked]) {
+    if (
+      !fallbackModelSelection ||
+      isAutoModelSelection(fallbackModelSelection) ||
+      (providerInstanceId !== undefined && fallbackModelSelection.instanceId !== providerInstanceId)
+    )
+      continue;
     const provider = config?.providers.find(
       (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
     );
@@ -643,7 +665,9 @@ function computeModelOptions(
             : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
     } else if (
-      // A hidden model adds no row. Hidden models are saved by slug, also for a saved alias.
+      // A hidden model adds no row, except the one a usage fallback runs on. Hidden models are
+      // saved by slug, also for a saved alias.
+      fallbackModelSelection === alsoPicked ||
       model?.isCustom ||
       !config?.settings?.providerModelPreferences?.[
         fallbackModelSelection.instanceId
