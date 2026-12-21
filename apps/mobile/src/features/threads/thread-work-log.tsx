@@ -448,8 +448,8 @@ function workRowSymbolName(icon: ThreadFeedActivity["icon"]): WorkContentIcon {
       return { toolLetter: "search" };
     case "stop":
       return "stop.fill";
-    case "hammer":
-      return { ios: "hammer", android: "construction" };
+    case "ghost":
+      return "ghost";
     case "lock":
       return { ios: "lock", android: "lock" };
     case "message":
