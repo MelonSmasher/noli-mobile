@@ -200,6 +200,8 @@ final class CacheVault: @unchecked Sendable {
         let url = pendingDiscardURL(database)
         guard let data = try? Data(contentsOf: url) else { return nil }
         try? FileManager.default.removeItem(at: url)
+        // Reported only once removed: a marker that stays would repeat the notice at every launch.
+        guard !FileManager.default.fileExists(atPath: url.path) else { return nil }
         return Discard(rawValue: String(decoding: data, as: UTF8.self))
     }
 

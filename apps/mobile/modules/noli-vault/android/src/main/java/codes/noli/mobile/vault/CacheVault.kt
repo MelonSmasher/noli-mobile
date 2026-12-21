@@ -317,7 +317,8 @@ class CacheVault(
         fun takePendingDiscard(database: File): Discard? {
             val file = pendingDiscardFile(database)
             val wire = runCatching { file.readText() }.getOrNull() ?: return null
-            file.delete()
+            // Reported only once removed: a marker that stays would repeat the notice at every launch.
+            if (!file.delete() && file.exists()) return null
             return Discard.entries.firstOrNull { it.wire == wire }
         }
 
