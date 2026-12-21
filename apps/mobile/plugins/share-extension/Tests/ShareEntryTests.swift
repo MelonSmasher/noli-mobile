@@ -107,15 +107,16 @@ final class ShareEntryTests: XCTestCase {
   }
 
   /// Made from the object (ShareLink, `NSItemProvider(object:)`), whose `loadItem` hands over data,
-  /// and registered as an item, whose `loadItem` hands over the object.
-  func testAWebURLIsKeptAsALinkAndNotFetched() async throws {
+  /// registered as an item, whose `loadItem` hands over the object, and as a string.
+  func testAWebURLIsKeptAsALink() async throws {
     let link = try XCTUnwrap(URL(string: "https://example.com/post?id=7"))
     let registered = NSItemProvider()
     registered.registerItem(forTypeIdentifier: UTType.url.identifier) { completion, _, _ in
       completion?(link as NSURL, nil)
     }
+    let asString = NSItemProvider(item: link.absoluteString as NSString, typeIdentifier: UTType.url.identifier)
 
-    for provider in [NSItemProvider(object: link as NSURL), registered] {
+    for provider in [NSItemProvider(object: link as NSURL), registered, asString] {
       let item = await entry(provider)
 
       XCTAssertEqual(item["kind"] as? String, "url", "\(provider.registeredTypeIdentifiers)")
@@ -128,7 +129,16 @@ final class ShareEntryTests: XCTestCase {
     let text = "Ship the fix tonight 🚀"
     let registered = NSItemProvider(item: text as NSString, typeIdentifier: UTType.plainText.identifier)
 
-    for provider in [NSItemProvider(object: text as NSString), registered] {
+    // A source file offered first, then its text: the text is read, not the file's type.
+    let source = NSItemProvider()
+    source.registerItem(forTypeIdentifier: UTType.swiftSource.identifier) { completion, _, _ in
+      completion?(URL(fileURLWithPath: "/nonexistent/Main.swift") as NSURL, nil)
+    }
+    source.registerItem(forTypeIdentifier: UTType.utf8PlainText.identifier) { completion, _, _ in
+      completion?(text as NSString, nil)
+    }
+
+    for provider in [NSItemProvider(object: text as NSString), registered, source] {
       let item = await entry(provider)
 
       XCTAssertEqual(item["kind"] as? String, "text", "\(provider.registeredTypeIdentifiers)")
@@ -140,6 +150,8 @@ final class ShareEntryTests: XCTestCase {
   func testAFileURLMadeFromTheObjectIsCopied() async throws {
     let url = try document("export.csv", bytes: 300)
     let provider = NSItemProvider(object: url as NSURL)
+    // Only URL types, so the file comes through the file URL, which `loadItem` hands over as data.
+    XCTAssertEqual(provider.registeredTypeIdentifiers, [UTType.fileURL.identifier, UTType.url.identifier])
 
     let item = await entry(provider)
 

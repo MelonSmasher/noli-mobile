@@ -127,15 +127,13 @@ final class ShareIntoViewController: UIViewController {
       return copy(url, name: provider.suggestedName.map { Self.withExtension($0, of: url) } ?? url.lastPathComponent,
                   type: type, index: index, into: directory)
     }
-    if let textType = types.first(where: { $0.conforms(to: .plainText) }) {
-      if let text = await loadText(provider, textType), !text.isEmpty {
-        // Longer text is listed as unreadable rather than failing the whole share; the app
-        // imports the rest.
-        if text.utf16.count > maxTextUnits {
-          return ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
-        }
-        return ["kind": "text", "text": text]
+    if let text = await loadText(provider, types), !text.isEmpty {
+      // Longer text is listed as unreadable rather than failing the whole share; the app imports
+      // the rest.
+      if text.utf16.count > maxTextUnits {
+        return ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
       }
+      return ["kind": "text", "text": text]
     }
     // A provider that could not be loaded is listed, so Noli names it rather than losing it.
     return ["kind": "unreadable", "name": provider.suggestedName ?? "Shared item"]
@@ -144,17 +142,33 @@ final class ShareIntoViewController: UIViewController {
   /// A provider made from an object (`NSItemProvider(object:)`, as SwiftUI's ShareLink does) hands
   /// `loadItem` the object's data rather than the object, so the data is read back as one.
   private static func loadURL(_ provider: NSItemProvider, _ type: UTType) async -> URL? {
-    let item = await loadItem(provider, type)
-    if let url = item as? URL { return url }
-    guard let data = item as? Data else { return nil }
-    return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+    switch await loadItem(provider, type) {
+    case let url as URL: return url
+    case let text as String: return URL(string: text)
+    case let data as Data:
+      return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+    default: return nil
+    }
   }
 
-  private static func loadText(_ provider: NSItemProvider, _ type: UTType) async -> String? {
-    let item = await loadItem(provider, type)
-    if let text = item as? String { return text }
-    guard let data = item as? Data else { return nil }
-    return (try? NSString.object(withItemProviderData: data, typeIdentifier: type.identifier)) as String?
+  /// Plain text itself first, then the types that conform to it (source code, say), until one reads.
+  private static func loadText(_ provider: NSItemProvider, _ types: [UTType]) async -> String? {
+    let plain: [UTType] = [.utf8PlainText, .plainText, .utf16PlainText]
+    let candidates = types.filter { plain.contains($0) }
+      + types.filter { !plain.contains($0) && $0.conforms(to: .plainText) }
+    for type in candidates {
+      switch await loadItem(provider, type) {
+      case let text as String: return text
+      case let data as Data:
+        if let text = (try? NSString.object(withItemProviderData: data, typeIdentifier: type.identifier)) as String?
+          ?? String(data: data, encoding: .utf8)
+        {
+          return text
+        }
+      default: continue
+      }
+    }
+    return nil
   }
 
   private static func loadItem(_ provider: NSItemProvider, _ type: UTType) async -> NSSecureCoding? {
