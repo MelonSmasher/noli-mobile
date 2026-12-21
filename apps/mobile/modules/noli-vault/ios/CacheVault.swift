@@ -113,7 +113,9 @@ final class CacheVault: @unchecked Sendable {
             fileKey = SymmetricKey(data: keys.subdata(in: 32..<64))
             database = databaseURL
             attachments = attachmentsURL
-            return .ready(discarded: reopened ?? selected.discard)
+            // A discard noted by an earlier attempt that failed after its erase is reported now.
+            let pending = Self.takePendingDiscard(database: databaseURL)
+            return .ready(discarded: reopened ?? selected.discard ?? pending)
         } catch let error as VaultKeyError {
             return refuse(error == .locked ? .locked : .unavailable)
         }
@@ -133,6 +135,7 @@ final class CacheVault: @unchecked Sendable {
             let fresh = try keyStore.create()
             keys.resetBytes(in: 0..<keys.count)
             keys = fresh
+            Self.notePendingDiscard(.undecryptable, database: database)
             try Self.erase(database: database, attachments: attachments)
             guard probe(keys) == NOLI_VAULT_OK else { throw VaultFailure.storage }
             return .undecryptable
@@ -152,6 +155,7 @@ final class CacheVault: @unchecked Sendable {
         if let stored, hasDatabase { return (stored, nil) }
         let keys = try keyStore.create()
         guard hasDatabase || hasFiles else { return (keys, nil) }
+        if stored == nil { Self.notePendingDiscard(.keyMissing, database: database) }
         try Self.erase(database: database, attachments: attachments)
         return (keys, stored == nil ? .keyMissing : nil)
     }
@@ -185,6 +189,25 @@ final class CacheVault: @unchecked Sendable {
     }
 
     // MARK: - Files
+
+    /// Noted before an erase that is reported, and taken with the next `ready`: a failure right after
+    /// the erase would otherwise lose why the database was replaced. A failed note loses only that.
+    static func notePendingDiscard(_ discard: Discard, database: URL) {
+        try? Data(discard.rawValue.utf8).write(to: pendingDiscardURL(database), options: .atomic)
+    }
+
+    static func takePendingDiscard(database: URL) -> Discard? {
+        let url = pendingDiscardURL(database)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        // Reported only once removed: a marker that stays would repeat the notice at every launch.
+        guard !FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return Discard(rawValue: String(decoding: data, as: UTF8.self))
+    }
+
+    static func pendingDiscardURL(_ database: URL) -> URL {
+        URL(fileURLWithPath: database.path + ".discarded")
+    }
 
     static func databaseFiles(_ database: URL) -> [URL] {
         ["", "-wal", "-shm", "-journal"].map { URL(fileURLWithPath: database.path + $0) }
