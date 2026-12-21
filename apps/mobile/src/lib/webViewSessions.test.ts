@@ -7,21 +7,43 @@ import { createWebViewSessions } from "./webViewSessions";
 describe("WebView sessions", () => {
   it("clears once the last WebView closes, never under one still open", async () => {
     let clears = 0;
+    const turns: Array<() => void> = [];
     const sessions = createWebViewSessions(
       async () => {
         clears += 1;
       },
       () => undefined,
+      (run) => turns.push(run),
     );
     const first = sessions.opened();
     const second = sessions.opened();
     first();
     first();
-    expect(clears).toBe(0);
+    expect(turns).toEqual([]);
     second();
+    expect(sessions.open()).toBe(0);
+    turns.shift()?.();
     await Promise.resolve();
     expect(clears).toBe(1);
-    expect(sessions.open()).toBe(0);
+  });
+
+  it("doesn't clear under a WebView that opened in the same turn (a keyed remount)", () => {
+    let clears = 0;
+    const turns: Array<() => void> = [];
+    const sessions = createWebViewSessions(
+      async () => {
+        clears += 1;
+      },
+      () => undefined,
+      (run) => turns.push(run),
+    );
+    sessions.opened()();
+    const remounted = sessions.opened();
+    turns.shift()?.();
+    expect(clears).toBe(0);
+    remounted();
+    turns.shift()?.();
+    expect(clears).toBe(1);
   });
 
   it("warns when clearing fails", async () => {
@@ -29,9 +51,13 @@ describe("WebView sessions", () => {
     const warned = new Promise<string>((resolve) => {
       reported = resolve;
     });
-    const sessions = createWebViewSessions(async () => {
-      throw new Error("no WebView");
-    }, reported);
+    const sessions = createWebViewSessions(
+      async () => {
+        throw new Error("no WebView");
+      },
+      reported,
+      (run) => run(),
+    );
     sessions.opened()();
     expect(await warned).toBe("[webview] could not clear");
   });
