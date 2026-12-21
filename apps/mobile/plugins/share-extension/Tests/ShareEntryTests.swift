@@ -132,6 +132,10 @@ final class ShareEntryTests: XCTestCase {
     let item = await entry(provider)
 
     XCTAssertNotEqual(item["kind"] as? String, "text", "\(item)")
+    // Nor handed over as a string.
+    let asString = NSItemProvider(item: url.absoluteString as NSString, typeIdentifier: UTType.url.identifier)
+    let fromString = await entry(asString)
+    XCTAssertNotEqual(fromString["kind"] as? String, "text", "\(fromString)")
   }
 
   func testAFileBesideTheAppGroupIsStillCopied() async throws {

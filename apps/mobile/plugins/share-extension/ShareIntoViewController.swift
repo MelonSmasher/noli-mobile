@@ -115,8 +115,10 @@ final class ShareIntoViewController: UIViewController {
       }
       // A link that isn't one (a string with no scheme or with spaces, a URL object with no scheme)
       // is still what the user shared: as text.
+      // Never a file URL: what a file URL names is copied above or not at all, never its path.
       let schemeless = urlObject(item, .url).flatMap { $0.scheme == nil ? $0.relativeString : nil }
-      let text = ((item as? String) ?? schemeless)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let trimmed = ((item as? String) ?? schemeless)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let text = trimmed.flatMap { URL(string: $0)?.isFileURL == true ? nil : $0 }
       if let text, !text.isEmpty {
         return text.utf16.count > maxTextUnits
           ? ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
@@ -264,11 +266,20 @@ final class ShareIntoViewController: UIViewController {
       else { return unreadable }
       let output = try FileHandle(forWritingTo: target)
       defer { try? output.close() }
-      while let chunk = try source.read(upToCount: 1 << 20), !chunk.isEmpty {
+      // Bounded by the limit while reading: a file the sharing app grows meanwhile stops there.
+      var written = 0
+      while true {
+        let chunk = try autoreleasepool { try source.read(upToCount: 1 << 20) }
+        guard let chunk, !chunk.isEmpty else { break }
+        written += chunk.count
+        guard written <= maxFileBytes else {
+          try? FileManager.default.removeItem(at: target)
+          return ["kind": "unreadable", "name": name, "reason": "too_large"]
+        }
         try output.write(contentsOf: chunk)
       }
       let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? type.preferredMIMEType
-      var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": size]
+      var item: [String: Any] = ["kind": "file", "file": file, "name": name, "bytes": written]
       if let mime { item["mimeType"] = mime }
       return item
     } catch {
