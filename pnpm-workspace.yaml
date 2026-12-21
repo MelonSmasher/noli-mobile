@@ -54,7 +54,7 @@ allowBuilds:
   onnxruntime-node: false
   sharp: true
   utf-8-validate: false
-  "react-native-enriched-markdown@file:apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.21-cc403e25.tgz": true
+  "react-native-enriched-markdown@file:apps/mobile/deps/react-native-enriched-markdown-1.2.0-t3.21-1d1155ff.tgz": true
 
 catalog:
   "@effect/atom-react": 4.2.0
