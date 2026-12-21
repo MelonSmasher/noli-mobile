@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 
 import { createWebViewSessions } from "./webViewSessions";
 
@@ -21,18 +21,27 @@ const warn = (message: string, cause: unknown) => console.warn(message, cause);
 const sessions = createWebViewSessions(clearWebViewData, warn);
 
 /**
- * Once a WebView has opened in this process, each move to the background clears their shared data
- * too (Android), open or not: a page's data isn't left on disk while the app isn't in use.
+ * Once a WebView has opened in this process, Android clears their shared data too each time the
+ * app really leaves the foreground, decided natively: React Native's "background" also fires while
+ * a WebView's file picker, a permission prompt or the share sheet covers the app.
  */
 let clearsOnBackground = false;
 function clearOnBackground(): void {
-  if (clearsOnBackground) return;
+  if (clearsOnBackground || Platform.OS !== "android") return;
   clearsOnBackground = true;
-  AppState.addEventListener("change", (state) => {
-    if (state === "background") {
-      clearWebViewData().catch((cause: unknown) => warn("[webview] could not clear", cause));
-    }
-  });
+  // A registration that failed is tried again by the next WebView.
+  const failed = (cause: unknown) => {
+    clearsOnBackground = false;
+    warn("[webview] could not watch for the background", cause);
+  };
+  try {
+    (require("../../modules/noli-storage") as typeof import("../../modules/noli-storage"))
+      .noliStorage()
+      .clearWebViewDataOnBackground()
+      .catch(failed);
+  } catch (cause) {
+    failed(cause);
+  }
 }
 
 /**
