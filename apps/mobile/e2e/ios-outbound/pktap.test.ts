@@ -114,13 +114,13 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       // A reply on no connection the simulator opened.
       tcp({ "ip.src": "203.0.113.7", "ip.dst": MAC, "tcp.len": "900" }),
     );
-    expect(kept.map((packet) => [packet.party, packet.query, packet.answer?.name ?? null])).toEqual(
-      [
-        ["control", null, null],
-        ["system", "noli-gate-phase-launch.invalid", null],
-        ["system", null, "controlplane.tailscale.com"],
-      ],
-    );
+    expect(
+      kept.map((packet) => [packet.party, packet.queries[0] ?? null, packet.answer?.name ?? null]),
+    ).toEqual([
+      ["control", null, null],
+      ["system", "noli-gate-phase-launch.invalid", null],
+      ["system", null, "controlplane.tailscale.com"],
+    ]);
   });
 
   it("gives a packet that names no process, or the kernel, its connection's party", () => {

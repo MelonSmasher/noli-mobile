@@ -183,10 +183,10 @@ export function pktapPacketsFrom(
     else if (party !== null) continue;
     else if (CONTROLS.has(name) && (packet.dst === CONTROL_IPV4 || packet.dst === CONTROL_IPV6)) {
       packets.push({ ...packet, party: "control" });
-    } else if (name === "dig" && packet.query?.startsWith(MARKER_PREFIX)) {
+    } else if (name === "dig" && packet.queries[0]?.startsWith(MARKER_PREFIX)) {
       packets.push({ ...packet, party: "system" });
     } else if (packet.answer !== null && mac.has(packet.dst)) {
-      packets.push({ ...packet, party: "system", query: null });
+      packets.push({ ...packet, party: "system", queries: [] });
     }
   }
   return { packets, unreadable };

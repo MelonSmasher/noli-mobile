@@ -81,7 +81,7 @@ const base: Packet = {
   ack: false,
   close: false,
   closeRecord: false,
-  query: null,
+  queries: [],
   answer: null,
   sni: null,
   host: null,
@@ -90,10 +90,10 @@ const base: Packet = {
 const marker = (name: string, time: number): Packet => ({
   ...base,
   time,
-  query: `noli-gate-phase-${name}.invalid`,
+  queries: [`noli-gate-phase-${name}.invalid`],
 });
 const lookup = (name: string, time: number, addresses: string[], dscp = 0): Packet[] => [
-  { ...base, time, dscp, query: name },
+  { ...base, time, dscp, queries: [name] },
   { ...base, time: time + 0.01, src: "10.0.2.3", dst: GUEST, answer: { name, addresses } },
 ];
 const control = (time: number): Packet[] => [
@@ -286,7 +286,13 @@ describe("the dynamic outbound gate", () => {
       },
       { ...base, time: 41, dscp: APP_DSCP, dst: "10.0.2.2", dstPort: 5351 },
       ...lookup("telemetry.example", 42, ["203.0.113.9"], APP_DSCP),
-      { ...base, time: 43, dscp: APP_DSCP, dst: "8.8.8.8", query: "controlplane.tailscale.com" },
+      {
+        ...base,
+        time: 43,
+        dscp: APP_DSCP,
+        dst: "8.8.8.8",
+        queries: ["controlplane.tailscale.com"],
+      },
     ]);
     expect(verdict.failures).toEqual([
       "launch: the app sent ICMP to 8.8.8.8",
@@ -381,7 +387,7 @@ describe("the dynamic outbound gate", () => {
 
   it("fails a phase cut short, or one where the app didn't receive enough to have done its work", () => {
     const short = passing.map((packet) =>
-      packet.query === "noli-gate-phase-browse.invalid" ? { ...packet, time: 240 } : packet,
+      packet.queries[0] === "noli-gate-phase-browse.invalid" ? { ...packet, time: 240 } : packet,
     );
     expect(run(short).failures).toContain("radio: lasted 40 s, under its 60 s");
     const silent = passing.filter(
@@ -409,7 +415,9 @@ describe("the dynamic outbound gate", () => {
   it("fails an empty capture, unreadable rows, phases that don't match, and app traffic outside them", () => {
     expect(run([]).failures).toEqual(["the capture is empty"]);
     expect(run(passing, 2).failures).toEqual(["2 capture rows could not be read"]);
-    const missing = passing.filter((packet) => packet.query !== "noli-gate-phase-radio.invalid");
+    const missing = passing.filter(
+      (packet) => packet.queries[0] !== "noli-gate-phase-radio.invalid",
+    );
     expect(run(missing).failures).toEqual([
       "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
     ]);
@@ -454,7 +462,7 @@ describe("round three: what the gate still let through", () => {
       time: 310,
       dscp: APP_DSCP,
       dst: "8.8.8.8",
-      query: "noli-gate-phase-launch.invalid",
+      queries: ["noli-gate-phase-launch.invalid"],
     };
     expect(run([...passing, disguised]).failures).toEqual([
       "browse: the app asked 8.8.8.8, not the device's resolver, for noli-gate-phase-launch.invalid",
@@ -713,7 +721,7 @@ describe("round three: what the gate still let through", () => {
       time: 251,
       dst: "127.0.2.2",
       dscp: APP_DSCP,
-      query: "beacon.example",
+      queries: ["beacon.example"],
     };
     expect(judged([...passing, query])).toEqual([
       "radio: the app looked up beacon.example, not listed for radio",
@@ -856,6 +864,28 @@ describe("reading tshark's fields", () => {
     expect(tls({ "tls.record.content_type": "21|21" })).toBe(false);
     expect(tls({ "tls.record.opaque_type": "23|23" })).toBe(false);
     expect(tls({})).toBe(false);
+  });
+
+  it("judges every question of a query, not only its first", () => {
+    const { packets } = packetsFrom(
+      row({
+        "frame.time_epoch": "251",
+        "ip.src": GUEST,
+        "ip.dst": "10.0.2.3",
+        "ip.dsfield.dscp": String(APP_DSCP),
+        "ip.proto": "17",
+        "udp.srcport": "40000",
+        "udp.dstport": "53",
+        "udp.length": "70",
+        "dns.qry.name": "stream.nightride.fm|Beacon.example",
+      }),
+    );
+    expect(packets.map((packet) => packet.queries)).toEqual([
+      ["stream.nightride.fm", "beacon.example"],
+    ]);
+    expect(run([...passing, ...packets]).failures).toEqual([
+      "radio: the app looked up beacon.example, not listed for radio",
+    ]);
   });
 
   it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {
