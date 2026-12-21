@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { AUTO_MODEL_SELECTION, ProviderInstanceId } from "@noli/contracts";
+import { AUTO_MODEL_SELECTION, ProviderInstanceId, type ServerConfig } from "@noli/contracts";
 
 import { draftOnAuto, resolveAutoModelPicked } from "./auto-model-picks";
+import { draftOnAutoFor } from "./use-draft-auto-model";
 
 describe("resolveAutoModelPicked", () => {
   it("is off wherever the machine does not offer Auto, whatever was chosen", () => {
@@ -66,6 +67,48 @@ describe("draftOnAuto", () => {
         choice: false,
         draftModelSelection: AUTO_MODEL_SELECTION,
         forNewThreads: false,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("draftOnAutoFor", () => {
+  // As the desktop (`ComposerControlsBar`'s `autoModelOffered`, `useComposerSend`'s `autoModel`):
+  // Auto chooses only for a new thread's first message, so a started thread's composer, which
+  // passes no draft key, is never on it, whatever the machine offers or the draft saved.
+  const offering = {
+    autoModel: true,
+    settings: { accountRouting: { autoModel: { forNewThreads: true } } },
+  } as unknown as ServerConfig;
+
+  it("is never on Auto for a started thread's composer", () => {
+    for (const choice of [true, undefined]) {
+      expect(
+        draftOnAutoFor({
+          draftKey: null,
+          serverConfig: offering,
+          choice,
+          draftModelSelection: AUTO_MODEL_SELECTION,
+        }),
+      ).toBe(false);
+    }
+  });
+
+  it("is on Auto for a new task's draft where the machine offers it", () => {
+    expect(
+      draftOnAutoFor({
+        draftKey: "draft-1",
+        serverConfig: offering,
+        choice: undefined,
+        draftModelSelection: null,
+      }),
+    ).toBe(true);
+    expect(
+      draftOnAutoFor({
+        draftKey: "draft-1",
+        serverConfig: { ...offering, autoModel: false } as ServerConfig,
+        choice: true,
+        draftModelSelection: null,
       }),
     ).toBe(false);
   });
