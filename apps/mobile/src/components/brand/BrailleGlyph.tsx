@@ -11,14 +11,11 @@ import Svg, { Circle, G } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { brailleCanvas, HALO_RADIUS } from "./brailleCanvas";
 import { brandClock } from "./clock";
 import { useMotif } from "./useMotif";
 
 const AnimatedG = Animated.createAnimatedComponent(G);
-
-const HALO_RADIUS = ICON_DOT_RADIUS * 1.9;
-/** Cell units the halo reaches past the 10×18 cell: the canvas grows by this, the layout doesn't. */
-const HALO_BLEED = Math.ceil(HALO_RADIUS - Math.min(BRAILLE_CELL.columns[0], BRAILLE_CELL.rows[0]));
 
 /** A tint class (`accent-*` as SymbolView takes it, or `text-*`) as a colour. */
 export function useGlyphColor(tintColorClassName: string | undefined): string | undefined {
@@ -56,15 +53,13 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
   const lit = brailleDots(props.pattern);
   const litDots = new Set(lit.map(({ dot }) => dot));
   const glow = Number(themeVariables["--glow"] ?? 0);
-  // A halo draws past the cell's edge, which would clip it flat: widen the canvas, not the layout.
-  const bleed = props.halo && glow > 0 ? HALO_BLEED : 0;
-  const unit = height / BRAILLE_CELL.height;
+  const canvas = brailleCanvas(height, Boolean(props.halo) && glow > 0);
   return (
     <Svg
-      width={unit * (BRAILLE_CELL.width + 2 * bleed)}
-      height={unit * (BRAILLE_CELL.height + 2 * bleed)}
-      viewBox={`${-bleed} ${-bleed} ${BRAILLE_CELL.width + 2 * bleed} ${BRAILLE_CELL.height + 2 * bleed}`}
-      style={bleed > 0 ? { margin: -unit * bleed } : undefined}
+      width={canvas.width}
+      height={canvas.height}
+      viewBox={canvas.viewBox}
+      style={canvas.margin === 0 ? undefined : { margin: canvas.margin }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
