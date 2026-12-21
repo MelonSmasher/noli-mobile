@@ -78,12 +78,14 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
             "frame.darwin.process_info.pid": "6",
           }),
           "dns.qry.name": "example.org",
+          "dns.count.queries": "1",
         },
         // An answer to someone else.
         {
           ...tcp({ "ip.src": "127.0.2.2", "ip.dst": "10.9.9.9" }),
           "dns.flags.response": "1",
           "dns.qry.name": "example.org",
+          "dns.count.queries": "1",
           "dns.a": "203.0.113.9",
         },
       ),
@@ -103,12 +105,14 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
         "ip.dst": "127.0.2.2",
         "ip.proto": "17",
         "dns.qry.name": "noli-gate-phase-launch.invalid",
+        "dns.count.queries": "1",
       },
       {
         ...tcp({ "ip.src": "127.0.2.2", "ip.dst": "127.0.2.2" }),
         "ip.proto": "17",
         "dns.flags.response": "1",
         "dns.qry.name": "controlplane.tailscale.com",
+        "dns.count.queries": "1",
         "dns.a": "192.200.0.109",
       },
       // A reply on no connection the simulator opened.
@@ -248,6 +252,7 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       "udp.dstport": "53",
       "udp.length": "60",
       "dns.qry.name": `noli-gate-phase-${name}.invalid`,
+      "dns.count.queries": "1",
       "frame.darwin.process_info.pid": "6",
       "frame.darwin.process_info.pname": "dig",
     });

@@ -191,6 +191,8 @@ export const TSHARK_FIELDS = [
   "http.host",
   "nat-pmp.version",
   "nat-pmp.opcode",
+  // Each DNS message's question count, from its header.
+  "dns.count.queries",
 ] as const;
 type Field = (typeof TSHARK_FIELDS)[number];
 
@@ -234,10 +236,15 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
   const protocol =
     next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
   const port = (value: string) => (value === "" ? null : Number(value));
-  // Only `|` parts names: a comma can be inside one, and the whole name is judged.
+  // Only `|` parts names: a comma can be inside one, and the whole name is judged. tshark escapes
+  // neither, so the names must add up to the headers' question counts, or the row is unreadable.
   const names = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!.split("|")
     .filter((value) => value !== "")
     .map((value) => value.toLowerCase());
+  const asked = values("dns.count.queries")
+    .filter((value) => value !== "")
+    .reduce((sum, value) => sum + Number(value), 0);
+  if (names.length !== asked) return "unreadable";
   const name = names[0] ?? "";
   const response = truthy(field("dns.flags.response"));
   const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
