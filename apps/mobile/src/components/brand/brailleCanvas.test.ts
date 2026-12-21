@@ -53,6 +53,15 @@ describe("brailleCanvas", () => {
     },
   );
 
+  it("draws a glyph too small to scale without a halo's canvas", () => {
+    expect(brailleCanvas(1, true)).toEqual({
+      width: 0,
+      height: 1,
+      viewBox: "0 0 10 18",
+      margin: 0,
+    });
+  });
+
   it("leaves a glyph without a halo as the cell's own viewBox", () => {
     expect(brailleCanvas(13, false)).toEqual({
       width: 7,

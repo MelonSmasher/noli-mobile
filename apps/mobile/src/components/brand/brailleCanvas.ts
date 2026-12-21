@@ -20,7 +20,10 @@ export function brailleCanvas(size: number, halo: boolean): BrailleCanvas {
   const { width: cellWidth, height: cellHeight } = BRAILLE_CELL;
   const width = Math.trunc((size * cellWidth) / cellHeight);
   const height = Math.trunc(size);
-  if (!halo) return { width, height, viewBox: `0 0 ${cellWidth} ${cellHeight}`, margin: 0 };
+  // A cell under two points has no box to scale a halo around.
+  if (!halo || width === 0 || height === 0) {
+    return { width, height, viewBox: `0 0 ${cellWidth} ${cellHeight}`, margin: 0 };
+  }
   // The scale and centring `xMidYMid meet` gives the cell in its own box.
   const scale = Math.min(width / cellWidth, height / cellHeight);
   const left = (width - cellWidth * scale) / 2;
