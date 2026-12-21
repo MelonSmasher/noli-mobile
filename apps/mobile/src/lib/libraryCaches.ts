@@ -66,7 +66,10 @@ export function purgeEarlierEntries(
   for (const entry of entries) {
     if (!matches(entry.name)) continue;
     try {
-      // An entry that vanished or can't be read is left; the rest go on.
+      // An entry that vanished or can't be read is left; the rest go on. File times and
+      // `launchedAt` are both wall-clock: this assumes the clock doesn't jump back in the moments
+      // between `launchedAt` and the sweep, or a file this process wrote then would look earlier.
+      // An earlier entry stamped ahead of the clock is only kept until a later launch.
       const modified = entry.modified();
       if (modified === undefined || modified >= launchedAt) continue;
       entry.delete();

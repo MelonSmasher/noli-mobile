@@ -153,6 +153,15 @@ public final class NoliStorageModule: Module {
       return (attributes[.protectionKey] as? FileProtectionType)?.rawValue
     }
 
+    /// The modification time (ms since the epoch) of the file or directory at `uri`, or nil when it
+    /// can't be read. Unlike expo-file-system's `Directory.info()`, a directory isn't sized first.
+    Function("modificationTime") { (uri: String) throws -> Double? in
+      guard let url = URL(string: uri), url.isFileURL else {
+        throw InvalidStorageNameException(uri)
+      }
+      return FileTimes.modificationTime(atPath: url.path)
+    }
+
     /// Whether the file or directory at `uri` is excluded from backup.
     Function("isExcludedFromBackup") { (uri: String) throws -> Bool in
       guard let url = URL(string: uri), url.isFileURL else {
