@@ -68,6 +68,8 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
                 ].flatMap((name) => [
                   `./${name}`,
                   `./${name}.*`,
+                  `./**/${name}`,
+                  `./**/${name}.*`,
                   `../**/${name}`,
                   `../**/${name}.*`,
                 ]),

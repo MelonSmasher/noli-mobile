@@ -213,6 +213,9 @@ describe("an installed variant's colour roles", () => {
       appearance: "dark",
       colors: { "editor.background": "#000000", "input.background": "#f6f6f680" },
     }).colors;
+    // The case only bites with this action colour, against which the theme's input ships short.
+    expect(colors.messageAction).toBe("#346bf1");
+    expect(colors.input).not.toBe("#7b7b7b");
     for (const against of [colors.canvas, colors.messageAction])
       expect(themeColorContrastRatio(colors.input, against), against).toBeGreaterThanOrEqual(1.1);
   });
