@@ -37,8 +37,10 @@ internal object WebViewData {
      */
     fun deleteEarlierSessions(context: Context) {
         for (folder in earlierSessionFolders(context)) {
-            runCatching { folder.deleteRecursively() }
+            // deleteRecursively reports a partial delete by returning false.
+            runCatching { folder.deleteRecursively() || !folder.exists() }
                 .onFailure { Log.w(TAG, "could not delete ${folder.name}", it) }
+                .onSuccess { deleted -> if (!deleted) Log.w(TAG, "could not delete all of ${folder.name}") }
         }
     }
 
