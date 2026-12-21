@@ -163,7 +163,8 @@ export function deriveLayout(input: {
     input.nativeWorkspace === true && variant === "medium"
       ? 350
       : clamp(Math.round(width * 0.32), SPLIT_SIDEBAR_MIN_WIDTH, SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH);
-  if (input.nativeWorkspace === true) {
+  // A hinged Duo's columns turn with the device on their own rules (sidebarByOrientation).
+  if (input.nativeWorkspace === true && metrics?.hasHinge !== true) {
     return nativeTextSizedColumns(variant, listPaneWidth, usableWidth, input.fontScale ?? 1);
   }
   return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
@@ -175,7 +176,7 @@ const SIDEBAR_OVERLAY_MARGIN = 64;
 /**
  * Native columns at a larger text size: the sidebar widens with its text, so a row holds what it
  * holds at the default size. Where the page beside it would fall under its minimum, the sidebar
- * floats over the page instead, as on an unfolded Duo, rather than breaking words mid-word.
+ * floats over the page instead, as a medium window's does, rather than breaking words mid-word.
  */
 function nativeTextSizedColumns(
   variant: "medium" | "expanded",

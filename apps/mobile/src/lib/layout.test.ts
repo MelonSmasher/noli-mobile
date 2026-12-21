@@ -91,16 +91,48 @@ describe("native columns at large text sizes", () => {
     },
   );
 
-  it("keeps the Duo's overlay width at the default size, and never narrows it", () => {
+  it.each([
+    { width: 669, height: 951 },
+    { width: 951, height: 669 },
+  ])("leaves a hinged Duo's columns to its own rules: %j", (size) => {
     const duo = {
-      width: 669,
-      height: 951,
+      ...size,
       nativeWorkspace: true,
-      nativeMetrics: { ...ipad(669, 951).nativeMetrics, hasHinge: true },
+      nativeMetrics: { ...ipad(size.width, size.height).nativeMetrics, hasHinge: true },
     };
-    expect(deriveLayout(duo).listPaneWidth).toBe(350);
-    expect(deriveLayout({ ...duo, fontScale: 1.65 }).listPaneWidth).toBe(578);
-    expect(deriveLayout({ ...duo, fontScale: 3.12 }).listPaneWidth).toBe(605);
+    expect(deriveLayout({ ...duo, fontScale: 3.12 })).toEqual(deriveLayout(duo));
+  });
+
+  it("keeps a widened sidebar beside an inspector only while the page keeps its minimum", () => {
+    const layout = deriveLayout({ ...ipad(1376, 1032), fontScale: 1.65 });
+    expect(layout).toMatchObject({ variant: "expanded", listPaneWidth: 627 });
+    const panes = (nativeInspectorWidth: number) =>
+      deriveWorkspacePaneLayout({
+        layout,
+        viewportWidth: 1376,
+        nativeWorkspace: true,
+        primarySidebarPreferredVisible: true,
+        auxiliaryPanePreferredVisible: true,
+        nativeInspectorWidth,
+      });
+    expect(panes(400)).toMatchObject({ primarySidebarVisible: true, contentPaneWidth: 749 });
+    expect(panes(500)).toMatchObject({
+      primarySidebarVisible: false,
+      primarySidebarSuppressedByAuxiliary: true,
+    });
+  });
+
+  it("floats a sidebar too wide to tile over the page's full width", () => {
+    const layout = deriveLayout({ ...ipad(820, 1180), fontScale: 3.12 });
+    expect(
+      deriveWorkspacePaneLayout({
+        layout,
+        viewportWidth: 820,
+        nativeWorkspace: true,
+        primarySidebarPreferredVisible: true,
+        auxiliaryPanePreferredVisible: false,
+      }),
+    ).toMatchObject({ primarySidebarVisible: true, contentPaneWidth: 820 });
   });
 
   it("leaves windows without native columns as they are", () => {
