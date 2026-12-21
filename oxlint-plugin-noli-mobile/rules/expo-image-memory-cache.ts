@@ -1,4 +1,4 @@
-import { defineRule, type ESTree } from "@oxlint/plugins";
+import { defineRule, type ESTree, type Scope, type Variable } from "@oxlint/plugins";
 
 const ELEMENT_MESSAGE =
   'Give every expo-image element cachePolicy="memory", after any spread: its default and "disk" policies keep images on disk, outside the purged cache (section 9.3 of .noli-port/PORT-PLAN.md).';
@@ -26,8 +26,11 @@ function isNameOrType(node: ESTree.Node, parent: ESTree.Node): boolean {
     case "TSQualifiedName":
       return true;
     case "MemberExpression":
-      // `Image.prefetch(…)`, checked below, or `other.Image`.
+      // `Image.prefetch(…)`, checked as a member below, or `other.Image`.
       return parent.object === node || (parent.property === node && !parent.computed);
+    case "ExportSpecifier":
+      // `export { Image }` is checked by its local name; `export { Foo as Image }` names it.
+      return parent.exported === node && parent.local !== node;
     case "Property":
       // A shorthand's key; its value, a separate node, is the use.
       return parent.key === node && !parent.computed;
@@ -86,6 +89,25 @@ export default defineRule({
   create(context) {
     // Local names bound to expo-image's Image (and ImageBackground) in this file.
     const images = new Set<string>();
+    const { sourceCode } = context;
+    // Whether this identifier refers to an expo-image import, as scope analysis resolved it: a
+    // parameter or local of the same name is something else.
+    const importsExpoImage = (identifier: ESTree.Node): boolean => {
+      let variable: Variable | null = null;
+      for (let scope: Scope | null = sourceCode.getScope(identifier); scope; scope = scope.upper) {
+        const reference = scope.references.find((entry) => entry.identifier === identifier);
+        if (reference) {
+          variable = reference.resolved;
+          break;
+        }
+      }
+      const definition = variable?.defs[0];
+      return (
+        definition?.type === "ImportBinding" &&
+        definition.parent?.type === "ImportDeclaration" &&
+        definition.parent.source.value === "expo-image"
+      );
+    };
     return {
       ImportDeclaration(node) {
         if (node.source.value !== "expo-image") return;
@@ -109,7 +131,31 @@ export default defineRule({
       Identifier(node) {
         if (!images.has(node.name)) return;
         const parent = (node as ESTree.Node & { parent?: ESTree.Node }).parent;
-        if (parent && !isNameOrType(node, parent)) context.report({ node, message: ALIAS_MESSAGE });
+        if (!parent || isNameOrType(node, parent)) return;
+        if (
+          parent.type === "ExportSpecifier" &&
+          (parent.exportKind === "type" ||
+            (parent.parent as (ESTree.Node & { exportKind?: string }) | undefined)?.exportKind ===
+              "type")
+        )
+          return;
+        if (importsExpoImage(node)) context.report({ node, message: ALIAS_MESSAGE });
+      },
+      MemberExpression(node) {
+        if (node.object.type !== "Identifier" || !images.has(node.object.name)) return;
+        if (!importsExpoImage(node.object)) return;
+        // `Image["loadAsync"]` can't be read for its method; a disk method or prefetch taken without
+        // being called here (`const load = Image.loadAsync`) is called where this rule can't see.
+        if (node.computed) {
+          context.report({ node, message: CALL_MESSAGE });
+          return;
+        }
+        if (node.property.type !== "Identifier") return;
+        const method = node.property.name;
+        if (!DISK_CALLS.has(method) && method !== "prefetch") return;
+        const parent = (node as ESTree.Node & { parent?: ESTree.Node }).parent;
+        if (parent?.type !== "CallExpression" || parent.callee !== node)
+          context.report({ node, message: CALL_MESSAGE });
       },
       ExportNamedDeclaration(node) {
         if (namesExpoImage(node.source as ESTree.Node | null) && node.exportKind !== "type")

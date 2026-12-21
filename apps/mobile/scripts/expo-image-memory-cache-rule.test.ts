@@ -64,8 +64,18 @@ export const ok = <Image source="x" cachePolicy="memory" />;
 export const clear = () => Image.clearMemoryCache();
 export type Props = ComponentProps<typeof Image>;
 export const named = { Image: 1 };
-export const member = (other: { Image: number }) => other.Image;`,
-    reports: 4,
+export const member = (other: { Image: number }) => other.Image;
+export const shadowed = (Image: string) => Image.length;
+export function inner() {
+  const Image = "local";
+  return { Image };
+}
+export type { Image as ImageType } from "expo-image";
+const computed = () => Image["loadAsync"]("x");
+const taken = Image.loadAsync;
+const prefetchTaken = Image.prefetch;
+export { computed, taken, prefetchTaken };`,
+    reports: 7,
   },
   "loading.ts": {
     source: `import * as Everything from "expo-image";
