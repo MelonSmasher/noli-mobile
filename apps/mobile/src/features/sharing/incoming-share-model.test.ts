@@ -279,6 +279,32 @@ describe("incoming native shares", () => {
     expect(draft.warnings).toEqual(["'RAW_0003.dng' exceeds the 32 MB attachment limit."]);
   });
 
+  it("says a decodable image that failed to render could not be converted", async () => {
+    nativeImage.renderError = new Error("Could not decode the image");
+    const persistFile = vi.fn(async () => "file:///documents/unused");
+    try {
+      const draft = await buildIncomingShareDraft({
+        id: "share-heic",
+        createdAt: "2026-07-15T10:00:00.000Z",
+        payloads: [
+          {
+            shareType: "image",
+            value: "file:///shared/IMG_0001.HEIC",
+            mimeType: "image/HEIC; charset=binary",
+            originalName: "IMG_0001.HEIC",
+          } as SharePayload,
+        ],
+        resolvedPayloads: [],
+        fileReader: { readBase64: async () => "AAAA", persistFile, removeOwnedFile: () => {} },
+      });
+      expect(draft.attachments).toEqual([]);
+      expect(draft.warnings).toEqual(["'IMG_0001.HEIC' could not be converted to JPEG."]);
+      expect(persistFile).not.toHaveBeenCalled();
+    } finally {
+      nativeImage.renderError = null;
+    }
+  });
+
   it("names a shared image that cannot be rendered as a JPEG as unsupported", async () => {
     nativeImage.renderError = new Error("Could not decode the image");
     const persistFile = vi.fn(async () => "file:///documents/unused");

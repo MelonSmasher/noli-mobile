@@ -20,6 +20,18 @@ import { fitComposerImage, renderPhotoIfDecodable } from "../../lib/composerImag
 import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { estimateBase64ByteSize } from "../../lib/base64";
 
+/** Image types iOS and Android decode, so a failed render is the file's fault, not its type's. */
+const DECODABLE_IMAGE_TYPES = new Set([
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+  "image/avif",
+  "image/bmp",
+  "image/x-ms-bmp",
+  "image/tiff",
+]);
+
 export interface IncomingShareDraft {
   readonly schemaVersion: 1;
   readonly id: string;
@@ -338,11 +350,15 @@ export async function buildIncomingShareDraft(input: {
       continue;
     }
 
+    // Parameters (`; charset=…`) are dropped so the type alone is matched.
     const mimeType = (
       resolved?.contentMimeType ??
       payload.mimeType ??
       (payload.shareType === "image" ? "image/png" : "application/octet-stream")
-    ).toLowerCase();
+    )
+      .split(";")[0]!
+      .trim()
+      .toLowerCase();
     const name =
       nonBlankName(resolved?.originalName) ??
       nonBlankName(payload.originalName) ??
@@ -470,7 +486,13 @@ export async function buildIncomingShareDraft(input: {
         ? await (input.fileReader.renderJpeg ?? renderPhotoIfDecodable)(sharedDataUri)
         : await fitComposerImage({ uri: sharedDataUri, mimeType, base64: sharedBase64 });
       if (renderAsJpeg && fitted === null) {
-        warnings.push(m(msg`'${{ name }}' is not a supported image type.`));
+        // A type the phone decodes failed (a corrupt file, or HEIC before Android 9); any other
+        // type was never one Noli could take.
+        warnings.push(
+          DECODABLE_IMAGE_TYPES.has(mimeType)
+            ? m(msg`'${{ name }}' could not be converted to JPEG.`)
+            : m(msg`'${{ name }}' is not a supported image type.`),
+        );
         continue;
       }
       renderedUri = fitted?.uri;
