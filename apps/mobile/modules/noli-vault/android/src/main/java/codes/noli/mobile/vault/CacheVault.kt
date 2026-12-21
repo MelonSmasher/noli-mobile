@@ -142,7 +142,9 @@ class CacheVault(
             if (!isPlainName(name) || !isPlainName(folder) || !directory.isAbsolute) {
                 throw InvalidPath("$directory, $name, $folder")
             }
-            if (keyLoads()) throw KeyLoads()
+            // From API 33 a key that fails to load may load later, and a missing one protects
+            // nothing: no reset is offered there, and a direct call erases nothing.
+            if (sdk >= android.os.Build.VERSION_CODES.TIRAMISU || keyLoads()) throw KeyLoads()
             refuse(Outcome.Unavailable)
             keyStore.delete()
             erase(File(directory, name), File(directory, folder))
@@ -311,7 +313,13 @@ class CacheVault(
             discard: Discard,
             database: File,
         ) {
-            runCatching { pendingDiscardFile(database).writeText(discard.wire) }
+            // Written whole, then renamed into place: a kill mid-write leaves no partial marker.
+            runCatching {
+                val target = pendingDiscardFile(database)
+                val part = File(target.path + ".part")
+                part.writeText(discard.wire)
+                if (!part.renameTo(target)) part.delete()
+            }
         }
 
         fun takePendingDiscard(database: File): Discard? {

@@ -187,6 +187,16 @@ class CacheVaultTest {
     }
 
     @Test
+    fun resetErasesNothingFromApi33EvenWithTheKeyMissing() {
+        seed()
+        store.stored = null
+        val api33 = CacheVault(store, sdk = android.os.Build.VERSION_CODES.TIRAMISU)
+        assertThrows<CacheVault.KeyLoads> { api33.reset(directory, "noli-cache.db", "attachments") }
+        assertTrue(database.exists())
+        assertEquals(1, attachments.listFiles()!!.size)
+    }
+
+    @Test
     fun resetErasesNothingFromApi33() {
         seed()
         val keys = store.stored
@@ -253,6 +263,9 @@ class CacheVaultTest {
             stuck.setWritable(true, true)
         }
         assertTrue("the erase didn't start", !database.exists())
+        // The note was written whole and renamed into place.
+        assertTrue(File(database.path + ".discarded").exists())
+        assertTrue(!File(database.path + ".discarded.part").exists())
 
         // The next attempt finds new keys and no database: only the note says why it was replaced.
         assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
