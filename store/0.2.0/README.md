@@ -44,7 +44,7 @@ All of them use the dark appearance and the default Evergruv theme.
 
   The patch stands in for the machine's connection and for the Noli Mesh node, so no real machine, tailnet, hostname, path, person or account appears.
 
-- **Status bars.** Full Wi-Fi, full battery and the time of capture: `simctl status_bar` on iOS, SystemUI demo mode on Android.
+- **Status bars.** Full Wi-Fi, full battery, and one clock per set, pinned just after its latest message: `simctl status_bar` on iOS, SystemUI demo mode on Android.
 - **Radio.** The player is shown stopped. While a station plays, it names the artist of the track playing, a real person.
 - **Image files.** 24-bit PNGs, with no alpha channel and no text or EXIF metadata. Both stores refuse alpha.
 - **Android's 2 : 1.** Google Play allows a long side of at most twice the short side, and the emulator's 1080 × 2400 is 2.2 : 1. So the screens were taken with the display set to 1080 × 2160 (`wm size`), uncropped, pairing included.
