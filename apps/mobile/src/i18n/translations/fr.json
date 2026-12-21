@@ -5828,8 +5828,14 @@
   "cca73d77b4caa2c8": ["Impossible de charger le catalogue de connexions local : ", ["cause"]],
   "170a1b2663000416": ["Impossible d’enregistrer le catalogue de connexions local : ", ["cause"]],
   "aa068f21963581f9": ["Impossible de supprimer le catalogue local des connexions : ", ["cause"]],
+  "d94cfdba233c0d29": "Noli n’a pas pu démarrer",
+  "510df06912ff4c48": "Un problème est survenu pendant le chargement de Noli. Ferme Noli et rouvre-le.",
+  "744985ab3a0d1e4e": "Annuler",
+  "b35f3e01cce70c76": "Réinitialiser",
   "a62be71183d9bef2": "Noli ne peut pas ouvrir ses données",
   "18f2d5782f83692d": "Noli n’a pas pu terminer de préparer son stockage, il n’ouvrira donc pas encore vos données enregistrées. Fermez Noli et rouvrez-le.",
+  "1aac222c9e6eb9a5": "Réinitialisation…",
+  "cb50f0766902ed16": "Réinitialiser les données locales",
   "8d312dd412580772": "Reconnectez-vous à cet environnement et réessayez.",
   "083d5ea0ddfdc86c": "Impossible de lire ce fichier.",
   "5cc512fd5cc02f57": "Le fichier local n’est pas disponible.",
@@ -5913,6 +5919,11 @@
   ],
   "9f6a98531511798e": "Noli ne peut pas protéger ses données",
   "4dc5b08e23e88552": "iOS n’a pas permis à Noli d’exclure ses données des sauvegardes, donc Noli n’ouvrira pas encore vos données enregistrées. Passez à une autre app, puis revenez pour réessayer.",
+  "2e919d8ef7102247": "Noli n’a pas pu réinitialiser ses données. Ferme Noli et rouvre-le.",
+  "eff6c2e2d7f6bf9d": "Noli a réinitialisé ses données. Ferme Noli et rouvre-le pour continuer.",
+  "c2707858c3314f8d": "Noli a réinitialisé ses données et les rouvre.",
+  "295a8c260c2a518d": "Réinitialiser les données locales ?",
+  "8a884fa114917cb6": "Cela efface les discussions en cache, les brouillons et messages non envoyés et les réglages de cet appareil. Les machines associées et l’identité Mesh de cet appareil sont conservées, et rien ne change sur tes machines.",
   "5c096da59920f00f": "Puce",
   "f92b4a0c6d770bb0": "Puce imbriquée",
   "28ea3e1a9f9cf7ad": ["Élément de liste ", ["n"]],
@@ -6432,7 +6443,6 @@
   "bb48cde32e9806cb": "Fermer l’inspecteur",
   "5f8a3e7eb86b1879": "Fermer la recherche",
   "dacf5e91681c0bf1": "Retour",
-  "744985ab3a0d1e4e": "Annuler",
   "e65bbe9fcd576a10": "OK",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "Impossible d’ouvrir le document",
@@ -7622,7 +7632,6 @@
   "32578456ec9577e5": ["Mettre à jour Noli sur ", ["machine"]],
   "6cfe39a69d1b4000": "Réinitialiser l’identité de cet appareil ?",
   "2ed671310713fa2b": "Cet appareil reçoit une nouvelle identité Noli Mesh. Ses clés, tous les appairages, sa connexion Tailscale et les fils en cache de chaque machine sont supprimés ici. Les fils de vos machines ne sont pas touchés. Chaque machine conserve l’ancienne autorisation de cet appareil jusqu’à ce que vous la révoquiez là-bas.",
-  "b35f3e01cce70c76": "Réinitialiser",
   "c88c08f497716f29": "Repartir de zéro avec la nouvelle identité ?",
   "454e3cb83515fe0e": "Appairez d’abord vos machines à nouveau : chacune de celles que vous appairez à nouveau conserve ici ses fils, brouillons et boîte d’envoi. Celle qui revient sous une nouvelle identité ne les conserve que si vous utilisez pour elle les données de l’ancien enregistrement. Les autres sont oubliées, avec ce que cet appareil conserve d’elles.",
   "3cdc82d6554f7846": "Continuer",
@@ -10740,6 +10749,13 @@
   "66f7a4348b77956c": "Durée",
   "409315b93a11c682": "Unité de durée",
   "5b5b588ee3da3387": "Annuler le report personnalisé",
+  "54346cbaeca965aa": "Copier",
+  "74f2a3cac928b01b": "Tout afficher",
+  "b2a484a4d811fc07": "demande",
+  "0b1920479ae39419": "stack",
+  "1d07fb0eceac1fb5": "règles",
+  "071602ac065beb3b": "après oui",
+  "e687aa4e4489f266": "pourquoi la question",
   "4ab63dac213f3c11": [
     "La sandbox de Codex bloque Docker. Exécuter ",
     {
@@ -10759,6 +10775,50 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "Donner à ce fil l’accès à votre",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ?"
+  ],
+  "7860a9a1e5288423": "Ce fil peut agir dessus jusqu’à ce que vous le révoquiez dans le panneau Docker du fil.",
+  "a58d558bd3c667b5": "Rien d’autre à vous n’est partagé.",
+  "8074a801afa86861": [
+    "Monter",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "dans",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " ?"
+  ],
+  "fd408132a3d289e7": [
+    "Autoriser",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ?"
+  ],
+  "9256984fd5c18bff": [
+    "pointe vers ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", le dossier qu’autorise « Toujours autoriser »"
   ],
   "a2bf0a2fd737c8ab": "Répondre aux requêtes Docker nécessite un accès terminal à cette machine.",
   "0ced932c4cb4e668": ["Choisir l’environnement, ", ["label"], ", hors ligne"],
@@ -11311,6 +11371,23 @@
   "c85769280573010d": ["Démarrer ", ["name"]],
   "7bc43c90eacc0916": ["cpu ", ["percent"]],
   "9bfb06fb47f757bb": ["et ", ["count"], " de plus"],
+  "f05561c9e7bd8c0a": "Partagé avec le fil",
+  "7a2388859c34fd10": "Tout révoquer",
+  "cf50136a8e879a33": "reconstruit",
+  "c3634a39f8c033a6": "Révoquer",
+  "2dbf2703ed071cc2": ["Révoquer l’accès à ", ["name"]],
+  "b77a56f447067b8f": "Le fil perd l’accès immédiatement et ses journaux et shells ouverts dessus se ferment. Noli n’a pas pu lire lesquels de ses propres conteneurs les utilisent ; ce qu’il ne peut pas arrêter est signalé au fil.",
+  "21137f7964adcfec": "Le fil perd l’accès immédiatement et ses journaux et shells ouverts dessus se ferment. Noli n’a trouvé aucun de ses propres conteneurs qui les utilise ; ceux qu’il n’a pas pu vérifier sont signalés au fil.",
+  "e8cead8ece1059c6": [
+    "Le fil perd l’accès immédiatement et ses journaux et shells ouverts dessus se ferment. Ces conteneurs à lui les utilisent et sont arrêtés : ",
+    ["containers"],
+    "."
+  ],
+  "1ababb69bc5f1a83": ["Révoquer l’accès de ", ["thread"], " ?"],
+  "a281b8f71c2a7be2": "Ce que Révoquer arrêterait a changé. Vérifiez à nouveau.",
+  "28d76a4a84d1f3be": "La révocation a échoué.",
+  "2b49b887921debe4": "La révocation n’a peut-être pas pris effet",
+  "6b0d852acb407f5e": "La machine n’a pas répondu. Rouvrez le travail en arrière-plan du fil pour voir ce qu’il peut encore utiliser.",
   "42936f4f20eeba61": "en cours",
   "58196a38a2aa6223": "en pause",
   "edb6cbfa9818abed": "créé",
@@ -11715,6 +11792,46 @@
   "4222a1f88e11aacb": "Toujours pour ce projet",
   "53ba69bbc26f9ad6": "Autoriser pour ce fil",
   "173c8f4c7ea2e6c9": "Toujours pour Docker dans ce projet",
+  "9ca53d32661440ca": "dossier",
+  "3199e016d67ce584": "privilégié",
+  "ad4c6feb7d06ba9e": "capabilities",
+  "40a3aa94b3a38f5a": "sécurité",
+  "da62924120f90918": "périphériques",
+  "e6372acf966c53e8": "GPU",
+  "762a234acea58b57": "sysctls",
+  "e911ac54eba0dbf4": "namespaces",
+  "c9dc3e9de0aa9ea3": "pilote de volume",
+  "0c86869c58ae189c": "ports sur",
+  "51a35f758baae988": "Il est hors du projet et de ses worktrees, et les dossiers hors du projet sont réglés sur Demander.",
+  "872112fe0863ccf3": [
+    "Il est hors de ",
+    ["project"],
+    " et de ses worktrees, et les dossiers hors du projet sont réglés sur Demander."
+  ],
+  "d7535c9b96622368": "Les conteneurs privilégiés sont réglés sur Demander.",
+  "60f74871386e8efa": "Les capabilities ajoutées sont réglées sur Demander.",
+  "6f396c6c685f8ce7": "Les options de sécurité non confinées sont réglées sur Demander.",
+  "bb1485e10977adb0": "Les périphériques de l’hôte sont réglés sur Demander.",
+  "096548024affd8d1": "Les GPU sont réglés sur Demander.",
+  "8bbce7a27c66c419": "Les paramètres du noyau sont réglés sur Demander.",
+  "d0daf816aca12a26": "Les namespaces de l’hôte sont réglés sur Demander.",
+  "ff51e63a32b1ac39": "Les pilotes et options de volume sont réglés sur Demander.",
+  "48ad74b687587171": "Les ports ouverts sur le réseau sont réglés sur Demander.",
+  "5b57e51e5156efe3": ["Toujours autoriser ceci dans ", ["project"]],
+  "f38f522574796033": ["Toujours autoriser ce dossier dans ", ["project"]],
+  "bce00482265234be": ["Toujours autoriser ces dossiers dans ", ["project"]],
+  "b87c39503aca42e8": ["Toujours autoriser les conteneurs privilégiés dans ", ["project"]],
+  "a290a0251f145bdc": ["Toujours autoriser les capabilities ajoutées dans ", ["project"]],
+  "9eba9a310cfa1675": [
+    "Toujours autoriser les options de sécurité non confinées dans ",
+    ["project"]
+  ],
+  "5d0c5ff783f8fa1a": ["Toujours autoriser les périphériques de l’hôte dans ", ["project"]],
+  "16f6a2794423c921": ["Toujours autoriser les GPU dans ", ["project"]],
+  "baeef5d15f7bda29": ["Toujours autoriser les paramètres du noyau dans ", ["project"]],
+  "477e716cda61808e": ["Toujours autoriser les namespaces de l’hôte dans ", ["project"]],
+  "65a9cd585e12cc93": ["Toujours autoriser les pilotes de volume dans ", ["project"]],
+  "af1df85aef9f292a": ["Toujours autoriser les ports ouverts dans ", ["project"]],
   "e7afa80cd7612584": "Approbation Docker",
   "c9abb1f1d73b02f5": "Approbation de commande",
   "477d148a74f0ac47": "Approbation de modification de fichier",
@@ -13192,19 +13309,9 @@
   "d62c9d476544b035": ["Jour approximatif de ", ["from"], " à ", ["to"], ", ", ["timeZone"]],
   "07b88f0e514ec75b": "Jeu de couleurs",
   "8892e553d5365d77": "Thèmes",
-  "74f2a3cac928b01b": "Tout afficher",
   "99143ca58211f28b": "Masquer les réussis",
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "d94cfdba233c0d29": "Noli n’a pas pu démarrer",
-  "510df06912ff4c48": "Un problème est survenu pendant le chargement de Noli. Ferme Noli et rouvre-le.",
-  "295a8c260c2a518d": "Réinitialiser les données locales ?",
-  "8a884fa114917cb6": "Cela efface les discussions en cache, les brouillons et messages non envoyés et les réglages de cet appareil. Les machines associées et l’identité Mesh de cet appareil sont conservées, et rien ne change sur tes machines.",
-  "2e919d8ef7102247": "Noli n’a pas pu réinitialiser ses données. Ferme Noli et rouvre-le.",
-  "eff6c2e2d7f6bf9d": "Noli a réinitialisé ses données. Ferme Noli et rouvre-le pour continuer.",
-  "c2707858c3314f8d": "Noli a réinitialisé ses données et les rouvre.",
-  "1aac222c9e6eb9a5": "Réinitialisation…",
-  "cb50f0766902ed16": "Réinitialiser les données locales"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

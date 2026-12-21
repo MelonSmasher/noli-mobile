@@ -99,6 +99,108 @@ it("blocks Gradle's plugin portal before the Android build first runs Gradle", (
   expect(step).toContain("https://plugins.gradle.org/m2/");
 });
 
+/** The Android build job, with its comments dropped. */
+function androidJob(): string {
+  const workflow = NodeFS.readFileSync(CI, "utf8");
+  const start = workflow.indexOf("\n  build-android:");
+  expect(start).toBeGreaterThan(-1);
+  const end = workflow.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+  return workflow
+    .slice(start, end === -1 ? undefined : start + 1 + end)
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+}
+
+/** The step of `job` that starts with `head`, up to the next step. */
+function step(job: string, head: string): string {
+  const start = job.indexOf(head);
+  expect(start).toBeGreaterThan(-1);
+  const end = job.indexOf("\n      - ", start);
+  return job.slice(start, end === -1 ? undefined : end);
+}
+
+it("keeps Gradle's downloads between Android builds, saved only by a whole passing master run", () => {
+  const job = androidJob();
+  const restore = step(job, "- name: Restore Gradle's downloads");
+  const save = step(job, "- name: Save Gradle's downloads");
+  const prebuild = job.indexOf("- name: Prebuild");
+  const upload = job.indexOf("actions/upload-artifact@");
+  expect(prebuild).toBeGreaterThan(-1);
+  expect(upload).toBeGreaterThan(-1);
+  // Plain actions/cache: setup-gradle's default cache is closed source and reports to Gradle.
+  expect(restore).toContain("uses: actions/cache/restore@");
+  // The save takes this step's key.
+  expect(restore).toMatch(/^ +id: gradle-cache$/m);
+  expect(save).toContain("uses: actions/cache/save@");
+  expect(NodeFS.readFileSync(CI, "utf8")).not.toContain("gradle/actions/setup-gradle");
+  // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs;
+  // every Gradle project the job builds, and the lockfile behind node_modules' own.
+  expect(job.indexOf(restore)).toBeGreaterThan(prebuild);
+  expect(job.indexOf(restore)).toBeLessThan(job.indexOf("./gradlew"));
+  expect(restore).toContain(
+    "key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', " +
+      "'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', " +
+      "'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', " +
+      "'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', " +
+      "'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}",
+  );
+  // A changed key falls back to the variant's newest entry: a promotion's dependency bump fetches
+  // only what changed. Safe, since only a whole passing run saves.
+  expect(restore).toMatch(
+    /^ +restore-keys: gradle-v1-\$\{\{ runner\.os \}\}-\$\{\{ matrix\.variant \}\}-$/m,
+  );
+  // The downloads, the same paths both ways (they are part of the cache's version).
+  const paths = (text: string) => text.slice(text.indexOf("path: |"), text.indexOf("key:"));
+  expect(
+    paths(restore)
+      .split("\n")
+      .map((line) => line.trim()),
+  ).toEqual(["path: |", "~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists", ""]);
+  expect(paths(save)).toBe(paths(restore));
+  // Last, and only from a passing master run that missed: no thin entry from a failed download,
+  // no entries from other branches, PRs or tags crowding master's out of the quota.
+  const saved =
+    /^ +if: success\(\) && steps\.gradle-cache\.outputs\.cache-hit != 'true' && github\.ref == 'refs\/heads\/master'$/m;
+  expect(job.indexOf(save)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
+  expect(job.indexOf(save)).toBeGreaterThan(upload);
+  expect(job.indexOf("\n      - ", job.indexOf(save) + 1)).toBe(-1);
+  expect(save).toMatch(saved);
+  expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
+  expect(save).not.toContain("if-no-files-found");
+  // Gradle's lock files deleted just before, under the same condition: actions/cache's exclusions
+  // do not reach into a directory it caches whole.
+  const locks = step(job, "- name: Drop Gradle's lock files");
+  expect(job.indexOf(locks)).toBeLessThan(job.indexOf(save));
+  const afterLocks = job.indexOf("\n      - ", job.indexOf(locks) + 1);
+  expect(job.slice(afterLocks).trimStart().startsWith("- name: Save Gradle's downloads")).toBe(
+    true,
+  );
+  expect(locks).toMatch(saved);
+  expect(locks).toContain(
+    'rm -f "$HOME"/.gradle/caches/modules-2/*.lock "$HOME/.gradle/caches/modules-2/gc.properties"',
+  );
+  expect(locks).toContain("-name '*.lck' -delete");
+  // And says what each run added to the cache, measured from a mark set right after the restore;
+  // a report only, which never fails the job and so never stops the save.
+  const mark = step(job, "- name: Mark Gradle's restored downloads");
+  expect(job.indexOf(mark)).toBeGreaterThan(job.indexOf(restore));
+  expect(job.indexOf(mark)).toBeLessThan(job.indexOf("./gradlew"));
+  expect(mark).toMatch(/^ +run: touch "\$RUNNER_TEMP\/gradle-restored"$/m);
+  const report = step(job, "- name: Gradle's downloads this run");
+  expect(report).toMatch(/^ +if: always\(\)$/m);
+  expect(report).toMatch(/^ +continue-on-error: true$/m);
+  expect(report).toContain('-newer "$RUNNER_TEMP/gradle-restored"');
+  expect(report).toContain('dirs=("$home/files-2.1")');
+  expect(report).toContain("not measured");
+  expect(report).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
+  expect(job.indexOf(report)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
+  // The upload still fails on missing builds.
+  expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
+  // One cache only: setup-java's would race it for the same files.
+  expect(job).not.toContain("cache: gradle");
+});
+
 it("runs the Maestro flows on the development build, with the Maestro they are written for", () => {
   const workflow = NodeFS.readFileSync(CI, "utf8");
   const start = workflow.indexOf("  maestro-android:");

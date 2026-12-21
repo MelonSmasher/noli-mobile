@@ -100,8 +100,6 @@ jobs:
           java-version: |
             17
             21
-          cache: gradle
-          cache-dependency-path: pnpm-lock.yaml
       - name: Gradle's settings
         run: |
           mkdir -p ~/.gradle
@@ -142,6 +140,27 @@ jobs:
       - name: Prebuild
         working-directory: apps/mobile
         run: ./node_modules/.bin/expo prebuild --clean --no-install --platform android
+      # Gradle's downloads and wrapper, kept between runs, so a warm build fetches nearly nothing
+      # from Maven Central, whose rate limits (HTTP 429) failed cold builds. Plain actions/cache, MIT:
+      # setup-gradle's default cache is closed source and Gradle uses its cache metadata, and Noli
+      # sends nothing to a third party, CI included. Keyed on the lockfile, the app's package.json
+      # (Gradle reads settings from it) and the Gradle files, the app's written by Prebuild just
+      # above, so it comes before Gradle first runs. A changed key (a dependency bump, as most
+      # promotions carry) restores the newest entry for the variant and fetches only what changed;
+      # old versions pile up in it, so bump the key's v1 to start over when the summary's cache size
+      # grows too large. Saved at the job's end (below).
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', 'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}
+          restore-keys: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-
+      # Restored files keep their archived times: anything newer than this mark, Gradle fetched.
+      - name: Mark Gradle's restored downloads
+        run: touch "$RUNNER_TEMP/gradle-restored"
       # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
       # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
       # need for it fails every run, not a release that meets an outage.
@@ -282,6 +301,52 @@ jobs:
           path: dist/
           retention-days: 30
           if-no-files-found: error
+      # What this run added to Gradle's download cache, in the job's summary: the artifacts it
+      # fetched, and dynamic versions' metadata. A warm run should show next to nothing. Requests
+      # that wrote nothing (a version checked again, a probe of the wrong repository) don't show.
+      # A report only: it never fails the job, so it never stops the save below.
+      - name: Gradle's downloads this run
+        if: always()
+        continue-on-error: true
+        run: |
+          home="$HOME/.gradle/caches/modules-2"
+          if [ ! -e "$RUNNER_TEMP/gradle-restored" ] || [ ! -d "$home/files-2.1" ]; then
+            echo "Gradle's downloads: not measured (the job stopped before Gradle ran)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          dirs=("$home/files-2.1")
+          if [ -d "$home/resources-2.1" ]; then dirs+=("$home/resources-2.1"); fi
+          if ! sizes="$(find "${dirs[@]}" -type f -newer "$RUNNER_TEMP/gradle-restored" -printf '%s\n')"; then
+            echo "Gradle's downloads: not measured (its cache could not be read)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          held="$({ du -sm "$home" "$HOME/.gradle/wrapper/dists" 2>/dev/null || true; } | awk '{ mb += $1 } END { print mb + 0 }')"
+          printf '%s' "$sizes" |
+            awk -v held="$held" '{ files++; bytes += $1 } END { printf "Gradle added %d files (%.1f MB) to its download cache this run; it holds %d MB.\n", files, bytes / 1048576, held }' |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      # Gradle's lock files stay out of the saved cache, as its guide for copying the cache says
+      # (every Gradle run here has ended: --no-daemon). Deleted, since actions/cache's exclusions
+      # do not reach into a directory it caches whole.
+      - name: Drop Gradle's lock files
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        run: |
+          rm -f "$HOME"/.gradle/caches/modules-2/*.lock "$HOME/.gradle/caches/modules-2/gc.properties"
+          if [ -d "$HOME/.gradle/wrapper/dists" ]; then find "$HOME/.gradle/wrapper/dists" -name '*.lck' -delete; fi
+      # Only once the whole build passed, so a run cut short by a refused download never stores a
+      # thin entry that later runs would restore and never add to. Only from master's runs (the
+      # release dry run): a v* tag's run, and PRs into master, read master's, the default branch's.
+      # Every other branch's, PRs' and tags' entries (one per variant, about 4.7 GB together) would
+      # push master's out of the repository's 10 GB cache quota, and none of them could read
+      # another's. An entry unused for 7 days is dropped: dispatch the release dry run on master in
+      # the week before tagging. Other runs fall back to master's entry for their variant.
+      - name: Save Gradle's downloads
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/master'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
   # The Maestro flows (apps/mobile/e2e/maestro) on an emulator: the development build, which has
   # the component catalog, in English, German and at Android's largest text size, with no server.

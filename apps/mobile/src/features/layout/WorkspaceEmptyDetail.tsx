@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { NewThreadButton } from "../../components/NewThreadButton";
@@ -15,6 +15,8 @@ export function WorkspaceEmptyDetail(props: {
   readonly onAddConnection?: () => void;
 }) {
   const gt = useGT();
+  // The text column widens with the text size, so a large title wraps between words.
+  const textScale = Math.max(1, useWindowDimensions().fontScale);
   const pullRequests = props.tab === "pullRequests";
   const issues = props.tab === "issues";
   const settings = props.tab === "settings";
@@ -30,7 +32,7 @@ export function WorkspaceEmptyDetail(props: {
         }
       >
         {props.onAddConnection ? (
-          <View className="w-full max-w-[430px]">
+          <View className="w-full" style={{ maxWidth: 430 * textScale }}>
             <EmptyState
               title={gt`No environments connected`}
               detail={gt`Add an environment to load projects and start coding sessions.`}
@@ -47,7 +49,7 @@ export function WorkspaceEmptyDetail(props: {
             />
           </View>
         ) : (
-          <View className="max-w-[360px] items-center gap-3">
+          <View className="items-center gap-3" style={{ maxWidth: 360 * textScale }}>
             <SymbolView
               name="sidebar.left"
               size={34}

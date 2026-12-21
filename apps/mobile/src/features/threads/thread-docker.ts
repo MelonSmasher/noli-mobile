@@ -1,10 +1,14 @@
-import type { DockerResourcesState } from "@noli/client-runtime/state/docker";
+import { dockerResourcesInput, type DockerResourcesState } from "@noli/client-runtime/state/docker";
 import type { ThreadStructureVisibleTurnItem } from "@noli/client-runtime/state/models";
 import {
   dockerLaneId,
   type DockerLane,
   type DockerResource,
+  type DockerResourceKey,
+  type DockerResourcesSubscribeInput,
+  type DockerRevokeAccessInput,
   type EnvironmentId,
+  type ExecutionEnvironmentCapabilities,
   type ProjectId,
   type ThreadId,
 } from "@noli/contracts";
@@ -82,14 +86,17 @@ export function threadDockerResourcesQuery(input: {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId | null;
   readonly watch: boolean;
+  /** The machine's: one that sends a digest of the thread's access to yours is asked for it. */
+  readonly capabilities: ExecutionEnvironmentCapabilities | null | undefined;
 }): {
   readonly environmentId: EnvironmentId;
-  readonly input: { readonly scope: { readonly kind: "thread"; readonly threadId: ThreadId } };
+  readonly input: DockerResourcesSubscribeInput;
 } | null {
   if (!input.watch || input.projectId === null) return null;
   return {
     environmentId: input.environmentId,
-    input: { scope: { kind: "thread", threadId: input.threadId } },
+    // Every view of the thread builds the same input, so they share one subscription.
+    input: dockerResourcesInput({ kind: "thread", threadId: input.threadId }, input.capabilities),
   };
 }
 
@@ -161,16 +168,161 @@ export function backgroundWorkSheetCovers(
 
 /**
  * Whether a thread has Docker work to show, as the desktop's block does: a lane with containers
- * (the phone lists only those), a waiting request, or a refusal during its latest run.
+ * (the phone lists only those), access to resources of yours (each with its Revoke), a waiting
+ * request, or a refusal during its latest run.
  */
 export function threadHasDocker(input: {
   readonly containers: number;
+  /** Resources of yours the thread has access to, each with its Revoke in the sheet. */
+  readonly shared?: number;
   readonly signals: ThreadDockerSignals;
   readonly latestRunId: string | null;
 }): boolean {
   return (
     input.containers > 0 ||
+    (input.shared ?? 0) > 0 ||
     input.signals.waiting > 0 ||
     input.signals.notices.some((notice) => notice.runId === input.latestRunId)
   );
+}
+
+/** Revoke's input: the resources named, or everything of yours the thread holds. */
+export function dockerRevokeInput(
+  threadId: ThreadId,
+  resources: ReadonlyArray<DockerResourceKey> | null,
+): DockerRevokeAccessInput {
+  return {
+    threadId,
+    ...(resources === null ? {} : { resources: resources.map(({ kind, id }) => ({ kind, id })) }),
+  };
+}
+
+/** Whether two previews would stop the same containers: a changed list is confirmed again. */
+export function sameDockerRevokeStops(
+  a: ReadonlyArray<{ readonly id: string }>,
+  b: ReadonlyArray<{ readonly id: string }>,
+): boolean {
+  const ids = (stops: ReadonlyArray<{ readonly id: string }>) =>
+    stops
+      .map((stop) => stop.id)
+      .sort()
+      .join(" ");
+  return ids(a) === ids(b);
+}
+
+/**
+ * Whether a lane's access digest reads the access list again: a digest that changed, or the first
+ * one seen when the list failed to load (as while Docker was down).
+ */
+export function dockerAccessReadsAgain(
+  previous: number | null,
+  digest: number | null,
+  failed: boolean,
+): boolean {
+  if (digest === null || previous === digest) return false;
+  return previous !== null || failed;
+}
+
+export type DockerRevokeStops = ReadonlyArray<{ readonly id: string; readonly name: string }>;
+
+/** A command's outcome, as Revoke reads it. */
+export type DockerRevokeOutcome<A> =
+  | { readonly kind: "ok"; readonly value: A }
+  | { readonly kind: "failed"; readonly reason: string | null }
+  /** Interrupted, or sent with no answer: it may or may not have taken effect. */
+  | { readonly kind: "unknown" };
+
+export interface DockerRevokeFlow {
+  /** Set while a Revoke runs, from its press until its dialog is answered or dismissed. */
+  readonly inFlight: { current: boolean };
+  readonly preview: (
+    input: DockerRevokeAccessInput,
+  ) => Promise<DockerRevokeOutcome<DockerRevokeStops>>;
+  readonly revoke: (input: DockerRevokeAccessInput) => Promise<DockerRevokeOutcome<unknown>>;
+  /** Asks to confirm, answering through `onConfirm` or `onCancel` (a dismissal included). */
+  readonly ask: (request: {
+    /** Null: the preview could not be read; `reason` says why when known. */
+    readonly stops: DockerRevokeStops | null;
+    readonly reason: string | null;
+    /** What Revoke would stop changed since the dialog showed it. */
+    readonly changed: boolean;
+    readonly onConfirm: () => void;
+    readonly onCancel: () => void;
+  }) => void;
+  /** A revoke that failed, or whose outcome is unknown: never silent, it is a security action. */
+  readonly report: (outcome: "failed" | "unknown", reason: string | null) => void;
+  /** False once the sheet closed: a late preview opens no dialog over another screen. */
+  readonly visible: () => boolean;
+  readonly setPending: (pending: boolean) => void;
+}
+
+/**
+ * Revoke, as the desktop's: it confirms which of the thread's own containers stop with it, reads
+ * that again before revoking, and confirms a changed list again. A list that could not be read
+ * still revokes; the thread is told what it couldn't stop. One at a time: a second press while
+ * one runs starts nothing.
+ */
+export function startDockerRevoke(
+  flow: DockerRevokeFlow,
+  threadId: ThreadId,
+  resources: ReadonlyArray<DockerResourceKey> | null,
+): boolean {
+  if (flow.inFlight.current) return false;
+  flow.inFlight.current = true;
+  flow.setPending(true);
+  const input = dockerRevokeInput(threadId, resources);
+  const settle = () => {
+    flow.inFlight.current = false;
+    flow.setPending(false);
+  };
+  const ask = (stops: DockerRevokeStops | null, reason: string | null, changed: boolean) => {
+    // Only the first question waits on the sheet: a changed list after a confirm is asked again
+    // wherever the person is, so a confirmed Revoke is never dropped unsaid.
+    if (!changed && !flow.visible()) return settle();
+    // Each dialog is answered once, however its host reports it.
+    let answered = false;
+    const once = (answer: () => void) => () => {
+      if (answered) return;
+      answered = true;
+      answer();
+    };
+    flow.ask({
+      stops,
+      reason,
+      changed,
+      onConfirm: once(() => void confirm(stops)),
+      onCancel: once(settle),
+    });
+  };
+  const confirm = async (stops: DockerRevokeStops | null) => {
+    try {
+      if (stops !== null) {
+        const check = await flow.preview(input);
+        if (check.kind === "ok" && !sameDockerRevokeStops(check.value, stops)) {
+          return ask(check.value, null, true);
+        }
+      }
+      const result = await flow.revoke(input);
+      settle();
+      if (result.kind !== "ok") {
+        flow.report(result.kind, result.kind === "failed" ? result.reason : null);
+      }
+    } catch {
+      // A command that threw: whether it took effect is unknown, and said so.
+      settle();
+      flow.report("unknown", null);
+    }
+  };
+  void flow
+    .preview(input)
+    .then(
+      (first) =>
+        ask(
+          first.kind === "ok" ? first.value : null,
+          first.kind === "failed" ? first.reason : null,
+          false,
+        ),
+      settle,
+    );
+  return true;
 }
