@@ -45,7 +45,10 @@ describe("entries an earlier process left", () => {
     const warned: string[] = [];
     const entry = (name: string, modified: number | undefined) => ({
       name,
-      modified,
+      modified: () => {
+        if (name === "gone.png") throw new Error("no such file");
+        return modified;
+      },
       delete: () => {
         if (name === "busy.png") throw new Error("busy");
         deleted.push(name);
@@ -53,6 +56,7 @@ describe("entries an earlier process left", () => {
     });
     purgeEarlierEntries(
       [
+        entry("gone.png", LAUNCHED_AT - 1),
         entry("old.png", LAUNCHED_AT - 1),
         entry("busy.png", LAUNCHED_AT - 1),
         entry("new.png", LAUNCHED_AT),
@@ -64,7 +68,10 @@ describe("entries an earlier process left", () => {
       (message) => warned.push(message),
     );
     expect(deleted).toEqual(["old.png"]);
-    expect(warned).toEqual(["[storage] could not purge busy.png"]);
+    expect(warned).toEqual([
+      "[storage] could not purge gone.png",
+      "[storage] could not purge busy.png",
+    ]);
   });
 
   it("knows expo-paste-input's Android names, and nothing else in the cache root", () => {

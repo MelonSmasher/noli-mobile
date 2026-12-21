@@ -36,8 +36,8 @@ export function purgeLibraryCaches(
 /** An entry of a directory, as a launch purge sees it. */
 export interface PurgeCandidate {
   readonly name: string;
-  /** Milliseconds since the epoch, if known. */
-  readonly modified: number | undefined;
+  /** Milliseconds since the epoch, if known; read only for an entry `matches` picks. */
+  modified(): number | undefined;
   delete(): void;
 }
 
@@ -56,10 +56,11 @@ export function purgeEarlierEntries(
   warn: (message: string, cause: unknown) => void,
 ): void {
   for (const entry of entries) {
-    if (!matches(entry.name) || entry.modified === undefined || entry.modified >= launchedAt) {
-      continue;
-    }
+    if (!matches(entry.name)) continue;
     try {
+      // An entry that vanished or can't be read is left; the rest go on.
+      const modified = entry.modified();
+      if (modified === undefined || modified >= launchedAt) continue;
       entry.delete();
     } catch (cause) {
       warn(`[storage] could not purge ${entry.name}`, cause);

@@ -30,9 +30,10 @@ export interface IncomingShareInboxDependencies {
   readonly now: () => string;
   /**
    * Deletes what an earlier process's unacknowledged handoff left (Android's copies in
-   * cache/expo-sharing). Called once, at the first native read that finds nothing pending.
+   * cache/expo-sharing). Called once, at the first native read that finds nothing pending. It must
+   * not touch the native handoff: a share can arrive right after that read.
    */
-  readonly clearStaleNativeFiles?: () => void;
+  readonly clearStaleNativeFiles?: () => Promise<void>;
   readonly onClearError?: (error: unknown) => void;
   readonly onCleanupError?: (error: unknown) => void;
 }
@@ -98,7 +99,7 @@ export class IncomingShareInbox {
       if (options.ingestNative && payloads.length === 0 && !this.staleNativeFilesCleared) {
         this.staleNativeFilesCleared = true;
         try {
-          this.dependencies.clearStaleNativeFiles?.();
+          await this.dependencies.clearStaleNativeFiles?.();
         } catch (error) {
           this.dependencies.onClearError?.(error);
         }

@@ -18,29 +18,34 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
   try {
     const { Directory, File, Paths } = await import("expo-file-system");
     if (when === "launch") {
+      // The libraries' copies (libraryCaches.ts); a failure here never stops the purge below.
       const warn = (message: string, cause: unknown) => console.warn(message, cause);
-      const cache = Paths.cache;
-      purgeLibraryCaches((name) => new Directory(cache, name), warn);
-      // Pasted images (and, on iOS, the document picker's Inbox copies) outside those folders.
-      const earlier = (directory: InstanceType<typeof Directory>) =>
-        directory.exists
-          ? directory.list().map((entry) => ({
-              name: entry.name,
-              modified: entry.info().modificationTime,
-              delete: () => entry.delete(),
-            }))
-          : [];
-      if (Platform.OS === "ios") {
-        // Library/Caches → the container → tmp. Nothing of the app keeps a file there across a launch.
-        const tmp = new Directory(cache.parentDirectory.parentDirectory, "tmp");
-        purgeEarlierEntries(earlier(tmp), () => true, LAUNCHED_AT, warn);
-      } else {
-        purgeEarlierEntries(
-          earlier(cache),
-          (name) => ANDROID_PASTE_FILE.test(name),
-          LAUNCHED_AT,
-          warn,
-        );
+      try {
+        const cache = Paths.cache;
+        purgeLibraryCaches((name) => new Directory(cache, name), warn);
+        // Pasted images (and, on iOS, the document picker's Inbox copies) outside those folders.
+        const earlier = (directory: InstanceType<typeof Directory>) =>
+          directory.exists
+            ? directory.list().map((entry) => ({
+                name: entry.name,
+                modified: () => entry.info().modificationTime,
+                delete: () => entry.delete(),
+              }))
+            : [];
+        if (Platform.OS === "ios") {
+          // Library/Caches → the container → tmp. Nothing of the app keeps a file there across a launch.
+          const tmp = new Directory(cache.parentDirectory.parentDirectory, "tmp");
+          purgeEarlierEntries(earlier(tmp), () => true, LAUNCHED_AT, warn);
+        } else {
+          purgeEarlierEntries(
+            earlier(cache),
+            (name) => ANDROID_PASTE_FILE.test(name),
+            LAUNCHED_AT,
+            warn,
+          );
+        }
+      } catch (cause) {
+        warn("[storage] could not purge the libraries' copies", cause);
       }
     }
     // Asked of the file system: a listing can return a folder as a File, by its URL's form.
