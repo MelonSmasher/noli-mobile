@@ -131,8 +131,9 @@ export const KEPT_PATHS: ReadonlyArray<RegExp> = [
   /^scripts\/lib\/rebrand-table-mobile\.ts$/,
   /^scripts\/(?:import-upstream-mobile|check-outbound)\.ts$/,
   /^\.noli-port\//,
-  // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts.
-  /^apps\/mobile\/deps\/README\.md$/,
+  // How the fork tarballs beside it were built: upstream's forks, branches and pack scripts, and
+  // Noli's rebuild of the enriched-markdown fork (its patch edits the fork's pack-t3.mjs).
+  /^apps\/mobile\/deps\/(?:README\.md$|enriched-markdown\/)/,
   // Vendored code and third-party notices, kept byte for byte. Of licence and notice files, Noli's
   // kept paths cover only LICENSE* and NOTICE*. A module's copy follows its renamed folder (below).
   /^apps\/mobile\/modules\/[^/]+\/Vendor\//,
