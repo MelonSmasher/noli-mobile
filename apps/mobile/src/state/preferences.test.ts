@@ -8,6 +8,7 @@ import { ProviderInstanceId } from "@noli/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { decideFirstRunLaunch, firstRunHoldsSplash } from "../features/first-run/firstRunLaunch";
 
 vi.mock("expo-secure-store", () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
@@ -85,6 +86,38 @@ describe("stored mobile preferences", () => {
         themeMode: "dusk",
       } as unknown as MobilePreferences.Preferences),
     ).toEqual({});
+  });
+
+  it("load an earlier build's copy that still names the removed fields, without them", () => {
+    // Crash reports, connection traces and Connect onboarding opt-outs: upstream fields nothing read.
+    const stored = JSON.parse(
+      JSON.stringify({
+        themeMode: "dark",
+        firstRunCompleted: true,
+        crashReportsEnabled: false,
+        connectionTracesEnabled: false,
+        connectOnboardingOptOutAccounts: ["account-1"],
+      }),
+    ) as MobilePreferences.Preferences;
+    expect(MobilePreferences.sanitizePreferences(stored)).toEqual({
+      themeMode: "dark",
+      firstRunCompleted: true,
+    });
+  });
+
+  it("go straight Home when erased with the cache while machines are still paired", () => {
+    // Erasing the cache resets the preferences; paired machines are kept in secure storage.
+    const erased = MobilePreferences.sanitizePreferences({});
+    for (const pendingShare of [false, true]) {
+      const decision = decideFirstRunLaunch({
+        firstRunCompleted: erased.firstRunCompleted === true,
+        hasMachines: true,
+        sharesKnown: true,
+        pendingShare,
+      });
+      expect(decision).toBe("paired");
+      expect(firstRunHoldsSplash({ decision, routed: false })).toBe(false);
+    }
   });
 });
 
