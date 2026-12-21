@@ -45,8 +45,11 @@ class CacheVault(
         value: String,
     ) : Exception("'$value' is not a cache file name or directory")
 
-    /** A reset was refused: the key still loads, so the cache is readable. */
-    class KeyLoads : Exception("the cache key still loads")
+    /**
+     * A reset was refused: the key still loads (or, from API 33, may load later), so the cache may
+     * be readable.
+     */
+    class KeyLoads : Exception("the cache key still loads, or may")
 
     class NotReady : Exception("the cache is locked or unavailable")
 
@@ -128,10 +131,11 @@ class CacheVault(
 
     /**
      * Erases the cache because the user asked to, after it stayed closed on
-     * its key. Only while the key fails to load (not locked): otherwise the
-     * cache is still readable and this throws [KeyLoads] with nothing erased.
-     * Then the keys (a failing Keystore erases nothing and throws), the
-     * database and the attachment files. Nothing else is touched.
+     * its key. Only below API 33, and only while the key fails to load (not
+     * locked): otherwise the cache may still be readable and this throws
+     * [KeyLoads] with nothing erased. Then the keys (a failing Keystore erases
+     * nothing and throws), the database and the attachment files, and the
+     * pending-discard note. Nothing else is touched.
      */
     fun reset(
         directory: File,
@@ -142,11 +146,14 @@ class CacheVault(
             if (!isPlainName(name) || !isPlainName(folder) || !directory.isAbsolute) {
                 throw InvalidPath("$directory, $name, $folder")
             }
-            if (keyLoads()) throw KeyLoads()
+            // From API 33 a key that fails to load may load later, and prepare already replaces a
+            // missing one: no reset is offered there, and a direct call erases nothing.
+            if (sdk >= android.os.Build.VERSION_CODES.TIRAMISU || keyLoads()) throw KeyLoads()
             refuse(Outcome.Unavailable)
             keyStore.delete()
             erase(File(directory, name), File(directory, folder))
             pendingDiscardFile(File(directory, name)).delete()
+            File(pendingDiscardFile(File(directory, name)).path + ".part").delete()
         }
     }
 
@@ -311,7 +318,13 @@ class CacheVault(
             discard: Discard,
             database: File,
         ) {
-            runCatching { pendingDiscardFile(database).writeText(discard.wire) }
+            // Written whole, then renamed into place: a kill mid-write leaves no partial marker.
+            val target = pendingDiscardFile(database)
+            val part = File(target.path + ".part")
+            runCatching {
+                part.writeText(discard.wire)
+                check(part.renameTo(target))
+            }.onFailure { part.delete() }
         }
 
         fun takePendingDiscard(database: File): Discard? {

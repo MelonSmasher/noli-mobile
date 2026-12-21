@@ -350,8 +350,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/CacheVault.kt`,
     "Android file write",
-    1,
-    "notes a pending discard's reason (key_missing or undecryptable) beside the database, under no_backup",
+    2,
+    "notes a pending discard's reason (key_missing or undecryptable) beside the database, under no_backup, written whole then renamed into place",
   ],
   [
     `${APP}/modules/noli-vault/android/src/main/java/codes/noli/mobile/vault/SealedFile.kt`,
