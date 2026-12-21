@@ -7,7 +7,7 @@ import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNaviga
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
-import { decideFirstRunLaunch, launchShowsHomeOnly } from "./firstRunLaunch";
+import { decideFirstRunLaunch, firstRunHoldsSplash, launchShowsHomeOnly } from "./firstRunLaunch";
 
 /**
  * Opens the first run once at launch on a fresh install (section 7 of .noli-port/PORT-PLAN.md),
@@ -22,6 +22,7 @@ export function useFirstRunLaunch(): boolean {
   const loaded = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const decision = decideFirstRunLaunch({
     firstRunCompleted: loaded ? preferences.value.firstRunCompleted === true : null,
+    preferencesFailed: AsyncResult.isFailure(preferences),
     hasMachines: AsyncResult.isSuccess(hasMachines)
       ? hasMachines.value
       : AsyncResult.isFailure(hasMachines)
@@ -53,5 +54,5 @@ export function useFirstRunLaunch(): boolean {
     });
   }, [decision, machinesUnreadable, save]);
 
-  return decision === "waiting" || (decision === "show" && !routed);
+  return firstRunHoldsSplash({ decision, routed });
 }

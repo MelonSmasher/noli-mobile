@@ -2,10 +2,16 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   EMPTY_INCOMING_SHARE_PRESENTATION_STATE,
+  holdsIncomingShares,
   transitionIncomingSharePresentation,
 } from "./incoming-share-presentation";
 
 describe("incoming share presentation", () => {
+  it("holds a share while the first run is open, and presents it once it's gone", () => {
+    expect(holdsIncomingShares([{ name: "Home" }, { name: "FirstRun" }])).toBe(true);
+    expect(holdsIncomingShares([{ name: "Home" }, { name: "Thread" }])).toBe(false);
+  });
+
   it("does not reopen a dismissed share when refresh returns a new object for the same id", () => {
     const presented = transitionIncomingSharePresentation(EMPTY_INCOMING_SHARE_PRESENTATION_STATE, {
       isShareSheetPresented: false,

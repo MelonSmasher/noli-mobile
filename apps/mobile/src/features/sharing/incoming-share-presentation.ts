@@ -13,6 +13,15 @@ export const EMPTY_INCOMING_SHARE_PRESENTATION_STATE: IncomingSharePresentationS
   dismissedShareId: null,
 };
 
+/**
+ * A share waits while the first run is open. Presented under it, the share's draft wouldn't be the
+ * top route, so the next stack change would count it as dismissed and never present it again.
+ * Leaving the first run changes the stack, which presents it.
+ */
+export function holdsIncomingShares(routes: ReadonlyArray<{ readonly name: string }>): boolean {
+  return routes.some((route) => route.name === "FirstRun");
+}
+
 export function transitionIncomingSharePresentation(
   state: IncomingSharePresentationState,
   input: {

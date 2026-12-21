@@ -14,6 +14,8 @@ export type FirstRunLaunch =
 export interface FirstRunLaunchInput {
   /** Null until the stored preferences have loaded. */
   readonly firstRunCompleted: boolean | null;
+  /** The first read of the stored preferences failed: the first run isn't known to be due. */
+  readonly preferencesFailed?: boolean;
   /** `meshHasMachinesAtom`: null until the stored machines are read, "failed" if they can't be. */
   readonly hasMachines: boolean | "failed" | null;
   readonly sharesKnown: boolean;
@@ -28,11 +30,21 @@ export interface FirstRunLaunchInput {
 export function decideFirstRunLaunch(input: FirstRunLaunchInput): FirstRunLaunch {
   // A first run that finished never waits on the machines: every later launch decides at once.
   if (input.firstRunCompleted === true) return "done";
+  // Decided once, so a read that recovers later never opens the first run over a Home in use.
+  if (input.preferencesFailed === true) return "done";
   if (input.firstRunCompleted === null || input.hasMachines === null) return "waiting";
   if (input.hasMachines === "failed") return "done";
   if (input.hasMachines) return "paired";
   if (!input.sharesKnown) return "waiting";
   return input.pendingShare ? "share" : "show";
+}
+
+/** Whether the splash still waits for the first route. */
+export function firstRunHoldsSplash(input: {
+  readonly decision: FirstRunLaunch;
+  readonly routed: boolean;
+}): boolean {
+  return input.decision === "waiting" || (input.decision === "show" && !input.routed);
 }
 
 /** A launch that a link, a notification or a share already took elsewhere keeps its route. */

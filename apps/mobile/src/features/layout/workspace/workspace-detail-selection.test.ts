@@ -6,6 +6,7 @@ import {
   workspaceDetailRouter,
   type WorkspaceDetail,
 } from "./workspace-detail-selection";
+import { registerPresentedRoutes } from "../workspace-overlay-routes";
 
 const require = NodeModule.createRequire(import.meta.url);
 const requireFromNative = NodeModule.createRequire(
@@ -31,6 +32,7 @@ const options = {
     "Settings",
     "SettingsAppearance",
     "GitOverview",
+    "FirstRun",
   ],
   routeParamList: {},
   routeGetIdList: {},
@@ -106,6 +108,28 @@ describe("selectWorkspaceDetail", () => {
       names: ["Home", "PullRequest", "PullRequestReviewers"],
       index: 2,
     });
+  });
+});
+
+describe("selectWorkspaceDetail during the first run", () => {
+  it("keeps the first run on top, with its key, and opens the link beneath it", () => {
+    const firstRun = push(home(), "FirstRun");
+    const linked = select(firstRun, threadA);
+    expect(page(linked)).toEqual({ names: ["Home", "Thread", "FirstRun"], index: 2 });
+    expect(linked.routes[2]?.key).toBe(firstRun.routes[1]?.key);
+    expect(linked.routes[1]?.params).toEqual(threadA.params);
+  });
+
+  it("does the same with the first run as the overlay it is in the app", () => {
+    registerPresentedRoutes(["FirstRun"]);
+    try {
+      const firstRun = push(home(), "FirstRun");
+      const linked = select(firstRun, threadA);
+      expect(page(linked)).toEqual({ names: ["Home", "Thread", "FirstRun"], index: 2 });
+      expect(linked.routes[2]?.key).toBe(firstRun.routes[1]?.key);
+    } finally {
+      registerPresentedRoutes([]);
+    }
   });
 });
 
