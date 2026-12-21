@@ -100,6 +100,8 @@ export function deriveLayout(input: {
   readonly height: number;
   readonly nativeMetrics?: NativeLayoutMetrics | null;
   readonly nativeWorkspace?: boolean;
+  /** The system text size; native columns widen the sidebar with it. */
+  readonly fontScale?: number;
 }): Layout {
   const { width, height } = input;
   const metrics = input.nativeMetrics;
@@ -148,19 +150,49 @@ export function deriveLayout(input: {
       region.x - metrics.safeArea.left >= SPLIT_SIDEBAR_MIN_WIDTH &&
       width - region.x - region.width - metrics.safeArea.right >= 320,
   );
+  if (division) {
+    return {
+      variant,
+      usesSplitView: true,
+      listPaneWidth: division.x,
+      listPaneGap: division.width,
+      shellPadding: 0,
+    };
+  }
+  const listPaneWidth =
+    input.nativeWorkspace === true && variant === "medium"
+      ? 350
+      : clamp(Math.round(width * 0.32), SPLIT_SIDEBAR_MIN_WIDTH, SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH);
+  // A hinged Duo's columns turn with the device on their own rules (sidebarByOrientation).
+  if (input.nativeWorkspace === true && metrics?.hasHinge !== true && variant === "expanded") {
+    return nativeTextSizedColumns(listPaneWidth, usableWidth, input.fontScale ?? 1);
+  }
+  return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
+}
+
+/** The room an overlaid sidebar leaves of the page, to tap it away. */
+const SIDEBAR_OVERLAY_MARGIN = 64;
+/** Past iOS's largest standard size (1.353); its accessibility sizes start at 1.786. */
+const ACCESSIBILITY_FONT_SCALE = 1.5;
+
+/**
+ * Native columns at an accessibility text size: the sidebar floats over the page, as wide as its
+ * text needs to hold a row as it does at the default size, rather than breaking words mid-word.
+ * It floats in either orientation, so turning the iPad never moves it between beside and over.
+ */
+function nativeTextSizedColumns(
+  listPaneWidth: number,
+  usableWidth: number,
+  fontScale: number,
+): Layout {
+  if (fontScale < ACCESSIBILITY_FONT_SCALE) {
+    return { variant: "expanded", usesSplitView: true, listPaneWidth, shellPadding: 0 };
+  }
+  const wanted = Math.round(listPaneWidth * fontScale);
   return {
-    variant,
+    variant: "medium",
     usesSplitView: true,
-    listPaneWidth:
-      division?.x ??
-      (input.nativeWorkspace === true && variant === "medium"
-        ? 350
-        : clamp(
-            Math.round(width * 0.32),
-            SPLIT_SIDEBAR_MIN_WIDTH,
-            SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH,
-          )),
-    ...(division ? { listPaneGap: division.width } : {}),
+    listPaneWidth: Math.max(listPaneWidth, Math.min(wanted, usableWidth - SIDEBAR_OVERLAY_MARGIN)),
     shellPadding: 0,
   };
 }

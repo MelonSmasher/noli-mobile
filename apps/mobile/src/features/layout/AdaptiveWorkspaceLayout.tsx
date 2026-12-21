@@ -326,8 +326,15 @@ function AdaptiveWorkspaceLayoutContent(
   // re-renders on any layout state change, and the inspector registration then loops: each
   // re-register re-renders its screen, which hands over a new inspector renderer.
   const baseLayout = useMemo(
-    () => deriveLayout({ width: viewportWidth, height, nativeMetrics, nativeWorkspace }),
-    [height, viewportWidth, nativeMetrics, nativeWorkspace],
+    () =>
+      deriveLayout({
+        width: viewportWidth,
+        height,
+        nativeMetrics,
+        nativeWorkspace,
+        fontScale: windowDimensions.fontScale,
+      }),
+    [height, viewportWidth, nativeMetrics, nativeWorkspace, windowDimensions.fontScale],
   );
   // The overlay sidebar closes when a page opens from it, and stays open on a list or on the
   // page a tab switch opened (`keepOpenFor`, set by that switch). UIKit opens or resizes the
