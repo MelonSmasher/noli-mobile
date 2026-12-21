@@ -16,6 +16,10 @@ import { useMotif } from "./useMotif";
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 
+const HALO_RADIUS = ICON_DOT_RADIUS * 1.9;
+/** Cell units the halo reaches past the 10×18 cell: the canvas grows by this, the layout doesn't. */
+const HALO_BLEED = Math.ceil(HALO_RADIUS - Math.min(BRAILLE_CELL.columns[0], BRAILLE_CELL.rows[0]));
+
 /** A tint class (`accent-*` as SymbolView takes it, or `text-*`) as a colour. */
 export function useGlyphColor(tintColorClassName: string | undefined): string | undefined {
   const style = useResolveClassNames(tintColorClassName ?? "") as {
@@ -52,11 +56,15 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
   const lit = brailleDots(props.pattern);
   const litDots = new Set(lit.map(({ dot }) => dot));
   const glow = Number(themeVariables["--glow"] ?? 0);
+  // A halo draws past the cell's edge, which would clip it flat: widen the canvas, not the layout.
+  const bleed = props.halo && glow > 0 ? HALO_BLEED : 0;
+  const unit = height / BRAILLE_CELL.height;
   return (
     <Svg
-      width={(height * BRAILLE_CELL.width) / BRAILLE_CELL.height}
-      height={height}
-      viewBox={BRAILLE_CELL.viewBox}
+      width={unit * (BRAILLE_CELL.width + 2 * bleed)}
+      height={unit * (BRAILLE_CELL.height + 2 * bleed)}
+      viewBox={`${-bleed} ${-bleed} ${BRAILLE_CELL.width + 2 * bleed} ${BRAILLE_CELL.height + 2 * bleed}`}
+      style={bleed > 0 ? { margin: -unit * bleed } : undefined}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -78,7 +86,7 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
                 key={`h${dot}`}
                 cx={cx}
                 cy={cy}
-                r={ICON_DOT_RADIUS * 1.9}
+                r={HALO_RADIUS}
                 fill={color}
                 opacity={glow * 0.3}
               />
