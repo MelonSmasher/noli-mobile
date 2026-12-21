@@ -1,0 +1,37 @@
+diff --git a/expo-dev-launcher-gradle-plugin/settings.gradle.kts b/expo-dev-launcher-gradle-plugin/settings.gradle.kts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc068042e028a64289458610253569ad31d75c5e
+--- /dev/null
++++ b/expo-dev-launcher-gradle-plugin/settings.gradle.kts
+@@ -0,0 +1,10 @@
++// An included build with no settings of its own resolves its plugins from Gradle's plugin portal
++// alone, whose outages failed whole Android builds. Kotlin's plugin is on Maven Central.
++pluginManagement {
++  repositories {
++    google()
++    mavenCentral()
++  }
++}
++
++rootProject.name = "expo-dev-launcher-gradle-plugin"
+diff --git a/ios/SwiftUI/Navigation/DevLauncherToolbar.swift b/ios/SwiftUI/Navigation/DevLauncherToolbar.swift
+index 23e857f2f23489abee417c94a90c52288860e9bb..fbeac893ddf1559ad5c09418a6204c02693f3b54 100644
+--- a/ios/SwiftUI/Navigation/DevLauncherToolbar.swift
++++ b/ios/SwiftUI/Navigation/DevLauncherToolbar.swift
+@@ -16,15 +16,8 @@ extension View {
+ extension ToolbarContent {
+   @ToolbarContentBuilder
+   func verticalBarPreferred() -> some ToolbarContent {
+-#if os(iOS) && compiler(>=6.4)
+-    if #available(iOS 27.1, *) {
+-      axisBehavior(.verticalPreferred)
+-    } else {
+-      self
+-    }
+-#else
++    // Xcode 27.0 has Swift 6.4 but not axisBehavior, which the iOS 27.1 SDK adds.
+     self
+-#endif
+   }
+ 
+   @ToolbarContentBuilder

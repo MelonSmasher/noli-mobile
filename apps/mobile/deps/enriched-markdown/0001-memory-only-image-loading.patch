@@ -1,0 +1,136 @@
+diff --git a/docs-md/IMAGE_CACHING.md b/docs-md/IMAGE_CACHING.md
+index 17d1df1..987659e 100644
+--- a/docs-md/IMAGE_CACHING.md
++++ b/docs-md/IMAGE_CACHING.md
+@@ -24,27 +24,27 @@ This works in every environment: in dev the URI is a Metro dev-server URL, while
+ | `asset://`, `res://`, `content://` | Yes | No |
+ | `data:` (base64) | Yes | Yes |
+ 
+-Local sources skip the HTTP layers below (disk cache, request headers, deduplication) but still use both memory cache tiers. On iOS, `data:` URIs are not treated as local and go through the network loader.
++Local sources skip the HTTP layers below (request headers, deduplication) but still use both memory cache tiers. On iOS, `data:` URIs are not treated as local and go through the network loader.
+ 
+ ## Cache Layers
+ 
+-The library uses a three-tier caching strategy on both platforms:
++The library caches in memory only, so nothing an image shows is written to the device:
+ 
+ | Layer | Android | iOS | Size |
+ |---|---|---|---|
+ | **Originals (memory)** | `LruCache` | `NSCache` | 20 MB |
+ | **Processed variants (memory)** | `LruCache` | `NSCache` | 30 MB |
+-| **Disk** | OkHttp `Cache` | `NSURLCache` | 100 MB |
++| **HTTP responses (memory)** | none | an ephemeral session's memory-only `NSURLCache` | 10 MB |
+ 
+ - **Original cache** stores decoded images keyed by URL. On Android, large images are downsampled to screen width during decode to reduce peak memory.
+ - **Processed cache** stores scaled and clipped variants keyed by URL + dimensions + border radius, so repeated layouts with the same geometry skip all image processing.
+-- **Disk cache** persists raw HTTP responses across app launches for requests without custom headers, respecting standard HTTP cache headers.
++- **No disk cache.** An image is fetched again after a restart or a memory eviction.
+ 
+ ## Request Headers
+ 
+ When `imageRequestHeaders` is set, the headers become part of the cache identity for both memory tiers and for request deduplication: the same URL requested with different headers is fetched and cached separately, and changing the prop re-fetches the images. Header names are compared case-insensitively.
+ 
+-The disk cache is managed by the HTTP stack (OkHttp / `NSURLCache`) and keys responses by URL alone, so it cannot tell two header sets apart. Requests that carry custom headers bypass it on both platforms: they are served from the memory tiers while the process lives and fetched again after a restart or memory eviction. Requests without custom headers keep the disk cache.
++The iOS HTTP response cache keys responses by URL alone, so it cannot tell two header sets apart: requests that carry custom headers bypass it and are served from the memory tiers.
+ 
+ ## Request Deduplication
+ 
+diff --git a/packages/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/ImageDownloader.kt b/packages/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/ImageDownloader.kt
+index eefcf9f..b6c8cd9 100644
+--- a/packages/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/ImageDownloader.kt
++++ b/packages/react-native-enriched-markdown/android/src/main/java/com/swmansion/enriched/markdown/utils/text/ImageDownloader.kt
+@@ -7,20 +7,17 @@ import android.os.Handler
+ import android.os.Looper
+ import android.util.Log
+ import androidx.annotation.VisibleForTesting
+-import okhttp3.Cache
+ import okhttp3.CacheControl
+ import okhttp3.Call
+ import okhttp3.Callback
+ import okhttp3.OkHttpClient
+ import okhttp3.Request
+ import okhttp3.Response
+-import java.io.File
+ import java.io.IOException
+ import java.util.concurrent.TimeUnit
+ 
+ object ImageDownloader {
+   private const val TAG = "ImageDownloader"
+-  private const val DISK_CACHE_SIZE = 100L * 1024 * 1024
+   private const val TIMEOUT = 15L
+ 
+   private val mainHandler = Handler(Looper.getMainLooper())
+@@ -28,7 +25,7 @@ object ImageDownloader {
+   @Volatile
+   private var client: OkHttpClient? = null
+ 
+-  // No disk cache: it keys by URL alone and would mix header sets.
++  // Kept apart from the plain client, as when the plain one had a disk cache.
+   @Volatile
+   private var headerClient: OkHttpClient? = null
+   private var maxTargetWidth: Int = 0
+@@ -56,15 +53,14 @@ object ImageDownloader {
+         .also { headerClient = it }
+     }
+ 
+-  private fun buildClient(context: Context): OkHttpClient {
+-    val cacheDir = File(context.applicationContext.cacheDir, "enrm_image_cache")
+-    return OkHttpClient
++  // No disk cache: images stay in memory only, so nothing they show is written to the device.
++  @Suppress("UNUSED_PARAMETER")
++  private fun buildClient(context: Context): OkHttpClient =
++    OkHttpClient
+       .Builder()
+-      .cache(Cache(cacheDir, DISK_CACHE_SIZE))
+       .connectTimeout(TIMEOUT, TimeUnit.SECONDS)
+       .readTimeout(TIMEOUT, TimeUnit.SECONDS)
+       .build()
+-  }
+ 
+   fun download(
+     context: Context,
+diff --git a/packages/react-native-enriched-markdown/ios/utils/ENRMImageDownloader.m b/packages/react-native-enriched-markdown/ios/utils/ENRMImageDownloader.m
+index 3ef8cd6..8760caa 100644
+--- a/packages/react-native-enriched-markdown/ios/utils/ENRMImageDownloader.m
++++ b/packages/react-native-enriched-markdown/ios/utils/ENRMImageDownloader.m
+@@ -4,8 +4,7 @@
+ #import <CommonCrypto/CommonDigest.h>
+ #include <TargetConditionals.h>
+ 
+-static const NSUInteger kDiskCacheMemoryCapacity = 10 * 1024 * 1024;
+-static const NSUInteger kDiskCacheDiskCapacity = 100 * 1024 * 1024;
++static const NSUInteger kURLCacheMemoryCapacity = 10 * 1024 * 1024;
+ 
+ NSUInteger ENRMImageByteCost(RCTUIImage *image)
+ {
+@@ -77,9 +76,10 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *>
+ {
+   self = [super init];
+   if (self) {
+-    NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
+-    config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:kDiskCacheMemoryCapacity
+-                                                    diskCapacity:kDiskCacheDiskCapacity
++    // Ephemeral, with a memory-only URL cache: nothing an image shows is written to the device.
++    NSURLSessionConfiguration *config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
++    config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:kURLCacheMemoryCapacity
++                                                    diskCapacity:0
+                                                     directoryURL:nil];
+     config.requestCachePolicy = NSURLRequestReturnCacheDataElseLoad;
+     config.timeoutIntervalForRequest = 15;
+diff --git a/scripts/pack-t3.mjs b/scripts/pack-t3.mjs
+index eec0c3e..d5a500a 100644
+--- a/scripts/pack-t3.mjs
++++ b/scripts/pack-t3.mjs
+@@ -98,6 +98,12 @@ try {
+         commit: git('rev-parse', 'HEAD'),
+         upstreamCommit: '44f1d1342ab2d5eb86c8311557e7a816f25b24cc',
+         version: pkg.version,
++        // Built by Noli: this public commit plus the patches its build records
++        // (apps/mobile/deps/enriched-markdown in MelonSmasher/noli-mobile); `commit` is the local result.
++        noli: {
++          baseCommit: 'cc403e259d7b68e8135d408f177ddb2be1510387',
++          build: 'https://github.com/MelonSmasher/noli-mobile/tree/staging/apps/mobile/deps/enriched-markdown',
++        },
+       },
+       null,
+       2

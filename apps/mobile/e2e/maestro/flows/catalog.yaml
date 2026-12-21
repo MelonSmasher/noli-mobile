@@ -1,0 +1,123 @@
+# The development builds' component catalog (Settings › UI components), in English as it is
+# written: each page draws, the sub-agent notices take web's symbols, an approval answers, and
+# long segment labels all stay readable.
+appId: ${APP_ID}
+name: Component catalog
+tags:
+  - development
+  - i18n
+  - large-text
+---
+- runFlow: ../subflows/home.yaml
+- scrollUntilVisible:
+    element: "UI components"
+- tapOn: "UI components"
+- extendedWaitUntil:
+    visible: "Theme preview"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Lists and selection"
+- scrollUntilVisible:
+    element: "Projects(, .*)?"
+- scrollUntilVisible:
+    element: "Buttons"
+- scrollUntilVisible:
+    element: "Forms"
+    direction: UP
+- tapOn:
+    text: "Forms"
+    index: 0
+- scrollUntilVisible:
+    element: "Count"
+- scrollUntilVisible:
+    element: "Feedback"
+    direction: UP
+- tapOn: "Feedback"
+- assertVisible: "Feedback and presentation"
+- scrollUntilVisible:
+    element: "Brand"
+    direction: UP
+- tapOn: "Brand"
+- assertVisible: "Glyphs and motion"
+- scrollUntilVisible:
+    element: "Diff"
+    direction: UP
+- tapOn: "Diff"
+- assertVisible: "Native review diff"
+- scrollUntilVisible:
+    element: "Agents"
+    direction: UP
+- tapOn: "Agents"
+- scrollUntilVisible:
+    element: "Moving ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-done"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.subagent-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.task-cancelled"
+      text: "ghost"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-failed"
+      text: "alert"
+- scrollUntilVisible:
+    element:
+      id: "catalog.notice.command-done"
+      text: "feed"
+# At large text the live request's answers can sit under the tab bar: bring its own Allow once to
+# the middle of the screen (the stale card and the long segments below it leave room to), tap it,
+# then wait for the answer it records. Answering again records the same, so a missed tap retries,
+# finding the button again above the answer line.
+- scrollUntilVisible:
+    element:
+      text: ${output.t.allowOnce}
+      childOf:
+        id: "catalog.approval.catalog-command"
+    centerElement: true
+    speed: 20
+- retry:
+    maxRetries: 1
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: ${output.t.allowOnce}
+            childOf:
+              id: "catalog.approval.catalog-command"
+          direction: UP
+          centerElement: true
+          speed: 20
+      # A tap during the scroll's fling would only stop it. The ghost above never stops: cap it.
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          text: ${output.t.allowOnce}
+          childOf:
+            id: "catalog.approval.catalog-command"
+      - scrollUntilVisible:
+          element:
+            id: "catalog.approval.answer"
+      - extendedWaitUntil:
+          visible:
+            id: "catalog.approval.answer"
+            text: "catalog-command: accept"
+          timeout: 10000
+# The stale request (its provider process gone) offers its answers, but can't take one.
+- scrollUntilVisible:
+    element:
+      text: ${output.t.allowOnce}
+      enabled: false
+      childOf:
+        id: "catalog.approval.catalog-stale"
+    direction: UP
+- scrollUntilVisible:
+    element: "Long segments"
+- scrollUntilVisible:
+    element: "Nothing for now"
+- assertVisible: "Everything at once"
+- assertVisible: "Only the important ones"

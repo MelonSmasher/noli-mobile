@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliReviewDiffModule"],
+    "podspecPath": "NoliReviewDiffNative.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.nolireviewdiff.NoliReviewDiffModule"]
+  }
+}

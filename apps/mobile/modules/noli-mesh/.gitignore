@@ -1,0 +1,8 @@
+# Verified Mesh Core packages (scripts/mesh-core.mts fetch).
+/vendor/
+# Hosted iOS tests (scripts/ios-tests.sh).
+/ios/TestHost/NoliMeshTests.xcodeproj/
+/ios/TestHost/build/
+# SwiftPM (ios/Transport).
+/ios/Transport/.build/
+/ios/Transport/.swiftpm/

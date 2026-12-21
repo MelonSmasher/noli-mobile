@@ -4,12 +4,12 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+.vite-plus/
 
-# Expo prebuild output is generated from app.config.ts and config plugins
-/ios/
-/android/
-.expo/
-web-build/
+# Expo prebuild output and the files Metro generates (apps/mobile/.gitignore has the rest)
+apps/mobile/.generated/
+apps/mobile/.android-cache/
+apps/mobile/.showcase/
 
 # Native build products
 *.apk
@@ -18,6 +18,8 @@ web-build/
 *.xcarchive
 DerivedData/
 .gradle/
+# CMake's Android build tree, wherever a native module builds
+.cxx/
 local.properties
 *.keystore
 *.p12
@@ -28,11 +30,15 @@ local.properties
 *.log
 .env
 .env.*
-!.env.example
 .unlazy/
 .unlazy-hook-state.json
 .omp/
-
-# Verified native packages (bun scripts/mesh-core.ts fetch)
-modules/noli-runtime/vendor/
 __pycache__/
+
+# Signing material and service files, wherever they are saved
+*.jks
+*.p8
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist

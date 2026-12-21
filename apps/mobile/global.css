@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@import "uniwind";
+@import "./generated-uniwind-themes.css";
+
+/* ─── Theme tokens ──────────────────────────────────────────────────── */
+@layer theme {
+  :root {
+    /* Native text takes one family name, not Tailwind's font stack. */
+    @variant ios {
+      --font-mono: "ui-monospace";
+    }
+    @variant android {
+      --font-mono: "monospace";
+    }
+  }
+}
+
+/* ─── Typography ────────────────────────────────────────────────────── */
+@theme {
+  /* Defaults only: the font preference swaps these at runtime (src/lib/fontFamilies.ts). */
+  --font-sans: "Inter-Regular";
+  --font-medium: "Inter-Medium";
+  --noli-font-semibold: "Inter-SemiBold";
+  --font-bold: "Inter-Bold";
+
+  /* Chrome speaks for the machine in JetBrains Mono: labels, buttons, badges, paths, counters and
+     status. Separate from --font-mono, which code follows. Keep aligned with CHROME_FONT_FAMILIES. */
+  --font-chrome: "JetBrainsMono-Regular";
+  --noli-font-chrome-medium: "JetBrainsMono-Medium";
+  --noli-font-chrome-bold: "JetBrainsMono-Bold";
+  /* Chrome sizes scale with the text preference but never set below 10 (appearancePreferences.ts). */
+  --text-chrome-xs: 11px;
+  --text-chrome-xs--line-height: 14px;
+  --text-chrome-sm: 12px;
+  --text-chrome-sm--line-height: 16px;
+  --text-chrome: 13px;
+  --text-chrome--line-height: 17px;
+  --text-chrome-lg: 14px;
+  --text-chrome-lg--line-height: 19px;
+
+  /* Keep this scale aligned with src/lib/typography.ts for native style props. */
+  --text-3xs: 11px;
+  --text-3xs--line-height: 14px;
+  --text-2xs: 12px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 13px;
+  --text-xs--line-height: 17px;
+  --text-sm: 14px;
+  --text-sm--line-height: 19px;
+  --text-base: 16px;
+  --text-base--line-height: 23px;
+  --text-lg: 18px;
+  --text-lg--line-height: 23px;
+  --text-xl: 21px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+}
+
+/* ─── Edges ─────────────────────────────────────────────────────────── */
+@theme {
+  /* Hard edges: 2px controls, 3px cards, 4px floating surfaces. The scale is fixed, so no utility
+     drifts back to a soft corner (src/lib/designLanguage.ts pins it to the desktop). */
+  --radius-xs: 1px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+  --radius-4xl: 4px;
+}
+
+/* ─── Custom utilities ──────────────────────────────────────────────── */
+@utility font-noli-regular {
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+@utility font-noli-medium {
+  font-family: var(--font-medium);
+  font-weight: 500;
+}
+
+@utility font-noli-semibold {
+  font-family: var(--noli-font-semibold);
+  font-weight: 600;
+}
+
+@utility font-noli-bold {
+  font-family: var(--font-bold);
+  font-weight: 700;
+}
+
+@utility font-noli-extrabold {
+  font-family: var(--font-bold);
+  font-weight: 800;
+}
+
+@utility font-chrome-medium {
+  font-family: var(--noli-font-chrome-medium);
+  font-weight: 500;
+}
+
+@utility font-chrome-bold {
+  font-family: var(--noli-font-chrome-bold);
+  font-weight: 700;
+}

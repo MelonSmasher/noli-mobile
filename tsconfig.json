@@ -1,19 +1,9 @@
 {
-  "extends": "expo/tsconfig.base",
+  // This repository's own scripts, configs and lint rules; apps/mobile has its own tsconfig.
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "types": ["jest", "node"]
+    "types": ["node"],
+    "lib": ["ESNext", "esnext.disposable"]
   },
-  "exclude": [
-    "node_modules",
-    "ios",
-    "android",
-    "eslint.config.js",
-    "jest.config.js",
-    "jest.android-sdk.config.js",
-    "jest.resolver.js",
-    "jest.screenshots.config.js",
-    "metro.config.js"
-  ]
+  "include": ["scripts/**/*.ts", "oxlint-plugin-noli-mobile/**/*.ts", "vite.config.ts"]
 }

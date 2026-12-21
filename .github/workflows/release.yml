@@ -1,16 +1,18 @@
 name: Release
-# A `v<version>` tag runs the full CI suite, then, each independently of the
-# others:
+# A `v<version>` tag runs the promotion CI, then, each independently of the others:
 # - publish: a GitHub release with the tag's notes and no binaries;
-# - testflight: the production iOS app, archived and uploaded to App Store
-#   Connect for TestFlight;
-# - play-internal: the production App Bundle on Google Play's internal
-#   testing track.
-# A store upload failing never holds back the GitHub release. Submitting a
-# build for store review stays manual, in App Store Connect and Play Console.
+# - testflight: the production iOS app, archived and uploaded to App Store Connect for TestFlight;
+# - play-internal: the production App Bundle on Google Play's internal testing track.
+# A store upload failing never holds back the GitHub release. Submitting a build for store review
+# stays manual, in App Store Connect and Play Console.
+#
+# A manual run is a dry run, from any branch: the same builds, with the Android builds signed by a
+# throwaway key and the iOS archive unsigned. It gets no signing or store credential and no OIDC
+# token, and publishes and uploads nothing.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -20,20 +22,21 @@ defaults:
   run:
     shell: bash
 env:
-  # As ci.yml's.
-  BUN_VERSION: "1.4.4"
-  NODE_VERSION: "26.11.1"
+  # The Xcode the iOS jobs were qualified on; .github/scripts/macos-setup.sh checks it.
   DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
   EXPO_NO_TELEMETRY: "1"
   EXPO_NO_GIT_STATUS: "1"
+  # "true" only for a pushed v* tag: the one run that gets credentials and publishes. Steps that
+  # read it after project code has run set it again in their own env, which GITHUB_ENV can't
+  # override; every secret and every credentialed step tests the event itself.
+  RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 jobs:
-  # The tag names the version package.json and app.config.ts (the Android
-  # versionName and iOS version, whose store build number derives from it)
-  # carry, and a commit on master, before the full suite spends hours on it
-  # and before any job gets signing or store credentials. Master only takes
-  # reviewed pull requests, and only repository admins may create, move or
-  # delete `v*` tags (the protect-release-tags ruleset), so a tag can't hand
-  # the credentials to a workflow that never went through review.
+  # The tag names the version app.config.ts carries (the Android versionName and iOS version,
+  # whose store build number derives from it), and a commit on master, before the full suite
+  # spends hours on it and before any job gets signing or store credentials. Master only takes
+  # reviewed pull requests, and only repository admins may create, move or delete `v*` tags (the
+  # protect-release-tags ruleset), so a tag can't hand the credentials to a workflow that never
+  # went through review.
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -42,35 +45,51 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Tag matches the app version
+      - name: Tag matches the app version, on master
         run: |
-          version="$(jq -r .version package.json)"
-          config="$(sed -n 's/^export const APP_VERSION = "\([^"]*\)";$/\1/p' app.config.ts)"
-          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
-          test "$config" = "$version" || { echo "app.config.ts version ${config:-not found} does not match package.json version $version"; exit 1; }
-          echo "Releasing Noli Mobile $version."
-      - name: Tag is on master
-        run: |
+          version="$(sed -n 's/^export const APP_VERSION = "\([^"]*\)";$/\1/p' apps/mobile/app.config.ts)"
+          test -n "$version" || { echo "APP_VERSION is not set in apps/mobile/app.config.ts"; exit 1; }
+          if [ "$RELEASE" != true ]; then
+            echo "Dry run of Noli Mobile $version from $GITHUB_REF_NAME ($GITHUB_SHA): nothing is published or uploaded."
+            exit 0
+          fi
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME does not match apps/mobile/app.config.ts version $version"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master || { echo "tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on master"; exit 1; }
-          echo "$GITHUB_SHA is on master."
+          echo "Releasing Noli Mobile $version from $GITHUB_SHA on master."
+      # publish's own checks, made here too, before the builds take a store build number: a store
+      # never takes the same number twice, so a tag publish would refuse must not upload. This
+      # job's read-only token doesn't see drafts; publish, with write access, still refuses one.
+      - name: The tag can be published
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .html_url')"
+          test -z "$existing" || { echo "$GITHUB_REF_NAME already has a release: $existing" >&2; exit 1; }
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')"
+          test -n "$tag" || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes" >&2; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
+          target="$(jq -r '.object.type + " " + .object.sha' "$RUNNER_TEMP/tag.json")"
+          test "$target" = "commit $GITHUB_SHA" || { echo "$GITHUB_REF_NAME points at $target, not commit $GITHUB_SHA" >&2; exit 1; }
+          jq -r .message "$RUNNER_TEMP/tag.json" | .github/scripts/release-notes.sh > /dev/null
 
+  # A dry run's call gets empty secrets: its Android builds sign with a throwaway key.
   ci:
     needs: version
     uses: ./.github/workflows/ci.yml
     with:
       full: true
     secrets:
-      NOLI_ANDROID_RELEASE_KEYSTORE: ${{ secrets.NOLI_ANDROID_RELEASE_KEYSTORE }}
-      NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.NOLI_ANDROID_KEYSTORE_PASSWORD }}
-      NOLI_ANDROID_KEY_PASSWORD: ${{ secrets.NOLI_ANDROID_KEY_PASSWORD }}
+      NOLI_ANDROID_RELEASE_KEYSTORE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_RELEASE_KEYSTORE || '' }}
+      NOLI_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEYSTORE_PASSWORD || '' }}
+      NOLI_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.NOLI_ANDROID_KEY_PASSWORD || '' }}
 
-  # The annotated tag's message, less its title and signature
-  # (.github/scripts/release-notes.sh), is the release notes. The apps ship
-  # through the stores, so the release carries no binaries. The message comes
-  # from the API: a tag checkout can turn an annotated tag into a lightweight
-  # one.
+  # The annotated tag's message, less its title and signature (.github/scripts/release-notes.sh),
+  # is the release notes. The apps ship through the stores, so the release carries no binaries. The
+  # message comes from the API: a tag checkout can turn an annotated tag into a lightweight one.
   publish:
     needs: ci
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -84,8 +103,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          # Any release for the tag refuses, drafts included (the by-tag
-          # lookup doesn't see drafts); a failed listing fails the step.
+          # Any release for the tag refuses, drafts included (the by-tag lookup doesn't see
+          # drafts); a failed listing fails the step.
           existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | "\(.html_url) (draft: \(.draft))"')"
           if [ -n "$existing" ]; then
             echo "$GITHUB_REF_NAME already has a release, refusing to create another: $existing" >&2
@@ -94,19 +113,19 @@ jobs:
           tag="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')"
           test -n "$tag" || { echo "$GITHUB_REF_NAME is not an annotated tag; its message is the release notes" >&2; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag" > "$RUNNER_TEMP/tag.json"
-          # The release names the tag, so the tag must still be the commit
-          # this run built: an admin may have moved it since.
+          # The release names the tag, so the tag must still be the commit this run built: an admin
+          # may have moved it since.
           target="$(jq -r .object.sha "$RUNNER_TEMP/tag.json")"
           test "$target" = "$GITHUB_SHA" || { echo "$GITHUB_REF_NAME now points at $target, not $GITHUB_SHA, which this run built; refusing" >&2; exit 1; }
           jq -r .message "$RUNNER_TEMP/tag.json" | .github/scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Noli Mobile $version" --notes-file "$RUNNER_TEMP/notes.md" --latest
 
-  # Automatic signing in the cloud: the App Store Connect API key (Admin, so
-  # it may create the certificate and the app's and share extension's
-  # profiles) lets xcodebuild provision both targets and upload the export.
-  # The team ID is a secret: GitHub masks it in the log, and neither the
-  # xcodebuild logs nor the archive (whose profiles carry it) leave the job.
+  # Automatic signing in the cloud: the App Store Connect API key (Admin, so it may create the
+  # certificate and the app's and share extension's profiles) lets xcodebuild provision both
+  # targets and upload the export. The team ID is a secret: GitHub masks it in the log, and neither
+  # the xcodebuild logs nor the archive (whose profiles carry it) leave the job. A dry run archives
+  # both targets unsigned and stops there.
   testflight:
     needs: ci
     runs-on: xcode-27
@@ -119,54 +138,100 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - name: App Store Connect secrets are set
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_API_KEY || '' }}
         run: |
           for name in APPLE_TEAM_ID APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY; do
             test -n "${!name}" || { echo "$name is not set."; exit 1; }
           done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
+          node-version-file: package.json
+          cache: pnpm
       - name: Xcode, simulator runtime and CocoaPods
         run: .github/scripts/macos-setup.sh
-      - name: Install dependencies and verify Noli package provenance
-        run: .github/scripts/bun-install.sh
-      - name: Fetch Mesh Core and the client library
-        run: |
-          bun scripts/mesh-core.ts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
-          bun scripts/client-mobile.ts fetch --cache "$RUNNER_TEMP/client-mobile-cache"
-      # The paid team: App Groups and the share extension
-      # (codes.noli.mobile.expo-sharing-extension, group.codes.noli.mobile).
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/mesh-core-cache
+          key: mesh-core-${{ runner.os }}-ios-${{ hashFiles('apps/mobile/modules/noli-mesh/mesh-core.lock.json') }}
+      - name: Fetch Mesh Core
+        run: node apps/mobile/modules/noli-mesh/scripts/mesh-core.mts fetch ios --cache "$RUNNER_TEMP/mesh-core-cache"
+      # The paid team: App Groups and the share extension (codes.noli.mobile.expo-sharing-extension,
+      # group.codes.noli.mobile). A dry run names no team.
       - name: Prebuild
+        working-directory: apps/mobile
         env:
-          NOLI_IOS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          NOLI_IOS_TEAM_KIND: paid
-        run: bunx expo prebuild --clean --platform ios
-      - name: Archive, export and upload to App Store Connect
+          NOLI_IOS_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+        run: ./node_modules/.bin/expo prebuild --clean --platform ios
+      # The pods this archive resolved, not the promotion build's.
+      - name: Denied pods
+        run: node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock apps/mobile/ios/*.xcodeproj/project.pbxproj apps/mobile/ios/Pods/Pods.xcodeproj/project.pbxproj
+      - name: Archive
+        working-directory: apps/mobile
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+          APP_STORE_CONNECT_API_KEY: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_API_KEY || '' }}
         run: |
           umask 077
-          key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
-          mkdir -p "$(dirname "$key")" logs
-          printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > "$key"
-          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
-            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID")
-          # The version and build number come from app.config.ts
-          # (storeBuildNumber); App Store Connect must not rewrite them.
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          mkdir -p logs
+          if [ "$RELEASE" = true ]; then
+            key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
+            mkdir -p "$(dirname "$key")"
+            printf '%s\n' "$APP_STORE_CONNECT_API_KEY" > "$key"
+            signing=(-allowProvisioningUpdates -authenticationKeyPath "$key"
+              -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID")
+          else
+            signing=(CODE_SIGNING_ALLOWED=NO)
+          fi
+          # The full log stays on the runner; a failure prints its tail.
+          xcodebuild archive \
+            -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Noli.xcarchive" \
+            "${signing[@]}" \
+            > logs/archive.log 2>&1 \
+            || { tail -n 200 logs/archive.log; exit 1; }
+          tail -n 5 logs/archive.log
+      # SwiftPM's resolved graph, which a Podfile.lock never lists; none today.
+      - name: Resolved Swift packages
+        run: |
+          # find, not globstar: macOS's /bin/bash is 3.2.
+          resolved=()
+          while IFS= read -r -d '' file; do resolved+=("$file"); done < <(find apps/mobile/ios -name Package.resolved -print0 2>/dev/null)
+          if [ "${#resolved[@]}" -eq 0 ]; then echo "No Swift packages resolved."; exit 0; fi
+          node apps/mobile/scripts/check-native-dependencies.mts ios apps/mobile/ios/Podfile.lock "${resolved[@]}"
+      - name: The archive holds the share extension and one Go runtime
+        run: |
+          app="$RUNNER_TEMP/Noli.xcarchive/Products/Applications/Noli.app"
+          shopt -s nullglob
+          found=false
+          for extension in "$app"/PlugIns/*.appex; do
+            id="$(plutil -extract CFBundleIdentifier raw "$extension/Info.plist")"
+            echo "$(basename "$extension"): $id"
+            if [ "$id" = codes.noli.mobile.expo-sharing-extension ]; then found=true; fi
+          done
+          $found || { echo "the archive has no codes.noli.mobile.expo-sharing-extension"; exit 1; }
+          node apps/mobile/modules/noli-mesh/scripts/go-runtimes.mts "$app"
+      # Written and checked in a dry run too, so a tag is not the first run of this step.
+      - name: Export options
+        env:
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          # The version and build number come from app.config.ts (storeBuildNumber); App Store
+          # Connect must not rewrite them.
+          mkdir -p "$RUNNER_TEMP/app-store-connect"
+          cat > "$RUNNER_TEMP/app-store-connect/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -180,45 +245,50 @@ jobs:
           </dict>
           </plist>
           EOF
-          plutil -lint "$RUNNER_TEMP/ExportOptions.plist" > /dev/null
-          # The full logs stay on the runner; a failure prints their tail.
-          xcodebuild archive \
-            -workspace ios/Noli.xcworkspace -scheme Noli -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Noli.xcarchive" \
-            "${auth[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            > logs/archive.log 2>&1 \
-            || { tail -n 200 logs/archive.log; exit 1; }
-          tail -n 5 logs/archive.log
-          bun scripts/check-go-runtimes.ts "$RUNNER_TEMP/Noli.xcarchive/Products/Applications/Noli.app"
+          plutil -lint "$RUNNER_TEMP/app-store-connect/ExportOptions.plist"
+      - name: Export and upload to App Store Connect
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        working-directory: apps/mobile
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_KEY_ID || '' }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && secrets.APP_STORE_CONNECT_ISSUER_ID || '' }}
+        run: |
+          key="$RUNNER_TEMP/app-store-connect/AuthKey.p8"
           xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" \
+            -archivePath "$RUNNER_TEMP/Noli.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/app-store-connect/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" \
             > logs/export.log 2>&1 \
             || { tail -n 200 logs/export.log; exit 1; }
           tail -n 20 logs/export.log
-      - name: Remove the API key
+      - name: Remove the API key and export options
         if: always()
         run: rm -rf "$RUNNER_TEMP/app-store-connect"
 
-  # The project key is the upload key Play App Signing expects.
+  # The project key is the upload key Play App Signing expects. Only a tag release may mint the
+  # GitHub OIDC token Google's workload identity federation takes, so the dry run is its own job.
   play-internal:
     needs: ci
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
     steps:
+      # app.config.ts, which play-upload reads the package and versionCode from, imports noli/.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "21"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          node-version-file: package.json
+          package-manager-cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: android-production
@@ -242,4 +312,31 @@ jobs:
       - name: Upload to the internal testing track
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
-        run: bun scripts/play-upload.ts dist/noli-production-release.aab
+        run: node apps/mobile/scripts/play-upload.mts dist/noli-production-release.aab
+
+  # A dry run's bundle, signed with a throwaway key: checked, and what the upload would do printed.
+  play-internal-dry-run:
+    needs: ci
+    if: "!(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-production
+          path: dist
+      - name: Verify the bundle and say what the upload would do
+        run: |
+          aab=dist/noli-production-release-throwaway-key.aab
+          test -f "$aab" || { echo "$aab is missing"; ls dist; exit 1; }
+          test ! -e dist/noli-production-release.aab || { echo "a dry run built a project-key bundle"; exit 1; }
+          (cd dist && sha256sum -c noli-production-release-throwaway-key.aab.sha256)
+          node apps/mobile/scripts/play-upload.mts --dry-run "$aab"

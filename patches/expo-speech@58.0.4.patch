@@ -1,0 +1,228 @@
+diff --git a/android/src/main/java/expo/modules/speech/SpeechModule.kt b/android/src/main/java/expo/modules/speech/SpeechModule.kt
+index af958a5..ba72311 100644
+--- a/android/src/main/java/expo/modules/speech/SpeechModule.kt
++++ b/android/src/main/java/expo/modules/speech/SpeechModule.kt
+@@ -8,8 +8,6 @@ import expo.modules.kotlin.Promise
+ import expo.modules.kotlin.modules.Module
+ import expo.modules.kotlin.modules.ModuleDefinition
+ import java.util.ArrayDeque
+-import java.util.IllformedLocaleException
+-import java.util.Locale
+ import java.util.Queue
+ 
+ const val speakingStartedEvent = "Exponent.speakingStarted"
+@@ -84,7 +82,7 @@ class SpeechModule : Module() {
+ 
+   private fun getVoices(): List<VoiceRecord> {
+     val nativeVoices = try {
+-      textToSpeech.voices.toList()
++      textToSpeech.voices.orEmpty().toList()
+     } catch (err: Exception) {
+       throw SpeechUnableToGetVoicesException(err)
+     }
+@@ -100,39 +98,25 @@ class SpeechModule : Module() {
+         identifier = it.name,
+         name = it.name,
+         quality = quality,
+-        language = LanguageUtils.getISOCode(it.locale)
++        language = LanguageUtils.getISOCode(it.locale),
++        requiresNetwork = !it.speaksOnDevice()
+       )
+     }
+   }
+ 
+   private fun speakOut(id: String, text: String, options: SpeechOptions) {
++    // The named voice decides everything, its language included: setLanguage could leave the
++    // engine on a server voice, so it is not called.
++    if (!selectVoiceOnDevice(textToSpeech, options.voice)) {
++      sendEvent(
++        speakingErrorEvent,
++        idToMap(id).apply { putString("error", "No voice on this device can speak this offline.") }
++      )
++      return
++    }
+     options.pitch?.let(textToSpeech::setPitch)
+     options.rate?.let(textToSpeech::setSpeechRate)
+ 
+-    textToSpeech.language = options.language?.let {
+-      try {
+-        val locale = Locale.Builder().setLanguage(it).build()
+-        val languageAvailable = textToSpeech.isLanguageAvailable(locale)
+-
+-        return@let if (
+-          languageAvailable != TextToSpeech.LANG_MISSING_DATA &&
+-          languageAvailable != TextToSpeech.LANG_NOT_SUPPORTED
+-        ) {
+-          locale
+-        } else {
+-          Locale.getDefault()
+-        }
+-      } catch (_: IllformedLocaleException) {
+-        Locale.getDefault()
+-      }
+-    } ?: Locale.getDefault()
+-
+-    options.voice?.let { voiceName ->
+-      textToSpeech.voices
+-        .firstOrNull { it.name == voiceName }
+-        ?.let(textToSpeech::setVoice)
+-    }
+-
+     val params = Bundle().apply {
+       options.volume?.let {
+         val volume = it.coerceAtLeast(0.0f).coerceAtMost(1.0f)
+@@ -222,3 +206,24 @@ class SpeechModule : Module() {
+   // do not refer to this - it's only needed when initializing `textToSpeech`
+   private var _textToSpeech: TextToSpeech? = null
+ }
++
++// Not a voice that needs the network, one that synthesizes on a server (an engine from before
++// voices reports that only as a feature), one whose data is not installed, or Google's per-language
++// voice, which stands for whatever voice setLanguage would pick, including a server voice.
++internal fun Voice.speaksOnDevice(): Boolean {
++  val features = features ?: emptySet()
++  return !isNetworkConnectionRequired &&
++    TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS !in features &&
++    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features &&
++    "legacySetLanguageVoice" !in features
++}
++
++/**
++ * Sets the voice named `voiceName` and returns whether speaking may go ahead: only when that voice
++ * speaks on the device and the engine took it. Otherwise the engine could still be on a voice
++ * that sends the text to its servers.
++ */
++internal fun selectVoiceOnDevice(tts: TextToSpeech, voiceName: String?): Boolean {
++  val voice = voiceName?.let { name -> tts.voices?.firstOrNull { it.name == name } } ?: return false
++  return voice.speaksOnDevice() && tts.setVoice(voice) == TextToSpeech.SUCCESS
++}
+diff --git a/android/src/main/java/expo/modules/speech/VoiceRecord.kt b/android/src/main/java/expo/modules/speech/VoiceRecord.kt
+index 480ce46..0d61529 100644
+--- a/android/src/main/java/expo/modules/speech/VoiceRecord.kt
++++ b/android/src/main/java/expo/modules/speech/VoiceRecord.kt
+@@ -15,5 +15,6 @@ data class VoiceRecord(
+   @Field val identifier: String,
+   @Field val name: String,
+   @Field val quality: VoiceQuality,
+-  @Field val language: String
++  @Field val language: String,
++  @Field val requiresNetwork: Boolean
+ ) : Record
+diff --git a/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt b/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt
+new file mode 100644
+index 0000000..01ebf63
+--- /dev/null
++++ b/android/src/test/java/expo/modules/speech/OnDeviceVoiceTest.kt
+@@ -0,0 +1,80 @@
++package expo.modules.speech
++
++import android.speech.tts.TextToSpeech
++import android.speech.tts.Voice
++import io.mockk.every
++import io.mockk.mockk
++import io.mockk.verify
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class OnDeviceVoiceTest {
++  private fun voice(voiceName: String, network: Boolean = false, voiceFeatures: Set<String> = emptySet()) =
++    mockk<Voice> {
++      every { name } returns voiceName
++      every { isNetworkConnectionRequired } returns network
++      every { features } returns voiceFeatures
++    }
++
++  private fun engine(engineVoices: Set<Voice>, setVoiceResult: Int = TextToSpeech.SUCCESS) =
++    mockk<TextToSpeech> {
++      every { voices } returns engineVoices
++      every { setVoice(any()) } returns setVoiceResult
++    }
++
++  @Test
++  fun setsAnInstalledOfflineVoice() {
++    // Google's on-device voices list these network settings too; they do not make a voice online.
++    val local = voice(
++      "en-us-x-iob-local",
++      voiceFeatures = setOf(
++        TextToSpeech.Engine.KEY_FEATURE_NETWORK_TIMEOUT_MS,
++        TextToSpeech.Engine.KEY_FEATURE_NETWORK_RETRIES_COUNT
++      )
++    )
++    val tts = engine(setOf(local))
++    assertTrue(selectVoiceOnDevice(tts, "en-us-x-iob-local"))
++    verify(exactly = 1) { tts.setVoice(local) }
++  }
++
++  @Test
++  fun refusesWhenTheEngineDoesNotTakeTheVoice() {
++    val tts = engine(setOf(voice("en-us-x-iob-local")), TextToSpeech.ERROR)
++    assertFalse(selectVoiceOnDevice(tts, "en-us-x-iob-local"))
++  }
++
++  @Test
++  fun refusesEveryOtherVoiceWithoutSettingIt() {
++    val network = voice("ja-jp-x-htm-network", network = true)
++    val notInstalled = voice(
++      "ru-ru-x-rud-local",
++      voiceFeatures = setOf(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
++    )
++    val perLanguage = voice("en-US-language", voiceFeatures = setOf("legacySetLanguageVoice"))
++    val serverSynthesis = voice(
++      "old-engine-voice",
++      voiceFeatures = setOf(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS)
++    )
++    val tts = engine(setOf(network, notInstalled, perLanguage, serverSynthesis))
++    for (
++      name in listOf(
++        "ja-jp-x-htm-network",
++        "ru-ru-x-rud-local",
++        "en-US-language",
++        "old-engine-voice",
++        "absent"
++      )
++    ) {
++      assertFalse(selectVoiceOnDevice(tts, name))
++    }
++    assertFalse(selectVoiceOnDevice(tts, null))
++    verify(exactly = 0) { tts.setVoice(any()) }
++  }
++
++  @Test
++  fun refusesWhenTheEngineListsNoVoices() {
++    val tts = mockk<TextToSpeech> { every { voices } returns null }
++    assertFalse(selectVoiceOnDevice(tts, "en-us-x-iob-local"))
++  }
++}
+diff --git a/build/Speech.types.d.ts b/build/Speech.types.d.ts
+index 28ab00d..d242fb6 100644
+--- a/build/Speech.types.d.ts
++++ b/build/Speech.types.d.ts
+@@ -100,6 +100,11 @@ export type Voice = {
+      * Voice language.
+      */
+     language: string;
++    /**
++     * Android: whether the voice needs the network to speak, so the text would leave the device.
++     * A voice whose data is not installed, or Google's per-language voice, counts as needing it. `speak` refuses such a voice.
++     */
++    requiresNetwork?: boolean;
+ };
+ export type WebVoice = Voice & {
+     isDefault: boolean;
+diff --git a/src/Speech.types.ts b/src/Speech.types.ts
+index 2e1b03d..d9dface 100644
+--- a/src/Speech.types.ts
++++ b/src/Speech.types.ts
+@@ -105,6 +105,11 @@ export type Voice = {
+    * Voice language.
+    */
+   language: string;
++  /**
++   * Android: whether the voice needs the network to speak, so the text would leave the device.
++   * A voice whose data is not installed, or Google's per-language voice, counts as needing it. `speak` refuses such a voice.
++   */
++  requiresNetwork?: boolean;
+ };
+ 
+ // @docsMissing

@@ -1,0 +1,9 @@
+# Back to the app, Noli Mesh off.
+appId: codes.noli.mobile
+---
+- launchApp:
+    stopApp: false
+- tapOn: "Turn off Noli Mesh"
+- extendedWaitUntil:
+    visible: "Turn on Noli Mesh"
+    timeout: 20000

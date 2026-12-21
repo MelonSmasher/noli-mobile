@@ -1,0 +1,3 @@
+# XcodeGen's project and the test build (ios-tests.sh)
+/TestHost/NoliShareExtensionTests.xcodeproj/
+/TestHost/build/

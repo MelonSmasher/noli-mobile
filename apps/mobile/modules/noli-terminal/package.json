@@ -1,0 +1,17 @@
+{
+  "name": "@noli/mobile-terminal-native",
+  "version": "0.0.0",
+  "private": true,
+  "expo-module": {
+    "ios": {
+      "modules": [
+        "NoliTerminalModule"
+      ]
+    },
+    "android": {
+      "modules": [
+        "expo.modules.noliterminal.NoliTerminalModule"
+      ]
+    }
+  }
+}

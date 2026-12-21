@@ -1,0 +1,50 @@
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+
+import { layerRemoteHttpClient } from "@noli/client-runtime/rpc";
+import * as ExpoCrypto from "expo-crypto";
+
+import * as NativeWebSocket from "../native/nativeWebSocket";
+import * as Persistence from "../persistence/layer";
+import { disposeOnFoundationReplace, type FoundationHotModule } from "./foundation-fast-refresh";
+import { whenStorageReady } from "./storageGate";
+
+declare const module: { readonly hot?: FoundationHotModule } | undefined;
+
+const layerHttpClient = layerRemoteHttpClient(fetch);
+// Command ids and client-generated identifiers come from the platform's secure generator.
+const layerSecureRandom = Layer.succeed(
+  SecureRandom.SecureRandom,
+  SecureRandom.make(ExpoCrypto.getRandomBytes),
+);
+
+type RuntimeLayerSource =
+  | typeof NativeWebSocket.layer
+  | typeof layerSecureRandom
+  | typeof layerHttpClient
+  | typeof Persistence.layer;
+
+const layerRuntime = Layer.merge(NativeWebSocket.layer, layerSecureRandom).pipe(
+  Layer.provideMerge(layerHttpClient),
+  Layer.provideMerge(Persistence.layer),
+  // These layers read the keychain and the database while they build, and a failed build is kept
+  // for the life of the process. So they wait for the storage gate (bootStorage.ts), which never
+  // fails: protected data, the backup backstop and the 0.1.x wipe come first.
+  Layer.provide(Layer.effectDiscard(Effect.promise(whenStorageReady))),
+);
+
+export const runtime: ManagedRuntime.ManagedRuntime<
+  Layer.Success<RuntimeLayerSource>,
+  Layer.Error<RuntimeLayerSource>
+> = ManagedRuntime.make(layerRuntime);
+
+export const layer: Layer.Layer<
+  Layer.Success<RuntimeLayerSource>,
+  Layer.Error<RuntimeLayerSource>
+> = Layer.effectContext(runtime.contextEffect);
+
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () =>
+  runtime.dispose(),
+);

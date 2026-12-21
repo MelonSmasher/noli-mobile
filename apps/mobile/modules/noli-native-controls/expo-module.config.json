@@ -1,0 +1,20 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["NoliNativeControlsModule", "NoliKeyboardCommandsModule"],
+    "appDelegateSubscribers": [
+      "NoliWorkspaceOrientationSubscriber",
+      "NoliMenuDismissTouchGateSubscriber",
+      "NoliBackgroundGraceSubscriber"
+    ]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.nolinativecontrols.NoliNativeControlsModule",
+      "expo.modules.nolinativecontrols.NoliWorkspaceNavigationModule",
+      "expo.modules.nolinativecontrols.NoliKeyboardCommandsModule",
+      "expo.modules.nolinativecontrols.NoliFoldPostureModule",
+      "expo.modules.nolinativecontrols.NoliSecretInputModule"
+    ]
+  }
+}

@@ -1,0 +1,139 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 80021f061fb738f0b075a4ff56ec5dcfbd50b9ab..48ecd29695e877931b5097142651268948c9e189 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -7,7 +7,6 @@
+ 
+ plugins {
+   alias(libs.plugins.kotlin.jvm).apply(false)
+-  alias(libs.plugins.ktfmt).apply(true)
+ }
+ 
+ tasks.register("build") {
+@@ -27,25 +26,3 @@ tasks.register("clean") {
+       ":shared:clean",
+   )
+ }
+-
+-tasks.named("ktfmtCheck") {
+-  dependsOn(
+-      ":react-native-gradle-plugin:ktfmtCheck",
+-      ":settings-plugin:ktfmtCheck",
+-      ":shared-testutil:ktfmtCheck",
+-      ":shared:ktfmtCheck",
+-  )
+-}
+-
+-tasks.named("ktfmtFormat") {
+-  dependsOn(
+-      ":react-native-gradle-plugin:ktfmtFormat",
+-      ":settings-plugin:ktfmtFormat",
+-      ":shared-testutil:ktfmtFormat",
+-      ":shared:ktfmtFormat",
+-  )
+-}
+-
+-// We intentionally disable the `ktfmtCheck` tasks as the formatting is primarly handled inside
+-// fbsource
+-allprojects { tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtCheckTask>() { enabled = false } }
+diff --git a/react-native-gradle-plugin/build.gradle.kts b/react-native-gradle-plugin/build.gradle.kts
+index 1450a701a71a65fb9ae46b3f7cde09ea1d2e847f..8114feed723e93999bebc52385ce11eb7bd3100c 100644
+--- a/react-native-gradle-plugin/build.gradle.kts
++++ b/react-native-gradle-plugin/build.gradle.kts
+@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+ 
+ plugins {
+   alias(libs.plugins.kotlin.jvm)
+-  alias(libs.plugins.ktfmt)
+   id("java-gradle-plugin")
+ }
+ 
+@@ -60,8 +59,6 @@ dependencies {
+ // nice message showing that JDK 11 (or 17) is required first
+ java { targetCompatibility = JavaVersion.VERSION_11 }
+ 
+-kotlin { jvmToolchain(17) }
+-
+ tasks.withType<KotlinCompile>().configureEach {
+   compilerOptions {
+     apiVersion.set(KotlinVersion.KOTLIN_2_0)
+diff --git a/settings-plugin/build.gradle.kts b/settings-plugin/build.gradle.kts
+index 39a1e490d4aa6ef6fdd0ef8806a2004668d7c248..d12be67932dc6bd49f258009348ca6b22e4b2000 100644
+--- a/settings-plugin/build.gradle.kts
++++ b/settings-plugin/build.gradle.kts
+@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+ 
+ plugins {
+   alias(libs.plugins.kotlin.jvm)
+-  alias(libs.plugins.ktfmt)
+   id("java-gradle-plugin")
+ }
+ 
+@@ -50,8 +49,6 @@ dependencies {
+ // nice message showing that JDK 11 (or 17) is required first
+ java { targetCompatibility = JavaVersion.VERSION_11 }
+ 
+-kotlin { jvmToolchain(17) }
+-
+ tasks.withType<KotlinCompile>().configureEach {
+   compilerOptions {
+     apiVersion.set(KotlinVersion.KOTLIN_2_0)
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 14f1e9c2063ef10ca3f2ecbb2336b8a4aacfcc9c..455b965bee67f0ae657ccb3decb8e19a1d7a090e 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -9,12 +9,9 @@ pluginManagement {
+   repositories {
+     mavenCentral()
+     google()
+-    gradlePluginPortal()
+   }
+ }
+ 
+-plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }
+-
+ include(
+     ":react-native-gradle-plugin",
+     ":settings-plugin",
+diff --git a/shared/build.gradle.kts b/shared/build.gradle.kts
+index 0f62f3310afc7550dc150314682c4461d46d98ca..46047ed09478ea90aad059cae4115de33572c70c 100644
+--- a/shared/build.gradle.kts
++++ b/shared/build.gradle.kts
+@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+ 
+ plugins {
+   alias(libs.plugins.kotlin.jvm)
+-  alias(libs.plugins.ktfmt)
+ }
+ 
+ repositories { mavenCentral() }
+@@ -29,8 +28,6 @@ dependencies {
+ 
+ java { targetCompatibility = JavaVersion.VERSION_11 }
+ 
+-kotlin { jvmToolchain(17) }
+-
+ tasks.withType<KotlinCompile>().configureEach {
+   compilerOptions {
+     apiVersion.set(KotlinVersion.KOTLIN_2_0)
+diff --git a/shared-testutil/build.gradle.kts b/shared-testutil/build.gradle.kts
+index 34591e06e8c56c2190dd5dfc4901d232b288765f..ea0ec3de2816a1c29c04ee613a79cc00aca5512e 100644
+--- a/shared-testutil/build.gradle.kts
++++ b/shared-testutil/build.gradle.kts
+@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+ 
+ plugins {
+   alias(libs.plugins.kotlin.jvm)
+-  alias(libs.plugins.ktfmt)
+ }
+ 
+ repositories { mavenCentral() }
+@@ -23,8 +22,6 @@ dependencies { implementation(libs.junit) }
+ 
+ java { targetCompatibility = JavaVersion.VERSION_11 }
+ 
+-kotlin { jvmToolchain(17) }
+-
+ tasks.withType<KotlinCompile>().configureEach {
+   compilerOptions {
+     apiVersion.set(KotlinVersion.KOTLIN_2_0)

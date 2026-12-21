@@ -1,0 +1,49 @@
+# Appearance: the color scheme and theme pickers select what is tapped, and Open VSX's search is
+# there (nothing is searched: that would reach open-vsx.org).
+appId: ${APP_ID}
+name: Settings, Appearance
+tags:
+  - settings
+  - i18n
+  - large-text
+---
+- runFlow: ../subflows/home.yaml
+- runFlow:
+    file: ../subflows/settings-page.yaml
+    env:
+      PAGE: appearance
+- assertVisible: ${output.t.colorScheme}
+- assertVisible: ${output.t.systemAppearance}
+- tapOn: ${output.t.darkAppearance}
+# Android reports the cards' radio state as checked; iOS only in its spoken value, which Maestro
+# can't pair with the label.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: ${output.t.darkAppearance}
+          checked: true
+      - assertVisible:
+          text: ${output.t.systemAppearance}
+          checked: false
+- scrollUntilVisible:
+    element: ${output.t.themes}
+- scrollUntilVisible:
+    element:
+      text: ${output.t.evergruvTheme}
+      selected: true
+- scrollUntilVisible:
+    element: ${output.t.groveTheme}
+    centerElement: true
+- tapOn: ${output.t.groveTheme}
+- assertVisible:
+    text: ${output.t.groveTheme}
+    selected: true
+- assertVisible:
+    text: ${output.t.evergruvTheme}
+    selected: false
+- scrollUntilVisible:
+    element: "Open VSX"
+- scrollUntilVisible:
+    element: ${output.t.relevance}
