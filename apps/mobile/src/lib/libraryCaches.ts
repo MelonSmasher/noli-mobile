@@ -46,13 +46,16 @@ export interface PurgeCandidate {
   delete(): void;
 }
 
-/** expo-paste-input's Android files in the cache root: `<millis>_<n>.png|jpg`, `<millis>_<nanos>.gif`. */
+/**
+ * expo-paste-input's Android files in the cache root: `<millis>_<n>.png|jpg`, `<millis>_<nanos>.gif`.
+ * Its patch now writes into the purged cache; these are left by earlier builds.
+ */
 export const ANDROID_PASTE_FILE = /^\d+_\d+\.(?:png|jpg|gif)$/;
 
 /**
  * Deletes the entries `matches` picks that an earlier process wrote: older than `launchedAt`. One
- * with no known time is left. Used for iOS's tmp (the document picker's Inbox copies, pasted images:
- * everything there) and for pasted images in Android's cache root.
+ * with no known time is left. Used for iOS's tmp (the document picker's Inbox copies, and pasted
+ * images: everything there) and for pasted images that earlier builds left in Android's cache root.
  */
 export function purgeEarlierEntries(
   entries: ReadonlyArray<PurgeCandidate>,

@@ -3,6 +3,7 @@ export const COMPOSER_ATTACHMENT_DIRECTORY = "noli-composer-attachments";
 const UUID_PATTERN = "[a-f\\d]{8}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{4}-[a-f\\d]{12}";
 const GENERATED_FILE_NAME = new RegExp(`^${UUID_PATTERN}-`, "i");
 const DOCUMENT_PICKER_DIRECTORY = "DocumentPicker";
+const IMAGE_PICKER_DIRECTORY = "ImagePicker";
 // Expo stages picks as `<uuid>.<ext>`, or `<uuid>.` without an extension, on iOS and Android.
 const DOCUMENT_PICKER_FILE_NAME = new RegExp(`^${UUID_PATTERN}\\.[^/]*$`, "i");
 const IOS_DOCUMENTS_PATH = new RegExp(
@@ -114,11 +115,20 @@ export function resolveOwnedComposerAttachmentFileUri(
 
 /** Only copies expo-document-picker staged in our cache are ours to delete; picks can be external files. */
 export function isDocumentPickerCacheFile(uri: string, cacheDirectoryUri: string): boolean {
+  return isPickerCacheFile(uri, cacheDirectoryUri, DOCUMENT_PICKER_DIRECTORY);
+}
+
+/** A copy expo-image-picker made of a library pick, `<cache>/ImagePicker/<uuid>.<ext>`. */
+export function isImagePickerCacheFile(uri: string, cacheDirectoryUri: string): boolean {
+  return isPickerCacheFile(uri, cacheDirectoryUri, IMAGE_PICKER_DIRECTORY);
+}
+
+function isPickerCacheFile(uri: string, cacheDirectoryUri: string, directory: string): boolean {
   const path = fileUriPath(uri);
   const cachePath = fileUriPath(cacheDirectoryUri)?.replace(/\/+$/, "");
   if (!path || !cachePath) {
     return false;
   }
-  const prefix = `${cachePath}/${DOCUMENT_PICKER_DIRECTORY}/`;
+  const prefix = `${cachePath}/${directory}/`;
   return path.startsWith(prefix) && DOCUMENT_PICKER_FILE_NAME.test(path.slice(prefix.length));
 }

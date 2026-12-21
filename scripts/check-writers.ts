@@ -475,8 +475,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/src/lib/composerImages.ts`,
     "Paths.cache",
-    1,
-    "only recognises document picker copies, to delete them",
+    2,
+    "only recognises the document and image pickers' copies, to delete them",
   ],
   [
     `${APP}/src/lib/purgedCache.ts`,
@@ -521,6 +521,38 @@ const ALLOWED: ReadonlyArray<
     "App Group container",
     2,
     "reads and deletes the share extension's queue",
+  ],
+  // Library patches that move the libraries' own copies into the purged cache, or delete them.
+  // A patch's removed and context lines count too.
+  [
+    "patches/expo-paste-input@0.2.2.patch",
+    "Android app directory",
+    8,
+    "moves pastes from the cache root into the purged cache's noli-composer-paste",
+  ],
+  [
+    "patches/expo-paste-input@0.2.2.patch",
+    "iOS app directory",
+    1,
+    "the purged cache's noli-composer-paste, made with protection complete",
+  ],
+  [
+    "patches/expo-paste-input@0.2.2.patch",
+    "iOS file write",
+    2,
+    "creates noli-composer-paste in the purged cache, or in tmp failing that",
+  ],
+  [
+    "patches/expo-paste-input@0.2.2.patch",
+    "iOS temporary directory",
+    4,
+    "tmp/noli-composer-paste, the fallback the app purges, and the bare-tmp writes it replaces",
+  ],
+  [
+    "patches/expo-document-picker@58.0.5.patch",
+    "iOS temporary directory",
+    1,
+    "deletes the picker's Inbox copy once its own copy is made",
   ],
 ];
 

@@ -21,6 +21,7 @@ import { estimateBase64ByteSize } from "./base64";
 import {
   isComposerAttachmentFileRetained,
   isDocumentPickerCacheFile,
+  isImagePickerCacheFile,
 } from "./composerAttachmentFiles";
 import { composerAttachmentStore } from "./composerAttachmentStore";
 import { holdWhileInUse } from "./purgedCacheFiles";
@@ -553,6 +554,13 @@ export async function pickComposerMedia(input: {
   } finally {
     if (source !== "library") {
       for (const asset of result.assets) await removeTemporaryPhoto(asset.uri);
+    } else {
+      // The picker copied each library pick into its cache folder; each was copied on above.
+      const { Paths } = await import("expo-file-system");
+      for (const asset of result.assets) {
+        if (isImagePickerCacheFile(asset.uri, Paths.cache.uri))
+          await removeTemporaryPhoto(asset.uri);
+      }
     }
   }
 }
@@ -708,6 +716,26 @@ function isOwnedPastedImageUri(uri: string): boolean {
 
 /** Leave out existingCount when the draft store caps after its duplicate check. */
 export async function convertPastedImagesToAttachments(input: {
+  readonly uris: ReadonlyArray<string>;
+  readonly existingCount?: number;
+  readonly previewNames?: ReadonlyArray<string>;
+}): Promise<{
+  readonly attachments: ReadonlyArray<DraftComposerImageAttachment>;
+  readonly error: string | null;
+}> {
+  // The purged cache holds the pastes; one going to the background mid-conversion must not
+  // delete a paste before it is read.
+  const releases = input.uris.map((uri) =>
+    isOwnedPastedImageUri(uri) ? holdWhileInUse(uri) : undefined,
+  );
+  try {
+    return await convertHeldPastedImages(input);
+  } finally {
+    for (const release of releases) release?.();
+  }
+}
+
+async function convertHeldPastedImages(input: {
   readonly uris: ReadonlyArray<string>;
   readonly existingCount?: number;
   readonly previewNames?: ReadonlyArray<string>;
