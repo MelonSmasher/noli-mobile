@@ -54,9 +54,9 @@ describe("WebView sessions", () => {
         file,
         spreads: webViews,
       });
-      expect({ file, session: source.includes("useWebViewSession()") }).toEqual({
+      expect({ file, sessions: source.match(/<WebViewSession>/g)?.length ?? 0 }).toEqual({
         file,
-        session: true,
+        sessions: webViews,
       });
     }
   });

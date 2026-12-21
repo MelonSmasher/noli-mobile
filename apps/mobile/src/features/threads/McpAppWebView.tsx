@@ -30,7 +30,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { m } from "../../i18n/messages";
@@ -107,7 +107,6 @@ export function ThreadMcpApp(props: {
   readonly onExitFullscreen?: () => void;
   readonly height?: number;
 }) {
-  useWebViewSession();
   const gt = useGT();
   const [height, setHeight] = useState(MCP_APP_INLINE_MAX_HEIGHT);
   const [documentIdentity, setDocumentIdentity] = useState(() => ({
@@ -604,61 +603,66 @@ export function ThreadMcpApp(props: {
           </Text>
         </View>
       ) : source !== null && !crashed ? (
-        <WebView<object>
-          {...NOLI_WEB_VIEW}
-          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
-          allowsPictureInPictureMediaPlayback={false}
-          // No link previews: a long press would load the page before any tap.
-          allowsLinkPreview={false}
-          key={documentIdentity.id}
-          ref={attachWebView}
-          onContentProcessDidTerminate={restart}
-          onRenderProcessGone={restart}
-          source={source}
-          accessibilityLabel={gt`${{ server: app.server }} app`}
-          style={{ flex: 1, backgroundColor: "transparent" }}
-          nestedScrollEnabled
-          decelerationRate={webViewDecelerationRate}
-          originWhitelist={["*"]}
-          // Android misreports nested frames as top-level; rely on iframe sandboxing there and gate navigation elsewhere.
-          onShouldStartLoadWithRequest={(request) =>
-            Platform.OS === "android" ||
-            request.isTopFrame === false ||
-            request.url === "about:blank"
-          }
-          setSupportMultipleWindows={false}
-          onLoadEnd={() => setLoaded(true)}
-          onError={() => setCrashed(true)}
-          onHttpError={() => setCrashed(true)}
-          onMessage={(event: WebViewMessageEvent) => {
-            let envelope: unknown;
-            try {
-              envelope = JSON.parse(event.nativeEvent.data);
-            } catch {
-              return;
+        <WebViewSession>
+          <WebView<object>
+            {...NOLI_WEB_VIEW}
+            // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+            allowsPictureInPictureMediaPlayback={false}
+            // No link previews: a long press would load the page before any tap.
+            allowsLinkPreview={false}
+            key={documentIdentity.id}
+            ref={attachWebView}
+            onContentProcessDidTerminate={restart}
+            onRenderProcessGone={restart}
+            source={source}
+            accessibilityLabel={gt`${{ server: app.server }} app`}
+            style={{ flex: 1, backgroundColor: "transparent" }}
+            nestedScrollEnabled
+            decelerationRate={webViewDecelerationRate}
+            originWhitelist={["*"]}
+            // Android misreports nested frames as top-level; rely on iframe sandboxing there and gate navigation elsewhere.
+            onShouldStartLoadWithRequest={(request) =>
+              Platform.OS === "android" ||
+              request.isTopFrame === false ||
+              request.url === "about:blank"
             }
-            if (!Predicate.isObject(envelope) || envelope.secret !== documentIdentity.relaySecret) {
-              return;
-            }
-            const current = currentHost.current;
-            if (current?.id !== documentIdentity.id) return;
-            const documentHost = current.host;
-            const message = envelope.message;
-            if (
-              Predicate.isObject(message) &&
-              (message.noli === "navigated" || message.noli === "unlinked")
-            ) {
-              currentHost.current = null;
-              documentHost.dispose();
-              if (message.noli === "navigated") setNavigatedAway(true);
-              else setBridgeMissing(true);
-              return;
-            }
-            userActive.current = envelope.active === true;
-            documentHost.receive(message);
-            userActive.current = false;
-          }}
-        />
+            setSupportMultipleWindows={false}
+            onLoadEnd={() => setLoaded(true)}
+            onError={() => setCrashed(true)}
+            onHttpError={() => setCrashed(true)}
+            onMessage={(event: WebViewMessageEvent) => {
+              let envelope: unknown;
+              try {
+                envelope = JSON.parse(event.nativeEvent.data);
+              } catch {
+                return;
+              }
+              if (
+                !Predicate.isObject(envelope) ||
+                envelope.secret !== documentIdentity.relaySecret
+              ) {
+                return;
+              }
+              const current = currentHost.current;
+              if (current?.id !== documentIdentity.id) return;
+              const documentHost = current.host;
+              const message = envelope.message;
+              if (
+                Predicate.isObject(message) &&
+                (message.noli === "navigated" || message.noli === "unlinked")
+              ) {
+                currentHost.current = null;
+                documentHost.dispose();
+                if (message.noli === "navigated") setNavigatedAway(true);
+                else setBridgeMissing(true);
+                return;
+              }
+              userActive.current = envelope.active === true;
+              documentHost.receive(message);
+              userActive.current = false;
+            }}
+          />
+        </WebViewSession>
       ) : asset._tag === "Failure" || crashed ? (
         <View className="flex-1 items-center justify-center">
           <Text className="text-sm text-foreground-muted">

@@ -25,7 +25,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { WebView } from "react-native-webview";
-import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 import * as Clipboard from "expo-clipboard";
 
 import { AppText } from "../../components/ui/AppText";
@@ -251,7 +251,6 @@ function PreviewStreamDocumentView({
   readonly onStreaming: () => void;
   readonly onRecoverProcess: () => boolean;
 }) {
-  useWebViewSession();
   const webView = useRef<WebView<object>>(null);
   const gt = useGT();
   const messages = useMessages();
@@ -373,102 +372,108 @@ function PreviewStreamDocumentView({
         </View>
       ) : null}
       <View className="relative flex-1">
-        <WebView<object>
-          {...NOLI_WEB_VIEW}
-          domStorageEnabled={false}
-          ref={webView}
-          source={source}
-          originWhitelist={["*"]}
-          scrollEnabled={false}
-          bounces={false}
-          mixedContentMode="always"
-          allowUniversalAccessFromFileURLs
-          contentInsetAdjustmentBehavior="never"
-          setSupportMultipleWindows={false}
-          allowsInlineMediaPlayback
-          // iOS allows it unless told not to; Noli Mesh suspends in the background (section 3.3).
-          allowsPictureInPictureMediaPlayback={false}
-          // No link previews: a long press would load the page before any tap.
-          allowsLinkPreview={false}
-          mediaPlaybackRequiresUserAction={false}
-          style={{ flex: 1, backgroundColor: background }}
-          onError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}
-          onHttpError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}
-          onContentProcessDidTerminate={processTerminated}
-          onRenderProcessGone={processTerminated}
-          onShouldStartLoadWithRequest={(request) =>
-            request.url === "about:blank" || request.url === source.baseUrl
-          }
-          onMessage={(event) => {
-            if (!active.current || failed.current) return;
-            const message = previewStreamMessage(event.nativeEvent.data);
-            if (message === null) return;
-            switch (message.type) {
-              case "control": {
-                setControl(message);
-                if (message.controller !== "you") setSelectMenu(null);
-                const previousDialog = dialogRef.current;
-                dialogRef.current = message.dialog;
-                setPromptText((draft) => previewPromptText(previousDialog, message.dialog, draft));
-                setPassword((draft) => previewPromptText(previousDialog, message.dialog, draft));
-                onControl?.(message);
-                return;
-              }
-              case "unauthorized":
-                if (!onUnauthorized()) {
-                  fail(
-                    m(msg("This session can't open the browser stream. Reconnect to try again.")),
+        <WebViewSession>
+          <WebView<object>
+            {...NOLI_WEB_VIEW}
+            domStorageEnabled={false}
+            ref={webView}
+            source={source}
+            originWhitelist={["*"]}
+            scrollEnabled={false}
+            bounces={false}
+            mixedContentMode="always"
+            allowUniversalAccessFromFileURLs
+            contentInsetAdjustmentBehavior="never"
+            setSupportMultipleWindows={false}
+            allowsInlineMediaPlayback
+            // iOS allows it unless told not to; Noli Mesh suspends in the background (section 3.3).
+            allowsPictureInPictureMediaPlayback={false}
+            // No link previews: a long press would load the page before any tap.
+            allowsLinkPreview={false}
+            mediaPlaybackRequiresUserAction={false}
+            style={{ flex: 1, backgroundColor: background }}
+            onError={() => fail(m(msg("Browser viewer could not load. Reconnect to try again.")))}
+            onHttpError={() =>
+              fail(m(msg("Browser viewer could not load. Reconnect to try again.")))
+            }
+            onContentProcessDidTerminate={processTerminated}
+            onRenderProcessGone={processTerminated}
+            onShouldStartLoadWithRequest={(request) =>
+              request.url === "about:blank" || request.url === source.baseUrl
+            }
+            onMessage={(event) => {
+              if (!active.current || failed.current) return;
+              const message = previewStreamMessage(event.nativeEvent.data);
+              if (message === null) return;
+              switch (message.type) {
+                case "control": {
+                  setControl(message);
+                  if (message.controller !== "you") setSelectMenu(null);
+                  const previousDialog = dialogRef.current;
+                  dialogRef.current = message.dialog;
+                  setPromptText((draft) =>
+                    previewPromptText(previousDialog, message.dialog, draft),
                   );
-                }
-                return;
-              case "gone":
-                setGone(true);
-                fail(m(msg("This tab was closed.")));
-                onGone?.();
-                return;
-              case "hostSetup":
-                setHostSetup({ need: message.need, command: message.command });
-                fail(previewStreamHostSetupMessage(message, m));
-                return;
-              case "viewport":
-                onViewport?.(message);
-                return;
-              case "scroll":
-                onScrollDirection?.(message.direction);
-                return;
-              case "clipboard":
-                void Clipboard.setStringAsync(message.text).catch(() => undefined);
-                return;
-              case "download":
-                offerDownload(message);
-                return;
-              case "fileChooser":
-                setFileChooser(message.chooser);
-                return;
-              case "selectMenu":
-                setSelectMenu(message.menu);
-                return;
-              case "pictureInPicture":
-                // Never entered: Noli Mesh suspends in the background (section 3.3 of PORT-PLAN.md).
-                return;
-              case "status":
-                if (message.status !== "connecting") clearBootstrapTimer();
-                if (message.status === "error") {
-                  fail(message.detail ?? m(msg("Browser stream failed.")));
+                  setPassword((draft) => previewPromptText(previousDialog, message.dialog, draft));
+                  onControl?.(message);
                   return;
                 }
-                setStatus(message.status);
-                if (message.status === "connecting") {
-                  // Dialogs may have closed and reopened while this viewer was disconnected.
-                  dialogRef.current = null;
-                  setControl(null);
-                  onControl?.(null);
-                }
-                onStreamingChange?.(message.status === "streaming");
-                if (message.status === "streaming") onStreaming();
-            }
-          }}
-        />
+                case "unauthorized":
+                  if (!onUnauthorized()) {
+                    fail(
+                      m(msg("This session can't open the browser stream. Reconnect to try again.")),
+                    );
+                  }
+                  return;
+                case "gone":
+                  setGone(true);
+                  fail(m(msg("This tab was closed.")));
+                  onGone?.();
+                  return;
+                case "hostSetup":
+                  setHostSetup({ need: message.need, command: message.command });
+                  fail(previewStreamHostSetupMessage(message, m));
+                  return;
+                case "viewport":
+                  onViewport?.(message);
+                  return;
+                case "scroll":
+                  onScrollDirection?.(message.direction);
+                  return;
+                case "clipboard":
+                  void Clipboard.setStringAsync(message.text).catch(() => undefined);
+                  return;
+                case "download":
+                  offerDownload(message);
+                  return;
+                case "fileChooser":
+                  setFileChooser(message.chooser);
+                  return;
+                case "selectMenu":
+                  setSelectMenu(message.menu);
+                  return;
+                case "pictureInPicture":
+                  // Never entered: Noli Mesh suspends in the background (section 3.3 of PORT-PLAN.md).
+                  return;
+                case "status":
+                  if (message.status !== "connecting") clearBootstrapTimer();
+                  if (message.status === "error") {
+                    fail(message.detail ?? m(msg("Browser stream failed.")));
+                    return;
+                  }
+                  setStatus(message.status);
+                  if (message.status === "connecting") {
+                    // Dialogs may have closed and reopened while this viewer was disconnected.
+                    dialogRef.current = null;
+                    setControl(null);
+                    onControl?.(null);
+                  }
+                  onStreamingChange?.(message.status === "streaming");
+                  if (message.status === "streaming") onStreaming();
+              }
+            }}
+          />
+        </WebViewSession>
         {pdfUri ? (
           <View className="absolute inset-0">
             <PdfPreview key={pdfUri} uri={pdfUri} />

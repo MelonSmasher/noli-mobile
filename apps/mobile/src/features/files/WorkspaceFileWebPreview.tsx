@@ -2,7 +2,7 @@ import { T, useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
-import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -35,7 +35,6 @@ function isOtherSiteWebLink(url: string, documentUri: string): boolean {
 }
 
 function DocumentWebPreview(props: { readonly uri: string }) {
-  useWebViewSession();
   const headerInset = useContentTopInset();
   const gt = useGT();
   const [loadProgress, setLoadProgress] = useState(0);
@@ -70,54 +69,56 @@ function DocumentWebPreview(props: { readonly uri: string }) {
         </View>
       ) : null}
       <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
-        <WebView
-          {...NOLI_WEB_VIEW}
-          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
-          allowsPictureInPictureMediaPlayback={false}
-          // No link previews: a long press would load the page before any tap.
-          allowsLinkPreview={false}
-          source={{ uri: props.uri }}
-          // react-native-webview defaults to "never", which starts the page under the header.
-          contentInsetAdjustmentBehavior="automatic"
-          decelerationRate={webViewDecelerationRate}
-          originWhitelist={["*"]}
-          allowsBackForwardNavigationGestures
-          allowsFullscreenVideo
-          allowsInlineMediaPlayback
-          setSupportMultipleWindows={false}
-          onShouldStartLoadWithRequest={(request) => {
-            if (request.isTopFrame !== false && isPdfPreviewUri(request.url)) {
-              setLinkedPdf(request.url);
-              return false;
-            }
-            if (request.isTopFrame !== false && isOtherSiteWebLink(request.url, props.uri)) {
-              void tryOpenWebLink(request.url, "file-preview");
-              return false;
-            }
-            return true;
-          }}
-          startInLoadingState
-          onLoadProgress={(event) => {
-            setLoadProgress(event.nativeEvent.progress);
-          }}
-          onLoadStart={() => {
-            setLoadProgress(0.05);
-            setLoadError(null);
-          }}
-          onLoadEnd={() => {
-            setLoadProgress(0);
-          }}
-          onError={(event) => {
-            setLoadProgress(0);
-            setLoadError(event.nativeEvent.description || gt`The file could not be rendered.`);
-          }}
-          renderLoading={() => (
-            <View className="absolute inset-0 items-center justify-center bg-card">
-              <AppActivityIndicator />
-            </View>
-          )}
-          style={{ flex: 1, backgroundColor: "transparent" }}
-        />
+        <WebViewSession>
+          <WebView
+            {...NOLI_WEB_VIEW}
+            // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+            allowsPictureInPictureMediaPlayback={false}
+            // No link previews: a long press would load the page before any tap.
+            allowsLinkPreview={false}
+            source={{ uri: props.uri }}
+            // react-native-webview defaults to "never", which starts the page under the header.
+            contentInsetAdjustmentBehavior="automatic"
+            decelerationRate={webViewDecelerationRate}
+            originWhitelist={["*"]}
+            allowsBackForwardNavigationGestures
+            allowsFullscreenVideo
+            allowsInlineMediaPlayback
+            setSupportMultipleWindows={false}
+            onShouldStartLoadWithRequest={(request) => {
+              if (request.isTopFrame !== false && isPdfPreviewUri(request.url)) {
+                setLinkedPdf(request.url);
+                return false;
+              }
+              if (request.isTopFrame !== false && isOtherSiteWebLink(request.url, props.uri)) {
+                void tryOpenWebLink(request.url, "file-preview");
+                return false;
+              }
+              return true;
+            }}
+            startInLoadingState
+            onLoadProgress={(event) => {
+              setLoadProgress(event.nativeEvent.progress);
+            }}
+            onLoadStart={() => {
+              setLoadProgress(0.05);
+              setLoadError(null);
+            }}
+            onLoadEnd={() => {
+              setLoadProgress(0);
+            }}
+            onError={(event) => {
+              setLoadProgress(0);
+              setLoadError(event.nativeEvent.description || gt`The file could not be rendered.`);
+            }}
+            renderLoading={() => (
+              <View className="absolute inset-0 items-center justify-center bg-card">
+                <AppActivityIndicator />
+              </View>
+            )}
+            style={{ flex: 1, backgroundColor: "transparent" }}
+          />
+        </WebViewSession>
         <View pointerEvents="box-none" className="absolute inset-x-0" style={{ top: headerInset }}>
           {loadProgress > 0 && loadProgress < 1 ? <LoadingStrip progress={loadProgress} /> : null}
           {loadError ? (

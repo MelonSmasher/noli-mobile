@@ -281,6 +281,12 @@ const ALLOWED: ReadonlyArray<
     "reads the debug-only launch argument that stops the wipe partway",
   ],
   [
+    `${APP}/modules/noli-storage/android/src/main/java/codes/noli/mobile/storage/WebViewData.kt`,
+    "Android app directory",
+    2,
+    "only deletes what WebViews left (cache/WebView, app_webview/Default, the tunnel's profiles) at launch",
+  ],
+  [
     `${APP}/modules/noli-storage/ios/NoliHTTPCacheSubscriber.swift`,
     "native database or key-value store",
     2,
