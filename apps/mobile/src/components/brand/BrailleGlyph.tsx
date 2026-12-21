@@ -11,6 +11,7 @@ import Svg, { Circle, G } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { brailleCanvas, HALO_RADIUS } from "./brailleCanvas";
 import { brandClock } from "./clock";
 import { useMotif } from "./useMotif";
 
@@ -52,11 +53,13 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
   const lit = brailleDots(props.pattern);
   const litDots = new Set(lit.map(({ dot }) => dot));
   const glow = Number(themeVariables["--glow"] ?? 0);
+  const canvas = brailleCanvas(height, Boolean(props.halo) && glow > 0);
   return (
     <Svg
-      width={(height * BRAILLE_CELL.width) / BRAILLE_CELL.height}
-      height={height}
-      viewBox={BRAILLE_CELL.viewBox}
+      width={canvas.width}
+      height={canvas.height}
+      viewBox={canvas.viewBox}
+      style={canvas.margin === 0 ? undefined : { margin: canvas.margin }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -78,7 +81,7 @@ export function BrailleGlyph(props: BrailleGlyphProps) {
                 key={`h${dot}`}
                 cx={cx}
                 cy={cy}
-                r={ICON_DOT_RADIUS * 1.9}
+                r={HALO_RADIUS}
                 fill={color}
                 opacity={glow * 0.3}
               />
