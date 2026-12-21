@@ -158,11 +158,6 @@ export interface Preferences {
   readonly codeWordBreak?: boolean;
   readonly usageLimitsShowUsed?: boolean;
   readonly mathRenderingEnabled?: boolean;
-  /** Unset means on: crash reports are sent unless the user turns them off. */
-  readonly crashReportsEnabled?: boolean;
-  /** Unset means on: connection traces are sent unless the user turns them off. */
-  readonly connectionTracesEnabled?: boolean;
-  readonly connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
   /**
    * Set once the first run's first pairing completes, or at launch when machines are paired
    * already. Unset (a fresh install, or after the wipe) opens the first run; forgetting machines
@@ -312,9 +307,6 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
     codeWordBreak?: boolean;
     usageLimitsShowUsed?: boolean;
     mathRenderingEnabled?: boolean;
-    crashReportsEnabled?: boolean;
-    connectionTracesEnabled?: boolean;
-    connectOnboardingOptOutAccounts?: ReadonlyArray<string>;
     firstRunCompleted?: boolean;
     radio?: string;
     themes?: string;
@@ -411,23 +403,12 @@ export function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.usageLimitsShowUsed = parsed.usageLimitsShowUsed;
   if (typeof parsed.mathRenderingEnabled === "boolean")
     preferences.mathRenderingEnabled = parsed.mathRenderingEnabled;
-  if (typeof parsed.crashReportsEnabled === "boolean") {
-    preferences.crashReportsEnabled = parsed.crashReportsEnabled;
-  }
-  if (typeof parsed.connectionTracesEnabled === "boolean") {
-    preferences.connectionTracesEnabled = parsed.connectionTracesEnabled;
-  }
   if (typeof parsed.firstRunCompleted === "boolean") {
     preferences.firstRunCompleted = parsed.firstRunCompleted;
   }
   // Far above 200 favourite stations; a larger value is dropped, as the radio would ignore it.
   if (typeof parsed.radio === "string" && parsed.radio.length <= 256 * 1024) {
     preferences.radio = parsed.radio;
-  }
-  if (Array.isArray(parsed.connectOnboardingOptOutAccounts)) {
-    preferences.connectOnboardingOptOutAccounts = parsed.connectOnboardingOptOutAccounts.filter(
-      (account): account is string => typeof account === "string",
-    );
   }
   if (Array.isArray(parsed.collapsedProjectGroups)) {
     preferences.collapsedProjectGroups = parsed.collapsedProjectGroups.filter(

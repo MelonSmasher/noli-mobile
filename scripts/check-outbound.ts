@@ -161,6 +161,11 @@ const ALLOWED_STRINGS = new Map<string, ReadonlyArray<string>>([
     ['"https://app.noli.codes/threads/destination/local-thread"'],
   ],
   [`${APP}/plugins/withoutCameraDocumentScanner.cjs`, ["com.google.mlkit.vision.DEPENDENCIES"]],
+  // An earlier build's stored preferences still name upstream's removed opt-outs; loading drops them.
+  [
+    `${APP}/src/state/preferences.test.ts`,
+    ["crashReportsEnabled: false,", "connectionTracesEnabled: false,"],
+  ],
 ]);
 const withoutAllowed = (file: string, text: string) =>
   (ALLOWED_STRINGS.get(file) ?? []).reduce((rest, allowed) => rest.replaceAll(allowed, ""), text);
@@ -221,6 +226,21 @@ const SOURCE_DENIED: ReadonlyArray<Denied> = [
     ],
   ],
   [/clerk/i, ["useClerk()", "@clerk/clerk-expo", "ClerkProvider"]],
+  // The app sends no crash reports, traces or analytics, so it has no setting to opt out of them:
+  // upstream's were left in the preferences with nothing reading them, and read as if it did.
+  [
+    /(?:crash_?report(?:s|ing)?|connection_?traces?|telemetry|analytics|diagnostics|usage_?(?:data|stats))_?(?:enabled|disabled|allowed|opt(?:ed)?_?(?:out|in)|consent)\b/i,
+    [
+      "crashReportsEnabled",
+      "connectionTracesEnabled",
+      "telemetryEnabled",
+      "analyticsOptOut",
+      "CRASH_REPORTS_ENABLED",
+      "isCrashReportingEnabled",
+      "setTelemetryOptedOut",
+      "usageDataAllowed",
+    ],
+  ],
 ];
 checkPatterns(
   "source",
@@ -232,6 +252,8 @@ checkPatterns(
     "runRelay",
     "the message relay relays what it relayed",
     "DisclosureLayout",
+    "crashReportsLabel",
+    "diagnosticsPanel",
   ],
   (text) => withoutAllowed(COMPOSER_SWIFT, text),
 );
