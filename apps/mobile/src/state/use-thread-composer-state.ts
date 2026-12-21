@@ -81,10 +81,11 @@ import {
   selectPendingAcknowledgedMessages,
 } from "../features/threads/pending-thread-feed";
 import { threadAllowsProviderSwitch } from "./thread-provider-switching";
-import { messageThreadReferences } from "../lib/thread-references";
+import { grantEditedMessageReferences, messageThreadReferences } from "../lib/thread-references";
 import { threadContextsOutsideEnvironment } from "@noli/shared/composerContextReferences";
 import { useLinkedEnvironments } from "./peerLinks";
 import { readServesThreadReferences, threadReferenceMachineLabel } from "./thread-references";
+import { grantQueuedThreadReferences } from "./thread-reference-grants";
 import {
   armPlanFirst,
   canSendPlanFirstOn,
@@ -608,6 +609,31 @@ export function useThreadComposerState(input: {
       draftAttachments: draft.attachments,
       uploaded: prepared.value.attachments,
     });
+    // A thread chip on a machine this one can't read gets its live grant before the edit is saved.
+    const references = await grantEditedMessageReferences({
+      destination: { environmentId: thread.environmentId, threadId: thread.id },
+      text,
+      context: payload.context,
+      linkedEnvironments,
+      serves: readServesThreadReferences,
+      isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
+      grant: grantQueuedThreadReferences,
+    });
+    if (!references.ok) {
+      savingQueuedEditRef.current = false;
+      setIsSavingQueuedEdit(false);
+      finishSave(false);
+      if ("blocked" in references) {
+        Dialog.alert(
+          m(
+            msg`Update ${{ machine: threadReferenceMachineLabel(references.blocked) }} to reference its threads`,
+          ),
+        );
+      } else if (references.reason !== "cancelled") {
+        Dialog.alert(m(msg("Could not save the queued message")), references.message);
+      }
+      return;
+    }
     const result = await editQueuedRun({
       environmentId: thread.environmentId,
       input: {
@@ -620,7 +646,7 @@ export function useThreadComposerState(input: {
         edit: {
           messageId: edit.messageId,
           attachments: payload.attachments,
-          ...(payload.context ? { context: payload.context } : {}),
+          ...(references.context ? { context: references.context } : {}),
         },
       },
     });
