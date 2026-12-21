@@ -13,6 +13,7 @@ vi.mock("react-native", () => {
     View: Slot,
     Text: Slot,
     Platform: { OS: "android" },
+    AppState: { addEventListener: () => ({ remove: () => undefined }) },
     Linking: { openURL },
   };
 });

@@ -10,6 +10,7 @@ import android.os.Process
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -92,9 +93,10 @@ class NoliStorageModule : Module() {
             // iOS gives a moved file the folder's protection class here; Android has no such class.
             Function("protectPurgedFile") { _: String -> }
 
-            // iOS clears its shared URL cache here; Android's former image cache is a folder the
-            // launch purge deletes (libraryCaches.ts).
-            Function("clearSharedURLCache") { }
+            // The default WebView profile's cache, web storage and cookies (WebViewData).
+            AsyncFunction("clearWebViewData") {
+                WebViewData.clearDefaultProfile(context)
+            }.runOnQueue(Queues.MAIN)
 
             // A PNG of an encoded image, scaled to fit maxPixelSize, made in memory.
             AsyncFunction("pngThumbnailAsync") { base64: String, maxPixelSize: Int ->

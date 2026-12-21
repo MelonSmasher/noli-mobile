@@ -16,6 +16,7 @@ import {
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { LoadingStrip } from "../../components/ui/LoadingStrip";
@@ -383,34 +384,36 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
   ) : null;
 
   const webSelection = usesWebSelection ? (
-    <WebView
-      // No picture in picture: Noli Mesh suspends in the background (section 3.3).
-      allowsPictureInPictureMediaPlayback={false}
-      // No link previews: a long press would load the page before any tap.
-      allowsLinkPreview={false}
-      source={{
-        html: selectableSourceHtml(normalizedContents, {
-          foreground,
-          selection: appTheme["--color-focus"],
-          fontSize: codeSurface.fontSize,
-          rowHeight: codeSurface.rowHeight,
-          wordBreak: codeWordBreak,
-        }),
-      }}
-      originWhitelist={["*"]}
-      // Android pastes copied HTML as styled text with collapsed whitespace, so copy plain text.
-      // Wrapped text reflows once the WebView reaches its final width, so scroll again then.
-      injectedJavaScript={`addEventListener("copy",(event)=>{event.clipboardData.setData("text/plain",getSelection().toString());event.preventDefault();});${
-        targetIndex === null
-          ? ""
-          : `const line=document.getElementById("L${targetIndex + 1}");const reveal=()=>line?.scrollIntoView({block:"center"});reveal();addEventListener("resize",reveal,{once:true});`
-      }true;`}
-      domStorageEnabled={false}
-      cacheEnabled={false}
-      setSupportMultipleWindows={false}
-      onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
-      style={{ flex: 1, backgroundColor: "transparent" }}
-    />
+    <WebViewSession>
+      <WebView
+        {...NOLI_WEB_VIEW}
+        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+        allowsPictureInPictureMediaPlayback={false}
+        // No link previews: a long press would load the page before any tap.
+        allowsLinkPreview={false}
+        source={{
+          html: selectableSourceHtml(normalizedContents, {
+            foreground,
+            selection: appTheme["--color-focus"],
+            fontSize: codeSurface.fontSize,
+            rowHeight: codeSurface.rowHeight,
+            wordBreak: codeWordBreak,
+          }),
+        }}
+        originWhitelist={["*"]}
+        // Android pastes copied HTML as styled text with collapsed whitespace, so copy plain text.
+        // Wrapped text reflows once the WebView reaches its final width, so scroll again then.
+        injectedJavaScript={`addEventListener("copy",(event)=>{event.clipboardData.setData("text/plain",getSelection().toString());event.preventDefault();});${
+          targetIndex === null
+            ? ""
+            : `const line=document.getElementById("L${targetIndex + 1}");const reveal=()=>line?.scrollIntoView({block:"center"});reveal();addEventListener("resize",reveal,{once:true});`
+        }true;`}
+        domStorageEnabled={false}
+        setSupportMultipleWindows={false}
+        onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
+        style={{ flex: 1, backgroundColor: "transparent" }}
+      />
+    </WebViewSession>
   ) : null;
 
   const list = (

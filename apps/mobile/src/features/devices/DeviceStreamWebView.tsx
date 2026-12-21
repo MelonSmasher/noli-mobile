@@ -12,6 +12,7 @@ import { isMarked, type Marked } from "@noli/client-runtime/errors";
 import { msg, useGT } from "gt-react-native";
 import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 import type { DeviceStreamStatus } from "@noli/client-runtime/device/stream";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -182,49 +183,53 @@ function DeviceStreamDocumentView({
   };
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
-      <WebView<object>
-        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
-        allowsPictureInPictureMediaPlayback={false}
-        // No link previews: a long press would load the page before any tap.
-        allowsLinkPreview={false}
-        ref={webView}
-        source={source}
-        originWhitelist={["*"]}
-        scrollEnabled={false}
-        bounces={false}
-        mixedContentMode="always"
-        allowUniversalAccessFromFileURLs
-        contentInsetAdjustmentBehavior="never"
-        setSupportMultipleWindows={false}
-        style={{ flex: 1, backgroundColor: background }}
-        onError={() => fail(m(msg("Device viewer could not load. Reconnect to try again.")))}
-        onHttpError={() => fail(m(msg("Device viewer could not load. Reconnect to try again.")))}
-        onContentProcessDidTerminate={processTerminated}
-        onRenderProcessGone={processTerminated}
-        onShouldStartLoadWithRequest={(request) =>
-          request.url === "about:blank" || request.url === source.baseUrl
-        }
-        onMessage={(event) => {
-          if (!active.current || failed.current) return;
-          const message = deviceStreamMessage(event.nativeEvent.data);
-          if (message?.type === "unauthorized") void onUnauthorized();
-          else if (message?.type === "input") void onInputConnected(message.connected);
-          else if (message?.type === "retry") onRetry();
-          else if (message?.type === "status") {
-            clearBootstrapTimer();
-            if (message.status === "error")
-              fail(
-                message.detail === undefined
-                  ? m(msg("Device stream failed."))
-                  : streamDetailText(message.detail, m),
-              );
-            else {
-              setStatus(message.status);
-              if (message.status === "streaming") onStreaming();
-            }
+      <WebViewSession>
+        <WebView<object>
+          {...NOLI_WEB_VIEW}
+          domStorageEnabled={false}
+          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+          allowsPictureInPictureMediaPlayback={false}
+          // No link previews: a long press would load the page before any tap.
+          allowsLinkPreview={false}
+          ref={webView}
+          source={source}
+          originWhitelist={["*"]}
+          scrollEnabled={false}
+          bounces={false}
+          mixedContentMode="always"
+          allowUniversalAccessFromFileURLs
+          contentInsetAdjustmentBehavior="never"
+          setSupportMultipleWindows={false}
+          style={{ flex: 1, backgroundColor: background }}
+          onError={() => fail(m(msg("Device viewer could not load. Reconnect to try again.")))}
+          onHttpError={() => fail(m(msg("Device viewer could not load. Reconnect to try again.")))}
+          onContentProcessDidTerminate={processTerminated}
+          onRenderProcessGone={processTerminated}
+          onShouldStartLoadWithRequest={(request) =>
+            request.url === "about:blank" || request.url === source.baseUrl
           }
-        }}
-      />
+          onMessage={(event) => {
+            if (!active.current || failed.current) return;
+            const message = deviceStreamMessage(event.nativeEvent.data);
+            if (message?.type === "unauthorized") void onUnauthorized();
+            else if (message?.type === "input") void onInputConnected(message.connected);
+            else if (message?.type === "retry") onRetry();
+            else if (message?.type === "status") {
+              clearBootstrapTimer();
+              if (message.status === "error")
+                fail(
+                  message.detail === undefined
+                    ? m(msg("Device stream failed."))
+                    : streamDetailText(message.detail, m),
+                );
+              else {
+                setStatus(message.status);
+                if (message.status === "streaming") onStreaming();
+              }
+            }
+          }}
+        />
+      </WebViewSession>
       {status !== "streaming" ? (
         <View
           className="absolute inset-0 items-center justify-center gap-4 px-6"

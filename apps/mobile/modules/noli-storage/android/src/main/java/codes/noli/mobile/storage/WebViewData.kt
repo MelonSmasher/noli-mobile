@@ -1,0 +1,55 @@
+package codes.noli.mobile.storage
+
+import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
+import java.io.File
+
+/**
+ * What WebViews keep on disk (section 9.3 of .noli-port/PORT-PLAN.md): Chromium's HTTP and code
+ * caches under cache/WebView, and the default profile's cookies, localStorage, IndexedDB, Cache
+ * Storage and service workers under app_webview/Default. The preview tunnel's per-environment
+ * profiles (app_webview/Profiles/noli-preview-tunnel-*) keep a previewed site's for the session.
+ */
+internal object WebViewData {
+    private const val TUNNEL_PROFILE_PREFIX = "noli-preview-tunnel-"
+
+    /**
+     * At launch, before Chromium loads: deletes what an earlier process left, the tunnel's
+     * profiles included, so a previewed site's data lasts one session.
+     */
+    fun deleteEarlierSessions(context: Context) {
+        File(context.cacheDir, "WebView").deleteRecursively()
+        val root = File(context.applicationInfo.dataDir, "app_webview")
+        File(root, "Default").deleteRecursively()
+        File(root, "Profiles")
+            .listFiles { file -> file.name.startsWith(TUNNEL_PROFILE_PREFIX) }
+            ?.forEach { it.deleteRecursively() }
+    }
+
+    /**
+     * While the app runs (main thread): clears the default profile's HTTP cache, web storage and
+     * cookies, which react-native-webview's surfaces share. The tunnel's profiles are left, so a
+     * previewed app stays signed in for the session.
+     */
+    fun clearDefaultProfile(context: Context) {
+        WebView(context).apply {
+            clearCache(true)
+            destroy()
+        }
+        // Service workers and Cache Storage survive deleteAllData; deleteBrowsingData takes them
+        // too where the WebView has it. Older ones keep them until the next launch deletes them.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {}
+        } else {
+            WebStorage.getInstance().deleteAllData()
+        }
+        CookieManager.getInstance().apply {
+            removeAllCookies(null)
+            flush()
+        }
+    }
+}

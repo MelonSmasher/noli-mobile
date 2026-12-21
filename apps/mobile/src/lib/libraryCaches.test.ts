@@ -27,13 +27,14 @@ describe("the libraries' folders in the system cache directory", () => {
       "ImageManipulator",
       "ExpoAudio",
       "AudioStream",
+      "http-cache",
       "enrm_image_cache",
     ]);
     expect(warned).toEqual(["[storage] could not purge the Audio cache folder"]);
   });
 
   it("lists only plain folder names", () => {
-    for (const { name } of LIBRARY_CACHE_FOLDERS) expect(name).toMatch(/^[A-Za-z_]+$/);
+    for (const { name } of LIBRARY_CACHE_FOLDERS) expect(name).toMatch(/^[A-Za-z_-]+$/);
   });
 });
 

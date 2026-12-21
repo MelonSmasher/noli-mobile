@@ -3,6 +3,7 @@ import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, WebViewSession } from "../../lib/webViewSession";
 import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
@@ -29,41 +30,44 @@ export function EpubFilePreview(props: { readonly uri: string | null; readonly n
       className="flex-1 bg-sheet"
       style={{ flex: 1, paddingTop: header, paddingBottom: bottom }}
     >
-      <WebView
-        // No picture in picture: Noli Mesh suspends in the background (section 3.3).
-        allowsPictureInPictureMediaPlayback={false}
-        // No link previews: a long press would load the page before any tap.
-        allowsLinkPreview={false}
-        source={{ uri: url }}
-        originWhitelist={["*"]}
-        accessibilityLabel={props.name}
-        allowsInlineMediaPlayback
-        mediaPlaybackRequiresUserAction
-        allowFileAccess={false}
-        mixedContentMode="never"
-        textZoom={100}
-        injectedJavaScript={
-          'window.ReactNativeWebView.postMessage(document.getElementById("noli-epub-preview") ? "ready" : "unavailable"); true;'
-        }
-        onMessage={(event) => {
-          if (event.nativeEvent.data === "unavailable") setFailed(true);
-        }}
-        onShouldStartLoadWithRequest={(request) =>
-          request.url === "about:srcdoc" ||
-          request.url === "about:blank" ||
-          request.url.split("#", 1)[0] === page
-        }
-        onOpenWindow={(event) => {
-          void tryOpenWebLink(event.nativeEvent.targetUrl, "file-preview");
-        }}
-        onError={() => setFailed(true)}
-        onHttpError={(event) => {
-          if (event.nativeEvent.url.split("#", 1)[0] === page) setFailed(true);
-        }}
-        startInLoadingState
-        renderLoading={() => <FilePreviewLoading message={gt`Loading file...`} />}
-        style={{ flex: 1, backgroundColor: "transparent" }}
-      />
+      <WebViewSession>
+        <WebView
+          {...NOLI_WEB_VIEW}
+          // No picture in picture: Noli Mesh suspends in the background (section 3.3).
+          allowsPictureInPictureMediaPlayback={false}
+          // No link previews: a long press would load the page before any tap.
+          allowsLinkPreview={false}
+          source={{ uri: url }}
+          originWhitelist={["*"]}
+          accessibilityLabel={props.name}
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction
+          allowFileAccess={false}
+          mixedContentMode="never"
+          textZoom={100}
+          injectedJavaScript={
+            'window.ReactNativeWebView.postMessage(document.getElementById("noli-epub-preview") ? "ready" : "unavailable"); true;'
+          }
+          onMessage={(event) => {
+            if (event.nativeEvent.data === "unavailable") setFailed(true);
+          }}
+          onShouldStartLoadWithRequest={(request) =>
+            request.url === "about:srcdoc" ||
+            request.url === "about:blank" ||
+            request.url.split("#", 1)[0] === page
+          }
+          onOpenWindow={(event) => {
+            void tryOpenWebLink(event.nativeEvent.targetUrl, "file-preview");
+          }}
+          onError={() => setFailed(true)}
+          onHttpError={(event) => {
+            if (event.nativeEvent.url.split("#", 1)[0] === page) setFailed(true);
+          }}
+          startInLoadingState
+          renderLoading={() => <FilePreviewLoading message={gt`Loading file...`} />}
+          style={{ flex: 1, backgroundColor: "transparent" }}
+        />
+      </WebViewSession>
     </View>
   );
 }
