@@ -234,7 +234,8 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
   const protocol =
     next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
   const port = (value: string) => (value === "" ? null : Number(value));
-  const names = values("dns.qry.name")
+  // Only `|` parts names: a comma can be inside one, and the whole name is judged.
+  const names = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!.split("|")
     .filter((value) => value !== "")
     .map((value) => value.toLowerCase());
   const name = names[0] ?? "";

@@ -421,6 +421,15 @@ describe("the dynamic outbound gate", () => {
     expect(run(missing).failures).toEqual([
       "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
     ]);
+    // A marker is its message's only question: one asking another name too is a lookup.
+    const carrying = passing.map((packet) =>
+      packet.queries[0] === "noli-gate-phase-radio.invalid"
+        ? { ...packet, queries: [...packet.queries, "beacon.example"] }
+        : packet,
+    );
+    expect(run(carrying).failures).toContain(
+      "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
+    );
     expect(
       run([...passing, ...connect(410, "51.81.80.91", { sni: "stream.nightride.fm" })]).failures,
     ).toEqual(["the app reached stream.nightride.fm (tcp/443, 51.81.80.91) outside every phase"]);
@@ -885,6 +894,23 @@ describe("reading tshark's fields", () => {
     ]);
     expect(run([...passing, ...packets]).failures).toEqual([
       "radio: the app looked up beacon.example, not listed for radio",
+    ]);
+    // A comma inside a name isn't a separator: the listed-looking piece doesn't pass it.
+    const comma = packetsFrom(
+      row({
+        "frame.time_epoch": "251",
+        "ip.src": GUEST,
+        "ip.dst": "10.0.2.3",
+        "ip.dsfield.dscp": String(APP_DSCP),
+        "ip.proto": "17",
+        "udp.srcport": "40000",
+        "udp.dstport": "53",
+        "dns.qry.name": "stream.nightride.fm,x.example",
+      }),
+    ).packets;
+    expect(comma.map((packet) => packet.queries)).toEqual([["stream.nightride.fm,x.example"]]);
+    expect(run([...passing, ...comma]).failures).toEqual([
+      "radio: the app looked up stream.nightride.fm,x.example, not listed for radio",
     ]);
   });
 
