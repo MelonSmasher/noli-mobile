@@ -76,14 +76,19 @@ export function AgentsCatalogSection() {
       </ListSection>
       <AppText className="text-lg font-noli-semibold">Approvals</AppText>
       {APPROVALS.map((approval) => (
-        <PendingApprovalCard
+        <View
           key={approval.requestId}
-          canOperateThread
-          approval={approval}
-          thread={null}
-          respondingApprovalId={null}
-          onRespond={async (requestId, decision) => setAnswered(`${requestId}: ${decision}`)}
-        />
+          collapsable={false}
+          testID={`catalog.approval.${approval.requestId}`}
+        >
+          <PendingApprovalCard
+            canOperateThread
+            approval={approval}
+            thread={null}
+            respondingApprovalId={null}
+            onRespond={async (requestId, decision) => setAnswered(`${requestId}: ${decision}`)}
+          />
+        </View>
       ))}
       <AppText testID="catalog.approval.answer" className="font-chrome text-chrome">
         {answered ?? "No answer yet"}
