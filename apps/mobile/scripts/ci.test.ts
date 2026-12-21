@@ -85,6 +85,12 @@ it("lists every native test suite nothing runs as a manual gate", () => {
       if (spec.includes("test_spec")) expect(ios).toContain(podspec.replace(/\.podspec$/, ""));
     }
   }
+  // Config plugins' own hosted tests, such as the share extension's.
+  for (const plugin of NodeFS.readdirSync(NodePath.join(APP, "plugins"))) {
+    if (NodeFS.existsSync(NodePath.join(APP, "plugins", plugin, "ios-tests.sh"))) {
+      expect(ios).toContain(`plugins/${plugin}/ios-tests.sh`);
+    }
+  }
 });
 
 it("blocks Gradle's plugin portal before the Android build first runs Gradle", () => {
