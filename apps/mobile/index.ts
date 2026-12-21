@@ -1,4 +1,5 @@
 // Must stay first: the render counter and behavior probe wrap the DevTools hook before any React commit.
+import "./src/lib/launchTime";
 import "./src/features/development/render-counter-entry";
 import "./src/features/development/behavior-probe-entry";
 // Before anything that can load GT and capture Hermes's Intl constructors.

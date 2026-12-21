@@ -385,6 +385,17 @@ async function readFileSize(uri: string): Promise<number | null> {
   return new File(uri).size ?? null;
 }
 
+/**
+ * Deletes expo-sharing's copies an earlier process left on Android. Only the folder, never the
+ * handoff (clearSharedPayloads would drop a share that arrives meanwhile); a new share's copies
+ * are written later, when the inbox resolves it in its queue.
+ */
+async function removeStaleShareCopies(): Promise<void> {
+  const { Directory, Paths } = await import("expo-file-system");
+  const directory = new Directory(Paths.cache, "expo-sharing");
+  if (directory.exists) directory.delete();
+}
+
 /** Deletes a shared file only if this app owns it, never a sender's original. */
 async function removeOwnedFile(uri: string): Promise<void> {
   if (!uri.startsWith("file:")) {
@@ -443,6 +454,8 @@ const incomingShareInbox = new IncomingShareInbox({
   removeDraft: removeIncomingShareDraft,
   getPayloads: Platform.OS === "ios" ? getQueuedShare : getIncomingSharePayloads,
   clearPayloads: Platform.OS === "ios" ? clearQueuedShare : clearSharedPayloads,
+  // A kill before acknowledgement leaves Android's copies until the next share (issue #81).
+  clearStaleNativeFiles: Platform.OS === "android" ? removeStaleShareCopies : undefined,
   buildDraft: async ({ payloads, id, createdAt }) => {
     const cleanupUris = new Set<string>();
     const persistedUris = new Set<string>();
