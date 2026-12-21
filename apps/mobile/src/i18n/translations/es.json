@@ -5821,8 +5821,14 @@
   "cca73d77b4caa2c8": ["No se pudo cargar el catálogo de conexiones local: ", ["cause"]],
   "170a1b2663000416": ["No se pudo guardar el catálogo de conexiones local: ", ["cause"]],
   "aa068f21963581f9": ["No se pudo eliminar el catálogo de conexiones local: ", ["cause"]],
+  "d94cfdba233c0d29": "Noli no pudo iniciarse",
+  "510df06912ff4c48": "Algo salió mal al cargar Noli. Cierra Noli y vuelve a abrirlo.",
+  "744985ab3a0d1e4e": "Cancelar",
+  "b35f3e01cce70c76": "Restablecer",
   "a62be71183d9bef2": "Noli no puede abrir sus datos",
   "18f2d5782f83692d": "Noli no pudo terminar de preparar su almacenamiento, así que todavía no abrirá tus datos guardados. Cierra Noli y vuelve a abrirlo.",
+  "1aac222c9e6eb9a5": "Restableciendo…",
+  "cb50f0766902ed16": "Restablecer datos locales",
   "8d312dd412580772": "Vuelve a conectarte a este entorno e inténtalo de nuevo.",
   "083d5ea0ddfdc86c": "No se pudo leer este archivo.",
   "5cc512fd5cc02f57": "El archivo local no está disponible.",
@@ -5898,6 +5904,11 @@
   ],
   "9f6a98531511798e": "Noli no puede proteger sus datos",
   "4dc5b08e23e88552": "iOS no dejó que Noli mantuviera sus datos fuera de las copias de seguridad, así que Noli aún no abrirá tus datos guardados. Cambia a otra app y vuelve para intentarlo de nuevo.",
+  "2e919d8ef7102247": "Noli no pudo restablecer sus datos. Cierra Noli y vuelve a abrirlo.",
+  "eff6c2e2d7f6bf9d": "Noli restableció sus datos. Cierra Noli y vuelve a abrirlo para continuar.",
+  "c2707858c3314f8d": "Noli restableció sus datos y los está abriendo de nuevo.",
+  "295a8c260c2a518d": "¿Restablecer los datos locales?",
+  "8a884fa114917cb6": "Esto borra de este dispositivo los chats en caché, los borradores y mensajes sin enviar y los ajustes. Las máquinas vinculadas y la identidad Mesh de este dispositivo se conservan, y nada cambia en tus máquinas.",
   "5c096da59920f00f": "Viñeta",
   "f92b4a0c6d770bb0": "Viñeta anidada",
   "28ea3e1a9f9cf7ad": ["Elemento de lista ", ["n"]],
@@ -6419,7 +6430,6 @@
   "bb48cde32e9806cb": "Cerrar inspector",
   "5f8a3e7eb86b1879": "Cerrar búsqueda",
   "dacf5e91681c0bf1": "Atrás",
-  "744985ab3a0d1e4e": "Cancelar",
   "e65bbe9fcd576a10": "Aceptar",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "No se pudo abrir el documento",
@@ -7608,7 +7618,6 @@
   "32578456ec9577e5": ["Actualizar Noli en ", ["machine"]],
   "6cfe39a69d1b4000": "¿Restablecer la identidad de este dispositivo?",
   "2ed671310713fa2b": "Este dispositivo recibe una identidad nueva de Noli Mesh. Se eliminan sus claves, todos los emparejamientos, su inicio de sesión de Tailscale y los hilos en caché de cada máquina aquí. Los hilos de tus máquinas no se tocan. Cada máquina conserva la autorización antigua de este dispositivo hasta que la revoques allí.",
-  "b35f3e01cce70c76": "Restablecer",
   "c88c08f497716f29": "¿Empezar de cero con la identidad nueva?",
   "454e3cb83515fe0e": "Primero vuelve a emparejar tus máquinas: cada una que emparejes de nuevo conserva aquí sus hilos, borradores y bandeja de salida. La que vuelva con una identidad nueva los conserva solo cuando uses para ella los datos del registro anterior. Las demás se olvidan, junto con lo que este dispositivo conserva de ellas.",
   "3cdc82d6554f7846": "Continuar",
@@ -10714,6 +10723,13 @@
   "66f7a4348b77956c": "Cantidad de tiempo",
   "409315b93a11c682": "Unidad de tiempo",
   "5b5b588ee3da3387": "Cancelar posposición personalizada",
+  "54346cbaeca965aa": "Copiar",
+  "74f2a3cac928b01b": "Mostrar todo",
+  "b2a484a4d811fc07": "solicitud",
+  "0b1920479ae39419": "stack",
+  "1d07fb0eceac1fb5": "reglas",
+  "071602ac065beb3b": "tras el sí",
+  "e687aa4e4489f266": "por qué se pregunta",
   "4ab63dac213f3c11": [
     "La sandbox de Codex bloquea Docker. ¿Ejecutar ",
     {
@@ -10733,6 +10749,50 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "¿Dar a este hilo acceso a tu",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "7860a9a1e5288423": "Este hilo puede actuar sobre ello hasta que lo revoques en el panel de Docker del hilo.",
+  "a58d558bd3c667b5": "No se comparte nada más tuyo.",
+  "8074a801afa86861": [
+    "¿Montar",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "en",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "?"
+  ],
+  "fd408132a3d289e7": [
+    "¿Permitir",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "9256984fd5c18bff": [
+    "apunta a ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", la carpeta que permite «Permitir siempre»"
   ],
   "a2bf0a2fd737c8ab": "Responder solicitudes de Docker requiere acceso de terminal a esta máquina.",
   "0ced932c4cb4e668": ["Elegir entorno, ", ["label"], ", sin conexión"],
@@ -11688,6 +11748,43 @@
   "4222a1f88e11aacb": "Siempre en este proyecto",
   "53ba69bbc26f9ad6": "Permitir para este hilo",
   "173c8f4c7ea2e6c9": "Siempre para Docker en este proyecto",
+  "9ca53d32661440ca": "carpeta",
+  "3199e016d67ce584": "privilegiado",
+  "ad4c6feb7d06ba9e": "capabilities",
+  "40a3aa94b3a38f5a": "seguridad",
+  "da62924120f90918": "dispositivos",
+  "e6372acf966c53e8": "GPU",
+  "762a234acea58b57": "sysctls",
+  "e911ac54eba0dbf4": "namespaces",
+  "c9dc3e9de0aa9ea3": "driver de volumen",
+  "0c86869c58ae189c": "puertos en",
+  "51a35f758baae988": "Está fuera del proyecto y de sus worktrees, y las carpetas fuera del proyecto están en Preguntar.",
+  "872112fe0863ccf3": [
+    "Está fuera de ",
+    ["project"],
+    " y de sus worktrees, y las carpetas fuera del proyecto están en Preguntar."
+  ],
+  "d7535c9b96622368": "Los contenedores privilegiados están en Preguntar.",
+  "60f74871386e8efa": "Las capabilities añadidas están en Preguntar.",
+  "6f396c6c685f8ce7": "Las opciones de seguridad sin restricciones están en Preguntar.",
+  "bb1485e10977adb0": "Los dispositivos del host están en Preguntar.",
+  "096548024affd8d1": "Las GPU están en Preguntar.",
+  "8bbce7a27c66c419": "Los parámetros del kernel están en Preguntar.",
+  "d0daf816aca12a26": "Los namespaces del host están en Preguntar.",
+  "ff51e63a32b1ac39": "Los drivers y opciones de volumen están en Preguntar.",
+  "48ad74b687587171": "Los puertos abiertos a la red están en Preguntar.",
+  "5b57e51e5156efe3": ["Permitir siempre esto en ", ["project"]],
+  "f38f522574796033": ["Permitir siempre esta carpeta en ", ["project"]],
+  "bce00482265234be": ["Permitir siempre estas carpetas en ", ["project"]],
+  "b87c39503aca42e8": ["Permitir siempre contenedores privilegiados en ", ["project"]],
+  "a290a0251f145bdc": ["Permitir siempre capabilities añadidas en ", ["project"]],
+  "9eba9a310cfa1675": ["Permitir siempre opciones de seguridad sin restricciones en ", ["project"]],
+  "5d0c5ff783f8fa1a": ["Permitir siempre dispositivos del host en ", ["project"]],
+  "16f6a2794423c921": ["Permitir siempre GPU en ", ["project"]],
+  "baeef5d15f7bda29": ["Permitir siempre parámetros del kernel en ", ["project"]],
+  "477e716cda61808e": ["Permitir siempre namespaces del host en ", ["project"]],
+  "65a9cd585e12cc93": ["Permitir siempre drivers de volumen en ", ["project"]],
+  "af1df85aef9f292a": ["Permitir siempre puertos abiertos en ", ["project"]],
   "e7afa80cd7612584": "Aprobación de Docker",
   "c9abb1f1d73b02f5": "Aprobación de comando",
   "477d148a74f0ac47": "Aprobación de cambio de archivo",
@@ -13162,19 +13259,9 @@
   "d62c9d476544b035": ["Luz diurna aproximada de ", ["from"], " a ", ["to"], ", ", ["timeZone"]],
   "07b88f0e514ec75b": "Esquema de colores",
   "8892e553d5365d77": "Temas",
-  "74f2a3cac928b01b": "Mostrar todo",
   "99143ca58211f28b": "Ocultar las correctas",
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "d94cfdba233c0d29": "Noli no pudo iniciarse",
-  "510df06912ff4c48": "Algo salió mal al cargar Noli. Cierra Noli y vuelve a abrirlo.",
-  "295a8c260c2a518d": "¿Restablecer los datos locales?",
-  "8a884fa114917cb6": "Esto borra de este dispositivo los chats en caché, los borradores y mensajes sin enviar y los ajustes. Las máquinas vinculadas y la identidad Mesh de este dispositivo se conservan, y nada cambia en tus máquinas.",
-  "2e919d8ef7102247": "Noli no pudo restablecer sus datos. Cierra Noli y vuelve a abrirlo.",
-  "eff6c2e2d7f6bf9d": "Noli restableció sus datos. Cierra Noli y vuelve a abrirlo para continuar.",
-  "c2707858c3314f8d": "Noli restableció sus datos y los está abriendo de nuevo.",
-  "1aac222c9e6eb9a5": "Restableciendo…",
-  "cb50f0766902ed16": "Restablecer datos locales"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

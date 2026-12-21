@@ -5782,8 +5782,14 @@
   "cca73d77b4caa2c8": ["Kunde inte läsa in den lokala anslutningskatalogen: ", ["cause"]],
   "170a1b2663000416": ["Kunde inte spara den lokala anslutningskatalogen: ", ["cause"]],
   "aa068f21963581f9": ["Kunde inte ta bort den lokala anslutningskatalogen: ", ["cause"]],
+  "d94cfdba233c0d29": "Noli kunde inte starta",
+  "510df06912ff4c48": "Något gick fel när Noli laddades. Stäng Noli och öppna det igen.",
+  "744985ab3a0d1e4e": "Avbryt",
+  "b35f3e01cce70c76": "Återställ",
   "a62be71183d9bef2": "Noli kan inte öppna sina data",
   "18f2d5782f83692d": "Noli kunde inte göra klart sin lagring, så dina sparade data öppnas inte än. Stäng Noli och öppna det igen.",
+  "1aac222c9e6eb9a5": "Återställer …",
+  "cb50f0766902ed16": "Återställ lokala data",
   "8d312dd412580772": "Återanslut till den här miljön och försök igen.",
   "083d5ea0ddfdc86c": "Kunde inte läsa den här filen.",
   "5cc512fd5cc02f57": "Den lokala filen är inte tillgänglig.",
@@ -5859,6 +5865,11 @@
   ],
   "9f6a98531511798e": "Noli kan inte skydda sina data",
   "4dc5b08e23e88552": "iOS lät inte Noli hålla sina data utanför säkerhetskopior, så Noli öppnar inte dina sparade data än. Byt till en annan app och tillbaka för att försöka igen.",
+  "2e919d8ef7102247": "Noli kunde inte återställa sina data. Stäng Noli och öppna det igen.",
+  "eff6c2e2d7f6bf9d": "Noli har återställt sina data. Stäng Noli och öppna det igen för att fortsätta.",
+  "c2707858c3314f8d": "Noli har återställt sina data och öppnar dem igen.",
+  "295a8c260c2a518d": "Återställa lokala data?",
+  "8a884fa114917cb6": "Detta raderar enhetens cachade chattar, osända utkast och meddelanden samt inställningar. Parkopplade maskiner och enhetens Mesh-identitet behålls, och inget på dina maskiner påverkas.",
   "5c096da59920f00f": "Punkt",
   "f92b4a0c6d770bb0": "Nästlad punkt",
   "28ea3e1a9f9cf7ad": ["Listobjekt ", ["n"]],
@@ -6374,7 +6385,6 @@
   "bb48cde32e9806cb": "Stäng granskaren",
   "5f8a3e7eb86b1879": "Stäng sökning",
   "dacf5e91681c0bf1": "Tillbaka",
-  "744985ab3a0d1e4e": "Avbryt",
   "e65bbe9fcd576a10": "OK",
   "cf980ee0edaa713d": "PDF",
   "07d9fc3607440c16": "Kunde inte öppna dokumentet",
@@ -7547,7 +7557,6 @@
   "32578456ec9577e5": ["Uppdatera Noli på ", ["machine"]],
   "6cfe39a69d1b4000": "Återställa den här enhetens identitet?",
   "2ed671310713fa2b": "Den här enheten får en ny Noli Mesh-identitet. Dess nycklar, alla parkopplingar, dess Tailscale-inloggning och varje dators cachade trådar här raderas. Trådar på dina datorer påverkas inte. Varje dator behåller den här enhetens gamla behörighet tills du återkallar den där.",
-  "b35f3e01cce70c76": "Återställ",
   "c88c08f497716f29": "Börja om med den nya identiteten?",
   "454e3cb83515fe0e": "Parkoppla först dina datorer igen: varje dator du parkopplar igen behåller sina trådar, utkast och utkorg här. En som kommer tillbaka under en ny identitet behåller dem först när du använder den äldre postens data för den. Resten glöms, tillsammans med det den här enheten behåller av dem.",
   "3cdc82d6554f7846": "Fortsätt",
@@ -10633,6 +10642,13 @@
   "66f7a4348b77956c": "Varaktighet",
   "409315b93a11c682": "Tidsenhet",
   "5b5b588ee3da3387": "Avbryt anpassad snooze",
+  "54346cbaeca965aa": "Kopiera",
+  "74f2a3cac928b01b": "Visa alla",
+  "b2a484a4d811fc07": "begäran",
+  "0b1920479ae39419": "stack",
+  "1d07fb0eceac1fb5": "regler",
+  "071602ac065beb3b": "efter ja",
+  "e687aa4e4489f266": "varför frågan",
   "4ab63dac213f3c11": [
     "Codex sandlåda blockerar Docker. Köra ",
     {
@@ -10652,6 +10668,50 @@
       "c": "build -o"
     },
     ")."
+  ],
+  "5a552b4d8592b1c3": [
+    "Ge den här tråden åtkomst till din",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "7860a9a1e5288423": "Den här tråden kan agera på den tills du återkallar det i trådens Docker-panel.",
+  "a58d558bd3c667b5": "Inget annat av ditt delas.",
+  "8074a801afa86861": [
+    "Montera",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "i",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "?"
+  ],
+  "fd408132a3d289e7": [
+    "Tillåt",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "?"
+  ],
+  "9256984fd5c18bff": [
+    "pekar på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", mappen som ”Tillåt alltid” tillåter"
   ],
   "a2bf0a2fd737c8ab": "Att svara på Docker-begäranden kräver terminalåtkomst till den här datorn.",
   "0ced932c4cb4e668": ["Välj miljö, ", ["label"], ", offline"],
@@ -11608,6 +11668,43 @@
   "4222a1f88e11aacb": "Alltid för det här projektet",
   "53ba69bbc26f9ad6": "Tillåt för den här tråden",
   "173c8f4c7ea2e6c9": "Alltid för Docker i det här projektet",
+  "9ca53d32661440ca": "mapp",
+  "3199e016d67ce584": "privilegierad",
+  "ad4c6feb7d06ba9e": "capabilities",
+  "40a3aa94b3a38f5a": "säkerhet",
+  "da62924120f90918": "enheter",
+  "e6372acf966c53e8": "GPU:er",
+  "762a234acea58b57": "sysctls",
+  "e911ac54eba0dbf4": "namnrymder",
+  "c9dc3e9de0aa9ea3": "volymdrivrutin",
+  "0c86869c58ae189c": "portar på",
+  "51a35f758baae988": "Den ligger utanför projektet och dess worktrees, och mappar utanför projektet är inställda på Fråga.",
+  "872112fe0863ccf3": [
+    "Den ligger utanför ",
+    ["project"],
+    " och dess worktrees, och mappar utanför projektet är inställda på Fråga."
+  ],
+  "d7535c9b96622368": "Privilegierade containrar är inställda på Fråga.",
+  "60f74871386e8efa": "Tillagda capabilities är inställda på Fråga.",
+  "6f396c6c685f8ce7": "Obegränsade säkerhetsalternativ är inställda på Fråga.",
+  "bb1485e10977adb0": "Värdens enheter är inställda på Fråga.",
+  "096548024affd8d1": "GPU:er är inställda på Fråga.",
+  "8bbce7a27c66c419": "Kärnparametrar är inställda på Fråga.",
+  "d0daf816aca12a26": "Värdens namnrymder är inställda på Fråga.",
+  "ff51e63a32b1ac39": "Volymdrivrutiner och alternativ är inställda på Fråga.",
+  "48ad74b687587171": "Portar öppna mot nätverket är inställda på Fråga.",
+  "5b57e51e5156efe3": ["Tillåt alltid dessa i ", ["project"]],
+  "f38f522574796033": ["Tillåt alltid den här mappen i ", ["project"]],
+  "bce00482265234be": ["Tillåt alltid de här mapparna i ", ["project"]],
+  "b87c39503aca42e8": ["Tillåt alltid privilegierade containrar i ", ["project"]],
+  "a290a0251f145bdc": ["Tillåt alltid tillagda capabilities i ", ["project"]],
+  "9eba9a310cfa1675": ["Tillåt alltid obegränsade säkerhetsalternativ i ", ["project"]],
+  "5d0c5ff783f8fa1a": ["Tillåt alltid värdens enheter i ", ["project"]],
+  "16f6a2794423c921": ["Tillåt alltid GPU:er i ", ["project"]],
+  "baeef5d15f7bda29": ["Tillåt alltid kärnparametrar i ", ["project"]],
+  "477e716cda61808e": ["Tillåt alltid värdens namnrymder i ", ["project"]],
+  "65a9cd585e12cc93": ["Tillåt alltid volymdrivrutiner i ", ["project"]],
+  "af1df85aef9f292a": ["Tillåt alltid öppna portar i ", ["project"]],
   "e7afa80cd7612584": "Godkännande av Docker",
   "c9abb1f1d73b02f5": "Godkännande av kommando",
   "477d148a74f0ac47": "Godkännande av filändring",
@@ -13056,19 +13153,9 @@
   "d62c9d476544b035": ["Ungefärligt dagsljus ", ["from"], " till ", ["to"], ", ", ["timeZone"]],
   "07b88f0e514ec75b": "Färgschema",
   "8892e553d5365d77": "Teman",
-  "74f2a3cac928b01b": "Visa alla",
   "99143ca58211f28b": "Dölj lyckade",
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "d94cfdba233c0d29": "Noli kunde inte starta",
-  "510df06912ff4c48": "Något gick fel när Noli laddades. Stäng Noli och öppna det igen.",
-  "295a8c260c2a518d": "Återställa lokala data?",
-  "8a884fa114917cb6": "Detta raderar enhetens cachade chattar, osända utkast och meddelanden samt inställningar. Parkopplade maskiner och enhetens Mesh-identitet behålls, och inget på dina maskiner påverkas.",
-  "2e919d8ef7102247": "Noli kunde inte återställa sina data. Stäng Noli och öppna det igen.",
-  "eff6c2e2d7f6bf9d": "Noli har återställt sina data. Stäng Noli och öppna det igen för att fortsätta.",
-  "c2707858c3314f8d": "Noli har återställt sina data och öppnar dem igen.",
-  "1aac222c9e6eb9a5": "Återställer …",
-  "cb50f0766902ed16": "Återställ lokala data"
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

@@ -19,8 +19,13 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
-import { DockerApprovalActions, DockerCodexQuestion } from "./DockerApproval";
-import { approvalLabel } from "./docker-approval";
+import { useProject, useQuietThreadShell } from "../../state/entities";
+import {
+  DockerApprovalActions,
+  DockerApprovalQuestion,
+  DockerCodexQuestion,
+} from "./DockerApproval";
+import { approvalLabel, dockerApprovalQuestion } from "./docker-approval";
 
 export interface PendingApprovalCardProps {
   readonly canOperateThread: boolean;
@@ -53,13 +58,21 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const [explanationOpen, setExplanationOpen] = useState(false);
   // Noli's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks, docker } = props.approval;
+  // Read only for a Docker approval, whose lasting answer names the project.
+  const shell = useQuietThreadShell(docker === undefined ? null : props.thread);
+  const project = useProject(
+    shell === null ? null : { environmentId: shell.environmentId, projectId: shell.projectId },
+  );
+  const projectTitle = project?.title ?? null;
+  // A Docker question with its facts, once the server says what was asked; else its sentence.
+  const dockerFacts = docker !== undefined && dockerApprovalQuestion(docker).kind !== "sentence";
   // The server's sentence for a Docker call names what the agent chose (volumes, paths), so it is
   // shown as any request is, with characters a screen would not draw named.
   const detailText = pushHooks
     ? undefined
     : docker === undefined
       ? props.approval.detail
-      : docker.source === "codex"
+      : dockerFacts
         ? undefined
         : props.approval.detail || docker.operation;
   const detail = detailText ? approvalTextParts(detailText) : null;
@@ -78,6 +91,8 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       ) : null}
       {docker?.source === "codex" ? (
         <DockerCodexQuestion operation={docker.operation} />
+      ) : docker !== undefined && dockerFacts ? (
+        <DockerApprovalQuestion detail={docker} project={projectTitle} />
       ) : pushHooks ? (
         <View className="gap-1.5">
           {pushHooksApprovalRows(pushHooks, m).map((row, index) => (
@@ -148,6 +163,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
             thread={props.thread}
             requestId={props.approval.requestId}
             detail={docker}
+            project={projectTitle}
           />
         ) : null
       ) : (
