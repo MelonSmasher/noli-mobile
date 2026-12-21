@@ -193,6 +193,7 @@ import {
 } from "../../lib/composerImages";
 import { useLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import {
+  deliveredImageSource,
   rememberSentImage,
   sentImageHandoff,
   type SentImageHandoff,
@@ -746,14 +747,12 @@ function MessageAttachmentImage(props: {
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
-  const source =
-    uri !== null
-      ? assetImageSource(props.environmentId, resource, uri)
-      : handoff !== undefined
-        ? { uri: handoff.uri }
-        : null;
+  const source = deliveredImageSource(
+    uri === null ? null : assetImageSource(props.environmentId, resource, uri),
+    handoff,
+  );
 
-  if (source === null) {
+  if (source === "wait") {
     return (
       <View
         className={`${props.className} items-center justify-center`}
@@ -774,7 +773,7 @@ function MessageAttachmentImage(props: {
     <PresentationSource identifier={sourceIdentifier}>
       <MessageImage
         key={props.attachmentId}
-        source={source}
+        source={source === "behind-handoff" ? undefined : source}
         className={props.className}
         maxWidth={props.maxWidth}
         height={props.height}

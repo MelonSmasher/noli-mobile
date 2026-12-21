@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  deliveredImageSource,
   forgetSentImagesUnder,
   rememberDraftImage,
   rememberSentImage,
@@ -22,5 +23,16 @@ describe("sent image handoffs", () => {
 
     expect(sentImageHandoff("message-1", 0, "draft-a")).toBeUndefined();
     expect(sentImageHandoff("message-1", 1)).toEqual(remote);
+  });
+
+  it("loads a delivered image only from its asset, with the handoff behind until then", () => {
+    const handoff = {
+      uri: "file:///cache/noli-cache/noli-composer-previews/a.jpg",
+      aspectRatio: 1,
+    };
+    const asset = { uri: "https://example.invalid/asset/a.png" };
+    expect(deliveredImageSource(asset, handoff)).toBe(asset);
+    expect(deliveredImageSource(null, handoff)).toBe("behind-handoff");
+    expect(deliveredImageSource(null, undefined)).toBe("wait");
   });
 });

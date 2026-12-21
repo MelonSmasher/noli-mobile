@@ -50,6 +50,23 @@ export const g = () => Image.loadAsync("x");
 export const h = (ref: never) => Image.writeToCacheAsync(ref, "key");`,
     reports: 7,
   },
+  "aliases.tsx": {
+    source: `import { Image } from "expo-image";
+import type { ComponentProps } from "react";
+declare const Animated: { createAnimatedComponent: <T>(component: T) => T };
+declare const styled: <T>(component: T) => T;
+export const AnimatedImage = Animated.createAnimatedComponent(Image);
+const Img = Image;
+export const Styled = styled(Image);
+export const all = { Image };
+export { Img };
+export const ok = <Image source="x" cachePolicy="memory" />;
+export const clear = () => Image.clearMemoryCache();
+export type Props = ComponentProps<typeof Image>;
+export const named = { Image: 1 };
+export const member = (other: { Image: number }) => other.Image;`,
+    reports: 4,
+  },
   "loading.ts": {
     source: `import * as Everything from "expo-image";
 import type { ImageSource } from "expo-image";

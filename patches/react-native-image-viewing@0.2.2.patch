@@ -1,5 +1,18 @@
+diff --git a/dist/ImageViewing.d.ts b/dist/ImageViewing.d.ts
+index b27950495a8a92f3f6dd41b07b7907703d80e8ae..94ed315e3be9dcf81a937ccee1bfbbc6434657f3 100644
+--- a/dist/ImageViewing.d.ts
++++ b/dist/ImageViewing.d.ts
+@@ -28,6 +28,8 @@ declare type Props = {
+     FooterComponent?: ComponentType<{
+         imageIndex: number;
+     }>;
++    /** Shown where an image that failed to load would be (Android). */
++    unavailableText?: string;
+ };
+ declare const EnhancedImageViewing: (props: Props) => JSX.Element;
+ export default EnhancedImageViewing;
 diff --git a/dist/ImageViewing.js b/dist/ImageViewing.js
-index 3d7641a9a94864415d207c678b71f8c592c90aa1..160afbcbb74776e2a706817b5448a36e078ea0bc 100644
+index 3d7641a9a94864415d207c678b71f8c592c90aa1..389642c8716ec259ca33b5071540f0c519e8964f 100644
 --- a/dist/ImageViewing.js
 +++ b/dist/ImageViewing.js
 @@ -5,8 +5,8 @@
@@ -18,8 +31,9 @@ index 3d7641a9a94864415d207c678b71f8c592c90aa1..160afbcbb74776e2a706817b5448a36e
  const DEFAULT_DELAY_LONG_PRESS = 800;
  const SCREEN = Dimensions.get("screen");
 -const SCREEN_WIDTH = SCREEN.width;
+-function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {
 +const useViewingDimensions = Platform.OS === "android" ? useWindowDimensions : () => SCREEN;
- function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, }) {
++function ImageViewing({ images, keyExtractor, imageIndex, visible, onRequestClose, onLongPress = () => { }, onImageIndexChange, animationType = DEFAULT_ANIMATION_TYPE, backgroundColor = DEFAULT_BG_COLOR, presentationStyle, swipeToCloseEnabled, doubleTapToZoomEnabled, delayLongPress = DEFAULT_DELAY_LONG_PRESS, HeaderComponent, FooterComponent, unavailableText, }) {
 +    const viewport = useViewingDimensions();
 +    const SCREEN_WIDTH = viewport.width;
 +    const viewportKey = Platform.OS === "android" ? `${viewport.width}:${viewport.height}` : undefined;
@@ -64,25 +78,26 @@ index 3d7641a9a94864415d207c678b71f8c592c90aa1..160afbcbb74776e2a706817b5448a36e
          offset: SCREEN_WIDTH * index,
          index,
 -    })} renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled}/>)} onMomentumScrollEnd={onScroll} 
-+    })} renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled} onTap={toggleBars}/>)} onMomentumScrollEnd={onScroll} 
++    })} renderItem={({ item: imageSrc }) => (<ImageItem onZoom={onZoom} imageSrc={imageSrc} onRequestClose={onRequestCloseEnhanced} onLongPress={onLongPress} delayLongPress={delayLongPress} swipeToCloseEnabled={swipeToCloseEnabled} doubleTapToZoomEnabled={doubleTapToZoomEnabled} onTap={toggleBars} unavailableText={unavailableText}/>)} onMomentumScrollEnd={onScroll} 
      //@ts-ignore
      keyExtractor={(imageSrc, index) => keyExtractor
          ? keyExtractor(imageSrc, index)
 diff --git a/dist/components/ImageItem/ImageItem.android.d.ts b/dist/components/ImageItem/ImageItem.android.d.ts
-index 0b1aa96dce0f1f9336934be1f44c4e30687454e5..cba7d2d28e1435f37d4287e20c4d02f30ea4940a 100644
+index 0b1aa96dce0f1f9336934be1f44c4e30687454e5..d928b8c624e7f44e6c24c5cf004a41e024648a30 100644
 --- a/dist/components/ImageItem/ImageItem.android.d.ts
 +++ b/dist/components/ImageItem/ImageItem.android.d.ts
-@@ -15,6 +15,7 @@ declare type Props = {
+@@ -15,6 +15,8 @@ declare type Props = {
      delayLongPress: number;
      swipeToCloseEnabled?: boolean;
      doubleTapToZoomEnabled?: boolean;
 +    onTap?: () => void;
++    unavailableText?: string;
  };
 -declare const _default: React.MemoExoticComponent<({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled, doubleTapToZoomEnabled, }: Props) => JSX.Element>;
-+declare const _default: React.MemoExoticComponent<({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled, doubleTapToZoomEnabled, onTap, }: Props) => JSX.Element>;
++declare const _default: React.MemoExoticComponent<({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled, doubleTapToZoomEnabled, onTap, unavailableText, }: Props) => JSX.Element>;
  export default _default;
 diff --git a/dist/components/ImageItem/ImageItem.android.js b/dist/components/ImageItem/ImageItem.android.js
-index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b79efb969b 100644
+index 5fcaa9f9a7d893817fee89b85186ee3936118e69..9e7650b2eb6f6313f1592a527bc6c878ba4650e3 100644
 --- a/dist/components/ImageItem/ImageItem.android.js
 +++ b/dist/components/ImageItem/ImageItem.android.js
 @@ -6,19 +6,30 @@
@@ -91,7 +106,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b7
  import React, { useCallback, useRef, useState } from "react";
 -import { Animated, ScrollView, Dimensions, StyleSheet, } from "react-native";
 -import useImageDimensions from "../../hooks/useImageDimensions";
-+import { Animated, ScrollView, Dimensions, View, } from "react-native";
++import { Animated, ScrollView, Dimensions, StyleSheet, Text, View, } from "react-native";
 +import { Image as ExpoImage } from "expo-image";
  import usePanResponder from "../../hooks/usePanResponder";
  import { getImageStyles, getImageTransform } from "../../utils";
@@ -103,7 +118,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b7
 -const SCREEN_HEIGHT = SCREEN.height;
 -const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, }) => {
 +const AnimatedExpoImage = Animated.createAnimatedComponent(ExpoImage);
-+const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, onTap, }) => {
++const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPress, swipeToCloseEnabled = true, doubleTapToZoomEnabled = true, onTap, unavailableText, }) => {
 +    const SCREEN = Dimensions.get("window");
 +    const SCREEN_WIDTH = SCREEN.width;
 +    const SCREEN_HEIGHT = SCREEN.height;
@@ -144,7 +159,7 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b7
      });
      const imagesStyles = getImageStyles(imageDimensions, translateValue, scaleValue);
      const imageOpacity = scrollValueY.interpolate({
-@@ -64,21 +76,15 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
+@@ -64,21 +76,18 @@ const ImageItem = ({ imageSrc, onZoom, onRequestClose, onLongPress, delayLongPre
          const offsetY = (_c = (_b = (_a = nativeEvent) === null || _a === void 0 ? void 0 : _a.contentOffset) === null || _b === void 0 ? void 0 : _b.y, (_c !== null && _c !== void 0 ? _c : 0));
          scrollValueY.setValue(offsetY);
      };
@@ -159,6 +174,9 @@ index 5fcaa9f9a7d893817fee89b85186ee3936118e69..d20587dac47d890f7d5b371ba3c8b9b7
 +      <View {...panHandlers} pointerEvents={isLoaded && imageDimensions ? "auto" : "none"} style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>
 +        <AnimatedExpoImage source={imageSrc} cachePolicy="memory" contentFit="fill" allowDownscaling={false} style={imageDimensions ? imageStylesWithOpacity : { width: SCREEN_WIDTH, height: SCREEN_HEIGHT, opacity: 0 }} onLoad={(event) => { setLoadedImage({ uri, width: event.source.width, height: event.source.height }); onLoaded(); }} onError={() => setLoadedImage((current) => (current?.uri === uri && current.width ? current : { uri, failed: true }))}/>
 +        {(!isLoaded || !imageDimensions) && !loaded?.failed && <ImageLoading />}
++        {loaded?.failed && unavailableText ? (<View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", padding: 24 }]}>
++            <Text style={{ color: "#FFF", fontSize: 15, textAlign: "center" }}>{unavailableText}</Text>
++          </View>) : null}
 +      </View>
      </ScrollView>);
  };

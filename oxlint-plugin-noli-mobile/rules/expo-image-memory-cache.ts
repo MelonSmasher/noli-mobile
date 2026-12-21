@@ -12,7 +12,33 @@ const PLACEHOLDER_MESSAGE =
 const LOAD_MESSAGE =
   "Import expo-image statically, so this rule can see how it caches; a file that must load it lazily disables the rule with its reason (section 9.3 of .noli-port/PORT-PLAN.md).";
 
+const ALIAS_MESSAGE =
+  "Use expo-image's Image only as a JSX element or for its static calls: an alias, a wrapper such as createAnimatedComponent or styled, or a re-export hides its cachePolicy from this rule (section 9.3 of .noli-port/PORT-PLAN.md).";
+
 const DISK_CALLS = new Set(["loadAsync", "writeToCacheAsync"]);
+
+/** Whether this Identifier names something else, or the binding as a type, not a value use of it. */
+function isNameOrType(node: ESTree.Node, parent: ESTree.Node): boolean {
+  switch (parent.type) {
+    case "ImportSpecifier":
+    case "TSTypeReference":
+    case "TSTypeQuery":
+    case "TSQualifiedName":
+      return true;
+    case "MemberExpression":
+      // `Image.prefetch(…)`, checked below, or `other.Image`.
+      return parent.object === node || (parent.property === node && !parent.computed);
+    case "Property":
+      // A shorthand's key; its value, a separate node, is the use.
+      return parent.key === node && !parent.computed;
+    case "MethodDefinition":
+    case "PropertyDefinition":
+    case "TSPropertySignature":
+      return parent.key === node && !parent.computed;
+    default:
+      return false;
+  }
+}
 // useImage loads through the disk cache, and a re-export hides the bindings this rule tracks.
 const DISK_IMPORTS = new Set(["useImage"]);
 
@@ -79,6 +105,11 @@ export default defineRule({
           else if (DISK_IMPORTS.has(imported))
             context.report({ node: specifier, message: CALL_MESSAGE });
         }
+      },
+      Identifier(node) {
+        if (!images.has(node.name)) return;
+        const parent = (node as ESTree.Node & { parent?: ESTree.Node }).parent;
+        if (parent && !isNameOrType(node, parent)) context.report({ node, message: ALIAS_MESSAGE });
       },
       ExportNamedDeclaration(node) {
         if (namesExpoImage(node.source as ESTree.Node | null) && node.exportKind !== "type")

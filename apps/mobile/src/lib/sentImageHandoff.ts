@@ -47,3 +47,16 @@ export function sentImageHandoff(
     (draftAttachmentId === undefined ? undefined : images.get(`draft:${draftAttachmentId}`))
   );
 }
+
+/**
+ * What a delivered image's bubble loads: its asset once the URL is known. Until then a handed-off
+ * image shows only behind it, so a handoff file a purge removed can't fail the load and spend the
+ * asset's one retry; with no handoff, the bubble waits.
+ */
+export function deliveredImageSource<Source>(
+  asset: Source | null,
+  handoff: SentImageHandoff | undefined,
+): Source | "behind-handoff" | "wait" {
+  if (asset !== null) return asset;
+  return handoff === undefined ? "wait" : "behind-handoff";
+}
