@@ -20,6 +20,7 @@ import * as Clipboard from "expo-clipboard";
 import { Pressable, Text as NativeText, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
 import { Button } from "../../components/ui/Button";
 import { dockerEnvironment } from "../../state/docker";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -110,9 +111,10 @@ function WholeValues(props: {
   if (!props.whole && !props.shown.some(cutAsFact)) return null;
   if (props.whole && tooLong.length === 0) return null;
   const copy = () => {
+    // The only way to read these whole, so a failure says so; Copy stays, to try again.
     void Clipboard.setStringAsync(tooLong.join("\n\n")).then(
       () => setCopied(true),
-      () => undefined,
+      () => Dialog.alert(gt`Could not copy`, gt`Try again.`),
     );
   };
   return (
