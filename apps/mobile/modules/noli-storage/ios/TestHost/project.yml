@@ -24,6 +24,7 @@ targets:
     sources:
       - path: ../LegacyWipe.swift
       - path: ../ImageThumbnail.swift
+      - path: ../FileTimes.swift
     dependencies:
       - sdk: Security.framework
     settings:

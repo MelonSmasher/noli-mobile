@@ -18,21 +18,30 @@ import java.io.File
  * caches under cache/WebView, and the default profile's cookies, localStorage, IndexedDB, Cache
  * Storage and service workers under app_webview/Default. The preview tunnel's per-environment
  * profiles (app_webview/Profiles/noli-preview-tunnel-*) keep a previewed site's for the session.
+ * Older WebViews keep the profile's data directly under app_webview, and caches under
+ * cache/org.chromium.android_webview.
  */
 internal object WebViewData {
-    private const val TUNNEL_PROFILE_PREFIX = "noli-preview-tunnel-"
+    /** Every WebView layout's folders, current and older: all of them WebView's alone. */
+    internal fun earlierSessionFolders(context: Context): List<File> =
+        listOf(
+            File(context.cacheDir, "WebView"),
+            File(context.cacheDir, "org.chromium.android_webview"),
+            File(context.applicationInfo.dataDir, "app_webview"),
+        )
 
     /**
-     * At launch, before Chromium loads: deletes what an earlier process left, the tunnel's
-     * profiles included, so a previewed site's data lasts one session.
+     * At launch, before Chromium loads: deletes what an earlier process left, in any WebView
+     * version's layout, the tunnel's profiles included, so a previewed site's data lasts one
+     * session. Chromium makes the folders again as it needs them.
      */
     fun deleteEarlierSessions(context: Context) {
-        File(context.cacheDir, "WebView").deleteRecursively()
-        val root = File(context.applicationInfo.dataDir, "app_webview")
-        File(root, "Default").deleteRecursively()
-        File(root, "Profiles")
-            .listFiles { file -> file.name.startsWith(TUNNEL_PROFILE_PREFIX) }
-            ?.forEach { it.deleteRecursively() }
+        for (folder in earlierSessionFolders(context)) {
+            // deleteRecursively reports a partial delete by returning false.
+            runCatching { folder.deleteRecursively() || !folder.exists() }
+                .onFailure { Log.w(TAG, "could not delete ${folder.name}", it) }
+                .onSuccess { deleted -> if (!deleted) Log.w(TAG, "could not delete all of ${folder.name}") }
+        }
     }
 
     /**

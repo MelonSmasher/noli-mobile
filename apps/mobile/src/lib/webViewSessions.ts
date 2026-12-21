@@ -10,6 +10,8 @@ export function createWebViewSessions(
   later: (run: () => void) => void = (run) => setTimeout(run, 0),
 ) {
   let open = 0;
+  // One clear per turn: closing, opening and closing again before it runs queues no second one.
+  let scheduled = false;
   return {
     /** A WebView opened; the returned function closes it, once. */
     opened(): () => void {
@@ -19,8 +21,10 @@ export function createWebViewSessions(
         if (closed) return;
         closed = true;
         open -= 1;
-        if (open > 0) return;
+        if (open > 0 || scheduled) return;
+        scheduled = true;
         later(() => {
+          scheduled = false;
           if (open > 0) return;
           clear().catch((cause: unknown) => warn("[webview] could not clear", cause));
         });
