@@ -52,5 +52,5 @@ All of them use the dark appearance and the default Evergruv theme.
 ## Before uploading
 
 - The 6.9" set is the one App Store Connect scales down for smaller iPhones. The 6.5" set is here because it was asked for.
-- The iPad set shows the split view the app uses on iPad: the thread list beside the open thread. iPadOS draws its window-resize grip in the bottom-right corner.
+- The iPad set shows the split view the app uses on iPad: the thread list beside the open thread, or beside an empty page on Home. iPadOS draws its window-resize grip in the bottom-right corner.
 - Not made here: App Store app previews (video, optional), tablet screenshots for Play (optional), and a Play feature graphic (1024 × 500). Play requires a feature graphic to publish, so keep the listing's current one or make one.

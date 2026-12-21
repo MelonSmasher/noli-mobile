@@ -24,13 +24,13 @@ Follow and steer the coding agents on your own Noli machines. Noli Mobile connec
 
 ## Keywords (100 bytes, 94)
 
-Commas, no spaces. No other apps' or companies' names, as App Review guideline 2.3.7 asks.
+Commas, with no space after them. No other apps' or companies' names, as App Review guideline 2.3.7 asks.
 
 ```text
 coding agent,AI agent,developer,remote,terminal,pull request,git,diff,code review,tailnet,mesh
 ```
 
-## Description (4,000 characters, 1996)
+## Description (4,000 characters, 2008)
 
 ```text
 Noli Mobile is the phone app for Noli. Follow and steer the coding agents on your own Noli machines from your iPhone or iPad: read a thread as it runs, answer an approval, start new work and review what changed.
@@ -46,7 +46,7 @@ IN THE APP
 • Share links, text, images and files from other apps to start a new thread.
 • Changes: review diffs, commit, push and open pull requests.
 • Pull requests, issues, scheduled tasks, usage and a terminal for each machine.
-• Dictation on the phone (iOS 26 or later, in supported languages) or on a paired machine you choose. Read aloud too.
+• Dictation on the phone (iOS 26 or later, on a supported device and language) or on a paired machine you choose. Read aloud too.
 
 THEMES AND RADIO
 • Noli's themes, with Day and night, which follows daylight for your time zone.
@@ -61,7 +61,7 @@ Noli Mobile is open source, under the MIT licence: github.com/MelonSmasher/noli-
 Privacy policy: melonsmasher.github.io/noli-mobile/privacy/
 ```
 
-## What's new in 0.2.0 (4,000 characters, 739)
+## What's new in 0.2.0 (4,000 characters, 751)
 
 ```text
 Noli Mobile 0.2 is rebuilt for Noli 0.2.
@@ -72,7 +72,7 @@ Noli Mobile 0.2 is rebuilt for Noli 0.2.
 - iPad support.
 - Noli's look, with its themes, Day and night, and VS Code themes from Open VSX.
 - Radio, off until you turn it on in Settings › Labs.
-- Dictation on the phone (iOS 26 or later, in supported languages) or on a paired machine you choose.
+- Dictation on the phone (iOS 26 or later, on a supported device and language) or on a paired machine you choose.
 
 It needs Noli 0.2 or later on the machine. 0.2 starts fresh: sign in to Tailscale and pair each machine again.
 ```
