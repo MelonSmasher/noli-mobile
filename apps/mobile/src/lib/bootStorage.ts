@@ -13,6 +13,7 @@ import {
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
 import { createLocalDataReset, type LocalDataReset } from "./localDataReset";
+import { presentDiscardNotice } from "./discardNotice";
 import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
@@ -22,8 +23,13 @@ const DATABASE_NAME = "noli-client.db";
 /** The vault's sealed files. */
 const SEALED_DIRECTORY = "sealed";
 
-/** Why the vault replaced the database, kept across attempts: a retry's prepare reports none. */
+/**
+ * Why the vault replaced the database, kept across attempts: the first attempt's reason. The vault
+ * reports its note again at every ready until the notice is acknowledged.
+ */
 let discarded: CacheDiscard | null = null;
+/** The storage directory's file URL, for acknowledging that discard once its notice is shown. */
+let storageDirectory: string | null = null;
 
 /**
  * Steps 3 and 4 of the gate: the vault holds the database key in SQLite's keying extension, then
@@ -31,6 +37,7 @@ let discarded: CacheDiscard | null = null;
  */
 async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
+  storageDirectory = directory;
   const cache = await noliVault().prepareCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
   if (cache.state !== "ready") return cache;
   discarded ??= cache.discarded;
@@ -170,12 +177,23 @@ function noticeDiscardedStorage(): void {
 }
 
 function showDiscardedStorage(): void {
-  Alert.alert(
-    m(msg("Noli started over on this device")),
-    m(
-      msg(
-        "Noli couldn’t read the data it had saved on this device, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
+  const directory = storageDirectory;
+  presentDiscardNotice({
+    show: (dismissed) =>
+      Alert.alert(
+        m(msg("Noli started over on this device")),
+        m(
+          msg(
+            "Noli couldn’t read the data it had saved on this device, so it erased it and started fresh. Your chats come back from your machines as they reconnect. Drafts and messages that hadn’t been sent are lost.",
+          ),
+        ),
+        [{ text: m(msg("OK")), onPress: dismissed }],
+        { onDismiss: dismissed },
       ),
-    ),
-  );
+    acknowledge: () =>
+      directory === null
+        ? Promise.resolve(false)
+        : noliVault().acknowledgeDiscard(directory, DATABASE_NAME),
+    warn: (message, cause) => console.warn(message, cause),
+  });
 }

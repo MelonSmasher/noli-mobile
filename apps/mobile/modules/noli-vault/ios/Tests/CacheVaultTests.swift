@@ -188,9 +188,34 @@ final class CacheVaultTests: XCTestCase {
         // The next attempt finds new keys and no database: only the note says why it was replaced.
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stuck.path)
         XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: .keyMissing))
+        // Kept until the app has shown the notice: a launch killed before it reports it again.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: database.path + ".discarded"))
+        // Already open in this process (a JavaScript reload): still reported.
+        let open = CacheVault(keyStore: store)
+        XCTAssertEqual(try prepare(open), .ready(discarded: .keyMissing))
+        XCTAssertEqual(try prepare(open), .ready(discarded: .keyMissing))
+        XCTAssertTrue(try CacheVault(keyStore: store).acknowledgeDiscard(directory: directory, database: "noli-cache.db"))
+        XCTAssertEqual(try prepare(open), .ready(discarded: nil))
         XCTAssertFalse(FileManager.default.fileExists(atPath: database.path + ".discarded"))
-        // Reported once.
         XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: nil))
+    }
+
+    func testADiscardInThisAttemptOutranksAnEarlierNote() throws {
+        try seed()
+        CacheVault.notePendingDiscard(.keyMissing, database: database)
+        let cold = CacheVault(keyStore: store)
+        var other = Data(count: 64)
+        _ = other.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 64, $0.baseAddress!) }
+        store.stored = other
+        XCTAssertEqual(try prepare(cold), .ready(discarded: .undecryptable))
+        // The note now says why this attempt replaced the database.
+        XCTAssertEqual(CacheVault.pendingDiscard(database: database), .undecryptable)
+    }
+
+    func testAcknowledgingWithNoNoteIsFineAndBadNamesAreRefused() throws {
+        let vault = CacheVault(keyStore: store)
+        XCTAssertTrue(try vault.acknowledgeDiscard(directory: directory, database: "noli-cache.db"))
+        XCTAssertThrowsError(try vault.acknowledgeDiscard(directory: directory, database: "../noli-cache.db"))
     }
 
     func testCacheTheKeyDoesNotOpenStartsEmpty() throws {
@@ -203,6 +228,10 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertNotEqual(store.stored, other, "the key that failed was kept")
         XCTAssertNotEqual(rowCount(), 0)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: attachments.path), [])
+        // Its note stays until acknowledged, then goes.
+        XCTAssertEqual(CacheVault.pendingDiscard(database: database), .undecryptable)
+        XCTAssertTrue(try cold.acknowledgeDiscard(directory: directory, database: "noli-cache.db"))
+        XCTAssertNil(CacheVault.pendingDiscard(database: database))
     }
 
     /// When the stored keys load but do not open the database,
