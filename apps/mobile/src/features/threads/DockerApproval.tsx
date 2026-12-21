@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import {
   approvalTextParts,
-  type ApprovalTextLimit,
   type ApprovalTextPart,
 } from "@noli/client-runtime/state/thread-requests";
 import {
@@ -17,77 +16,115 @@ import type {
 } from "@noli/contracts";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, useState } from "react";
-import { View } from "react-native";
+import { Pressable, Text as NativeText, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { dockerEnvironment } from "../../state/docker";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
+  cutAsFact,
+  DOCKER_FACT_LIMIT,
   dockerApprovalAnswers,
   dockerApprovalQuestion,
   dockerFactLabel,
   dockerWhyAsked,
 } from "./docker-approval";
 
-const Code = (props: { readonly children: ReactNode }) => (
-  <Text className="font-mono text-sm text-foreground">{props.children}</Text>
-);
-
-/** Codex's sandbox blocked a Docker command: Noli asks, in its own words, to run it outside. */
-export function DockerCodexQuestion(props: { readonly operation: string }) {
-  return (
-    <Text selectable className="font-sans text-sm leading-normal text-foreground">
-      <T>
-        Codex's sandbox blocks Docker. Run{" "}
-        <Var>
-          <Code>{props.operation}</Code>
-        </Var>{" "}
-        outside it? Noli checks what it sends through this thread's Docker socket, but outside the
-        sandbox it can also write files outside the workspace (<Code>docker cp</Code>
-        {", "}
-        <Code>build -o</Code>
-        ).
-      </T>
-    </Text>
+/**
+ * A value the agent chose, as it will run: characters a screen would not draw are shown by name,
+ * and a cut one is marked. Runs only tint, in the font around them: Android lays out wrapped text
+ * of two fonts shorter than it draws, cutting off its last lines.
+ */
+function Runs(props: { readonly text: string; readonly whole: boolean }) {
+  const { parts, tail, hiddenLength } = approvalTextParts(
+    props.text,
+    props.whole ? undefined : DOCKER_FACT_LIMIT,
   );
-}
-
-// A fact is one line of the card: shorter than a command's box, with hidden characters still named.
-const FACT_LIMIT: ApprovalTextLimit = {
-  length: 600,
-  namedRuns: 60,
-  tailLength: 120,
-  tailNamedRuns: 12,
-};
-
-/** Text the agent chose, as it will run: characters a screen would not draw are shown by name. */
-function Exact(props: { readonly text: string; readonly mono?: boolean }) {
-  const { parts, tail, hiddenLength } = approvalTextParts(props.text, FACT_LIMIT);
   const draw = (list: ReadonlyArray<ApprovalTextPart>) =>
     list.map((part, index) =>
       part.named ? (
         // oxlint-disable-next-line react/no-array-index-key -- parts never reorder and two may read alike
-        <Text key={index} className="text-warning-foreground">
+        <NativeText key={index} className="text-warning-foreground">
           {part.text}
-        </Text>
+        </NativeText>
       ) : (
         part.text
       ),
     );
   return (
+    <NativeText>
+      {draw(parts)}
+      {hiddenLength > 0 ? <NativeText className="text-warning-foreground"> … </NativeText> : null}
+      {draw(tail)}
+    </NativeText>
+  );
+}
+
+/** A value on its own line, selectable, never hyphenated: a path must read as it is. */
+function Value(props: {
+  readonly text: string;
+  readonly whole: boolean;
+  readonly mono?: boolean;
+  readonly muted?: boolean;
+}) {
+  return (
     <Text
       selectable
-      className={
-        props.mono
-          ? "font-mono text-sm leading-normal text-foreground"
-          : "font-sans text-sm leading-normal text-foreground"
-      }
+      android_hyphenationFrequency="none"
+      className={`${props.mono ? "font-mono" : "font-sans"} text-sm leading-normal ${
+        props.muted ? "text-foreground-muted" : "text-foreground"
+      }`}
     >
-      {draw(parts)}
-      {hiddenLength > 0 ? <Text className="text-foreground-muted">…</Text> : null}
-      {draw(tail)}
+      <Runs text={props.text} whole={props.whole} />
     </Text>
+  );
+}
+
+/** A sentence that names values: selectable whole, never hyphenated. */
+function Sentence(props: { readonly className: string; readonly children: ReactNode }) {
+  return (
+    <Text selectable android_hyphenationFrequency="none" className={props.className}>
+      {props.children}
+    </Text>
+  );
+}
+
+const HEADLINE = "font-noli-bold text-base leading-snug text-foreground";
+const BODY = "font-sans text-sm leading-normal text-foreground";
+
+/** Shows every value whole, offered only while the card cut one. */
+function ShowAll(props: { readonly onPress: () => void }) {
+  const gt = useGT();
+  return (
+    <Pressable accessibilityRole="button" onPress={props.onPress} hitSlop={8}>
+      <Text className="font-noli-bold text-xs text-foreground-secondary underline">
+        {gt`Show all`}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Codex's sandbox blocked a Docker command: Noli asks, in its own words, to run it outside. */
+export function DockerCodexQuestion(props: { readonly operation: string }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <View className="gap-2">
+      <Sentence className={BODY}>
+        <T>
+          Codex's sandbox blocks Docker. Run{" "}
+          <Var>
+            <Runs text={props.operation} whole={whole} />
+          </Var>{" "}
+          outside it? Noli checks what it sends through this thread's Docker socket, but outside the
+          sandbox it can also write files outside the workspace (<NativeText>docker cp</NativeText>
+          {", "}
+          <NativeText>build -o</NativeText>
+          ).
+        </T>
+      </Sentence>
+      {!whole && cutAsFact(props.operation) ? <ShowAll onPress={() => setWhole(true)} /> : null}
+    </View>
   );
 }
 
@@ -111,66 +148,80 @@ export function DockerApprovalQuestion(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const [whole, setWhole] = useState(false);
   const { detail, project } = props;
   const question = dockerApprovalQuestion(detail);
   if (question.kind === "access") {
+    const shown = [
+      detail.resource,
+      detail.operation,
+      detail.breaks.join("; "),
+      ...question.stacks.flatMap((stack) => [stack.value, (stack.members ?? []).join(", ")]),
+    ];
     return (
       <View className="gap-2.5">
-        <Text selectable className="font-noli-bold text-base leading-snug text-foreground">
+        <Sentence className={HEADLINE}>
           <T>
             Give this thread access to your{" "}
             <Var>
-              <Exact text={detail.resource} />
+              <Runs text={detail.resource} whole={whole} />
             </Var>
             ?
           </T>
-        </Text>
+        </Sentence>
         <Fact label={gt({ context: "Docker approval fact: what the agent asks to do" })`request`}>
-          <Exact text={detail.operation} />
+          <Value text={detail.operation} whole={whole} />
         </Fact>
-        {question.stacks.map((stack) => (
+        {question.stacks.map((stack, index) => (
           <Fact
-            key={stack.value}
+            // oxlint-disable-next-line react/no-array-index-key -- stacks never reorder and two may share a name
+            key={index}
             label={gt({ context: "Docker approval fact: a compose stack shared too" })`stack`}
           >
-            <Exact text={stack.value} mono />
+            <Value text={stack.value} whole={whole} mono />
             {stack.members !== undefined && stack.members.length > 0 ? (
-              <Exact text={stack.members.join(", ")} />
+              <Value text={stack.members.join(", ")} whole={whole} muted />
             ) : null}
           </Fact>
         ))}
         {detail.breaks.length > 0 ? (
           <Fact label={gt({ context: "Docker approval fact: what the Docker rules say" })`rules`}>
-            <Exact text={detail.breaks.join("; ")} />
+            <Value text={detail.breaks.join("; ")} whole={whole} />
           </Fact>
         ) : null}
         <Fact label={gt({ context: "Docker approval fact: what a yes leads to" })`after yes`}>
-          <Text className="font-sans text-sm leading-normal text-foreground">
+          <Sentence className={BODY}>
             <T>This thread may act on it until you revoke it in the thread's Docker panel.</T>
-          </Text>
+          </Sentence>
         </Fact>
         {question.sharesNothingElse ? (
           <Text className="font-sans text-xs text-foreground-muted">
             <T>Nothing else of yours is shared.</T>
           </Text>
         ) : null}
+        {!whole && shown.some(cutAsFact) ? <ShowAll onPress={() => setWhole(true)} /> : null}
       </View>
     );
   }
   if (question.kind !== "policy") return null;
   const reasons = [...new Set(question.asks.map((ask) => m(dockerWhyAsked(ask.rule, project))))];
+  const shown = [
+    detail.resource,
+    detail.operation,
+    ...question.asks.flatMap((ask) => [ask.value, ask.resolved ?? ""]),
+  ];
   return (
     <View className="gap-2.5">
-      <Text selectable className="font-noli-bold text-base leading-snug text-foreground">
+      <Sentence className={HEADLINE}>
         {question.mount !== null ? (
           <T>
             Mount{" "}
             <Var>
-              <Exact text={question.mount.value} mono />
+              <Runs text={question.mount.value} whole={whole} />
             </Var>{" "}
             into{" "}
             <Var>
-              <Exact text={detail.resource} />
+              <Runs text={detail.resource} whole={whole} />
             </Var>
             ?
           </T>
@@ -178,34 +229,33 @@ export function DockerApprovalQuestion(props: {
           <T>
             Allow{" "}
             <Var>
-              <Exact text={detail.operation} />
+              <Runs text={detail.operation} whole={whole} />
             </Var>
             ?
           </T>
         )}
-      </Text>
+      </Sentence>
       {question.asks.map((ask, index) => (
         // oxlint-disable-next-line react/no-array-index-key -- asks never reorder and two may read alike
         <Fact key={index} label={m(dockerFactLabel(ask.rule))}>
-          <Exact text={ask.value} mono={ask.rule === "bindMounts"} />
+          <Value text={ask.value} whole={whole} mono={ask.rule === "bindMounts"} />
           {ask.resolved !== undefined ? (
-            <Text className="font-sans text-sm leading-normal text-foreground-muted">
+            <Sentence className="font-sans text-sm leading-normal text-foreground-muted">
               <T>
                 resolves to{" "}
                 <Var>
-                  <Exact text={ask.resolved} mono />
+                  <Runs text={ask.resolved} whole={whole} />
                 </Var>
                 , the folder Always allows
               </T>
-            </Text>
+            </Sentence>
           ) : null}
         </Fact>
       ))}
       <Fact label={gt({ context: "Docker approval fact" })`why asked`}>
-        <Text className="font-sans text-sm leading-normal text-foreground">
-          {reasons.join(" ")}
-        </Text>
+        <Sentence className={BODY}>{reasons.join(" ")}</Sentence>
       </Fact>
+      {!whole && shown.some(cutAsFact) ? <ShowAll onPress={() => setWhole(true)} /> : null}
     </View>
   );
 }

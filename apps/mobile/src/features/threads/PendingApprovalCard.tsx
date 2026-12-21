@@ -58,7 +58,8 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const [explanationOpen, setExplanationOpen] = useState(false);
   // Noli's own question reads as the app asking: a plain sentence, then what it names.
   const { pushHooks, docker } = props.approval;
-  const shell = useQuietThreadShell(props.thread);
+  // Read only for a Docker approval, whose lasting answer names the project.
+  const shell = useQuietThreadShell(docker === undefined ? null : props.thread);
   const project = useProject(
     shell === null ? null : { environmentId: shell.environmentId, projectId: shell.projectId },
   );

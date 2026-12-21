@@ -4,6 +4,10 @@ import type {
   DockerApprovalDetail,
   DockerPolicyRule,
 } from "@noli/contracts";
+import {
+  approvalTextParts,
+  type ApprovalTextLimit,
+} from "@noli/client-runtime/state/thread-requests";
 import type { PendingApproval } from "@noli/client-runtime/work-log/thread-feed";
 import { msg, type Msg } from "gt-react-native";
 
@@ -177,3 +181,18 @@ export function approvalLabel(requestKind: PendingApproval["requestKind"]): stri
     ? APPROVAL_LABELS[requestKind as keyof typeof APPROVAL_LABELS]
     : APPROVAL_FALLBACK;
 }
+
+/** A fact is one line of the card: shorter than a command's box, with hidden characters still named. */
+export const DOCKER_FACT_LIMIT: ApprovalTextLimit = {
+  length: 600,
+  namedRuns: 60,
+  tailLength: 120,
+  tailNamedRuns: 12,
+};
+
+/**
+ * Whether the card cuts `text` to a fact's length, by length or by its hidden characters: "Show
+ * all" then shows every value whole, since Always may allow what the cut hid.
+ */
+export const cutAsFact = (text: string) =>
+  approvalTextParts(text, DOCKER_FACT_LIMIT).hiddenLength > 0;

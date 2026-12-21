@@ -5,6 +5,7 @@ import type { DockerApprovalDetail } from "@noli/contracts";
 
 import {
   approvalLabel,
+  cutAsFact,
   dockerApprovalAnswers,
   dockerApprovalQuestion,
   dockerFactLabel,
@@ -70,10 +71,15 @@ describe("dockerApprovalQuestion", () => {
     expect(question).toEqual({ kind: "policy", asks: [symlinkedFolder], mount: symlinkedFolder });
   });
 
-  it("asks to allow the request when it asks for more than one folder", () => {
+  it("asks to allow the request when it asks for more than one folder, or more than folders", () => {
+    const other = { rule: "bindMounts", value: "/work/cache" } as const;
+    expect(dockerApprovalQuestion(proxy({ asks: [symlinkedFolder, other] }))).toEqual({
+      kind: "policy",
+      asks: [symlinkedFolder, other],
+      mount: null,
+    });
     const capabilities = { rule: "capabilities", value: "SYS_ADMIN" } as const;
-    const question = dockerApprovalQuestion(proxy({ asks: [symlinkedFolder, capabilities] }));
-    expect(question).toEqual({
+    expect(dockerApprovalQuestion(proxy({ asks: [symlinkedFolder, capabilities] }))).toEqual({
       kind: "policy",
       asks: [symlinkedFolder, capabilities],
       mount: null,
@@ -117,6 +123,18 @@ describe("dockerApprovalQuestion", () => {
   });
 });
 
+describe("cutAsFact", () => {
+  it("offers a value whole when the card cuts it, by length or by its hidden characters", () => {
+    expect(cutAsFact("/srv/shared/data")).toBe(false);
+    expect(cutAsFact("a".repeat(600))).toBe(false);
+    expect(cutAsFact("a".repeat(601))).toBe(true);
+    // Each run of hidden characters is one named part; past the head's 60 and the tail's 12, the
+    // middle is cut however short the text.
+    expect(cutAsFact("a\u200B".repeat(50))).toBe(false);
+    expect(cutAsFact("a\u200B".repeat(100))).toBe(true);
+  });
+});
+
 describe("dockerApprovalAnswers' lasting answer", () => {
   const lasting = (detail: DockerApprovalDetail, project: string | null) =>
     m(
@@ -145,6 +163,10 @@ describe("dockerApprovalAnswers' lasting answer", () => {
   it("falls back to the plain answer when it cannot name the project or what was asked", () => {
     expect(lasting(proxy({ asks: [symlinkedFolder] }), null)).toBe("Always for this project");
     expect(lasting(proxy({}), "catalog")).toBe("Always for this project");
+    // Stacks are shared by an access answer, not allowed by Always.
+    expect(
+      lasting(proxy({ asks: [{ rule: "stack", value: "shop", members: [] }] }), "catalog"),
+    ).toBe("Always for this project");
     expect(lasting(proxy({ source: "codex", asks: [symlinkedFolder] }), "catalog")).toBe(
       "Always for Docker in this project",
     );
