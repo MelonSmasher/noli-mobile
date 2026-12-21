@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveLayout, deriveWorkspacePaneLayout, nativeInspectorColumnWidth } from "./layout";
+import {
+  deriveLayout,
+  deriveWorkspacePaneLayout,
+  nativeInspectorColumnWidth,
+  nativeSidebarColumnWidth,
+} from "./layout";
 
 describe("native workspace sizing", () => {
   it.each([
@@ -51,6 +56,57 @@ describe("native workspace sizing", () => {
     expect(
       deriveLayout({ ...nativeMetrics, nativeMetrics, nativeWorkspace: true }).usesSplitView,
     ).toBe(split);
+  });
+});
+
+describe("native columns at large text sizes", () => {
+  const ipad = (width: number, height: number) => ({
+    width,
+    height,
+    nativeWorkspace: true,
+    nativeMetrics: {
+      width,
+      height,
+      horizontalSizeClass: "regular" as const,
+      verticalBarEdge: "none" as const,
+      safeArea: { top: 24, bottom: 20, left: 0, right: 0 },
+      reservedRegions: [],
+    },
+  });
+
+  it.each([
+    // An 11-inch iPad in portrait, then in landscape, from the default size to AX5.
+    { width: 820, height: 1180, fontScale: 1, variant: "expanded", listPaneWidth: 280 },
+    { width: 820, height: 1180, fontScale: 1.65, variant: "expanded", listPaneWidth: 462 },
+    { width: 820, height: 1180, fontScale: 3.12, variant: "medium", listPaneWidth: 756 },
+    { width: 1180, height: 820, fontScale: 1, variant: "expanded", listPaneWidth: 378 },
+    { width: 1180, height: 820, fontScale: 2.35, variant: "medium", listPaneWidth: 888 },
+    { width: 1180, height: 820, fontScale: 0.82, variant: "expanded", listPaneWidth: 378 },
+  ] as const)(
+    "widens the sidebar with its text, and floats it once the page would be too narrow: %j",
+    ({ width, height, fontScale, variant, listPaneWidth }) => {
+      const layout = deriveLayout({ ...ipad(width, height), fontScale });
+      expect(layout).toMatchObject({ usesSplitView: true, variant, listPaneWidth });
+      expect(nativeSidebarColumnWidth(layout)).toBe(listPaneWidth);
+    },
+  );
+
+  it("keeps the Duo's overlay width at the default size, and never narrows it", () => {
+    const duo = {
+      width: 669,
+      height: 951,
+      nativeWorkspace: true,
+      nativeMetrics: { ...ipad(669, 951).nativeMetrics, hasHinge: true },
+    };
+    expect(deriveLayout(duo).listPaneWidth).toBe(350);
+    expect(deriveLayout({ ...duo, fontScale: 1.65 }).listPaneWidth).toBe(578);
+    expect(deriveLayout({ ...duo, fontScale: 3.12 }).listPaneWidth).toBe(605);
+  });
+
+  it("leaves windows without native columns as they are", () => {
+    expect(deriveLayout({ width: 820, height: 1180, fontScale: 3.12 })).toEqual(
+      deriveLayout({ width: 820, height: 1180 }),
+    );
   });
 });
 

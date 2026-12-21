@@ -100,6 +100,8 @@ export function deriveLayout(input: {
   readonly height: number;
   readonly nativeMetrics?: NativeLayoutMetrics | null;
   readonly nativeWorkspace?: boolean;
+  /** The system text size; native columns widen the sidebar with it. */
+  readonly fontScale?: number;
 }): Layout {
   const { width, height } = input;
   const metrics = input.nativeMetrics;
@@ -148,19 +150,50 @@ export function deriveLayout(input: {
       region.x - metrics.safeArea.left >= SPLIT_SIDEBAR_MIN_WIDTH &&
       width - region.x - region.width - metrics.safeArea.right >= 320,
   );
+  if (division) {
+    return {
+      variant,
+      usesSplitView: true,
+      listPaneWidth: division.x,
+      listPaneGap: division.width,
+      shellPadding: 0,
+    };
+  }
+  const listPaneWidth =
+    input.nativeWorkspace === true && variant === "medium"
+      ? 350
+      : clamp(Math.round(width * 0.32), SPLIT_SIDEBAR_MIN_WIDTH, SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH);
+  if (input.nativeWorkspace === true) {
+    return nativeTextSizedColumns(variant, listPaneWidth, usableWidth, input.fontScale ?? 1);
+  }
+  return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
+}
+
+/** The room an overlaid sidebar leaves of the page, to tap it away. */
+const SIDEBAR_OVERLAY_MARGIN = 64;
+
+/**
+ * Native columns at a larger text size: the sidebar widens with its text, so a row holds what it
+ * holds at the default size. Where the page beside it would fall under its minimum, the sidebar
+ * floats over the page instead, as on an unfolded Duo, rather than breaking words mid-word.
+ */
+function nativeTextSizedColumns(
+  variant: "medium" | "expanded",
+  listPaneWidth: number,
+  usableWidth: number,
+  fontScale: number,
+): Layout {
+  const wanted = Math.round(listPaneWidth * Math.max(1, fontScale));
+  if (wanted === listPaneWidth) {
+    return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
+  }
+  if (variant === "expanded" && usableWidth - wanted >= INSPECTOR_MIN_MAIN_WIDTH) {
+    return { variant, usesSplitView: true, listPaneWidth: wanted, shellPadding: 0 };
+  }
   return {
-    variant,
+    variant: "medium",
     usesSplitView: true,
-    listPaneWidth:
-      division?.x ??
-      (input.nativeWorkspace === true && variant === "medium"
-        ? 350
-        : clamp(
-            Math.round(width * 0.32),
-            SPLIT_SIDEBAR_MIN_WIDTH,
-            SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH,
-          )),
-    ...(division ? { listPaneGap: division.width } : {}),
+    listPaneWidth: Math.max(listPaneWidth, Math.min(wanted, usableWidth - SIDEBAR_OVERLAY_MARGIN)),
     shellPadding: 0,
   };
 }
