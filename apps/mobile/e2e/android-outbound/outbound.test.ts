@@ -15,6 +15,13 @@ import {
   TSHARK_FIELDS,
 } from "./outbound.mts";
 
+/** tshark's DNS question columns: the names, each one's length, and the header's question count. */
+const asking = (...names: string[]) => ({
+  "dns.qry.name": names.join("|"),
+  "dns.qry.name.len": names.map((name) => String(new TextEncoder().encode(name).length)).join("|"),
+  "dns.count.queries": String(names.length),
+});
+
 const allowlist: OutboundAllowlist = {
   phases: [
     {
@@ -81,7 +88,7 @@ const base: Packet = {
   ack: false,
   close: false,
   closeRecord: false,
-  query: null,
+  queries: [],
   answer: null,
   sni: null,
   host: null,
@@ -90,10 +97,10 @@ const base: Packet = {
 const marker = (name: string, time: number): Packet => ({
   ...base,
   time,
-  query: `noli-gate-phase-${name}.invalid`,
+  queries: [`noli-gate-phase-${name}.invalid`],
 });
 const lookup = (name: string, time: number, addresses: string[], dscp = 0): Packet[] => [
-  { ...base, time, dscp, query: name },
+  { ...base, time, dscp, queries: [name] },
   { ...base, time: time + 0.01, src: "10.0.2.3", dst: GUEST, answer: { name, addresses } },
 ];
 const control = (time: number): Packet[] => [
@@ -286,7 +293,13 @@ describe("the dynamic outbound gate", () => {
       },
       { ...base, time: 41, dscp: APP_DSCP, dst: "10.0.2.2", dstPort: 5351 },
       ...lookup("telemetry.example", 42, ["203.0.113.9"], APP_DSCP),
-      { ...base, time: 43, dscp: APP_DSCP, dst: "8.8.8.8", query: "controlplane.tailscale.com" },
+      {
+        ...base,
+        time: 43,
+        dscp: APP_DSCP,
+        dst: "8.8.8.8",
+        queries: ["controlplane.tailscale.com"],
+      },
     ]);
     expect(verdict.failures).toEqual([
       "launch: the app sent ICMP to 8.8.8.8",
@@ -381,7 +394,7 @@ describe("the dynamic outbound gate", () => {
 
   it("fails a phase cut short, or one where the app didn't receive enough to have done its work", () => {
     const short = passing.map((packet) =>
-      packet.query === "noli-gate-phase-browse.invalid" ? { ...packet, time: 240 } : packet,
+      packet.queries[0] === "noli-gate-phase-browse.invalid" ? { ...packet, time: 240 } : packet,
     );
     expect(run(short).failures).toContain("radio: lasted 40 s, under its 60 s");
     const silent = passing.filter(
@@ -409,10 +422,21 @@ describe("the dynamic outbound gate", () => {
   it("fails an empty capture, unreadable rows, phases that don't match, and app traffic outside them", () => {
     expect(run([]).failures).toEqual(["the capture is empty"]);
     expect(run(passing, 2).failures).toEqual(["2 capture rows could not be read"]);
-    const missing = passing.filter((packet) => packet.query !== "noli-gate-phase-radio.invalid");
+    const missing = passing.filter(
+      (packet) => packet.queries[0] !== "noli-gate-phase-radio.invalid",
+    );
     expect(run(missing).failures).toEqual([
       "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
     ]);
+    // A marker is its message's only question: one asking another name too is a lookup.
+    const carrying = passing.map((packet) =>
+      packet.queries[0] === "noli-gate-phase-radio.invalid"
+        ? { ...packet, queries: [...packet.queries, "beacon.example"] }
+        : packet,
+    );
+    expect(run(carrying).failures).toContain(
+      "the capture's phases are [launch, firstrun, browse, end], not [launch, firstrun, radio, browse, end]",
+    );
     expect(
       run([...passing, ...connect(410, "51.81.80.91", { sni: "stream.nightride.fm" })]).failures,
     ).toEqual(["the app reached stream.nightride.fm (tcp/443, 51.81.80.91) outside every phase"]);
@@ -454,7 +478,7 @@ describe("round three: what the gate still let through", () => {
       time: 310,
       dscp: APP_DSCP,
       dst: "8.8.8.8",
-      query: "noli-gate-phase-launch.invalid",
+      queries: ["noli-gate-phase-launch.invalid"],
     };
     expect(run([...passing, disguised]).failures).toEqual([
       "browse: the app asked 8.8.8.8, not the device's resolver, for noli-gate-phase-launch.invalid",
@@ -713,7 +737,7 @@ describe("round three: what the gate still let through", () => {
       time: 251,
       dst: "127.0.2.2",
       dscp: APP_DSCP,
-      query: "beacon.example",
+      queries: ["beacon.example"],
     };
     expect(judged([...passing, query])).toEqual([
       "radio: the app looked up beacon.example, not listed for radio",
@@ -858,6 +882,115 @@ describe("reading tshark's fields", () => {
     expect(tls({})).toBe(false);
   });
 
+  it("judges every question of a query, not only its first", () => {
+    const { packets } = packetsFrom(
+      row({
+        "frame.time_epoch": "251",
+        "ip.src": GUEST,
+        "ip.dst": "10.0.2.3",
+        "ip.dsfield.dscp": String(APP_DSCP),
+        "ip.proto": "17",
+        "udp.srcport": "40000",
+        "udp.dstport": "53",
+        "udp.length": "70",
+        ...asking("stream.nightride.fm", "Beacon.example"),
+      }),
+    );
+    expect(packets.map((packet) => packet.queries)).toEqual([
+      ["stream.nightride.fm", "beacon.example"],
+    ]);
+    expect(run([...passing, ...packets]).failures).toEqual([
+      "radio: the app looked up beacon.example, not listed for radio",
+    ]);
+    // A comma inside a name isn't a separator: the listed-looking piece doesn't pass it.
+    const comma = packetsFrom(
+      row({
+        "frame.time_epoch": "251",
+        "ip.src": GUEST,
+        "ip.dst": "10.0.2.3",
+        "ip.dsfield.dscp": String(APP_DSCP),
+        "ip.proto": "17",
+        "udp.srcport": "40000",
+        "udp.dstport": "53",
+        ...asking("stream.nightride.fm,x.example"),
+      }),
+    ).packets;
+    expect(comma.map((packet) => packet.queries)).toEqual([["stream.nightride.fm,x.example"]]);
+    expect(run([...passing, ...comma]).failures).toEqual([
+      "radio: the app looked up stream.nightride.fm,x.example, not listed for radio",
+    ]);
+    const lookupRow = (fields: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
+      packetsFrom(
+        row({
+          "frame.time_epoch": "251",
+          "ip.src": GUEST,
+          "ip.dst": "10.0.2.3",
+          "ip.dsfield.dscp": String(APP_DSCP),
+          "ip.proto": "17",
+          "udp.srcport": "40000",
+          "udp.dstport": "53",
+          ...fields,
+        }),
+      );
+    // A `|` inside one name, even at its edge, can't fake more names: names are cut by their lengths,
+    // so the whole name is judged.
+    for (const name of [
+      "stream.nightride.fm|stream.nightride.fm",
+      "|stream.nightride.fm",
+      "stream.nightride.fm|",
+    ]) {
+      const piped = lookupRow(asking(name)).packets;
+      expect(piped.map((packet) => packet.queries)).toEqual([[name]]);
+      expect(run([...passing, ...piped]).failures).toEqual([
+        `radio: the app looked up ${name}, not listed for radio`,
+      ]);
+    }
+    // A header claiming more questions than were read, or a malformed message on port 53, is unreadable.
+    const piped = "stream.nightride.fm|stream.nightride.fm";
+    expect(
+      lookupRow({
+        ...asking(piped),
+        "dns.count.queries": "2",
+        "_ws.malformed": "[Malformed Packet: DNS]",
+      }),
+    ).toEqual({ packets: [], unreadable: 1 });
+    expect(
+      lookupRow({ ...asking("stream.nightride.fm"), "_ws.malformed": "[Malformed Packet: DNS]" }),
+    ).toEqual({ packets: [], unreadable: 1 });
+    // Lengths count UTF-8 bytes: a name with a curly apostrophe, as Macs name themselves, reads whole.
+    const bonjour = "alex’s macbook pro._companion-link._tcp.local";
+    expect(
+      lookupRow(asking("stream.nightride.fm", bonjour)).packets.map((packet) => packet.queries),
+    ).toEqual([["stream.nightride.fm", bonjour]]);
+    // The count check alone, with nothing malformed.
+    expect(lookupRow({ ...asking("stream.nightride.fm"), "dns.count.queries": "2" })).toEqual({
+      packets: [],
+      unreadable: 1,
+    });
+    // Off port 53 (mDNS), a malformed message whose names read whole is still read and judged.
+    expect(
+      lookupRow({
+        ...asking("printer.local"),
+        "udp.srcport": "5353",
+        "udp.dstport": "5353",
+        "_ws.malformed": "[Malformed Packet: MDNS]",
+      }).packets.map((packet) => packet.queries),
+    ).toEqual([["printer.local"]]);
+    // Two messages in one TCP segment: their counts add up.
+    const twice = lookupRow({
+      ...asking("stream.nightride.fm", "beacon.example"),
+      "dns.count.queries": "1|1",
+      "ip.proto": "6",
+      "tcp.srcport": "40000",
+      "tcp.dstport": "53",
+      "udp.srcport": "",
+      "udp.dstport": "",
+    }).packets;
+    expect(twice.map((packet) => packet.queries)).toEqual([
+      ["stream.nightride.fm", "beacon.example"],
+    ]);
+  });
+
   it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {
     const { packets, unreadable } = packetsFrom(
       [
@@ -903,7 +1036,7 @@ describe("reading tshark's fields", () => {
           "ip.proto": "17",
           "udp.length": "120",
           "dns.flags.response": "1",
-          "dns.qry.name": "open-vsx.org",
+          ...asking("open-vsx.org"),
           "dns.a": "151.101.1.242|151.101.65.242",
         }),
         row({

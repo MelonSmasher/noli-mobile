@@ -98,8 +98,8 @@ export interface Packet {
   /** A single TLS record that may be a close_notify, as a goodbye must be: a TLS 1.2 alert, or a
    * TLS 1.3 record, whose type is encrypted. Cleartext, TLS 1.2 data or two records never are. */
   readonly closeRecord: boolean;
-  /** The question of a DNS query; null for a response. */
-  readonly query: string | null;
+  /** Every question of a DNS query, usually one; empty for a response or anything else. */
+  readonly queries: ReadonlyArray<string>;
   /** A DNS response's question and every address it answered. */
   readonly answer: { readonly name: string; readonly addresses: ReadonlyArray<string> } | null;
   readonly sni: string | null;
@@ -191,6 +191,10 @@ export const TSHARK_FIELDS = [
   "http.host",
   "nat-pmp.version",
   "nat-pmp.opcode",
+  // Each DNS message's question count, from its header, and each question name's length.
+  "dns.count.queries",
+  "dns.qry.name.len",
+  "_ws.malformed",
 ] as const;
 type Field = (typeof TSHARK_FIELDS)[number];
 
@@ -217,6 +221,50 @@ export function packetsFrom(output: string): {
   return { packets, unreadable };
 }
 
+const numbers = (parts: ReadonlyArray<string>) =>
+  parts.filter((value) => value !== "").map((value) => Number(value));
+
+/**
+ * A row's DNS question names, lower-cased. tshark escapes neither `|` nor `,` inside a name, so the
+ * joined names are cut by each one's length, and must add up to the headers' question counts. On
+ * port 53, where the app's lookups are judged, a malformed message is unreadable too.
+ */
+function questionNames(
+  columns: ReadonlyArray<string>,
+  values: (name: Field) => ReadonlyArray<string>,
+): ReadonlyArray<string> | "unreadable" {
+  // tshark's lengths count UTF-8 bytes (a Mac's Bonjour name has a curly apostrophe), so cut bytes.
+  const joined = new TextEncoder().encode(columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!);
+  const text = new TextDecoder();
+  const PIPE = 0x7c;
+  const lengths = numbers(values("dns.qry.name.len"));
+  const asked = numbers(values("dns.count.queries")).reduce((sum, count) => sum + count, 0);
+  if (lengths.length !== asked) return "unreadable";
+  const names: string[] = [];
+  let at = 0;
+  for (const length of lengths) {
+    if (names.length > 0 && joined[at++] !== PIPE) return "unreadable";
+    if (at + length > joined.length) return "unreadable";
+    names.push(text.decode(joined.subarray(at, at + length)));
+    at += length;
+  }
+  if (at !== joined.length) return "unreadable";
+  const ports = [
+    ...values("tcp.srcport"),
+    ...values("tcp.dstport"),
+    ...values("udp.srcport"),
+    ...values("udp.dstport"),
+  ];
+  if (
+    names.length > 0 &&
+    ports.includes("53") &&
+    columns[TSHARK_FIELDS.indexOf("_ws.malformed")] !== ""
+  ) {
+    return "unreadable";
+  }
+  return names.map((name) => name.toLowerCase());
+}
+
 /** One row's columns, in TSHARK_FIELDS' order and maybe more after: null if it isn't IP. */
 export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unreadable" {
   const time = Number(columns[0]);
@@ -234,7 +282,9 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
   const protocol =
     next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
   const port = (value: string) => (value === "" ? null : Number(value));
-  const name = field("dns.qry.name").toLowerCase();
+  const names = questionNames(columns, values);
+  if (names === "unreadable") return "unreadable";
+  const name = names[0] ?? "";
   const response = truthy(field("dns.flags.response"));
   const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
   const opaqueTypes = values("tls.record.opaque_type").filter((value) => value !== "");
@@ -258,7 +308,7 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
     closeRecord:
       plainTypes.length + opaqueTypes.length === 1 &&
       (plainTypes[0] === TLS_ALERT || opaqueTypes.length === 1),
-    query: name !== "" && !response ? name : null,
+    queries: response ? [] : names,
     answer:
       name !== "" && response
         ? {
@@ -284,9 +334,11 @@ const partyOf = ({ party, dscp }: Packet): Party | "control" =>
       : dscp === CONTROL_DSCP
         ? "control"
         : "system");
-const markerName = (packet: Packet) =>
-  packet.query?.startsWith(MARKER_PREFIX) && packet.query.endsWith(MARKER_SUFFIX)
-    ? packet.query.slice(MARKER_PREFIX.length, -MARKER_SUFFIX.length)
+const markerName = ({ queries }: Packet) =>
+  queries.length === 1 &&
+  queries[0]!.startsWith(MARKER_PREFIX) &&
+  queries[0]!.endsWith(MARKER_SUFFIX)
+    ? queries[0]!.slice(MARKER_PREFIX.length, -MARKER_SUFFIX.length)
     : null;
 
 interface Building {
@@ -412,7 +464,11 @@ export function judge(
     // A lookup to a resolver on the device itself (a VPN's, on a Mac) is outgoing too.
     const toDevice =
       isGuest(packet.dst) &&
-      !(packet.query !== null && packet.dstPort === 53 && network.resolvers.includes(packet.dst));
+      !(
+        packet.queries.length > 0 &&
+        packet.dstPort === 53 &&
+        network.resolvers.includes(packet.dst)
+      );
     const outgoing = !toDevice && (isGuest(packet.src) || party !== "system");
     // The app talking to the device itself (a local proxy or forwarder, say) goes where the gate
     // can't follow, over any protocol. Only its lookups to a resolver there, and their answers, may.
@@ -437,17 +493,19 @@ export function judge(
     }
     if (isMarker(packet)) continue;
     // The app's lookups are DNS only on port 53: a DNS-shaped packet elsewhere is judged as traffic.
-    if (outgoing && packet.query !== null && (party !== "app" || packet.dstPort === 53)) {
+    // Every question is judged: one message can ask several.
+    if (outgoing && packet.queries.length > 0 && (party !== "app" || packet.dstPort === 53)) {
+      const asked = packet.queries.map((name) => ({ time: packet.time, name }));
       if (party === "app") {
-        appLookups.push({ time: packet.time, name: packet.query });
+        appLookups.push(...asked);
         askedFrom.add(`${packet.dst} ${packet.srcPort}`);
         if (!network.resolvers.includes(packet.dst)) {
           failures.push(
-            `${phaseAt(packet.time) ?? "outside every phase"}: the app asked ${packet.dst}, not the device's resolver, for ${packet.query}`,
+            `${phaseAt(packet.time) ?? "outside every phase"}: the app asked ${packet.dst}, not the device's resolver, for ${packet.queries.join(", ")}`,
           );
         }
       } else {
-        lookups.push({ time: packet.time, name: packet.query });
+        lookups.push(...asked);
       }
       continue;
     }

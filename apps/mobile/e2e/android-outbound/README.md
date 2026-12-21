@@ -107,4 +107,5 @@ Each phase starts with a lookup of `noli-gate-phase-<name>.invalid`, a name rese
 ## Out of scope, by design
 
 - **After a real sign-in,** Tailscale also reaches DERP relays (`derp*.tailscale.com`), STUN and peers. The session stops before sign-in, so none of that is here. The privacy doc's Tailscale section covers it.
+- **A hand-built DNS question whose single label spells a listed name** (`stream.nightride.fm` as one 19-byte label) reads as that name: tshark shows both alike. It sends nothing a listed lookup wouldn't, and resolvers answer it with NXDOMAIN. Every question of a message is judged. A `|` inside a name can't fake extra names, because names are cut by their lengths and must add up to the header's question count. A malformed DNS message on port 53 is unreadable and fails the gate.
 - **The composer can't be reached without a paired machine.** On Android, Chats has no compose button without one, and `noli://new` stops at choosing a project. The `browse` phase covers that screen's project search instead. The composer path is checked in the S3 session, with a machine.
