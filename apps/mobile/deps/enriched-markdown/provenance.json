@@ -1,0 +1,17 @@
+{
+  "$comment": "How apps/mobile/deps' react-native-enriched-markdown tarball is built: the public fork's commit plus these patches, by build.mjs. sha256 is the .tgz build.mjs writes; tarSha256 is the uncompressed tar, which matches wherever zlib compresses differently.",
+  "repository": "https://github.com/pingdotgg/enriched-markdown",
+  "baseCommit": "cc403e259d7b68e8135d408f177ddb2be1510387",
+  "version": "1.2.0-t3.21",
+  "patches": [
+    {
+      "file": "0001-memory-only-image-loading.patch",
+      "subject": "Load images in memory only: no OkHttp disk cache on Android, an ephemeral memory-only URL cache on iOS",
+      "sha256": "9f76e42f62f655467547284aac4c13541e28eb8ad0f9f91f8cd7df1c4a029623"
+    }
+  ],
+  "commit": "1d1155ff86ded79341b16d3a80b44ce39681c6a4",
+  "tarball": "react-native-enriched-markdown-1.2.0-t3.21-1d1155ff.tgz",
+  "sha256": "4a007ccf8416acf412a9cc4904558e686b605cb851254648ec38b95db757f666",
+  "tarSha256": "b02784b8647627b7cd49eabc9057805b68aff518c1e0dc1c33f56b35836073a0"
+}

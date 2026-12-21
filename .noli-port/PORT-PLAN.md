@@ -715,7 +715,7 @@ So both wait behind one gate, which runs in order:
   - on iOS, all of `tmp`: the document picker's `<bundle id>-Inbox` copies and expo-paste-input's pasted images. No part of the app keeps a file there across a launch;
   - on Android, expo-paste-input's pasted images in the cache root, by their exact names;
   - on Android, expo-sharing's copies in `cache/expo-sharing`, cleared at the first read that finds no share pending.
-- **Interim exposure, until the fork is fixed:** react-native-enriched-markdown downloads inline workspace images through a disk cache. On Android this is OkHttp's `cache/enrm_image_cache`, deleted at each launch. On iOS it is an `NSURLCache` in the default Caches location, which the app's own URL cache shares, so it isn't deleted from outside. Until the fork loads images in memory only (the next M1b PR, release-blocking on #231), an inline image the server marks `private, max-age=3600` can stay on disk for the session on Android, and longer on iOS.
+- **Inline markdown images stay in memory.** react-native-enriched-markdown downloads inline workspace images (`private, max-age=3600`). Noli's build of the fork (`apps/mobile/deps/enriched-markdown`) keeps them in memory only: Android's OkHttp client has no disk cache, and iOS uses an ephemeral session whose URL cache has no disk capacity. A launch still deletes `cache/enrm_image_cache`, which builds before this one left on Android.
 - React Native's `Image` (Fresco on Android, the URL cache on iOS) caches only network images on disk, and here it loads only local files, `data:` URLs and public icons. Workspace previews and the Android viewer use `expo-image` in memory.
 - **Images.** `expo-image` writes to its own disk cache (SDWebImage, Glide), outside that directory (`cachePolicy="memory-disk"` at `ThreadMarkdownImage.tsx:245` and `PullRequestPresentation.tsx:63`). Every `expo-image` use is set to `cachePolicy="memory"`. Project favicons already live in SQLite. Their downscaling stops round-tripping through `Image.writeToCacheAsync` (`lib/projectFaviconDatabaseCache.ts:46`) and uses the purged cache directory instead.
 
@@ -1026,7 +1026,7 @@ These were settled while this plan was reviewed, by S1, or by the loopback probe
 
 ## 13. Risks
 
-- **Upstream churn.** About 1,100 commits per stable release, and client-runtime reshaped after v0.1.16. The submodule pin keeps the phone and the server in step, but each sync is real work. Upstream's two fork tarballs (`react-native-screens` and `react-native-enriched-markdown`) and about 30 patches ride along.
+- **Upstream churn.** About 1,100 commits per stable release, and client-runtime reshaped after v0.1.16. The submodule pin keeps the phone and the server in step, but each sync is real work. Upstream's two fork tarballs (`react-native-screens` and `react-native-enriched-markdown`) and about 30 patches ride along. Noli rebuilds the enriched-markdown one with its own patches (`apps/mobile/deps/enriched-markdown`), so a sync moves its base commit and checks the patches still apply.
 - **The 26-package install closure.** It makes installs heavy. If the first M1a bundle pulls in provider SDKs, the fix belongs in Noli's client-runtime manifest.
 - **The private fast dev loop.** Upstream's task cache, Blacksmith runners and device pool belong to pingdotgg. Native builds here are local Xcode on the Mac and local Gradle.
 - **iOS 18 floor.** It drops iOS 17 users of 0.1.x.

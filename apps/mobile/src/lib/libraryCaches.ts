@@ -1,7 +1,7 @@
 /**
- * Folders that libraries create in the system cache directory, outside the purged one (issue #81).
- * Each holds plaintext copies the app deletes after use; a kill mid-use leaves them, so a launch
- * deletes these folders whole: nothing of an earlier process still uses them.
+ * Folders that libraries create in the system cache directory, outside the purged one (issue #81):
+ * plaintext copies a kill can leave, or a cache an earlier build kept. A launch deletes them whole,
+ * since nothing of an earlier process still uses them.
  */
 export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
   readonly name: string;
@@ -14,8 +14,11 @@ export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
   { name: "Audio", writer: "expo-audio's recordings on Android" },
   { name: "ExpoAudio", writer: "expo-audio's recordings on iOS" },
   { name: "AudioStream", writer: "expo-audio's streamed recordings" },
-  // Until the fork keeps images in memory: the Android OkHttp disk cache of inline images.
-  { name: "enrm_image_cache", writer: "react-native-enriched-markdown's image cache on Android" },
+  // Left by builds before the fork kept images in memory only (apps/mobile/deps/enriched-markdown).
+  {
+    name: "enrm_image_cache",
+    writer: "react-native-enriched-markdown's former image cache on Android",
+  },
 ];
 
 /** Deletes each listed folder under the cache directory; one that fails doesn't stop the rest. */

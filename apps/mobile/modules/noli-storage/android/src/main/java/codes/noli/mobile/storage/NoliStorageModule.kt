@@ -92,6 +92,10 @@ class NoliStorageModule : Module() {
             // iOS gives a moved file the folder's protection class here; Android has no such class.
             Function("protectPurgedFile") { _: String -> }
 
+            // iOS clears its shared URL cache here; Android's former image cache is a folder the
+            // launch purge deletes (libraryCaches.ts).
+            Function("clearSharedURLCache") { }
+
             // A PNG of an encoded image, scaled to fit maxPixelSize, made in memory.
             AsyncFunction("pngThumbnailAsync") { base64: String, maxPixelSize: Int ->
                 pngThumbnail(base64, maxPixelSize)
