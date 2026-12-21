@@ -9,13 +9,14 @@ import type {
   ThreadId,
 } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { dockerEnvironment } from "../../state/docker";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadDetails } from "../../state/threads";
 import {
+  dockerAccessReadsAgain,
   shownDockerLane,
   threadDockerResourcesQuery,
   threadDockerSignals,
@@ -74,9 +75,9 @@ function useThreadDockerResourcesQuery(input: ThreadDockerInput) {
 }
 
 /**
- * The resources of yours the thread has access to, read while it is watched. The lane carries a
- * digest of that access, which changes wherever it changed (here, another device, Full access):
- * a new digest reads the list again.
+ * The resources of yours the thread has access to, read while it is watched; the last list read
+ * stands in while it isn't, as the lane does. The lane carries a digest of that access, which
+ * changes wherever it changed (here, another device, Full access): a new digest reads it again.
  */
 export function useThreadDockerAccess(input: ThreadDockerInput): DockerAccessList | null {
   const query = useThreadDockerResourcesQuery(input);
@@ -89,21 +90,22 @@ export function useThreadDockerAccess(input: ThreadDockerInput): DockerAccessLis
           input: { threadId: input.threadId },
         }),
   );
+  const [kept, setKept] = useState(access.data);
+  if (access.data !== null && access.data !== kept) setKept(access.data);
   const digest = resources.data?.access ?? null;
   // The last digest seen, kept while not watched, so a change made meanwhile still reads again.
   const readAt = useRef(digest);
-  // The first digest is a change too when the list failed to load, as while Docker was down.
-  const readAgain = useEffectEvent((first: boolean) => {
-    if (!first || access.failure !== null) access.refresh();
+  const readAgain = useEffectEvent((previous: number | null, next: number) => {
+    if (dockerAccessReadsAgain(previous, next, access.failure !== null)) access.refresh();
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- the access list is a server query; a new digest from the lane reads it again
   useEffect(() => {
     if (digest === null) return;
     const previous = readAt.current;
     readAt.current = digest;
-    if (previous !== digest) readAgain(previous === null);
+    readAgain(previous, digest);
   }, [digest]);
-  return access.data;
+  return access.data ?? kept;
 }
 
 /** The thread's waiting Docker requests and latest refusals; read only for a ref. */

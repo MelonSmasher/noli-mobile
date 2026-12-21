@@ -15,8 +15,13 @@ import {
   shownDockerLane,
   threadDockerContainers,
   threadDockerLane,
+  dockerAccessReadsAgain,
   dockerRevokeInput,
+  type DockerRevokeFlow,
+  type DockerRevokeOutcome,
+  type DockerRevokeStops,
   sameDockerRevokeStops,
+  startDockerRevoke,
   threadDockerResourcesQuery,
   threadDockerSignals,
   threadHasDocker,
@@ -271,5 +276,153 @@ describe("Revoke", () => {
     expect(sameDockerRevokeStops([a], [a, b])).toBe(false);
     const renamed = { id: "c", name: "web" };
     expect(sameDockerRevokeStops([a], [renamed])).toBe(false);
+  });
+});
+
+describe("the access list read again", () => {
+  it("reads again on a changed digest, and on the first one only after a failed load", () => {
+    expect(dockerAccessReadsAgain(3, 4, false)).toBe(true);
+    expect(dockerAccessReadsAgain(4, 4, false)).toBe(false);
+    expect(dockerAccessReadsAgain(4, 4, true)).toBe(false);
+    expect(dockerAccessReadsAgain(null, 4, false)).toBe(false);
+    expect(dockerAccessReadsAgain(null, 4, true)).toBe(true);
+    expect(dockerAccessReadsAgain(4, null, true)).toBe(false);
+  });
+});
+
+describe("a Revoke", () => {
+  type Ask = Parameters<DockerRevokeFlow["ask"]>[0];
+  const web = { id: "web", name: "shop-web" };
+  const db = { id: "db", name: "shop-db" };
+  const ok = <A>(value: A): DockerRevokeOutcome<A> => ({ kind: "ok", value });
+
+  /** A flow whose previews answer in turn; `next()` resolves at its next dialog or settlement. */
+  function harness(
+    previews: ReadonlyArray<DockerRevokeOutcome<DockerRevokeStops>>,
+    revoked: DockerRevokeOutcome<unknown> = ok(null),
+  ) {
+    const asks: Array<Ask> = [];
+    const reports: Array<readonly [string, string | null]> = [];
+    const revokes: Array<unknown> = [];
+    let read = 0;
+    let wake: (() => void) | null = null;
+    const state = { visible: true, pending: false };
+    const event = () => {
+      const woken = wake;
+      wake = null;
+      woken?.();
+    };
+    const flow: DockerRevokeFlow = {
+      inFlight: { current: false },
+      preview: async () => previews[Math.min(read++, previews.length - 1)]!,
+      revoke: async (input) => {
+        revokes.push(input);
+        return revoked;
+      },
+      ask: (request) => {
+        asks.push(request);
+        event();
+      },
+      report: (kind, reason) => reports.push([kind, reason]),
+      visible: () => state.visible,
+      setPending: (pending) => {
+        state.pending = pending;
+        if (!pending) event();
+      },
+    };
+    const next = () => new Promise<void>((resolve) => (wake = resolve));
+    return { flow, asks, reports, revokes, state, next, reads: () => read };
+  }
+
+  it("revokes once confirmed, reading what it stops again first", async () => {
+    const h = harness([ok([web])]);
+    let shown = h.next();
+    expect(startDockerRevoke(h.flow, threadId, null)).toBe(true);
+    await shown;
+    expect(h.asks[0]).toMatchObject({ stops: [web], reason: null, changed: false });
+    shown = h.next();
+    h.asks[0]!.onConfirm();
+    await shown;
+    expect(h.reads()).toBe(2);
+    expect(h.revokes).toEqual([{ threadId }]);
+    expect(h.reports).toEqual([]);
+    expect(h.flow.inFlight.current).toBe(false);
+    expect(h.state.pending).toBe(false);
+  });
+
+  it("confirms again when what it would stop changed meanwhile", async () => {
+    const h = harness([ok([web]), ok([web, db]), ok([db, web])]);
+    let shown = h.next();
+    startDockerRevoke(h.flow, threadId, [{ kind: "volume", id: "v1" }]);
+    await shown;
+    shown = h.next();
+    h.asks[0]!.onConfirm();
+    await shown;
+    expect(h.revokes).toEqual([]);
+    expect(h.asks[1]).toMatchObject({ stops: [web, db], changed: true });
+    shown = h.next();
+    h.asks[1]!.onConfirm();
+    await shown;
+    expect(h.revokes).toEqual([{ threadId, resources: [{ kind: "volume", id: "v1" }] }]);
+  });
+
+  it("still revokes when what it stops could not be read, saying why", async () => {
+    const h = harness([{ kind: "failed", reason: "The Docker engine is not answering." }]);
+    let shown = h.next();
+    startDockerRevoke(h.flow, threadId, null);
+    await shown;
+    expect(h.asks[0]).toMatchObject({
+      stops: null,
+      reason: "The Docker engine is not answering.",
+    });
+    shown = h.next();
+    h.asks[0]!.onConfirm();
+    await shown;
+    // Nothing to compare: it is not read again.
+    expect(h.reads()).toBe(1);
+    expect(h.revokes).toHaveLength(1);
+  });
+
+  it("never stays silent about a revoke that failed or may not have taken effect", async () => {
+    for (const [revoked, report] of [
+      [{ kind: "failed", reason: "Refused." }, ["failed", "Refused."]],
+      [{ kind: "unknown" }, ["unknown", null]],
+    ] as const) {
+      const h = harness([ok([])], revoked);
+      let shown = h.next();
+      startDockerRevoke(h.flow, threadId, null);
+      await shown;
+      shown = h.next();
+      h.asks[0]!.onConfirm();
+      await shown;
+      expect(h.reports).toEqual([report]);
+      expect(h.flow.inFlight.current).toBe(false);
+    }
+  });
+
+  it("runs one at a time: a second press starts nothing until the first is answered", async () => {
+    const h = harness([ok([])]);
+    const shown = h.next();
+    expect(startDockerRevoke(h.flow, threadId, null)).toBe(true);
+    expect(startDockerRevoke(h.flow, threadId, [{ kind: "container", id: "c" }])).toBe(false);
+    await shown;
+    expect(h.asks).toHaveLength(1);
+    expect(h.reads()).toBe(1);
+    // Cancelled (or dismissed): free again.
+    h.asks[0]!.onCancel();
+    expect(h.flow.inFlight.current).toBe(false);
+    expect(h.state.pending).toBe(false);
+    expect(startDockerRevoke(h.flow, threadId, null)).toBe(true);
+  });
+
+  it("opens no dialog once the sheet closed, and frees the next press", async () => {
+    const h = harness([ok([web])]);
+    h.state.visible = false;
+    const settled = h.next();
+    startDockerRevoke(h.flow, threadId, null);
+    await settled;
+    expect(h.asks).toEqual([]);
+    expect(h.revokes).toEqual([]);
+    expect(h.flow.inFlight.current).toBe(false);
   });
 });

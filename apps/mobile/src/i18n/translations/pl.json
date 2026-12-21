@@ -12366,6 +12366,8 @@
   "1ababb69bc5f1a83": ["Odebrać dostęp wątkowi ", ["thread"], "?"],
   "a281b8f71c2a7be2": "To, co zatrzyma odebranie, zmieniło się. Sprawdź to ponownie.",
   "28d76a4a84d1f3be": "Odebranie nie powiodło się.",
+  "2b49b887921debe4": "Odebranie mogło nie zadziałać",
+  "6b0d852acb407f5e": "Maszyna nie odpowiedziała. Otwórz ponownie pracę w tle wątku, aby zobaczyć, czego nadal może używać.",
   "42936f4f20eeba61": "działa",
   "58196a38a2aa6223": "wstrzymany",
   "edb6cbfa9818abed": "utworzony",

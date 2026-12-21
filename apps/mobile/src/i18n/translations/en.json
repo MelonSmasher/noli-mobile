@@ -11151,6 +11151,8 @@
   "1ababb69bc5f1a83": ["Revoke ", ["thread"], "’s access?"],
   "a281b8f71c2a7be2": "What Revoke would stop changed. Check it again.",
   "28d76a4a84d1f3be": "Revoke failed.",
+  "2b49b887921debe4": "Revoke may not have taken effect",
+  "6b0d852acb407f5e": "The machine didn't answer. Open the thread's Background work again to see what it can still use.",
   "42936f4f20eeba61": "running",
   "58196a38a2aa6223": "paused",
   "edb6cbfa9818abed": "created",

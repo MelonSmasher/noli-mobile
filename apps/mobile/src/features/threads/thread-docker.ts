@@ -209,3 +209,97 @@ export function sameDockerRevokeStops(
       .join(" ");
   return ids(a) === ids(b);
 }
+
+/**
+ * Whether a lane's access digest reads the access list again: a digest that changed, or the first
+ * one seen when the list failed to load (as while Docker was down).
+ */
+export function dockerAccessReadsAgain(
+  previous: number | null,
+  digest: number | null,
+  failed: boolean,
+): boolean {
+  if (digest === null || previous === digest) return false;
+  return previous !== null || failed;
+}
+
+export type DockerRevokeStops = ReadonlyArray<{ readonly id: string; readonly name: string }>;
+
+/** A command's outcome, as Revoke reads it. */
+export type DockerRevokeOutcome<A> =
+  | { readonly kind: "ok"; readonly value: A }
+  | { readonly kind: "failed"; readonly reason: string | null }
+  /** Interrupted, or sent with no answer: it may or may not have taken effect. */
+  | { readonly kind: "unknown" };
+
+export interface DockerRevokeFlow {
+  /** Set while a Revoke runs, from its press until its dialog is answered or dismissed. */
+  readonly inFlight: { current: boolean };
+  readonly preview: (
+    input: DockerRevokeAccessInput,
+  ) => Promise<DockerRevokeOutcome<DockerRevokeStops>>;
+  readonly revoke: (input: DockerRevokeAccessInput) => Promise<DockerRevokeOutcome<unknown>>;
+  /** Asks to confirm, answering through `onConfirm` or `onCancel` (a dismissal included). */
+  readonly ask: (request: {
+    /** Null: the preview could not be read; `reason` says why when known. */
+    readonly stops: DockerRevokeStops | null;
+    readonly reason: string | null;
+    /** What Revoke would stop changed since the dialog showed it. */
+    readonly changed: boolean;
+    readonly onConfirm: () => void;
+    readonly onCancel: () => void;
+  }) => void;
+  /** A revoke that failed, or whose outcome is unknown: never silent, it is a security action. */
+  readonly report: (outcome: "failed" | "unknown", reason: string | null) => void;
+  /** False once the sheet closed: a late preview opens no dialog over another screen. */
+  readonly visible: () => boolean;
+  readonly setPending: (pending: boolean) => void;
+}
+
+/**
+ * Revoke, as the desktop's: it confirms which of the thread's own containers stop with it, reads
+ * that again before revoking, and confirms a changed list again. A list that could not be read
+ * still revokes; the thread is told what it couldn't stop. One at a time: a second press while
+ * one runs starts nothing.
+ */
+export function startDockerRevoke(
+  flow: DockerRevokeFlow,
+  threadId: ThreadId,
+  resources: ReadonlyArray<DockerResourceKey> | null,
+): boolean {
+  if (flow.inFlight.current) return false;
+  flow.inFlight.current = true;
+  flow.setPending(true);
+  const input = dockerRevokeInput(threadId, resources);
+  const settle = () => {
+    flow.inFlight.current = false;
+    flow.setPending(false);
+  };
+  const ask = (stops: DockerRevokeStops | null, reason: string | null, changed: boolean) => {
+    if (!flow.visible()) return settle();
+    flow.ask({ stops, reason, changed, onConfirm: () => void confirm(stops), onCancel: settle });
+  };
+  const confirm = async (stops: DockerRevokeStops | null) => {
+    if (stops !== null) {
+      const check = await flow.preview(input);
+      if (check.kind === "ok" && !sameDockerRevokeStops(check.value, stops)) {
+        return ask(check.value, null, true);
+      }
+    }
+    const result = await flow.revoke(input);
+    settle();
+    if (result.kind !== "ok") {
+      flow.report(result.kind, result.kind === "failed" ? result.reason : null);
+    }
+  };
+  void flow
+    .preview(input)
+    .then((first) =>
+      ask(
+        first.kind === "ok" ? first.value : null,
+        first.kind === "failed" ? first.reason : null,
+        false,
+      ),
+    );
+  return true;
+}

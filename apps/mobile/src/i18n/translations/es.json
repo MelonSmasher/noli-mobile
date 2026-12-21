@@ -11308,6 +11308,8 @@
   "1ababb69bc5f1a83": ["¿Revocar el acceso de ", ["thread"], "?"],
   "a281b8f71c2a7be2": "Lo que detendría Revocar ha cambiado. Revísalo de nuevo.",
   "28d76a4a84d1f3be": "No se pudo revocar.",
+  "2b49b887921debe4": "Puede que no se haya revocado",
+  "6b0d852acb407f5e": "La máquina no respondió. Vuelve a abrir el trabajo en segundo plano del hilo para ver qué puede seguir usando.",
   "42936f4f20eeba61": "en ejecución",
   "58196a38a2aa6223": "en pausa",
   "edb6cbfa9818abed": "creado",

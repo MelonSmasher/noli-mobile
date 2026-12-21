@@ -3,7 +3,9 @@ import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { dockerResourceName } from "@noli/client-runtime/docker/stack-map";
 import { dockerContainerStats } from "@noli/client-runtime/docker/stats";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
 import type {
@@ -17,7 +19,7 @@ import type {
 import { formatBytes } from "@noli/shared/formatBytes";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -30,8 +32,9 @@ import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
-  dockerRevokeInput,
-  sameDockerRevokeStops,
+  type DockerRevokeOutcome,
+  type DockerRevokeStops,
+  startDockerRevoke,
   threadDockerContainers,
   type ThreadDockerSignals,
 } from "./thread-docker";
@@ -217,7 +220,7 @@ export function ThreadDockerSection(props: {
       {shared.length > 0 ? (
         <View className="gap-1 pt-2">
           <View className="flex-row items-center justify-between gap-3">
-            <Text className="font-chrome text-xs text-foreground-muted">
+            <Text className="min-w-0 flex-1 font-chrome text-xs text-foreground-muted">
               {gt`Shared with thread`}
             </Text>
             {revoke.permitted && shared.length > 1 ? (
@@ -225,7 +228,7 @@ export function ThreadDockerSection(props: {
                 variant="pill"
                 label={gt`Revoke all`}
                 disabled={revoke.pending}
-                onPress={() => revoke.start(null)}
+                onPress={() => void revoke.start(null)}
               />
             ) : null}
           </View>
@@ -236,7 +239,7 @@ export function ThreadDockerSection(props: {
             >
               <SymbolView
                 name={{ ios: "lock", android: "lock" }}
-                size={13}
+                size={14}
                 tintColorClassName="accent-foreground-muted"
               />
               <Text
@@ -254,7 +257,7 @@ export function ThreadDockerSection(props: {
                   label={gt`Revoke`}
                   accessibilityLabel={gt`Revoke access to ${{ name: entry.name }}`}
                   disabled={revoke.pending}
-                  onPress={() => revoke.start([{ kind: entry.kind, id: entry.id }])}
+                  onPress={() => void revoke.start([{ kind: entry.kind, id: entry.id }])}
                 />
               ) : null}
             </View>
@@ -296,13 +299,9 @@ export function ThreadDockerSection(props: {
   );
 }
 
-type RevokeStops = ReadonlyArray<{ readonly id: string; readonly name: string }>;
-
 /**
- * Revoke, as the desktop's: it confirms which of the thread's own containers stop with it. The
- * list is read again before revoking, and a changed one is confirmed again. A revoke always takes
- * effect: with a list that could not be read it goes on, and the thread is told what it couldn't
- * stop. Only a session that may operate the machine's terminal revokes.
+ * Revoke's dialogs and commands for `startDockerRevoke`. Only a session that may operate the
+ * machine's terminal revokes.
  */
 function useDockerRevoke(environmentId: EnvironmentId, threadId: ThreadId, title: string) {
   const gt = useGT();
@@ -313,65 +312,72 @@ function useDockerRevoke(environmentId: EnvironmentId, threadId: ThreadId, title
     dockerEnvironment.revokeAccess.permissionAtom(environmentId, { threadId }),
   );
   const [pending, setPending] = useState(false);
-  const thread = title;
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tracks unmount so a late preview opens no dialog over another screen
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-  const message = (stops: RevokeStops | null) =>
+  const outcome = <A,>(result: AtomCommandResult<A, unknown>): DockerRevokeOutcome<A> =>
+    result._tag === "Success"
+      ? { kind: "ok", value: result.value }
+      : isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)
+        ? { kind: "unknown" }
+        : {
+            kind: "failed",
+            reason: errorDisplayMessage(squashAtomCommandFailure(result), resolve) ?? null,
+          };
+
+  const message = (stops: DockerRevokeStops | null, reason: string | null) =>
     stops === null
-      ? gt`The thread loses access at once and its open logs and shells on them close. Noli couldn't read which of its own containers use them; any it can't stop, the thread is told about.`
+      ? [
+          gt`The thread loses access at once and its open logs and shells on them close. Noli couldn't read which of its own containers use them; any it can't stop, the thread is told about.`,
+          ...(reason === null ? [] : [reason]),
+        ].join("\n\n")
       : stops.length === 0
         ? gt`The thread loses access at once and its open logs and shells on them close. Noli found none of its own containers using them; any it couldn't check, the thread is told about.`
         : gt`The thread loses access at once and its open logs and shells on them close. These containers of its own use them and are stopped: ${{ containers: stops.map((stop) => stop.name).join(", ") }}.`;
 
-  const ask = (
-    resources: ReadonlyArray<DockerResourceKey> | null,
-    stops: RevokeStops | null,
-    changed: boolean,
-  ) =>
-    Dialog.confirm({
-      title: gt`Revoke ${{ thread }}’s access?`,
-      message: changed
-        ? `${gt`What Revoke would stop changed. Check it again.`}\n\n${message(stops)}`
-        : message(stops),
-      confirmText: gt`Revoke`,
-      destructive: true,
-      onConfirm: () => void confirm(resources, stops),
-    });
-
-  const start = (resources: ReadonlyArray<DockerResourceKey> | null) => {
-    if (pending) return;
-    setPending(true);
-    void preview({ environmentId, input: dockerRevokeInput(threadId, resources) }).then(
-      (result) => {
-        setPending(false);
-        if (AsyncResult.isFailure(result) && isAtomCommandInterrupted(result)) return;
-        ask(resources, AsyncResult.isSuccess(result) ? result.value.stops : null, false);
+  const start = (resources: ReadonlyArray<DockerResourceKey> | null) =>
+    startDockerRevoke(
+      {
+        inFlight,
+        preview: async (input) => {
+          const read = outcome(await preview({ environmentId, input }));
+          return read.kind === "ok" ? { kind: "ok", value: read.value.stops } : read;
+        },
+        revoke: async (input) => outcome(await revokeAccess({ environmentId, input })),
+        ask: ({ stops, reason, changed, onConfirm, onCancel }) =>
+          Dialog.confirm({
+            title: gt`Revoke ${{ thread: title }}’s access?`,
+            message: changed
+              ? `${gt`What Revoke would stop changed. Check it again.`}\n\n${message(stops, reason)}`
+              : message(stops, reason),
+            confirmText: gt`Revoke`,
+            destructive: true,
+            onConfirm,
+            onCancel,
+          }),
+        // Global dialogs, shown even once the sheet closed: a security action is never silent.
+        report: (kind, reason) =>
+          kind === "failed"
+            ? Dialog.alert(gt`Revoke failed.`, reason ?? undefined)
+            : Dialog.alert(
+                gt`Revoke may not have taken effect`,
+                gt`The machine didn't answer. Open the thread's Background work again to see what it can still use.`,
+              ),
+        visible: () => mounted.current,
+        setPending: (next) => {
+          if (mounted.current) setPending(next);
+        },
       },
+      threadId,
+      resources,
     );
-  };
-
-  const confirm = async (
-    resources: ReadonlyArray<DockerResourceKey> | null,
-    stops: RevokeStops | null,
-  ) => {
-    setPending(true);
-    const input = dockerRevokeInput(threadId, resources);
-    if (stops !== null) {
-      const check = await preview({ environmentId, input });
-      if (AsyncResult.isSuccess(check) && !sameDockerRevokeStops(check.value.stops, stops)) {
-        setPending(false);
-        ask(resources, check.value.stops, true);
-        return;
-      }
-    }
-    const result = await revokeAccess({ environmentId, input });
-    setPending(false);
-    if (AsyncResult.isFailure(result) && !isAtomCommandInterrupted(result)) {
-      Dialog.alert(
-        gt`Revoke failed.`,
-        errorDisplayMessage(squashAtomCommandFailure(result), resolve) ?? undefined,
-      );
-    }
-  };
 
   return { permitted, pending, start };
 }

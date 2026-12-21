@@ -6,11 +6,15 @@ import { Keyboard } from "react-native";
 import { useAppForeground } from "../../lib/appState";
 import { ThreadStatusLine } from "./thread-context-divider";
 import { backgroundWorkSheetCovers, threadHasDocker, watchesThreadDocker } from "./thread-docker";
-import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
+import {
+  useThreadDockerAccess,
+  useThreadDockerLane,
+  useThreadDockerSignals,
+} from "./useThreadDocker";
 
 /**
- * The thread's Docker line, for a thread whose only background things are its containers: it
- * opens the Background work sheet. Its own component, so focus, app state and Docker updates
+ * The thread's Docker line, for a thread whose only background things are its containers or its
+ * access to resources of yours: it opens the Background work sheet, where each has its Revoke. Its own component, so focus, app state and Docker updates
  * re-render this line and not the thread. Mounted only for a machine that serves Docker.
  */
 export function ThreadDockerStatusLine(props: {
@@ -27,7 +31,7 @@ export function ThreadDockerStatusLine(props: {
     backgroundWorkSheetCovers(state, props.environmentId, props.threadId),
   );
   const active = useAppForeground();
-  const lane = useThreadDockerLane({
+  const docker = {
     environmentId: props.environmentId,
     threadId: props.threadId,
     projectId: props.projectId,
@@ -36,10 +40,15 @@ export function ThreadDockerStatusLine(props: {
       focused: focused || coveredBySheet,
       active,
     }),
-  });
+  };
+  const lane = useThreadDockerLane(docker);
+  // Without this line a thread that holds access but has no containers would have no way to Revoke.
+  const shared = useThreadDockerAccess(docker)?.entries.length ?? 0;
   const signals = useThreadDockerSignals(props.detailRef);
   const containers = lane?.counts.containers ?? 0;
-  if (!threadHasDocker({ containers, signals, latestRunId: props.latestRunId })) return null;
+  if (!threadHasDocker({ containers, shared, signals, latestRunId: props.latestRunId })) {
+    return null;
+  }
   const running = lane?.counts.running ?? 0;
   const label = [
     gt({ context: "thread details section" })`Docker`,
