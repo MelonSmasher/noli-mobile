@@ -14,7 +14,7 @@ Noli Mobile
 Follow and steer the coding agents on your own Noli machines, over Tailscale.
 ```
 
-## Full description (4,000 characters, 1809)
+## Full description (4,000 characters, 1922)
 
 ```text
 Noli Mobile is the phone app for Noli. Follow and steer the coding agents on your own Noli machines from your Android phone: read a thread as it runs, answer an approval, start new work and review what changed.
@@ -25,8 +25,9 @@ YOUR MACHINES, YOUR NETWORK
 • Nothing passes through a server run by the developer. There are no accounts with the developer, and no analytics, crash reporting, advertising or tracking.
 
 IN THE APP
-• Threads: follow a run live, send a follow-up, attach images and files, and switch models, including Auto and Plan first.
-• Approvals: answer an agent's tool and Docker requests from the thread.
+• Threads: follow a run live, send a follow-up, attach images and files, and pick a model, with Auto for a new thread and Plan first.
+• Approvals: answer an agent's tool and Docker requests from the thread, and take back a thread's Docker access.
+• Share links and text from other apps to start a new thread.
 • Changes: review diffs, commit, push and open pull requests.
 • Pull requests, issues, scheduled tasks, usage and a terminal for each machine.
 • Dictation on a paired machine you choose. Read aloud too.

@@ -15,7 +15,7 @@ This folder sits outside `docs/` on purpose: `docs/` is the published GitHub Pag
 | `ios-6.9/`       | iPhone 17 Pro Max simulator     | 1320 × 2868 | App Store, 6.9" iPhone                                 |
 | `ios-6.5/`       | iPhone 11 Pro Max simulator     | 1242 × 2688 | App Store, 6.5" iPhone                                 |
 | `ipad-13/`       | iPad Pro 13-inch (M5) simulator | 2064 × 2752 | App Store, 13" iPad (required: 0.2 keeps iPad support) |
-| `android-phone/` | Pixel emulator, Android 16      | 1080 × 2160 | Google Play, phone (pairing is 1080 × 2140)            |
+| `android-phone/` | Pixel emulator, Android 16      | 1080 × 2160 | Google Play, phone                                     |
 
 Each folder has the same six screens, numbered in the order to upload them:
 
@@ -32,7 +32,7 @@ All of them use the dark appearance and the default Evergruv theme.
 
 ## How they were made
 
-- **Builds.** Release builds of staging at 7c85cfa, the app as it stands for 0.2.0, not debug builds:
+- **Builds.** Release builds of staging at 2ef4ff4, the app as it stands for 0.2.0, not debug builds:
   - iOS: Release simulator builds, ad-hoc signed;
   - Android: the production variant's release APK, signed with a throwaway key.
 - **Demo data.** The machine, its projects and threads are neutral demo data, served by a local patch that was never committed:
@@ -47,7 +47,7 @@ All of them use the dark appearance and the default Evergruv theme.
 - **Status bars.** Full Wi-Fi, full battery and the time of capture: `simctl status_bar` on iOS, SystemUI demo mode on Android.
 - **Radio.** The player is shown stopped. While a station plays, it names the artist of the track playing, a real person.
 - **Image files.** 24-bit PNGs, with no alpha channel and no text or EXIF metadata. Both stores refuse alpha.
-- **Android's 2 : 1.** Google Play allows a long side of at most twice the short side, and the emulator's 1080 × 2400 is 2.2 : 1. So the screens were taken with the display set to 1080 × 2160 (`wm size`), uncropped. Pairing is the exception: at 2 : 1 the floating "New thread" button covers its Cancel pairing button (an app bug, #166). So pairing was taken at full height and cropped just above the tab bar, at 1080 × 2140.
+- **Android's 2 : 1.** Google Play allows a long side of at most twice the short side, and the emulator's 1080 × 2400 is 2.2 : 1. So the screens were taken with the display set to 1080 × 2160 (`wm size`), uncropped, pairing included.
 
 ## Before uploading
 
