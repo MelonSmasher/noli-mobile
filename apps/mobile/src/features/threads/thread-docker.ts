@@ -173,7 +173,7 @@ export function backgroundWorkSheetCovers(
  */
 export function threadHasDocker(input: {
   readonly containers: number;
-  /** Resources of yours the thread has access to; the status line, which shows none, leaves it out. */
+  /** Resources of yours the thread has access to, each with its Revoke in the sheet. */
   readonly shared?: number;
   readonly signals: ThreadDockerSignals;
   readonly latestRunId: string | null;
@@ -276,30 +276,53 @@ export function startDockerRevoke(
     flow.setPending(false);
   };
   const ask = (stops: DockerRevokeStops | null, reason: string | null, changed: boolean) => {
-    if (!flow.visible()) return settle();
-    flow.ask({ stops, reason, changed, onConfirm: () => void confirm(stops), onCancel: settle });
+    // Only the first question waits on the sheet: a changed list after a confirm is asked again
+    // wherever the person is, so a confirmed Revoke is never dropped unsaid.
+    if (!changed && !flow.visible()) return settle();
+    // Each dialog is answered once, however its host reports it.
+    let answered = false;
+    const once = (answer: () => void) => () => {
+      if (answered) return;
+      answered = true;
+      answer();
+    };
+    flow.ask({
+      stops,
+      reason,
+      changed,
+      onConfirm: once(() => void confirm(stops)),
+      onCancel: once(settle),
+    });
   };
   const confirm = async (stops: DockerRevokeStops | null) => {
-    if (stops !== null) {
-      const check = await flow.preview(input);
-      if (check.kind === "ok" && !sameDockerRevokeStops(check.value, stops)) {
-        return ask(check.value, null, true);
+    try {
+      if (stops !== null) {
+        const check = await flow.preview(input);
+        if (check.kind === "ok" && !sameDockerRevokeStops(check.value, stops)) {
+          return ask(check.value, null, true);
+        }
       }
-    }
-    const result = await flow.revoke(input);
-    settle();
-    if (result.kind !== "ok") {
-      flow.report(result.kind, result.kind === "failed" ? result.reason : null);
+      const result = await flow.revoke(input);
+      settle();
+      if (result.kind !== "ok") {
+        flow.report(result.kind, result.kind === "failed" ? result.reason : null);
+      }
+    } catch {
+      // A command that threw: whether it took effect is unknown, and said so.
+      settle();
+      flow.report("unknown", null);
     }
   };
   void flow
     .preview(input)
-    .then((first) =>
-      ask(
-        first.kind === "ok" ? first.value : null,
-        first.kind === "failed" ? first.reason : null,
-        false,
-      ),
+    .then(
+      (first) =>
+        ask(
+          first.kind === "ok" ? first.value : null,
+          first.kind === "failed" ? first.reason : null,
+          false,
+        ),
+      settle,
     );
   return true;
 }

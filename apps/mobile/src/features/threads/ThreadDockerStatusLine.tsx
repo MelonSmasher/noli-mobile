@@ -14,8 +14,9 @@ import {
 
 /**
  * The thread's Docker line, for a thread whose only background things are its containers or its
- * access to resources of yours: it opens the Background work sheet, where each has its Revoke. Its own component, so focus, app state and Docker updates
- * re-render this line and not the thread. Mounted only for a machine that serves Docker.
+ * access to resources of yours: it opens the Background work sheet, where each has its Revoke. Its
+ * own component, so focus, app state and Docker updates re-render this line and not the thread.
+ * Mounted only for a machine that serves Docker.
  */
 export function ThreadDockerStatusLine(props: {
   readonly environmentId: EnvironmentId;

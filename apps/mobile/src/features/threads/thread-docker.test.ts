@@ -415,6 +415,75 @@ describe("a Revoke", () => {
     expect(startDockerRevoke(h.flow, threadId, null)).toBe(true);
   });
 
+  it("revokes when the second read fails or goes unanswered, as the desktop does", async () => {
+    for (const second of [{ kind: "failed", reason: "Down." }, { kind: "unknown" }] as const) {
+      const h = harness([ok([web]), second]);
+      let shown = h.next();
+      startDockerRevoke(h.flow, threadId, null);
+      await shown;
+      shown = h.next();
+      h.asks[0]!.onConfirm();
+      await shown;
+      expect(h.reads()).toBe(2);
+      expect(h.revokes).toHaveLength(1);
+    }
+  });
+
+  it("asks with nothing to say when the first read went unanswered", async () => {
+    const h = harness([{ kind: "unknown" }]);
+    const shown = h.next();
+    startDockerRevoke(h.flow, threadId, null);
+    await shown;
+    expect(h.asks[0]).toMatchObject({ stops: null, reason: null, changed: false });
+  });
+
+  it("asks again about a changed list even once the sheet closed: a confirm is never dropped", async () => {
+    const h = harness([ok([web]), ok([db]), ok([db])]);
+    let shown = h.next();
+    startDockerRevoke(h.flow, threadId, null);
+    await shown;
+    h.state.visible = false;
+    shown = h.next();
+    h.asks[0]!.onConfirm();
+    await shown;
+    expect(h.asks[1]).toMatchObject({ stops: [db], changed: true });
+    expect(h.flow.inFlight.current).toBe(true);
+  });
+
+  it("revokes once however often its dialog reports the answer", async () => {
+    const h = harness([ok([])]);
+    let shown = h.next();
+    startDockerRevoke(h.flow, threadId, null);
+    await shown;
+    shown = h.next();
+    h.asks[0]!.onConfirm();
+    h.asks[0]!.onConfirm();
+    h.asks[0]!.onCancel();
+    await shown;
+    // Let a second, wrongly started revoke run if there were one.
+    await Promise.resolve();
+    expect(h.revokes).toHaveLength(1);
+  });
+
+  it("frees the next press when a read throws, and says a throwing revoke may not have worked", async () => {
+    const h = harness([ok([])]);
+    const thrown = { ...h.flow, preview: () => Promise.reject(new Error("gone")) };
+    const settled = h.next();
+    startDockerRevoke(thrown, threadId, null);
+    await settled;
+    expect(h.flow.inFlight.current).toBe(false);
+    const g = harness([{ kind: "failed", reason: null }]);
+    const failing = { ...g.flow, revoke: () => Promise.reject(new Error("gone")) };
+    let shown = g.next();
+    startDockerRevoke(failing, threadId, null);
+    await shown;
+    shown = g.next();
+    g.asks[0]!.onConfirm();
+    await shown;
+    expect(g.reports).toEqual([["unknown", null]]);
+    expect(g.flow.inFlight.current).toBe(false);
+  });
+
   it("opens no dialog once the sheet closed, and frees the next press", async () => {
     const h = harness([ok([web])]);
     h.state.visible = false;

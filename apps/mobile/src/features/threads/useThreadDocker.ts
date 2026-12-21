@@ -90,22 +90,28 @@ export function useThreadDockerAccess(input: ThreadDockerInput): DockerAccessLis
           input: { threadId: input.threadId },
         }),
   );
-  const [kept, setKept] = useState(access.data);
-  if (access.data !== null && access.data !== kept) setKept(access.data);
+  // Kept for this thread only: a hook that moved to another thread starts over.
+  const target = `${input.environmentId}:${input.threadId}`;
+  const [kept, setKept] = useState({ target, list: access.data });
+  if (kept.target !== target) setKept({ target, list: access.data });
+  else if (access.data !== null && access.data !== kept.list)
+    setKept({ target, list: access.data });
   const digest = resources.data?.access ?? null;
   // The last digest seen, kept while not watched, so a change made meanwhile still reads again.
-  const readAt = useRef(digest);
+  const readAt = useRef({ target, digest });
   const readAgain = useEffectEvent((previous: number | null, next: number) => {
     if (dockerAccessReadsAgain(previous, next, access.failure !== null)) access.refresh();
   });
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- the access list is a server query; a new digest from the lane reads it again
   useEffect(() => {
     if (digest === null) return;
-    const previous = readAt.current;
-    readAt.current = digest;
+    const previous = readAt.current.target === target ? readAt.current.digest : null;
+    readAt.current = { target, digest };
     readAgain(previous, digest);
-  }, [digest]);
-  return access.data ?? kept;
+  }, [target, digest]);
+  // A list that fails to load shows nothing to revoke, as the lane drops its kept copy on failure.
+  if (access.failure !== null) return null;
+  return access.data ?? (kept.target === target ? kept.list : null);
 }
 
 /** The thread's waiting Docker requests and latest refusals; read only for a ref. */
