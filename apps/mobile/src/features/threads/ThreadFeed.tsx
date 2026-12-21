@@ -1162,20 +1162,36 @@ function UserMessageMedia(props: {
 function PendingAttachmentThumbnail(props: {
   readonly attachment: QueuedThreadMessage["attachments"][number];
 }) {
+  const gt = useGT();
+  const iconSubtleColor = useUniwindTheme()["--color-icon-subtle"];
   const { attachment } = props;
   const fileBacked = isFileBackedComposerAttachment(attachment);
   const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
+  const style = { width: 180, height: 140, borderRadius: NOLI_RADIUS.card };
+  // A preview that failed is marked as such, not left an empty tile.
+  if (fileBacked && preview.error !== null) {
+    return (
+      <View
+        accessible
+        accessibilityLabel={gt`Preview unavailable`}
+        className="items-center justify-center bg-subtle"
+        style={style}
+      >
+        <SymbolView
+          name="exclamationmark.triangle"
+          size={22}
+          tintColor={iconSubtleColor}
+          type="monochrome"
+        />
+      </View>
+    );
+  }
   const uri = fileBacked
     ? preview.uri
     : attachment.type === "image"
       ? (attachment.dataUrl ?? attachment.previewUri)
       : null;
-  return (
-    <Image
-      source={uri == null ? undefined : { uri }}
-      style={{ width: 180, height: 140, borderRadius: NOLI_RADIUS.card }}
-    />
-  );
+  return <Image source={uri == null ? undefined : { uri }} style={style} />;
 }
 
 function PendingMessageImage(props: {
