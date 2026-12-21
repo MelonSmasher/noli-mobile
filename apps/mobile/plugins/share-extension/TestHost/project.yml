@@ -1,0 +1,63 @@
+# Hosted unit tests for the share extension's item handling, on an iOS simulator, without Expo or
+# the app:
+#
+#   apps/mobile/plugins/share-extension/ios-tests.sh <simulator udid>
+#
+# The script generates this project with XcodeGen and runs `xcodebuild test`. The extension's
+# controller compiles into a framework (NoliShareExtension) the tests import.
+name: NoliShareExtensionTests
+options:
+  bundleIdPrefix: codes.noli.mobile
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGNING_REQUIRED: "NO"
+    DEVELOPMENT_TEAM: ""
+targets:
+  NoliShareExtension:
+    type: framework.static
+    platform: iOS
+    sources:
+      - path: ../ShareIntoViewController.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.share-extension
+        GENERATE_INFOPLIST_FILE: YES
+  NoliShareExtensionTestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: TestHostApp.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.share-extension-tests
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  NoliShareExtensionUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Tests
+    dependencies:
+      - target: NoliShareExtensionTestHost
+      - target: NoliShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.share-extension-tests.xctest
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NoliShareExtensionTestHost.app/NoliShareExtensionTestHost"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  NoliShareExtensionUnitTests:
+    build:
+      targets:
+        NoliShareExtensionTestHost: all
+        NoliShareExtensionUnitTests: [test]
+    test:
+      targets:
+        - NoliShareExtensionUnitTests
+      gatherCoverageData: false
