@@ -241,8 +241,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/modules/noli-storage/ios/LegacyWipe.swift`,
     "iOS app directory",
-    4,
-    "the 0.1.x wipe deletes these",
+    5,
+    "the 0.1.x wipe deletes these, and empties Library's HTTPStorages and Cookies",
   ],
   [
     `${APP}/modules/noli-storage/ios/LegacyWipe.swift`,

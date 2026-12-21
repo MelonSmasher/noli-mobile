@@ -2,8 +2,8 @@ import Foundation
 import Security
 
 /// The one-time wipe of what Noli Mobile 0.1.x left (section 6.1 of .noli-port/PORT-PLAN.md):
-/// 0.2.0 migrates nothing. It deletes the contents of the app's directories, its preferences and
-/// its App Group container, then every Keychain item the app owns, then writes a marker so it
+/// 0.2.0 migrates nothing. It deletes the contents of the app's directories, its preferences, its
+/// URL loading stores and its App Group container, then every Keychain item the app owns, then writes a marker so it
 /// never runs again.
 ///
 /// - It runs inside the storage gate, before anything of 0.2 has written and before the first
@@ -38,6 +38,9 @@ final class LegacyWipe {
         /// The app's own preferences domain (`Library/Preferences/<bundle id>.plist`); nil leaves
         /// preferences alone.
         var preferencesDomain: String? = nil
+        /// `Library/`, whose URL loading stores (`HTTPStorages`, `Cookies`) the wipe empties; nil
+        /// leaves them alone.
+        var library: URL? = nil
 
         /// The backup-excluded directory the marker lives in (and, from M1b, the database).
         var storageDirectory: URL {
@@ -84,7 +87,8 @@ final class LegacyWipe {
                 caches: try directory(.cachesDirectory),
                 temporary: fileManager.temporaryDirectory,
                 appGroup: group,
-                preferencesDomain: Bundle.main.bundleIdentifier
+                preferencesDomain: Bundle.main.bundleIdentifier,
+                library: try directory(.libraryDirectory)
             )
         }
     }
@@ -92,8 +96,9 @@ final class LegacyWipe {
     let layout: Layout
     let keychain: KeychainWiping
     let fileManager: FileManager
-    /// Called before each deletion (a file or a Keychain class). Tests, and debug builds'
-    /// interruption hook, throw or exit there to stop the wipe partway.
+    /// Called before each deletion (a file or a Keychain class; not the shared cookie store's
+    /// in-memory clear). Tests, and debug builds' interruption hook, throw or exit there to stop
+    /// the wipe partway.
     var beforeDelete: (String) throws -> Void = { _ in }
 
     init(layout: Layout, keychain: KeychainWiping = Keychain(), fileManager: FileManager = .default) {
@@ -146,6 +151,13 @@ final class LegacyWipe {
             // build writes nothing here before the wipe; a dev-client build's first launch loses
             // its launcher's saved state once.
             UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
+        if let library = layout.library {
+            // 0.1.x's fetch left alt-svc, HSTS and cookie records here, naming the hosts it reached.
+            // The shared cookie store forgets first, so it writes none of them back.
+            HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+            try clear(library.appendingPathComponent("HTTPStorages", isDirectory: true))
+            try clear(library.appendingPathComponent("Cookies", isDirectory: true))
         }
         if let group = layout.appGroup {
             // The group's defaults go through cfprefsd first, so its cache forgets them too.
