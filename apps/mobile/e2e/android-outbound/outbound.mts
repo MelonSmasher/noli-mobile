@@ -233,15 +233,19 @@ function questionNames(
   columns: ReadonlyArray<string>,
   values: (name: Field) => ReadonlyArray<string>,
 ): ReadonlyArray<string> | "unreadable" {
-  const joined = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!;
+  // tshark's lengths count UTF-8 bytes (a Mac's Bonjour name has a curly apostrophe), so cut bytes.
+  const joined = new TextEncoder().encode(columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!);
+  const text = new TextDecoder();
+  const PIPE = 0x7c;
   const lengths = numbers(values("dns.qry.name.len"));
   const asked = numbers(values("dns.count.queries")).reduce((sum, count) => sum + count, 0);
   if (lengths.length !== asked) return "unreadable";
   const names: string[] = [];
   let at = 0;
   for (const length of lengths) {
-    if (names.length > 0 && joined[at++] !== "|") return "unreadable";
-    names.push(joined.slice(at, at + length));
+    if (names.length > 0 && joined[at++] !== PIPE) return "unreadable";
+    if (at + length > joined.length) return "unreadable";
+    names.push(text.decode(joined.subarray(at, at + length)));
     at += length;
   }
   if (at !== joined.length) return "unreadable";

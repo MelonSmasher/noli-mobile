@@ -7,7 +7,7 @@ import { macNetwork, PKTAP_FIELDS, type Process, pktapPacketsFrom } from "./pkta
 /** tshark's DNS question columns: the names, each one's length, and the header's question count. */
 const asking = (...names: string[]) => ({
   "dns.qry.name": names.join("|"),
-  "dns.qry.name.len": names.map((name) => String(name.length)).join("|"),
+  "dns.qry.name.len": names.map((name) => String(new TextEncoder().encode(name).length)).join("|"),
   "dns.count.queries": String(names.length),
 });
 

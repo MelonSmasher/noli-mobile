@@ -18,7 +18,7 @@ import {
 /** tshark's DNS question columns: the names, each one's length, and the header's question count. */
 const asking = (...names: string[]) => ({
   "dns.qry.name": names.join("|"),
-  "dns.qry.name.len": names.map((name) => String(name.length)).join("|"),
+  "dns.qry.name.len": names.map((name) => String(new TextEncoder().encode(name).length)).join("|"),
   "dns.count.queries": String(names.length),
 });
 
@@ -957,6 +957,25 @@ describe("reading tshark's fields", () => {
     expect(
       lookupRow({ ...asking("stream.nightride.fm"), "_ws.malformed": "[Malformed Packet: DNS]" }),
     ).toEqual({ packets: [], unreadable: 1 });
+    // Lengths count UTF-8 bytes: a name with a curly apostrophe, as Macs name themselves, reads whole.
+    const bonjour = "alex’s macbook pro._companion-link._tcp.local";
+    expect(
+      lookupRow(asking("stream.nightride.fm", bonjour)).packets.map((packet) => packet.queries),
+    ).toEqual([["stream.nightride.fm", bonjour]]);
+    // The count check alone, with nothing malformed.
+    expect(lookupRow({ ...asking("stream.nightride.fm"), "dns.count.queries": "2" })).toEqual({
+      packets: [],
+      unreadable: 1,
+    });
+    // Off port 53 (mDNS), a malformed message whose names read whole is still read and judged.
+    expect(
+      lookupRow({
+        ...asking("printer.local"),
+        "udp.srcport": "5353",
+        "udp.dstport": "5353",
+        "_ws.malformed": "[Malformed Packet: MDNS]",
+      }).packets.map((packet) => packet.queries),
+    ).toEqual([["printer.local"]]);
     // Two messages in one TCP segment: their counts add up.
     const twice = lookupRow({
       ...asking("stream.nightride.fm", "beacon.example"),
