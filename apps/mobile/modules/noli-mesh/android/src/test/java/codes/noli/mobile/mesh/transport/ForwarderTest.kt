@@ -162,27 +162,32 @@ class ForwarderTest {
     val transport = forwarding(dialer)
     val answer = "HTTP/1.1 413 Content Too Large\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
     dialer.serve = { peer ->
-      // The machine reads the request's start, stops reading, and answers only once the
+      // The machine reads the request's start, stops taking the upload, and answers only once the
       // forwarder's next write has failed: closing then would lose the answer.
       peer.read(1024)
       broken.countDown()
       // A write already under way may be waiting on full buffers, the machine having stopped
       // reading: what reaches the machine from here is drained, so that write ends and the next
       // one is the one that fails.
-      Thread {
-        try {
-          while (peer.read(64 * 1024).isNotEmpty()) continue
-        } catch (ignored: java.io.IOException) {
-          // The machine closed its end.
+      val drain =
+        Thread {
+          try {
+            while (peer.read(64 * 1024).isNotEmpty()) continue
+          } catch (ignored: java.io.IOException) {
+            // The machine closed its end.
+          }
+        }.apply {
+          isDaemon = true
+          start()
         }
-      }.apply {
-        isDaemon = true
-        start()
-      }
       assertTrue(peer.stream.pipeBroke.await(10, TimeUnit.SECONDS))
       // Time for a forwarder that closes on the failed write to do so.
       Thread.sleep(200)
       peer.write(answer.toByteArray())
+      // The answer ends with a FIN, not the reset that closing over unread upload would send: the
+      // machine drains on until the forwarder lets go of the stream, then closes.
+      peer.channel.shutdownOutput()
+      drain.join(5_000)
       peer.close()
     }
     lateinit var sender: Thread
@@ -204,6 +209,7 @@ class ForwarderTest {
       assertEquals(answer, String(client.readToEnd()!!))
     }
     sender.join(10_000)
+    assertFalse(sender.isAlive)
     assertTrue(eventually { transport.openConnections(MACHINE_A) == 0 })
     assertTrue(eventually { dialer.dials.single { it.forwarded }.stream.closes.get() == 1 })
   }
