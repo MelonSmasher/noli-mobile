@@ -461,6 +461,12 @@ const ALLOWED: ReadonlyArray<
     "only recognises document picker copies, to delete them",
   ],
   [
+    `${APP}/src/lib/purgedCache.ts`,
+    "Paths.cache",
+    1,
+    "only deletes the libraries' own cache folders at launch (libraryCaches.ts)",
+  ],
+  [
     `${APP}/src/features/diffs/nativeReviewDiffTrace.ts`,
     "Paths.document",
     1,

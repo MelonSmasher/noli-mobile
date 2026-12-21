@@ -3,17 +3,25 @@ import { AppState } from "react-native";
 import { appAtomRegistry } from "../state/atom-registry";
 import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import { purgeLibraryCaches } from "./libraryCaches";
 import { forgetSentImagesUnder } from "./sentImageHandoff";
 import { purgeGenerationAtom } from "./purgeGeneration";
 import { makePurgeSchedule } from "./purgeSchedule";
 
 /**
  * Purges the directory, and expo-image's own disk cache, which this app never asks for. A launch
- * purges what native code still marks as in use too: nothing of an earlier process is.
+ * purges what native code still marks as in use too: nothing of an earlier process is. It also
+ * deletes the libraries' own folders in the system cache, which a kill can leave (libraryCaches).
  */
 export async function purgePurgedCache(when: "launch" | "background"): Promise<void> {
   try {
     const { Directory, File, Paths } = await import("expo-file-system");
+    if (when === "launch") {
+      purgeLibraryCaches(
+        (name) => new Directory(Paths.cache, name),
+        (message, cause) => console.warn(message, cause),
+      );
+    }
     // Asked of the file system: a listing can return a folder as a File, by its URL's form.
     const wrap = (uri: string): PurgeEntry => {
       const isDirectory = Paths.info(uri).isDirectory === true;
