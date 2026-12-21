@@ -14,6 +14,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-outbox-model";
+import { EnvironmentRpcUnavailableError } from "@noli/client-runtime/rpc";
 
 const state = vi.hoisted(() => ({
   draftText: "Keep this draft separate",
@@ -29,6 +30,7 @@ const state = vi.hoisted(() => ({
   prepare: vi.fn(),
   checkout: vi.fn(),
   removeStoredMessage: vi.fn(async () => {}),
+  grant: vi.fn(),
   pendingTaskConfirm: vi.fn<(request: { onConfirm: () => void }) => void>(),
   // Delivery runs commands as Effects; tests steer them with the settled results the mocks return.
   command: (Effect: typeof import("effect/Effect"), settle: (input: unknown) => unknown) => ({
@@ -127,6 +129,11 @@ vi.mock("./git", async () => ({
   },
 }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
+vi.mock("./thread-reference-grants", () => ({ grantQueuedThreadReferences: state.grant }));
+vi.mock("./thread-references", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./thread-references")>()),
+  threadReferenceSupport: () => "serves",
+}));
 vi.mock("../lib/modelOptions", () => ({ isModelSelectionUnavailable: state.modelUnavailable }));
 vi.mock("../lib/uuid", () => ({ uuidv4: () => "uuid", randomHex: () => "abcd" }));
 vi.mock("../lib/attachmentUpload", () => ({ prepareTurnAttachments: state.prepare }));
@@ -282,6 +289,10 @@ beforeEach(() => {
     command.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   }
   state.start.mockResolvedValue(AsyncResult.success({}));
+  state.grant.mockReset().mockImplementation(async (input: { readonly context: unknown }) => ({
+    ok: true,
+    context: input.context,
+  }));
   state.prepare.mockReset().mockImplementation(({ attachments }) =>
     Effect.succeed({
       status: "ready",
@@ -728,5 +739,107 @@ describe("queued delivery timing", () => {
     await deliveryAfter(() => appAtomRegistry.set(environments, connected));
     expect(state.start).toHaveBeenCalledTimes(2);
     expect(remaining()).toEqual([]);
+  });
+});
+
+describe("reference grants through the send path", () => {
+  const referring = (messageId: string) =>
+    message({
+      messageId: MessageId.make(messageId),
+      commandId: CommandId.make(`command:${messageId}`),
+      threadReferences: [
+        {
+          environmentId: EnvironmentId.make("primary"),
+          threadId: ThreadId.make("elsewhere"),
+          title: "Elsewhere",
+        },
+      ],
+    });
+
+  async function sendOnceFailing(queued: QueuedThreadMessage, failure: unknown): Promise<void> {
+    setOperateGrant("secondary", true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    state.cleanups.push(() => vi.useRealTimers());
+    await state.manager.enqueue(queued);
+    state.start.mockResolvedValueOnce(AsyncResult.failure(Cause.fail(failure)));
+    await runDrain();
+    expect(remaining()).toHaveLength(1);
+  }
+
+  async function fireRetry(): Promise<void> {
+    const settled = Promise.withResolvers<void>();
+    const release = appAtomRegistry.subscribe(dispatchingQueuedMessageIdsAtom, (ids) => {
+      if (Object.keys(ids).length === 0) settled.resolve();
+    });
+    vi.advanceTimersByTime(threadOutboxRetryDelayMs(1));
+    await settled.promise.finally(release);
+  }
+
+  it("retries a start that got no answer with the same grants", async () => {
+    // Each grant answers with a context of its own, so the one each start carries is told apart.
+    let grants = 0;
+    state.grant.mockImplementation(async () => {
+      grants += 1;
+      const record = {
+        version: 1,
+        kind: "thread",
+        contextId: "thread_elsewhere",
+        label: "Elsewhere",
+        environmentId: "primary",
+        threadId: "elsewhere",
+        title: "Elsewhere",
+        referenceId: String(grants).repeat(64),
+      };
+      return { ok: true, context: { version: 1, records: [record] } };
+    });
+    await sendOnceFailing(
+      referring("lost"),
+      new EnvironmentRpcUnavailableError({
+        environmentId: EnvironmentId.make("secondary"),
+        message: "no answer in time",
+      }),
+    );
+    await fireRetry();
+
+    expect(state.start).toHaveBeenCalledTimes(2);
+    expect(state.grant).toHaveBeenCalledOnce();
+    expect(
+      state.start.mock.calls.map(([call]) => call.input.message.context?.records[0]?.referenceId),
+    ).toEqual(["1".repeat(64), "1".repeat(64)]);
+    expect(remaining()).toEqual([]);
+  });
+
+  it("grants again after a start the server answered with a failure", async () => {
+    await sendOnceFailing(referring("refused"), new Error("refused"));
+    await fireRetry();
+
+    expect(state.start).toHaveBeenCalledTimes(2);
+    expect(state.grant).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets a delivered message's grants, so the same message sent again is granted again", async () => {
+    setOperateGrant("secondary", true);
+    await state.manager.enqueue(referring("delivered"));
+    await runDrain();
+    expect(remaining()).toEqual([]);
+    await state.manager.enqueue(referring("delivered"));
+    await runDrain();
+
+    expect(state.grant).toHaveBeenCalledTimes(2);
+  });
+
+  it("forgets kept grants when delivery is disposed", async () => {
+    await sendOnceFailing(
+      referring("disposed"),
+      new EnvironmentRpcUnavailableError({
+        environmentId: EnvironmentId.make("secondary"),
+        message: "no answer in time",
+      }),
+    );
+    state.delivery?.dispose();
+    state.delivery = null;
+    await runDrain();
+
+    expect(state.grant).toHaveBeenCalledTimes(2);
   });
 });
