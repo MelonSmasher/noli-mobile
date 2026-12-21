@@ -100,8 +100,11 @@ export interface Packet {
   readonly closeRecord: boolean;
   /** Every question of a DNS query, usually one; empty for a response or anything else. */
   readonly queries: ReadonlyArray<string>;
-  /** A DNS response's question and every address it answered. */
-  readonly answer: { readonly name: string; readonly addresses: ReadonlyArray<string> } | null;
+  /** A DNS response's questions and every address it answered, credited to each question. */
+  readonly answer: {
+    readonly names: ReadonlyArray<string>;
+    readonly addresses: ReadonlyArray<string>;
+  } | null;
   readonly sni: string | null;
   /** A plain HTTP request's Host. */
   readonly host: string | null;
@@ -284,7 +287,6 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
   const port = (value: string) => (value === "" ? null : Number(value));
   const names = questionNames(columns, values);
   if (names === "unreadable") return "unreadable";
-  const name = names[0] ?? "";
   const response = truthy(field("dns.flags.response"));
   const plainTypes = values("tls.record.content_type").filter((value) => value !== "");
   const opaqueTypes = values("tls.record.opaque_type").filter((value) => value !== "");
@@ -310,9 +312,9 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
       (plainTypes[0] === TLS_ALERT || opaqueTypes.length === 1),
     queries: response ? [] : names,
     answer:
-      name !== "" && response
+      names.length > 0 && response
         ? {
-            name,
+            names,
             addresses: [...values("dns.a"), ...values("dns.aaaa")].filter((value) => value !== ""),
           }
         : null,
@@ -454,9 +456,13 @@ export function judge(
   ) => `${protocol} ${a} ${aPort} ${b} ${bPort}`;
 
   for (const packet of packets) {
+    // Every question of a response is credited with every address it answered: a flow to any of
+    // them is checked against each name it may be.
     if (packet.answer !== null) {
-      for (const address of packet.answer.addresses) {
-        answers.push({ time: packet.time, name: packet.answer.name, address });
+      for (const name of packet.answer.names) {
+        for (const address of packet.answer.addresses) {
+          answers.push({ time: packet.time, name, address });
+        }
       }
     }
     const party = partyOf(packet);
@@ -493,8 +499,14 @@ export function judge(
     }
     if (isMarker(packet)) continue;
     // The app's lookups are DNS only on port 53: a DNS-shaped packet elsewhere is judged as traffic.
-    // Every question is judged: one message can ask several.
-    if (outgoing && packet.queries.length > 0 && (party !== "app" || packet.dstPort === 53)) {
+    // Every question is judged: one message can ask several. Only over UDP or TCP: ICMP quoting a
+    // query (an error about one) is the app sending ICMP.
+    if (
+      outgoing &&
+      packet.queries.length > 0 &&
+      (packet.protocol === "udp" || packet.protocol === "tcp") &&
+      (party !== "app" || packet.dstPort === 53)
+    ) {
       const asked = packet.queries.map((name) => ({ time: packet.time, name }));
       if (party === "app") {
         appLookups.push(...asked);

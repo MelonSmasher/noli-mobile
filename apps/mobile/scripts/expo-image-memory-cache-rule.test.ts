@@ -77,6 +77,16 @@ const prefetchTaken = Image.prefetch;
 export { computed, taken, prefetchTaken };`,
     reports: 7,
   },
+  "shadowed.ts": {
+    source: `import { Image } from "expo-image";
+export const ok = () => Image.prefetch("x", "memory");
+// A parameter named Image is something else: its calls aren't expo-image's.
+export const shadowed = (Image: { prefetch(url: string): void; loadAsync(url: string): void }) => {
+  Image.prefetch("x");
+  Image.loadAsync("x");
+};`,
+    reports: 0,
+  },
   "loading.ts": {
     source: `import * as Everything from "expo-image";
 import type { ImageSource } from "expo-image";

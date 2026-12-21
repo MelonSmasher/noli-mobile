@@ -15,6 +15,9 @@ const LOAD_MESSAGE =
 const ALIAS_MESSAGE =
   "Use expo-image's Image only as a JSX element or for its static calls: an alias, a wrapper such as createAnimatedComponent or styled, or a re-export hides its cachePolicy from this rule (section 9.3 of .noli-port/PORT-PLAN.md).";
 
+const COMPUTED_MESSAGE =
+  "Name expo-image's Image methods directly (`Image.prefetch`), not by a computed key: this rule can't tell which method a computed key reaches (section 9.3 of .noli-port/PORT-PLAN.md).";
+
 const DISK_CALLS = new Set(["loadAsync", "writeToCacheAsync"]);
 
 /** Whether this Identifier names something else, or the binding as a type, not a value use of it. */
@@ -147,7 +150,7 @@ export default defineRule({
         // `Image["loadAsync"]` can't be read for its method; a disk method or prefetch taken without
         // being called here (`const load = Image.loadAsync`) is called where this rule can't see.
         if (node.computed) {
-          context.report({ node, message: CALL_MESSAGE });
+          context.report({ node, message: COMPUTED_MESSAGE });
           return;
         }
         if (node.property.type !== "Identifier") return;
@@ -202,7 +205,9 @@ export default defineRule({
           callee.type !== "MemberExpression" ||
           callee.object.type !== "Identifier" ||
           !images.has(callee.object.name) ||
-          callee.property.type !== "Identifier"
+          callee.property.type !== "Identifier" ||
+          // A parameter or local of the same name is something else.
+          !importsExpoImage(callee.object)
         )
           return;
         const method = callee.property.name;

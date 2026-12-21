@@ -122,7 +122,11 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       tcp({ "ip.src": "203.0.113.7", "ip.dst": MAC, "tcp.len": "900" }),
     );
     expect(
-      kept.map((packet) => [packet.party, packet.queries[0] ?? null, packet.answer?.name ?? null]),
+      kept.map((packet) => [
+        packet.party,
+        packet.queries[0] ?? null,
+        packet.answer?.names[0] ?? null,
+      ]),
     ).toEqual([
       ["control", null, null],
       ["system", "noli-gate-phase-launch.invalid", null],

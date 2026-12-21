@@ -101,7 +101,7 @@ const marker = (name: string, time: number): Packet => ({
 });
 const lookup = (name: string, time: number, addresses: string[], dscp = 0): Packet[] => [
   { ...base, time, dscp, queries: [name] },
-  { ...base, time: time + 0.01, src: "10.0.2.3", dst: GUEST, answer: { name, addresses } },
+  { ...base, time: time + 0.01, src: "10.0.2.3", dst: GUEST, answer: { names: [name], addresses } },
 ];
 const control = (time: number): Packet[] => [
   {
@@ -355,6 +355,39 @@ describe("the dynamic outbound gate", () => {
     expect(run([...passing, ...stale, ...connect(210, "51.81.80.92")]).failures).toEqual([
       "radio: the app reached 51.81.80.92 (tcp/443, 51.81.80.92), with no TLS server name, HTTP Host or lookup to name it",
     ]);
+  });
+
+  it("credits a response's addresses to every question it answered", () => {
+    // Two questions in one response: a flow to the address is checked against both names.
+    const both: Packet[] = [
+      { ...base, time: 234, queries: ["de2.api.radio-browser.info", "telemetry.example"] },
+      {
+        ...base,
+        time: 234.01,
+        src: "10.0.2.3",
+        dst: GUEST,
+        answer: {
+          names: ["de2.api.radio-browser.info", "telemetry.example"],
+          addresses: ["151.101.1.245"],
+        },
+      },
+    ];
+    expect(run([...passing, ...both, ...connect(235, "151.101.1.245")]).failures).toEqual([
+      "radio: the app reached de2.api.radio-browser.info / telemetry.example (tcp/443, 151.101.1.245), its address also answered for hosts not listed for radio",
+    ]);
+  });
+
+  it("takes ICMP quoting a query for the app sending ICMP, not for a lookup", () => {
+    const quoted: Packet = {
+      ...base,
+      time: 240,
+      dscp: APP_DSCP,
+      protocol: "icmp",
+      srcPort: 40000,
+      dstPort: 53,
+      queries: ["beacon.example"],
+    };
+    expect(run([...passing, quoted]).failures).toEqual(["radio: the app sent ICMP to 10.0.2.3"]);
   });
 
   it("fails UDP to a host listed only over TCP", () => {
@@ -751,7 +784,7 @@ describe("round three: what the gate still let through", () => {
       srcPort: 53,
       dstPort: 40000,
       dscp: APP_DSCP,
-      answer: { name: "beacon.example", addresses: [] },
+      answer: { names: ["beacon.example"], addresses: [] },
     };
     expect(judged([...passing, query, answer])).toEqual([
       "radio: the app looked up beacon.example, not listed for radio",
@@ -1064,7 +1097,7 @@ describe("reading tshark's fields", () => {
     expect(packets[2]).toMatchObject({ host: "controlplane.tailscale.com", closeRecord: false });
     expect(packets[3]).toMatchObject({
       payload: 112,
-      answer: { name: "open-vsx.org", addresses: ["151.101.1.242", "151.101.65.242"] },
+      answer: { names: ["open-vsx.org"], addresses: ["151.101.1.242", "151.101.65.242"] },
     });
   });
 });
