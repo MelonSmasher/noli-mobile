@@ -21,7 +21,7 @@ Each folder has the same six screens, numbered in the order to upload them:
 
 | File               | Shows                                                                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `1-home.png`       | Home: threads from three projects on a paired machine, an approval waiting, and one thread working                                                  |
+| `1-home.png`       | Home: threads from three projects on a paired machine, an approval waiting, and one thread working (on Android, under the folded Working section)   |
 | `2-thread.png`     | A thread while its agent works: an earlier turn, the run's tool summary ("Changed 3 files and ran 1 command") and the reply streaming in, with Stop |
 | `3-approval.png`   | A command approval in a thread: the command, the agent's reason, and Allow once, Allow session or Decline                                           |
 | `4-pairing.png`    | Pairing a machine over Noli Mesh: the 11 comparison emoji, the countdown, and where to approve the phone on the machine                             |
@@ -53,4 +53,4 @@ All of them use the dark appearance and the default Evergruv theme.
 
 - The 6.9" set is the one App Store Connect scales down for smaller iPhones. The 6.5" set is here because it was asked for.
 - The iPad set shows the split view the app uses on iPad: the thread list beside the open thread. iPadOS draws its window-resize grip in the bottom-right corner.
-- Optional extras not made here: App Store app previews (video), a Play feature graphic (1024 × 500), and tablet screenshots for Play.
+- Not made here: App Store app previews (video, optional), tablet screenshots for Play (optional), and a Play feature graphic (1024 × 500). Play requires a feature graphic to publish, so keep the listing's current one or make one.
