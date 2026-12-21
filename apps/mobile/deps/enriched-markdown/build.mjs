@@ -23,11 +23,14 @@ const hash = (bytes) => NodeCrypto.createHash("sha256").update(bytes).digest("he
 const sha256 = (file) => hash(NodeFS.readFileSync(file));
 const work = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "noli-enriched-markdown-"));
 const source = NodePath.join(work, "source");
+// Isolated from this machine's git config: the fork's postinstall runs `lefthook install`, which
+// writes into a global core.hooksPath if one is set. Lefthook is off for every step.
+const isolated = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", LEFTHOOK: "0" };
 const run = (command, args, cwd = source, env = {}) =>
   NodeChildProcess.execFileSync(command, args, {
     cwd,
     stdio: "inherit",
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...isolated, ...env },
   });
 
 try {
@@ -79,6 +82,7 @@ try {
 
   const [packed] = NodeFS.readdirSync(out).filter((name) => name.endsWith(".tgz"));
   const commit = NodeChildProcess.execFileSync("git", ["rev-parse", "HEAD"], {
+    env: { ...process.env, ...isolated },
     cwd: source,
     encoding: "utf8",
   }).trim();
