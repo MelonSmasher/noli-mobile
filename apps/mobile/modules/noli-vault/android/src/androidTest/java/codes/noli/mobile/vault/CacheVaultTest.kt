@@ -271,8 +271,12 @@ class CacheVaultTest {
         assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
         // Kept until the app has shown the notice: a launch killed before it reports it again.
         assertTrue(File(database.path + ".discarded").exists())
-        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
+        // Already open in this process (a JavaScript reload): still reported.
+        val open = CacheVault(store)
+        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(open))
+        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(open))
         assertTrue(vault.acknowledgeDiscard(directory, "noli-cache.db"))
+        assertEquals(CacheVault.Outcome.Ready(null), prepare(open))
         assertTrue(!File(database.path + ".discarded").exists())
         assertEquals(CacheVault.Outcome.Ready(null), prepare(CacheVault(store)))
     }

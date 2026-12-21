@@ -190,8 +190,12 @@ final class CacheVaultTests: XCTestCase {
         XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: .keyMissing))
         // Kept until the app has shown the notice: a launch killed before it reports it again.
         XCTAssertTrue(FileManager.default.fileExists(atPath: database.path + ".discarded"))
-        XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: .keyMissing))
+        // Already open in this process (a JavaScript reload): still reported.
+        let open = CacheVault(keyStore: store)
+        XCTAssertEqual(try prepare(open), .ready(discarded: .keyMissing))
+        XCTAssertEqual(try prepare(open), .ready(discarded: .keyMissing))
         XCTAssertTrue(try CacheVault(keyStore: store).acknowledgeDiscard(directory: directory, database: "noli-cache.db"))
+        XCTAssertEqual(try prepare(open), .ready(discarded: nil))
         XCTAssertFalse(FileManager.default.fileExists(atPath: database.path + ".discarded"))
         XCTAssertEqual(try prepare(CacheVault(keyStore: store)), .ready(discarded: nil))
     }

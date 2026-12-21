@@ -23,7 +23,10 @@ const DATABASE_NAME = "noli-client.db";
 /** The vault's sealed files. */
 const SEALED_DIRECTORY = "sealed";
 
-/** Why the vault replaced the database, kept across attempts: a retry's prepare reports none. */
+/**
+ * Why the vault replaced the database, kept across attempts: the first attempt's reason. The vault
+ * reports its note again at every ready until the notice is acknowledged.
+ */
 let discarded: CacheDiscard | null = null;
 /** The storage directory's file URL, for acknowledging that discard once its notice is shown. */
 let storageDirectory: string | null = null;

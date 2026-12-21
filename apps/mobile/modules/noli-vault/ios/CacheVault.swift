@@ -111,7 +111,8 @@ final class CacheVault: @unchecked Sendable {
         try Self.prepareDirectory(attachmentsURL)
         guard noli_vault_set_target(databaseURL.path) == NOLI_VAULT_OK else { throw VaultFailure.invalidPath }
         if fileKey != nil, database == databaseURL {
-            return .ready(discarded: nil)
+            // Already open in this process (a JavaScript reload): a note not yet acknowledged still counts.
+            return .ready(discarded: Self.pendingDiscard(database: databaseURL))
         }
         fileKey = nil
         do {

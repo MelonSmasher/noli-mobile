@@ -203,7 +203,8 @@ class CacheVault(
         if (VaultNative.setTarget(VaultNative.cString(databaseFile.absolutePath)) != VaultNative.OK) {
             throw InvalidPath(databaseFile.path)
         }
-        if (fileKey != null && database == databaseFile) return Outcome.Ready(null)
+        // Already open in this process (a JavaScript reload): a note not yet acknowledged still counts.
+        if (fileKey != null && database == databaseFile) return Outcome.Ready(pendingDiscard(databaseFile))
         fileKey?.fill(0)
         fileKey = null
         return try {
