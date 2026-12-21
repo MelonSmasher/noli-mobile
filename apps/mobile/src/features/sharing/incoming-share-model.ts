@@ -350,11 +350,15 @@ export async function buildIncomingShareDraft(input: {
       continue;
     }
 
+    // Parameters (`; charset=…`) are dropped so the type alone is matched.
     const mimeType = (
       resolved?.contentMimeType ??
       payload.mimeType ??
       (payload.shareType === "image" ? "image/png" : "application/octet-stream")
-    ).toLowerCase();
+    )
+      .split(";")[0]!
+      .trim()
+      .toLowerCase();
     const name =
       nonBlankName(resolved?.originalName) ??
       nonBlankName(payload.originalName) ??
@@ -485,7 +489,7 @@ export async function buildIncomingShareDraft(input: {
         // A type the phone decodes failed (a corrupt file, or HEIC before Android 9); any other
         // type was never one Noli could take.
         warnings.push(
-          DECODABLE_IMAGE_TYPES.has(mimeType.toLowerCase())
+          DECODABLE_IMAGE_TYPES.has(mimeType)
             ? m(msg`'${{ name }}' could not be converted to JPEG.`)
             : m(msg`'${{ name }}' is not a supported image type.`),
         );

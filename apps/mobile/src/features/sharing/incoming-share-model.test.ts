@@ -290,7 +290,7 @@ describe("incoming native shares", () => {
           {
             shareType: "image",
             value: "file:///shared/IMG_0001.HEIC",
-            mimeType: "image/HEIC",
+            mimeType: "image/HEIC; charset=binary",
             originalName: "IMG_0001.HEIC",
           } as SharePayload,
         ],

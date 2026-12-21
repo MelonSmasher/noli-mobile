@@ -1158,40 +1158,47 @@ function UserMessageMedia(props: {
   );
 }
 
-/** A pending image's own pixels; a file-backed one is read through its (sealed) working copy. */
-function PendingAttachmentThumbnail(props: {
+/**
+ * A pending image's button and its own pixels; a file-backed one is read through its (sealed)
+ * working copy. A preview that failed is marked, not left an empty tile, and the button says so.
+ */
+function PendingAttachmentButton(props: {
   readonly attachment: QueuedThreadMessage["attachments"][number];
+  readonly onPress: () => void;
 }) {
   const gt = useGT();
   const iconSubtleColor = useUniwindTheme()["--color-icon-subtle"];
   const { attachment } = props;
   const fileBacked = isFileBackedComposerAttachment(attachment);
   const preview = useLocalAttachmentPreview(fileBacked ? attachment : null);
+  const failed = fileBacked && preview.error !== null;
   const style = { width: 180, height: 140, borderRadius: NOLI_RADIUS.card };
-  // A preview that failed is marked as such, not left an empty tile.
-  if (fileBacked && preview.error !== null) {
-    return (
-      <View
-        accessible
-        accessibilityLabel={gt`Preview unavailable`}
-        className="items-center justify-center bg-subtle"
-        style={style}
-      >
-        <SymbolView
-          name="exclamationmark.triangle"
-          size={22}
-          tintColor={iconSubtleColor}
-          type="monochrome"
-        />
-      </View>
-    );
-  }
   const uri = fileBacked
     ? preview.uri
     : attachment.type === "image"
       ? (attachment.dataUrl ?? attachment.previewUri)
       : null;
-  return <Image source={uri == null ? undefined : { uri }} style={style} />;
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={gt`Open ${{ name: attachment.name }}`}
+      accessibilityHint={failed ? gt`Preview unavailable` : undefined}
+      onPress={props.onPress}
+    >
+      {failed ? (
+        <View className="items-center justify-center bg-subtle" style={style}>
+          <SymbolView
+            name="exclamationmark.triangle"
+            size={22}
+            tintColor={iconSubtleColor}
+            type="monochrome"
+          />
+        </View>
+      ) : (
+        <Image source={uri == null ? undefined : { uri }} style={style} />
+      )}
+    </Pressable>
+  );
 }
 
 function PendingMessageImage(props: {
@@ -2657,10 +2664,9 @@ function renderFeedEntry(
                         onPressPreview={props.onPressPreview}
                       />
                     ) : attachment.type === "image" ? (
-                      <Pressable
+                      <PendingAttachmentButton
                         key={attachment.id}
-                        accessibilityRole="imagebutton"
-                        accessibilityLabel={m(msg`Open ${{ name: attachment.name }}`)}
+                        attachment={attachment}
                         onPress={() => {
                           const source = composerImageGallery([attachment])[0];
                           if (source)
@@ -2672,9 +2678,7 @@ function renderFeedEntry(
                               ),
                             });
                         }}
-                      >
-                        <PendingAttachmentThumbnail attachment={attachment} />
-                      </Pressable>
+                      />
                     ) : (
                       <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
                     ),
