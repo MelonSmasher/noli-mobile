@@ -15,6 +15,13 @@ import {
   TSHARK_FIELDS,
 } from "./outbound.mts";
 
+/** tshark's DNS question columns: the names, each one's length, and the header's question count. */
+const asking = (...names: string[]) => ({
+  "dns.qry.name": names.join("|"),
+  "dns.qry.name.len": names.map((name) => String(name.length)).join("|"),
+  "dns.count.queries": String(names.length),
+});
+
 const allowlist: OutboundAllowlist = {
   phases: [
     {
@@ -886,8 +893,7 @@ describe("reading tshark's fields", () => {
         "udp.srcport": "40000",
         "udp.dstport": "53",
         "udp.length": "70",
-        "dns.qry.name": "stream.nightride.fm|Beacon.example",
-        "dns.count.queries": "2",
+        ...asking("stream.nightride.fm", "Beacon.example"),
       }),
     );
     expect(packets.map((packet) => packet.queries)).toEqual([
@@ -906,17 +912,14 @@ describe("reading tshark's fields", () => {
         "ip.proto": "17",
         "udp.srcport": "40000",
         "udp.dstport": "53",
-        "dns.qry.name": "stream.nightride.fm,x.example",
-        "dns.count.queries": "1",
+        ...asking("stream.nightride.fm,x.example"),
       }),
     ).packets;
     expect(comma.map((packet) => packet.queries)).toEqual([["stream.nightride.fm,x.example"]]);
     expect(run([...passing, ...comma]).failures).toEqual([
       "radio: the app looked up stream.nightride.fm,x.example, not listed for radio",
     ]);
-    // A `|` inside one name, even at its edge, looks like more names than the header's questions:
-    // the row is unreadable.
-    const piped = (name: string) =>
+    const lookupRow = (fields: Partial<Record<(typeof TSHARK_FIELDS)[number], string>>) =>
       packetsFrom(
         row({
           "frame.time_epoch": "251",
@@ -926,17 +929,47 @@ describe("reading tshark's fields", () => {
           "ip.proto": "17",
           "udp.srcport": "40000",
           "udp.dstport": "53",
-          "dns.qry.name": name,
-          "dns.count.queries": "1",
+          ...fields,
         }),
       );
+    // A `|` inside one name, even at its edge, can't fake more names: names are cut by their lengths,
+    // so the whole name is judged.
     for (const name of [
       "stream.nightride.fm|stream.nightride.fm",
       "|stream.nightride.fm",
       "stream.nightride.fm|",
     ]) {
-      expect(piped(name), name).toEqual({ packets: [], unreadable: 1 });
+      const piped = lookupRow(asking(name)).packets;
+      expect(piped.map((packet) => packet.queries)).toEqual([[name]]);
+      expect(run([...passing, ...piped]).failures).toEqual([
+        `radio: the app looked up ${name}, not listed for radio`,
+      ]);
     }
+    // A header claiming more questions than were read, or a malformed message on port 53, is unreadable.
+    const piped = "stream.nightride.fm|stream.nightride.fm";
+    expect(
+      lookupRow({
+        ...asking(piped),
+        "dns.count.queries": "2",
+        "_ws.malformed": "[Malformed Packet: DNS]",
+      }),
+    ).toEqual({ packets: [], unreadable: 1 });
+    expect(
+      lookupRow({ ...asking("stream.nightride.fm"), "_ws.malformed": "[Malformed Packet: DNS]" }),
+    ).toEqual({ packets: [], unreadable: 1 });
+    // Two messages in one TCP segment: their counts add up.
+    const twice = lookupRow({
+      ...asking("stream.nightride.fm", "beacon.example"),
+      "dns.count.queries": "1|1",
+      "ip.proto": "6",
+      "tcp.srcport": "40000",
+      "tcp.dstport": "53",
+      "udp.srcport": "",
+      "udp.dstport": "",
+    }).packets;
+    expect(twice.map((packet) => packet.queries)).toEqual([
+      ["stream.nightride.fm", "beacon.example"],
+    ]);
   });
 
   it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {
@@ -984,8 +1017,7 @@ describe("reading tshark's fields", () => {
           "ip.proto": "17",
           "udp.length": "120",
           "dns.flags.response": "1",
-          "dns.qry.name": "open-vsx.org",
-          "dns.count.queries": "1",
+          ...asking("open-vsx.org"),
           "dns.a": "151.101.1.242|151.101.65.242",
         }),
         row({

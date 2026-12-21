@@ -4,6 +4,13 @@ import { CONTROL_IPV4, formatReport, judge } from "../android-outbound/outbound.
 import { displayFilter, processFilter } from "./analyze.mts";
 import { macNetwork, PKTAP_FIELDS, type Process, pktapPacketsFrom } from "./pktap.mts";
 
+/** tshark's DNS question columns: the names, each one's length, and the header's question count. */
+const asking = (...names: string[]) => ({
+  "dns.qry.name": names.join("|"),
+  "dns.qry.name.len": names.map((name) => String(name.length)).join("|"),
+  "dns.count.queries": String(names.length),
+});
+
 const MAC = "192.168.50.10";
 const network = macNetwork({
   addresses: [MAC, "127.0.0.1", "127.0.2.2"],
@@ -77,15 +84,13 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
             "frame.darwin.process_info.pname": "dig",
             "frame.darwin.process_info.pid": "6",
           }),
-          "dns.qry.name": "example.org",
-          "dns.count.queries": "1",
+          ...asking("example.org"),
         },
         // An answer to someone else.
         {
           ...tcp({ "ip.src": "127.0.2.2", "ip.dst": "10.9.9.9" }),
           "dns.flags.response": "1",
-          "dns.qry.name": "example.org",
-          "dns.count.queries": "1",
+          ...asking("example.org"),
           "dns.a": "203.0.113.9",
         },
       ),
@@ -104,15 +109,13 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
         "ip.src": "127.0.2.2",
         "ip.dst": "127.0.2.2",
         "ip.proto": "17",
-        "dns.qry.name": "noli-gate-phase-launch.invalid",
-        "dns.count.queries": "1",
+        ...asking("noli-gate-phase-launch.invalid"),
       },
       {
         ...tcp({ "ip.src": "127.0.2.2", "ip.dst": "127.0.2.2" }),
         "ip.proto": "17",
         "dns.flags.response": "1",
-        "dns.qry.name": "controlplane.tailscale.com",
-        "dns.count.queries": "1",
+        ...asking("controlplane.tailscale.com"),
         "dns.a": "192.200.0.109",
       },
       // A reply on no connection the simulator opened.
@@ -191,7 +194,7 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       "frame.darwin.process_info.pid in {4100, 4200} || frame.darwin.process_info.epid in {4100, 4200}",
     );
     expect(displayFilter([4100], { tcp: [7, 9], udp: [] })).toBe(
-      '(frame.darwin.process_info.pid in {4100} || frame.darwin.process_info.epid in {4100}) || tcp.stream in {7, 9} || frame.darwin.process_info.pname in {"ping", "ping6", "dig"} || dns.flags.response == 1',
+      '(frame.darwin.process_info.pid in {4100} || frame.darwin.process_info.epid in {4100}) || tcp.stream in {7, 9} || frame.darwin.process_info.pname in {"ping", "ping6", "dig"} || (dns.flags.response == 1 && !mdns)',
     );
   });
 
@@ -251,8 +254,7 @@ describe("reading a PKTAP capture of the iOS Simulator", () => {
       "udp.srcport": "53000",
       "udp.dstport": "53",
       "udp.length": "60",
-      "dns.qry.name": `noli-gate-phase-${name}.invalid`,
-      "dns.count.queries": "1",
+      ...asking(`noli-gate-phase-${name}.invalid`),
       "frame.darwin.process_info.pid": "6",
       "frame.darwin.process_info.pname": "dig",
     });

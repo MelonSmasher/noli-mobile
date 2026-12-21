@@ -191,8 +191,10 @@ export const TSHARK_FIELDS = [
   "http.host",
   "nat-pmp.version",
   "nat-pmp.opcode",
-  // Each DNS message's question count, from its header.
+  // Each DNS message's question count, from its header, and each question name's length.
   "dns.count.queries",
+  "dns.qry.name.len",
+  "_ws.malformed",
 ] as const;
 type Field = (typeof TSHARK_FIELDS)[number];
 
@@ -219,6 +221,46 @@ export function packetsFrom(output: string): {
   return { packets, unreadable };
 }
 
+const numbers = (parts: ReadonlyArray<string>) =>
+  parts.filter((value) => value !== "").map((value) => Number(value));
+
+/**
+ * A row's DNS question names, lower-cased. tshark escapes neither `|` nor `,` inside a name, so the
+ * joined names are cut by each one's length, and must add up to the headers' question counts. On
+ * port 53, where the app's lookups are judged, a malformed message is unreadable too.
+ */
+function questionNames(
+  columns: ReadonlyArray<string>,
+  values: (name: Field) => ReadonlyArray<string>,
+): ReadonlyArray<string> | "unreadable" {
+  const joined = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!;
+  const lengths = numbers(values("dns.qry.name.len"));
+  const asked = numbers(values("dns.count.queries")).reduce((sum, count) => sum + count, 0);
+  if (lengths.length !== asked) return "unreadable";
+  const names: string[] = [];
+  let at = 0;
+  for (const length of lengths) {
+    if (names.length > 0 && joined[at++] !== "|") return "unreadable";
+    names.push(joined.slice(at, at + length));
+    at += length;
+  }
+  if (at !== joined.length) return "unreadable";
+  const ports = [
+    ...values("tcp.srcport"),
+    ...values("tcp.dstport"),
+    ...values("udp.srcport"),
+    ...values("udp.dstport"),
+  ];
+  if (
+    names.length > 0 &&
+    ports.includes("53") &&
+    columns[TSHARK_FIELDS.indexOf("_ws.malformed")] !== ""
+  ) {
+    return "unreadable";
+  }
+  return names.map((name) => name.toLowerCase());
+}
+
 /** One row's columns, in TSHARK_FIELDS' order and maybe more after: null if it isn't IP. */
 export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unreadable" {
   const time = Number(columns[0]);
@@ -236,15 +278,8 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
   const protocol =
     next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
   const port = (value: string) => (value === "" ? null : Number(value));
-  // Only `|` parts names: a comma can be inside one, and the whole name is judged. tshark escapes
-  // neither, so every part is kept, empty ones too: a `|` inside any name, even at its edge, makes
-  // more parts than the headers' question counts, and the row is unreadable.
-  const qryNames = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!;
-  const names = qryNames === "" ? [] : qryNames.split("|").map((value) => value.toLowerCase());
-  const asked = values("dns.count.queries")
-    .filter((value) => value !== "")
-    .reduce((sum, value) => sum + Number(value), 0);
-  if (names.length !== asked) return "unreadable";
+  const names = questionNames(columns, values);
+  if (names === "unreadable") return "unreadable";
   const name = names[0] ?? "";
   const response = truthy(field("dns.flags.response"));
   const plainTypes = values("tls.record.content_type").filter((value) => value !== "");

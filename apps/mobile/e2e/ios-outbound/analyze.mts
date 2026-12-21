@@ -52,7 +52,8 @@ export function displayFilter(
     streams.tcp.length === 0 ? null : `tcp.stream in {${set(streams.tcp)}}`,
     streams.udp.length === 0 ? null : `udp.stream in {${set(streams.udp)}}`,
     `frame.darwin.process_info.pname in {"ping", "ping6", "dig"}`,
-    "dns.flags.response == 1",
+    // Answers the Mac's resolver gives, not other devices' mDNS, which the gate never uses.
+    "(dns.flags.response == 1 && !mdns)",
   ]
     .filter((clause) => clause !== null)
     .join(" || ");
