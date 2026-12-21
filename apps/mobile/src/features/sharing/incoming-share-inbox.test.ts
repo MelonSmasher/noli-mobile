@@ -66,6 +66,34 @@ describe("IncomingShareInbox", () => {
     expect(clearStaleNativeFiles).toHaveBeenCalledTimes(1);
   });
 
+  it("holds the next refresh until the clear finishes, and doesn't clear again", async () => {
+    const clearing = deferred();
+    const clearStaleNativeFiles = vi.fn(() => clearing.promise);
+    let payloads: ReadonlyArray<SharePayload> = [];
+    const { inbox, persisted } = createHarness({
+      getPayloads: () => payloads,
+      clearStaleNativeFiles,
+    });
+    const first = inbox.refresh({ ingestNative: true });
+    await vi.waitFor(() => expect(clearStaleNativeFiles).toHaveBeenCalledTimes(1));
+    // A share lands while the clear is still running; its refresh must not read past the clear.
+    payloads = [PAYLOAD];
+    let secondSettled = false;
+    const second = inbox.refresh({ ingestNative: true }).then((drafts) => {
+      secondSettled = true;
+      return drafts;
+    });
+    // Enough turns for an unheld refresh to read, build and persist the share.
+    for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+    expect(secondSettled).toBe(false);
+    expect(persisted.size).toBe(0);
+
+    clearing.resolve();
+    await first;
+    await expect(second).resolves.toEqual([draft("share-stable")]);
+    expect(clearStaleNativeFiles).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the native handoff alone while it clears, so a share arriving then is kept", async () => {
     let payloads: ReadonlyArray<SharePayload> = [];
     const clearPayloads = vi.fn();

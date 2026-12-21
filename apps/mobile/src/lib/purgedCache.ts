@@ -1,5 +1,7 @@
 import { AppState, Platform } from "react-native";
 
+import { noliStorage } from "../../modules/noli-storage";
+
 import { appAtomRegistry } from "../state/atom-registry";
 import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
@@ -24,21 +26,32 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
         const cache = Paths.cache;
         purgeLibraryCaches((name) => new Directory(cache, name), warn);
         // Pasted images (and, on iOS, the document picker's Inbox copies) outside those folders.
-        const earlier = (directory: InstanceType<typeof Directory>) =>
+        const earlier = (
+          directory: InstanceType<typeof Directory>,
+          modified: (
+            entry: InstanceType<typeof Directory> | InstanceType<typeof File>,
+          ) => number | undefined,
+        ) =>
           directory.exists
             ? directory.list().map((entry) => ({
                 name: entry.name,
-                modified: () => entry.info().modificationTime,
+                modified: () => modified(entry),
                 delete: () => entry.delete(),
               }))
             : [];
         if (Platform.OS === "ios") {
           // Library/Caches → the container → tmp. Nothing of the app keeps a file there across a launch.
           const tmp = new Directory(cache.parentDirectory.parentDirectory, "tmp");
-          purgeEarlierEntries(earlier(tmp), () => true, LAUNCHED_AT, warn);
+          // Its folders too: `Directory.info()` would size each one first, just for its time.
+          const storage = noliStorage();
+          const modified = (entry: { readonly uri: string }) =>
+            storage.modificationTime(entry.uri) ?? undefined;
+          purgeEarlierEntries(earlier(tmp, modified), () => true, LAUNCHED_AT, warn);
         } else {
+          // Only paste-named entries match there, which the old writer made as files; `info()`
+          // reads a file's time without sizing anything.
           purgeEarlierEntries(
-            earlier(cache),
+            earlier(cache, (entry) => entry.info().modificationTime),
             (name) => ANDROID_PASTE_FILE.test(name),
             LAUNCHED_AT,
             warn,

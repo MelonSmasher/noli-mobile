@@ -51,6 +51,11 @@ interface NoliStorageModule {
   protectAppDirectories(): string[];
   /** iOS: the file protection class at `uri`, or null where the volume has none. */
   fileProtection(uri: string): string | null;
+  /**
+   * iOS: the modification time (ms since the epoch) of the file or directory at `uri`, or null when
+   * it can't be read; a directory isn't sized first, as `Directory.info()` does.
+   */
+  modificationTime(uri: string): number | null;
   /** iOS: whether the file or directory at `uri` is excluded from backup. */
   isExcludedFromBackup(uri: string): boolean;
   /**
