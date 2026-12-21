@@ -74,22 +74,35 @@ describe("native columns at large text sizes", () => {
     },
   });
 
+  // React Native's iOS steps: xxxL is 1.353, the largest standard size; AX1 1.786, AX5 3.571.
   it.each([
-    // An 11-inch iPad in portrait, then in landscape, from the default size to AX5.
     { width: 820, height: 1180, fontScale: 1, variant: "expanded", listPaneWidth: 280 },
-    { width: 820, height: 1180, fontScale: 1.65, variant: "expanded", listPaneWidth: 462 },
-    { width: 820, height: 1180, fontScale: 3.12, variant: "medium", listPaneWidth: 756 },
-    { width: 1180, height: 820, fontScale: 1, variant: "expanded", listPaneWidth: 378 },
-    { width: 1180, height: 820, fontScale: 2.35, variant: "medium", listPaneWidth: 888 },
-    { width: 1180, height: 820, fontScale: 0.82, variant: "expanded", listPaneWidth: 378 },
+    { width: 820, height: 1180, fontScale: 1.353, variant: "expanded", listPaneWidth: 280 },
+    { width: 820, height: 1180, fontScale: 1.786, variant: "medium", listPaneWidth: 500 },
+    { width: 820, height: 1180, fontScale: 3.571, variant: "medium", listPaneWidth: 756 },
+    { width: 1180, height: 820, fontScale: 1.353, variant: "expanded", listPaneWidth: 378 },
+    { width: 1180, height: 820, fontScale: 1.786, variant: "medium", listPaneWidth: 675 },
+    { width: 1180, height: 820, fontScale: 3.571, variant: "medium", listPaneWidth: 1116 },
   ] as const)(
-    "widens the sidebar with its text, and floats it once the page would be too narrow: %j",
+    "floats a sidebar sized to its text at accessibility sizes, in either orientation: %j",
     ({ width, height, fontScale, variant, listPaneWidth }) => {
       const layout = deriveLayout({ ...ipad(width, height), fontScale });
       expect(layout).toMatchObject({ usesSplitView: true, variant, listPaneWidth });
       expect(nativeSidebarColumnWidth(layout)).toBe(listPaneWidth);
     },
   );
+
+  it("leaves the page's tap-away room inside the safe area", () => {
+    const metrics = { ...ipad(1180, 820).nativeMetrics };
+    const layout = deriveLayout({
+      width: 1180,
+      height: 820,
+      nativeWorkspace: true,
+      nativeMetrics: { ...metrics, safeArea: { ...metrics.safeArea, left: 40, right: 40 } },
+      fontScale: 3.571,
+    });
+    expect(layout.listPaneWidth).toBe(1180 - 80 - 64);
+  });
 
   it.each([
     { width: 669, height: 951 },
@@ -100,30 +113,29 @@ describe("native columns at large text sizes", () => {
       nativeWorkspace: true,
       nativeMetrics: { ...ipad(size.width, size.height).nativeMetrics, hasHinge: true },
     };
-    expect(deriveLayout({ ...duo, fontScale: 3.12 })).toEqual(deriveLayout(duo));
+    expect(deriveLayout({ ...duo, fontScale: 3.571 })).toEqual(deriveLayout(duo));
   });
 
-  it("keeps a widened sidebar beside an inspector only while the page keeps its minimum", () => {
-    const layout = deriveLayout({ ...ipad(1376, 1032), fontScale: 1.65 });
-    expect(layout).toMatchObject({ variant: "expanded", listPaneWidth: 627 });
-    const panes = (nativeInspectorWidth: number) =>
+  it("keeps three columns on a landscape iPad below the accessibility sizes", () => {
+    const layout = deriveLayout({ ...ipad(1180, 820), fontScale: 1.353 });
+    expect(
       deriveWorkspacePaneLayout({
         layout,
-        viewportWidth: 1376,
+        viewportWidth: 1180,
         nativeWorkspace: true,
         primarySidebarPreferredVisible: true,
         auxiliaryPanePreferredVisible: true,
-        nativeInspectorWidth,
-      });
-    expect(panes(400)).toMatchObject({ primarySidebarVisible: true, contentPaneWidth: 749 });
-    expect(panes(500)).toMatchObject({
-      primarySidebarVisible: false,
-      primarySidebarSuppressedByAuxiliary: true,
-    });
+        nativeInspectorWidth: nativeInspectorColumnWidth({
+          viewportWidth: 1180,
+          horizontalSafeArea: 0,
+          fraction: 0.4,
+        }),
+      }),
+    ).toMatchObject({ primarySidebarVisible: true, auxiliaryPaneVisible: true });
   });
 
-  it("floats a sidebar too wide to tile over the page's full width", () => {
-    const layout = deriveLayout({ ...ipad(820, 1180), fontScale: 3.12 });
+  it("floats the sidebar over the page's full width", () => {
+    const layout = deriveLayout({ ...ipad(820, 1180), fontScale: 3.571 });
     expect(
       deriveWorkspacePaneLayout({
         layout,
@@ -136,7 +148,7 @@ describe("native columns at large text sizes", () => {
   });
 
   it("leaves windows without native columns as they are", () => {
-    expect(deriveLayout({ width: 820, height: 1180, fontScale: 3.12 })).toEqual(
+    expect(deriveLayout({ width: 820, height: 1180, fontScale: 3.571 })).toEqual(
       deriveLayout({ width: 820, height: 1180 }),
     );
   });

@@ -172,11 +172,13 @@ export function deriveLayout(input: {
 
 /** The room an overlaid sidebar leaves of the page, to tap it away. */
 const SIDEBAR_OVERLAY_MARGIN = 64;
+/** Past iOS's largest standard size (1.353); its accessibility sizes start at 1.786. */
+const ACCESSIBILITY_FONT_SCALE = 1.5;
 
 /**
- * Native columns at a larger text size: the sidebar widens with its text, so a row holds what it
- * holds at the default size. Where the page beside it would fall under its minimum, the sidebar
- * floats over the page instead, as a medium window's does, rather than breaking words mid-word.
+ * Native columns at an accessibility text size: the sidebar floats over the page, as wide as its
+ * text needs to hold a row as it does at the default size, rather than breaking words mid-word.
+ * It floats in either orientation, so turning the iPad never moves it between beside and over.
  */
 function nativeTextSizedColumns(
   variant: "medium" | "expanded",
@@ -184,13 +186,10 @@ function nativeTextSizedColumns(
   usableWidth: number,
   fontScale: number,
 ): Layout {
-  const wanted = Math.round(listPaneWidth * Math.max(1, fontScale));
-  if (wanted === listPaneWidth) {
+  if (fontScale < ACCESSIBILITY_FONT_SCALE) {
     return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
   }
-  if (variant === "expanded" && usableWidth - wanted >= INSPECTOR_MIN_MAIN_WIDTH) {
-    return { variant, usesSplitView: true, listPaneWidth: wanted, shellPadding: 0 };
-  }
+  const wanted = Math.round(listPaneWidth * fontScale);
   return {
     variant: "medium",
     usesSplitView: true,
