@@ -11,6 +11,7 @@ final class LegacyWipeTests: XCTestCase {
     private let manager = FileManager.default
 
     override func setUpWithError() throws {
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
         root = manager.temporaryDirectory.appendingPathComponent("legacy-wipe-\(UUID().uuidString)")
         func make(_ name: String) throws -> URL {
             let url = root.appendingPathComponent(name, isDirectory: true)
@@ -30,6 +31,8 @@ final class LegacyWipeTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try? manager.removeItem(at: root)
+        // A wipe stopped before its cookie step leaves the seeded cookie: never into the next test.
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
         UserDefaults.standard.removePersistentDomain(forName: Self.preferencesDomain)
     }
 
@@ -217,6 +220,49 @@ final class LegacyWipeTests: XCTestCase {
         XCTAssertTrue(manager.fileExists(atPath: layout.storageDirectory.path, isDirectory: &directory))
         XCTAssertTrue(directory.boolValue)
         XCTAssertTrue(try LegacyWipe(layout: layout, keychain: FakeKeychain()).isDone())
+    }
+
+    func testAWipeStoppedInsideURLLoadingsStoresFinishesOnTheNextRun() throws {
+        try seedLegacyState()
+        let first = LegacyWipe(layout: layout, keychain: FakeKeychain())
+        // HTTPStorages/<bundle id> is the child that stops it.
+        first.beforeDelete = { name in
+            if name == Self.preferencesDomain { throw Interrupted() }
+        }
+        XCTAssertThrowsError(try first.run())
+        XCTAssertFalse(try first.isDone())
+        XCTAssertTrue(exists("HTTPStorages/\(Self.preferencesDomain)", under: layout.library!))
+
+        XCTAssertEqual(try LegacyWipe(layout: layout, keychain: FakeKeychain()).run(), .wiped)
+        assertNothingLeft()
+    }
+
+    func testTheCurrentLayoutNamesTheAppsLibrary() throws {
+        let library = try FileManager.default.url(
+            for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+        )
+        XCTAssertEqual(try LegacyWipe.Layout.current().library?.standardizedFileURL, library.standardizedFileURL)
+    }
+
+    func testALayoutWithoutLibraryLeavesURLLoadingsStoresAlone() throws {
+        let noLibrary = LegacyWipe.Layout(
+            documents: layout.documents,
+            applicationSupport: layout.applicationSupport,
+            caches: layout.caches,
+            temporary: layout.temporary,
+            appGroup: nil
+        )
+        let library = layout.library!
+        try write("HTTPStorages/\(Self.preferencesDomain)/httpstorages.sqlite", under: library)
+        let cookie = HTTPCookie(properties: [
+            .domain: "example.org", .path: "/", .name: "kept", .value: "0.2",
+            .expires: Date(timeIntervalSinceNow: 3600),
+        ])!
+        HTTPCookieStorage.shared.setCookie(cookie)
+
+        XCTAssertEqual(try LegacyWipe(layout: noLibrary, keychain: FakeKeychain()).run(), .wiped)
+        XCTAssertTrue(exists("HTTPStorages/\(Self.preferencesDomain)/httpstorages.sqlite", under: library))
+        XCTAssertTrue(HTTPCookieStorage.shared.cookies?.contains { $0.name == "kept" } == true)
     }
 
     func testABuildWithoutAnAppGroupWipesTheRest() throws {

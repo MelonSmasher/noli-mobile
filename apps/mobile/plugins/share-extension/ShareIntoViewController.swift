@@ -103,13 +103,21 @@ final class ShareIntoViewController: UIViewController {
     let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
     let isFile = types.contains { $0.conforms(to: .fileURL) }
     if !isFile, types.contains(where: { $0.conforms(to: .url) }) {
-      if let url = await loadURL(provider, .url), !url.isFileURL {
+      let item = await loadItem(provider, .url)
+      if let url = urlFrom(item, .url), !url.isFileURL {
         return ["kind": "url", "url": url.absoluteString]
+      }
+      // A link registered as a string that isn't a URL is still what the user shared: as text.
+      if let text = (item as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+        return text.utf16.count > maxTextUnits
+          ? ["kind": "unreadable", "name": "Shared text", "reason": "too_long"]
+          : ["kind": "text", "text": text]
       }
     }
     // A selection of text (Notes, Mail, a web page) also offers rich text or HTML; with plain text
-    // on offer and no file behind it, it is shared as text, not as an .rtf or .html attachment.
-    let offersPlainText = types.contains { $0.conforms(to: .plainText) }
+    // itself on offer and no file behind it, it is shared as text, not as an .rtf or .html
+    // attachment. A source file (which conforms to plain text) stays a file.
+    let offersPlainText = types.contains { plainTextTypes.contains($0) }
     let richText: [UTType] = [.text, .rtfd, .flatRTFD, .webArchive]
     let fileType = types.first(where: { $0.conforms(to: .image) })
       ?? types.first(where: { type in
@@ -142,26 +150,37 @@ final class ShareIntoViewController: UIViewController {
   /// A provider made from an object (`NSItemProvider(object:)`, as SwiftUI's ShareLink does) hands
   /// `loadItem` the object's data rather than the object, so the data is read back as one.
   private static func loadURL(_ provider: NSItemProvider, _ type: UTType) async -> URL? {
-    switch await loadItem(provider, type) {
-    case let url as URL: return url
-    case let text as String: return URL(string: text)
-    case let data as Data:
-      return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
-    default: return nil
-    }
+    urlFrom(await loadItem(provider, type), type)
   }
 
-  /// Plain text itself first, then the types that conform to it (source code, say), until one reads.
+  /// A link has a scheme: from iOS 17, URL(string:) also takes plain words as a relative URL.
+  private static func urlFrom(_ item: NSSecureCoding?, _ type: UTType) -> URL? {
+    let url: URL?
+    switch item {
+    case let value as URL: url = value
+    case let text as String: url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    case let data as Data:
+      url = (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+    default: url = nil
+    }
+    return url?.scheme == nil ? nil : url
+  }
+
+  private static let plainTextTypes: [UTType] = [
+    .utf8PlainText, .plainText, .utf16PlainText, .utf16ExternalPlainText,
+  ]
+
+  /// Plain text itself first, then the types that conform to it (source code, say), until one reads
+  /// as non-empty text.
   private static func loadText(_ provider: NSItemProvider, _ types: [UTType]) async -> String? {
-    let plain: [UTType] = [.utf8PlainText, .plainText, .utf16PlainText]
-    let candidates = types.filter { plain.contains($0) }
-      + types.filter { !plain.contains($0) && $0.conforms(to: .plainText) }
+    let candidates = types.filter { plainTextTypes.contains($0) }
+      + types.filter { !plainTextTypes.contains($0) && $0.conforms(to: .plainText) }
     for type in candidates {
       switch await loadItem(provider, type) {
-      case let text as String: return text
+      case let text as String where !text.isEmpty: return text
       case let data as Data:
         if let text = (try? NSString.object(withItemProviderData: data, typeIdentifier: type.identifier)) as String?
-          ?? String(data: data, encoding: .utf8)
+          ?? String(data: data, encoding: .utf8), !text.isEmpty
         {
           return text
         }

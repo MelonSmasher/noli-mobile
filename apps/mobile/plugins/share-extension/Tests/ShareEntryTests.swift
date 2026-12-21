@@ -160,4 +160,66 @@ final class ShareEntryTests: XCTestCase {
     XCTAssertEqual(item["bytes"] as? Int, 300)
     XCTAssertEqual(try copied(item), try Data(contentsOf: url))
   }
+
+  func testALinkStringThatIsNoURLIsKeptAsText() async throws {
+    let provider = NSItemProvider(item: "  see the notes on page 3  " as NSString, typeIdentifier: UTType.url.identifier)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text")
+    XCTAssertEqual(item["text"] as? String, "see the notes on page 3")
+  }
+
+  func testALinkStringWithSurroundingSpaceIsALink() async throws {
+    let provider = NSItemProvider(item: " https://example.com/a \n" as NSString, typeIdentifier: UTType.url.identifier)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "url")
+    XCTAssertEqual(item["url"] as? String, "https://example.com/a")
+  }
+
+  func testAnEmptyFirstTextIsPassedForTheNext() async throws {
+    let provider = NSItemProvider()
+    provider.registerItem(forTypeIdentifier: UTType.utf8PlainText.identifier) { completion, _, _ in
+      completion?("" as NSString, nil)
+    }
+    provider.registerItem(forTypeIdentifier: UTType.plainText.identifier) { completion, _, _ in
+      completion?("the second" as NSString, nil)
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text")
+    XCTAssertEqual(item["text"] as? String, "the second")
+  }
+
+  func testASourceFileOfferedAsItsTypeIsCopiedAsAFile() async throws {
+    let url = try document("Main.swift", bytes: 120)
+    let provider = NSItemProvider()
+    registerFile(url, as: .swiftSource, on: provider)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "file", "\(provider.registeredTypeIdentifiers)")
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
+
+  /// A selection from Notes, Mail or a web page: rich forms with the plain text beside them.
+  func testARichTextSelectionIsSharedAsText() async throws {
+    let provider = NSItemProvider()
+    for (type, value) in [
+      (UTType.rtf, "{\\rtf1 Hello}"), (UTType.html, "<b>Hello</b>"), (UTType.utf8PlainText, "Hello"),
+    ] {
+      provider.registerItem(forTypeIdentifier: type.identifier) { completion, _, _ in
+        completion?(value as NSString, nil)
+      }
+    }
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "text", "\(provider.registeredTypeIdentifiers)")
+    XCTAssertEqual(item["text"] as? String, "Hello")
+    XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+  }
 }
