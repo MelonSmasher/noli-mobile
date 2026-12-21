@@ -8,6 +8,7 @@ import { videoMimeType } from "@noli/shared/video";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { Image, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useRef } from "react";
 
 import { AppText as Text } from "./ui/AppText";
 import { AppActivityIndicator } from "./ui/AppActivityIndicator";
@@ -23,7 +24,7 @@ import {
   type DraftComposerFileAttachment,
   type DraftComposerImageAttachment,
 } from "../lib/composerImages";
-import { rememberDraftImage } from "../lib/sentImageHandoff";
+import { rememberDraftImage, type SentImageHandoff } from "../lib/sentImageHandoff";
 import { VideoAttachmentTile } from "./VideoAttachmentTile";
 import { type MediaActionsSource } from "../lib/mediaActionsSource";
 import { PresentationSource } from "./ui/NativePresentation";
@@ -154,6 +155,14 @@ function ComposerImageAttachment(
   const style = { width: props.size, height: props.size, borderRadius: props.borderRadius };
   const previewUri = useComposerImagePreviewUri(attachment);
   const sourceIdentifier = `draft-image:${attachment.id}`;
+  const loaded = useRef<SentImageHandoff | null>(null);
+  // A purge forgets the handoff and writes the preview again at the same URI, for which <Image>
+  // fires no new onLoad: the image that loaded there is remembered again after each render.
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- keeps the sent-image handoff registry in step with the preview this tile shows
+  useEffect(() => {
+    if (loaded.current !== null && loaded.current.uri === previewUri)
+      rememberDraftImage(attachment.id, loaded.current);
+  });
   return (
     <PresentationSource identifier={sourceIdentifier}>
       <Pressable
@@ -181,11 +190,9 @@ function ComposerImageAttachment(
           className="bg-subtle"
           resizeMode="cover"
           onLoad={({ nativeEvent: { source } }) => {
-            if (previewUri !== null)
-              rememberDraftImage(attachment.id, {
-                uri: previewUri,
-                aspectRatio: source.width / source.height,
-              });
+            if (previewUri === null) return;
+            loaded.current = { uri: previewUri, aspectRatio: source.width / source.height };
+            rememberDraftImage(attachment.id, loaded.current);
           }}
         />
       </Pressable>

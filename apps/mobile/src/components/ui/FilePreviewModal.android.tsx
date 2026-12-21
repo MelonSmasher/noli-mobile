@@ -208,6 +208,7 @@ function imageViewingProps(source: FilePreviewImages) {
 }
 
 function ImagePreview(props: ImagePreviewProps) {
+  const gt = useGT();
   const saveController = useRef<AbortController | null>(null);
   const getSaveImageSignal = () => {
     if (saveController.current === null) {
@@ -233,12 +234,14 @@ function ImagePreview(props: ImagePreviewProps) {
         swipeToCloseEnabled={false}
         doubleTapToZoomEnabled
         HeaderComponent={ImagePreviewHeader}
+        unavailableText={gt`Image unavailable`}
       />
     </ImagePreviewContext>
   );
 }
 
 function AndroidFilePreview(props: FilePreviewViewerProps) {
+  const gt = useGT();
   const { source } = props;
   if (source.kind === "pdf") return <PdfDocumentPreview {...props} source={source} />;
   if (source.kind !== "image") return <DocumentPreview {...props} source={source} />;
@@ -260,6 +263,7 @@ function AndroidFilePreview(props: FilePreviewViewerProps) {
       onRequestClose={props.onRequestClose}
       swipeToCloseEnabled={false}
       doubleTapToZoomEnabled
+      unavailableText={gt`Image unavailable`}
     />
   );
 }
