@@ -1,0 +1,151 @@
+import UniformTypeIdentifiers
+import XCTest
+
+@testable import NoliShareExtension
+
+/// What the share extension makes of each item another app shares (`entry`), over item providers
+/// registered the way sharing apps register them.
+final class ShareEntryTests: XCTestCase {
+  private var root: URL!
+  private var share: URL!
+  private let manager = FileManager.default
+
+  override func setUpWithError() throws {
+    root = manager.temporaryDirectory.appendingPathComponent("share-entry-\(UUID().uuidString)")
+    share = root.appendingPathComponent("share", isDirectory: true)
+    try manager.createDirectory(at: share, withIntermediateDirectories: true)
+  }
+
+  override func tearDownWithError() throws {
+    try? manager.removeItem(at: root)
+  }
+
+  // MARK: - Providers
+
+  /// A file in another app's Documents folder.
+  private func document(_ name: String, bytes: Int) throws -> URL {
+    let url = root.appendingPathComponent("Documents", isDirectory: true).appendingPathComponent(name)
+    try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data((0..<bytes).map { UInt8($0 % 251) }).write(to: url)
+    return url
+  }
+
+  /// Offers the file's URL (`public.file-url`), as Files and document apps do.
+  private func registerFileURL(_ url: URL, on provider: NSItemProvider) {
+    provider.registerItem(forTypeIdentifier: UTType.fileURL.identifier) { completion, _, _ in
+      completion?(url as NSURL, nil)
+    }
+  }
+
+  /// Offers the file itself under its real type.
+  private func registerFile(_ url: URL, as type: UTType, on provider: NSItemProvider) {
+    provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) {
+      completion in
+      completion(url, false, nil)
+      return nil
+    }
+  }
+
+  private func entry(_ provider: NSItemProvider, index: Int = 0) async -> [String: Any] {
+    let item = await ShareIntoViewController.entry(provider, index: index, into: share)
+    return item ?? [:]
+  }
+
+  private func copied(_ item: [String: Any]) throws -> Data {
+    let file = try XCTUnwrap(item["file"] as? String)
+    return try Data(contentsOf: share.appendingPathComponent(file))
+  }
+
+  // MARK: - Tests
+
+  func testAFileOfferedOnlyAsAFileURLIsCopiedWithItsNameSizeAndType() async throws {
+    let url = try document("notes.sqlite", bytes: 4096)
+    let provider = NSItemProvider()
+    registerFileURL(url, on: provider)
+    provider.suggestedName = "notes"
+
+    let item = await entry(provider, index: 3)
+
+    XCTAssertEqual(item["kind"] as? String, "file")
+    XCTAssertEqual(item["file"] as? String, "3.sqlite")
+    XCTAssertEqual(item["name"] as? String, "notes.sqlite")
+    XCTAssertEqual(item["bytes"] as? Int, 4096)
+    XCTAssertEqual(item["mimeType"] as? String, UTType(filenameExtension: "sqlite")?.preferredMIMEType)
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
+
+  func testAFileURLRegisteredBeforeTheRealTypeCopiesTheFileNotTheURL() async throws {
+    let url = try document("report.pdf", bytes: 2048)
+    let provider = NSItemProvider()
+    registerFileURL(url, on: provider)
+    registerFile(url, as: .pdf, on: provider)
+    XCTAssertEqual(provider.registeredTypeIdentifiers.first, UTType.fileURL.identifier)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "file")
+    XCTAssertEqual(item["name"] as? String, "report.pdf")
+    XCTAssertEqual(item["bytes"] as? Int, 2048)
+    XCTAssertEqual(item["mimeType"] as? String, "application/pdf")
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
+
+  func testAnImageIsCopiedWithTheExtensionItsNameLacks() async throws {
+    let url = try document("IMG_0001.png", bytes: 512)
+    let provider = NSItemProvider()
+    registerFile(url, as: .png, on: provider)
+    provider.suggestedName = "IMG_0001"
+
+    let item = await entry(provider, index: 1)
+
+    XCTAssertEqual(item["kind"] as? String, "file")
+    XCTAssertEqual(item["file"] as? String, "1.png")
+    XCTAssertEqual(item["name"] as? String, "IMG_0001.png")
+    XCTAssertEqual(item["bytes"] as? Int, 512)
+    XCTAssertEqual(item["mimeType"] as? String, "image/png")
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
+
+  /// Made from the object (ShareLink, `NSItemProvider(object:)`), whose `loadItem` hands over data,
+  /// and registered as an item, whose `loadItem` hands over the object.
+  func testAWebURLIsKeptAsALinkAndNotFetched() async throws {
+    let link = try XCTUnwrap(URL(string: "https://example.com/post?id=7"))
+    let registered = NSItemProvider()
+    registered.registerItem(forTypeIdentifier: UTType.url.identifier) { completion, _, _ in
+      completion?(link as NSURL, nil)
+    }
+
+    for provider in [NSItemProvider(object: link as NSURL), registered] {
+      let item = await entry(provider)
+
+      XCTAssertEqual(item["kind"] as? String, "url", "\(provider.registeredTypeIdentifiers)")
+      XCTAssertEqual(item["url"] as? String, "https://example.com/post?id=7")
+    }
+    XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+  }
+
+  func testTextIsSharedAsText() async throws {
+    let text = "Ship the fix tonight 🚀"
+    let registered = NSItemProvider(item: text as NSString, typeIdentifier: UTType.plainText.identifier)
+
+    for provider in [NSItemProvider(object: text as NSString), registered] {
+      let item = await entry(provider)
+
+      XCTAssertEqual(item["kind"] as? String, "text", "\(provider.registeredTypeIdentifiers)")
+      XCTAssertEqual(item["text"] as? String, text)
+    }
+    XCTAssertEqual(try manager.contentsOfDirectory(atPath: share.path), [])
+  }
+
+  func testAFileURLMadeFromTheObjectIsCopied() async throws {
+    let url = try document("export.csv", bytes: 300)
+    let provider = NSItemProvider(object: url as NSURL)
+
+    let item = await entry(provider)
+
+    XCTAssertEqual(item["kind"] as? String, "file", "\(provider.registeredTypeIdentifiers)")
+    XCTAssertEqual(item["name"] as? String, "export.csv")
+    XCTAssertEqual(item["bytes"] as? Int, 300)
+    XCTAssertEqual(try copied(item), try Data(contentsOf: url))
+  }
+}

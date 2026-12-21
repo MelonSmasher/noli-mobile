@@ -97,11 +97,13 @@ final class ShareIntoViewController: UIViewController {
     try url.setResourceValues(values)
   }
 
-  private static func entry(_ provider: NSItemProvider, index: Int, into directory: URL) async -> [String: Any]? {
+  /// One shared item as a manifest entry, its file copied into `directory`. Internal for its tests
+  /// (TestHost/project.yml).
+  static func entry(_ provider: NSItemProvider, index: Int, into directory: URL) async -> [String: Any]? {
     let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
     let isFile = types.contains { $0.conforms(to: .fileURL) }
     if !isFile, types.contains(where: { $0.conforms(to: .url) }) {
-      if let url = await loadItem(provider, .url) as? URL, !url.isFileURL {
+      if let url = await loadURL(provider, .url), !url.isFileURL {
         return ["kind": "url", "url": url.absoluteString]
       }
     }
@@ -117,7 +119,7 @@ final class ShareIntoViewController: UIViewController {
     if let type = fileType {
       return await copyFile(provider, type: type, index: index, into: directory)
     }
-    if isFile, let url = await loadItem(provider, .fileURL) as? URL, url.isFileURL {
+    if isFile, let url = await loadURL(provider, .fileURL), url.isFileURL {
       // Only a file URL on offer: copy the file it names, inside its security scope.
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -125,8 +127,8 @@ final class ShareIntoViewController: UIViewController {
       return copy(url, name: provider.suggestedName.map { Self.withExtension($0, of: url) } ?? url.lastPathComponent,
                   type: type, index: index, into: directory)
     }
-    if types.contains(where: { $0.conforms(to: .plainText) }) {
-      if let text = await loadItem(provider, .plainText) as? String, !text.isEmpty {
+    if let textType = types.first(where: { $0.conforms(to: .plainText) }) {
+      if let text = await loadText(provider, textType), !text.isEmpty {
         // Longer text is listed as unreadable rather than failing the whole share; the app
         // imports the rest.
         if text.utf16.count > maxTextUnits {
@@ -137,6 +139,22 @@ final class ShareIntoViewController: UIViewController {
     }
     // A provider that could not be loaded is listed, so Noli names it rather than losing it.
     return ["kind": "unreadable", "name": provider.suggestedName ?? "Shared item"]
+  }
+
+  /// A provider made from an object (`NSItemProvider(object:)`, as SwiftUI's ShareLink does) hands
+  /// `loadItem` the object's data rather than the object, so the data is read back as one.
+  private static func loadURL(_ provider: NSItemProvider, _ type: UTType) async -> URL? {
+    let item = await loadItem(provider, type)
+    if let url = item as? URL { return url }
+    guard let data = item as? Data else { return nil }
+    return (try? NSURL.object(withItemProviderData: data, typeIdentifier: type.identifier)) as URL?
+  }
+
+  private static func loadText(_ provider: NSItemProvider, _ type: UTType) async -> String? {
+    let item = await loadItem(provider, type)
+    if let text = item as? String { return text }
+    guard let data = item as? Data else { return nil }
+    return (try? NSString.object(withItemProviderData: data, typeIdentifier: type.identifier)) as String?
   }
 
   private static func loadItem(_ provider: NSItemProvider, _ type: UTType) async -> NSSecureCoding? {
