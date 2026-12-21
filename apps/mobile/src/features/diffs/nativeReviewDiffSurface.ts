@@ -26,6 +26,14 @@ interface ExpoGlobalWithViewConfig {
   };
 }
 
+/**
+ * The weights both native diffs draw alike in their chrome faces (NoliReviewDiffView.swift,
+ * ReviewDiffCanvasDrawing.kt).
+ * A number such as "600" draws bold on iOS but regular on Android, and Android draws light weights
+ * as regular and heavy ones as bold, so those aren't offered.
+ */
+export type NativeDiffFontWeight = "regular" | "medium" | "semibold" | "bold";
+
 export interface NativeReviewDiffRow {
   readonly kind: "file" | "hunk" | "line" | "notice" | "comment";
   readonly id: string;
@@ -88,6 +96,7 @@ export interface NativeReviewDiffTheme {
 }
 
 export interface NativeReviewDiffStyle {
+  readonly wordWrap?: boolean;
   readonly rowHeight?: number;
   readonly contentWidth?: number;
   readonly changeBarWidth?: number;
@@ -114,19 +123,19 @@ export interface NativeReviewDiffStyle {
   /** Android only: a chrome medium draws this face, as iOS draws the family's medium. */
   readonly chromeMediumFontFamily?: string;
   readonly codeFontSize?: number;
-  readonly codeFontWeight?: string;
+  readonly codeFontWeight?: NativeDiffFontWeight;
   readonly lineNumberFontSize?: number;
-  readonly lineNumberFontWeight?: string;
+  readonly lineNumberFontWeight?: NativeDiffFontWeight;
   readonly hunkFontSize?: number;
-  readonly hunkFontWeight?: string;
+  readonly hunkFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderFontSize?: number;
-  readonly fileHeaderFontWeight?: string;
+  readonly fileHeaderFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderMetaFontSize?: number;
-  readonly fileHeaderMetaFontWeight?: string;
+  readonly fileHeaderMetaFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderSubtextFontSize?: number;
-  readonly fileHeaderSubtextFontWeight?: string;
+  readonly fileHeaderSubtextFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderStatusFontSize?: number;
-  readonly fileHeaderStatusFontWeight?: string;
+  readonly fileHeaderStatusFontWeight?: NativeDiffFontWeight;
 }
 
 export interface NativeReviewDiffViewProps extends ViewProps {

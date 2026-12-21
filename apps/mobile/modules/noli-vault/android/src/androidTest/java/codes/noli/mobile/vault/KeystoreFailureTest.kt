@@ -53,4 +53,20 @@ class KeystoreFailureTest {
     fun anythingElseLeavesTheCacheAlone() {
         assertEquals(KeystoreVaultKeyStore.UNAVAILABLE, classifyKeystoreFailure(IllegalStateException("keystore busy")))
     }
+
+    @Test
+    fun aResetIsAllowedOnlyForAKeyTheKeystoreRefusesBelowApi33() {
+        fun never(cause: Throwable?, sdk: Int = Build.VERSION_CODES.S_V2) =
+            keyNeverLoads(VaultKeyException(locked = false, "x", cause), sdk)
+        // getKey's wrapper with no Keystore code (issue #76): the key will not load again.
+        val bare = UnrecoverableKeyException("Failed to obtain information about key")
+        assertEquals(true, never(bare))
+        // From API 33 the Keystore's code tells a gone key apart: nothing else is permanent.
+        assertEquals(false, never(bare, Build.VERSION_CODES.TIRAMISU))
+        // A file error, an unknown failure, a cipher's init failing, or no cause: nothing is erased.
+        assertEquals(false, never(java.io.IOException("read")))
+        assertEquals(false, never(IllegalStateException("keystore busy")))
+        assertEquals(false, never(java.security.InvalidKeyException("init failed")))
+        assertEquals(false, never(null))
+    }
 }

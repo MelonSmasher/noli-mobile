@@ -3,6 +3,8 @@ import * as NodePath from "node:path";
 
 import { expect, it } from "vite-plus/test";
 
+import { MAESTRO_VERSION } from "../e2e/maestro/passes.mts";
+
 const APP = NodePath.resolve(import.meta.dirname, "..");
 const CI = NodePath.resolve(APP, "../../.github/workflows/ci.yml");
 
@@ -179,4 +181,41 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
   // One cache only: setup-java's would race it for the same files.
   expect(job).not.toContain("cache: gradle");
+});
+
+it("runs the Maestro flows on the development build, with the Maestro they are written for", () => {
+  const workflow = NodeFS.readFileSync(CI, "utf8");
+  const start = workflow.indexOf("  maestro-android:");
+  expect(start).toBeGreaterThan(-1);
+  const job = workflow.slice(start, workflow.indexOf("\n  # ", start + 1));
+  expect(job).toContain("needs: build-android");
+  expect(job).toContain(`MAESTRO_VERSION: "${MAESTRO_VERSION}"`);
+  expect(job).toMatch(/MAESTRO_SHA256: [0-9a-f]{64}/);
+  expect(job).toContain("name: android-development");
+  expect(job).toContain("node apps/mobile/e2e/maestro/android.mts");
+  expect(manualGate("Maestro flows on the iOS Simulator")).toContain(
+    "node apps/mobile/e2e/maestro/ios.mts",
+  );
+});
+
+it("draws the iOS diff harness's chrome faces from the files the app bundles", () => {
+  const bundled = [
+    ...NodeFS.readFileSync(NodePath.join(APP, "app.config.ts"), "utf8").matchAll(
+      /"@expo-google-fonts\/jetbrains-mono\/([^"]+\.ttf)"/g,
+    ),
+  ].map((match) => match[1]!);
+  const harness = [
+    ...NodeFS.readFileSync(
+      NodePath.join(APP, "modules/noli-review-diff/tests/run-ios.sh"),
+      "utf8",
+    ).matchAll(/\$fonts\/([^:"]+\.ttf)/g),
+  ].map((match) => match[1]!);
+  expect(bundled.length).toBeGreaterThan(0);
+  expect(harness.toSorted()).toEqual(bundled.toSorted());
+  for (const file of bundled) {
+    expect(
+      NodeFS.existsSync(NodePath.join(APP, "node_modules/@expo-google-fonts/jetbrains-mono", file)),
+      file,
+    ).toBe(true);
+  }
 });

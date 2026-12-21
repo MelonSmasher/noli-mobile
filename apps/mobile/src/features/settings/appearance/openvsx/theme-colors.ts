@@ -374,7 +374,10 @@ function mapVariant(variant: ThemeVariant): InstalledPalette {
     [...actionCandidates, rgbOf("#808080")].reduce((best, color) =>
       worstContrast(color) > worstContrast(best) ? color : best,
     );
-  const inputApart = (color: Rgb) => standsApart(color, canvas) && standsApart(color, action);
+  // Judged as shipped, as the borders are: the rounded hex, against the rounded canvas and action.
+  const shipped = (color: Rgb) => rgbOf(hex(color));
+  const inputApart = (color: Rgb) =>
+    standsApart(shipped(color), shipped(canvas)) && standsApart(shipped(color), shipped(action));
   const input =
     ["input.background", "input.border"]
       .map((key) => solid(canvas, key))

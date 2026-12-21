@@ -1,19 +1,53 @@
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { appAtomRegistry } from "../state/atom-registry";
 import { purgeDirectory, type PurgeEntry } from "./purgeDirectory";
 import { isKeptThroughPurge, purgedCacheDirectoryUri } from "./purgedCacheFiles";
+import { LAUNCHED_AT } from "./launchTime";
+import { ANDROID_PASTE_FILE, purgeEarlierEntries, purgeLibraryCaches } from "./libraryCaches";
 import { forgetSentImagesUnder } from "./sentImageHandoff";
 import { purgeGenerationAtom } from "./purgeGeneration";
 import { makePurgeSchedule } from "./purgeSchedule";
 
 /**
  * Purges the directory, and expo-image's own disk cache, which this app never asks for. A launch
- * purges what native code still marks as in use too: nothing of an earlier process is.
+ * purges what native code still marks as in use too: nothing of an earlier process is. It also
+ * deletes the libraries' own folders in the system cache, which a kill can leave (libraryCaches).
  */
 export async function purgePurgedCache(when: "launch" | "background"): Promise<void> {
   try {
     const { Directory, File, Paths } = await import("expo-file-system");
+    if (when === "launch") {
+      // The libraries' copies (libraryCaches.ts); a failure here never stops the purge below.
+      const warn = (message: string, cause: unknown) => console.warn(message, cause);
+      try {
+        const cache = Paths.cache;
+        purgeLibraryCaches((name) => new Directory(cache, name), warn);
+        // Pasted images (and, on iOS, the document picker's Inbox copies) outside those folders.
+        const earlier = (directory: InstanceType<typeof Directory>) =>
+          directory.exists
+            ? directory.list().map((entry) => ({
+                name: entry.name,
+                modified: () => entry.info().modificationTime,
+                delete: () => entry.delete(),
+              }))
+            : [];
+        if (Platform.OS === "ios") {
+          // Library/Caches → the container → tmp. Nothing of the app keeps a file there across a launch.
+          const tmp = new Directory(cache.parentDirectory.parentDirectory, "tmp");
+          purgeEarlierEntries(earlier(tmp), () => true, LAUNCHED_AT, warn);
+        } else {
+          purgeEarlierEntries(
+            earlier(cache),
+            (name) => ANDROID_PASTE_FILE.test(name),
+            LAUNCHED_AT,
+            warn,
+          );
+        }
+      } catch (cause) {
+        warn("[storage] could not purge the libraries' copies", cause);
+      }
+    }
     // Asked of the file system: a listing can return a folder as a File, by its URL's form.
     const wrap = (uri: string): PurgeEntry => {
       const isDirectory = Paths.info(uri).isDirectory === true;

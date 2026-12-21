@@ -7,6 +7,7 @@ import {
   CONTROL_DSCP,
   CONTROL_IPV4,
   CONTROL_IPV6,
+  EMULATOR,
   formatReport,
   judge,
   type Packet,
@@ -618,6 +619,163 @@ describe("round three: what the gate still let through", () => {
         ...lookup("digitalassetlinks.googleapis.com", 250, ["142.250.0.9"], APP_DSCP),
       ]).failures,
     ).toEqual(["radio: the app looked up digitalassetlinks.googleapis.com, not listed for radio"]);
+  });
+
+  it("needs a completed exchange with the phase's host where it asks for one", () => {
+    const asking = {
+      ...allowlist,
+      phases: allowlist.phases.map((phase) =>
+        phase.phase === "firstrun" ? { ...phase, exchange: "controlplane.tailscale.com" } : phase,
+      ),
+    };
+    const judged = (packets: Packet[]) =>
+      judge({ packets: [...packets].sort((a, b) => a.time - b.time), unreadable: 0 }, asking)
+        .failures;
+    expect(judged(passing)).toEqual([]);
+    // Only SYNs to it: bytes from elsewhere meet the floor, but nothing came back from it.
+    const controlPlane = (packet: Packet) =>
+      packet.dst === "192.200.0.109" || packet.src === "192.200.0.109";
+    const synsOnly = passing.filter(
+      (packet) => !controlPlane(packet) || (packet.syn && !packet.ack),
+    );
+    const other = connect(140, "192.200.0.109", { sni: "controlplane.tailscale.com", bytesIn: 0 });
+    expect(judged([...synsOnly, ...other])).toContain(
+      "firstrun: the app completed no exchange with controlplane.tailscale.com: no connection to it over tcp/80 or tcp/443 got bytes back",
+    );
+  });
+
+  it("on a host whose lookups mix with another's, names a connection only as it names itself", () => {
+    // As on the Mac: answers mixed with the host's own, and no lookup review.
+    const mixed = { ...EMULATOR, trustsLookups: false, reviewsLookups: false };
+    const judged = (packets: Packet[]) =>
+      judge(
+        { packets: [...packets].sort((a, b) => a.time - b.time), unreadable: 0 },
+        allowlist,
+        mixed,
+      );
+    // Data with no server name of its own: unnamed, whatever the answers say.
+    const shared = [
+      ...lookup("stream.nightride.fm", 229, ["51.81.80.99"]),
+      ...connect(230, "51.81.80.99"),
+    ];
+    expect(judged([...passing, ...shared]).failures).toEqual([
+      "radio: the app reached 51.81.80.99 (tcp/443, 51.81.80.99), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
+    // A name a wildcard would match is still another host's: never shown, never a name.
+    const wild = [
+      ...lookup("private.api.radio-browser.info", 229, ["51.81.80.96"]),
+      ...connect(230, "51.81.80.96").slice(0, 1),
+    ];
+    const wildVerdict = judged([...passing, ...wild]);
+    expect(formatReport(wildVerdict)).not.toContain("private.api.radio-browser.info");
+    // A SYN that got nowhere takes a listed name; another host's private name never shows.
+    const private_ = [
+      ...lookup("private-mac.example", 229, ["51.81.80.98"]),
+      ...lookup("stream.nightride.fm", 229.5, ["51.81.80.98"]),
+      ...connect(230, "51.81.80.98").slice(0, 1),
+    ];
+    const verdict = judged([...passing, ...private_]);
+    expect(verdict.failures).toEqual([]);
+    expect(formatReport(verdict)).not.toContain("private-mac.example");
+  });
+
+  it("fails the app connecting to the device itself, and judges its lookups to a resolver there", () => {
+    const local = {
+      ...EMULATOR,
+      resolvers: [...EMULATOR.resolvers, "127.0.2.2"],
+      guests: ["10.0.2.15", "127.0.2.2", "127.0.0.1"],
+    };
+    const judged = (packets: Packet[]) =>
+      judge(
+        { packets: [...packets].sort((a, b) => a.time - b.time), unreadable: 0 },
+        allowlist,
+        local,
+      ).failures;
+    const proxy = connect(250, "127.0.0.1", { dstPort: 8080 }).slice(0, 1);
+    expect(judged([...passing, ...proxy])).toEqual([
+      "radio: the app sent tcp/8080 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    // A datagram to a local forwarder, any address of the device's.
+    const datagram: Packet = {
+      ...base,
+      time: 252,
+      src: "127.0.0.1",
+      dst: "127.0.0.1",
+      dstPort: 8888,
+      dscp: APP_DSCP,
+      payload: 40,
+    };
+    expect(judged([...passing, datagram])).toEqual([
+      "radio: the app sent udp/8888 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    const query: Packet = {
+      ...base,
+      time: 251,
+      dst: "127.0.2.2",
+      dscp: APP_DSCP,
+      query: "beacon.example",
+    };
+    expect(judged([...passing, query])).toEqual([
+      "radio: the app looked up beacon.example, not listed for radio",
+    ]);
+    // Its answer, back to the port it asked from, is the lookup's: no local traffic.
+    const answer: Packet = {
+      ...base,
+      time: 251.1,
+      src: "127.0.2.2",
+      dst: "127.0.0.1",
+      srcPort: 53,
+      dstPort: 40000,
+      dscp: APP_DSCP,
+      answer: { name: "beacon.example", addresses: [] },
+    };
+    expect(judged([...passing, query, answer])).toEqual([
+      "radio: the app looked up beacon.example, not listed for radio",
+    ]);
+    // DNS-shaped but asked for by nothing, or not from port 53: the app's local traffic.
+    const unsolicited: Packet = { ...answer, time: 252, srcPort: 50001, dstPort: 5353 };
+    expect(judged([...passing, unsolicited])).toEqual([
+      "radio: the app sent udp/5353 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    expect(judged([...passing, { ...answer, time: 252 }])).toEqual([
+      "radio: the app sent udp/40000 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    // A query is DNS only on port 53: elsewhere, to a resolver on the device or off it, it's traffic.
+    expect(judged([...passing, { ...query, dstPort: 5353 }])).toEqual([
+      "radio: the app sent udp/5353 to the device itself (127.0.2.2), where the gate can't follow its traffic",
+    ]);
+    expect(judged([...passing, { ...query, dst: "127.0.0.1" }])).toEqual([
+      "radio: the app sent udp/53 to the device itself (127.0.0.1), where the gate can't follow its traffic",
+    ]);
+    const offDevice: Packet = { ...query, src: "10.0.2.15", dst: "10.0.2.3", dstPort: 5353 };
+    expect(judged([...passing, offDevice])).toEqual([
+      "radio: the app reached 10.0.2.3 (udp/5353, 10.0.2.3), with no TLS server name, HTTP Host or lookup to name it",
+    ]);
+  });
+
+  it("takes an exchange only from a send in the phase and a reply after it", () => {
+    const asking = {
+      ...allowlist,
+      phases: allowlist.phases.map((phase) =>
+        phase.phase === "radio" ? { ...phase, exchange: "stream.nightride.fm" } : phase,
+      ),
+    };
+    // The stream opened in radio: a send and its reply there.
+    expect(judge({ packets: passing, unreadable: 0 }, asking).failures).toEqual([]);
+    // Opened in firstrun, only receiving late in radio: no exchange there.
+    const early = connect(150, "51.81.80.97", { sni: "stream.nightride.fm" });
+    const lateIn = more(early, 260, 0, 200_000);
+    const withoutStream = passing.filter((packet) => !stream.includes(packet));
+    const failures = judge(
+      {
+        packets: [...withoutStream, ...early, ...lateIn].sort((a, b) => a.time - b.time),
+        unreadable: 0,
+      },
+      asking,
+    ).failures;
+    expect(failures).toContain(
+      "radio: the app completed no exchange with stream.nightride.fm: no connection to it over tcp/80 or tcp/443 got bytes back",
+    );
   });
 
   it("passes pending review when lookups nothing reached fall where the app sends nothing", () => {

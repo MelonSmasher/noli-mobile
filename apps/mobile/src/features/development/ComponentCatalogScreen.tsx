@@ -28,6 +28,7 @@ import { SliderRow } from "../../components/ui/SliderRow";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
+import { AgentsCatalogSection } from "./AgentsCatalogSection";
 import { BrandCatalogSection } from "./BrandCatalogSection";
 import { DiffCatalogSection } from "./DiffCatalogSection";
 
@@ -95,6 +96,7 @@ export function ComponentCatalogScreen() {
             { value: "forms", label: "Forms" },
             { value: "feedback", label: "Feedback" },
             { value: "brand", label: "Brand" },
+            { value: "agents", label: "Agents" },
             { value: "diff", label: "Diff" },
           ]}
           selected={page}
@@ -102,6 +104,7 @@ export function ComponentCatalogScreen() {
           size="compact"
         />
         {page === "brand" ? <BrandCatalogSection /> : null}
+        {page === "agents" ? <AgentsCatalogSection /> : null}
         {page === "diff" ? <DiffCatalogSection /> : null}
         {page === "controls" ? (
           <>

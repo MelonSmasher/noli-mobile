@@ -1,5 +1,6 @@
 import { isDraftThreadRoute } from "./features/threads/thread-route-state";
 import { ComponentCatalogScreen } from "./features/development/ComponentCatalogScreen";
+import { DEVELOPMENT_BUILD } from "./lib/developmentBuild";
 import { PullRequestGuideStopScreen } from "./features/pull-requests/guide/PullRequestGuideScreen";
 import { PullRequestInlineCommentScreen } from "./features/pull-requests/PullRequestInlineCommentScreen";
 import { PullRequestDiscussionScreen } from "./features/pull-requests/PullRequestDiscussionScreen";
@@ -562,7 +563,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
   layout: (props) => <RootStackLayout {...props} />,
   screenOptions: { headerShown: false },
   screens: {
-    ...(__DEV__
+    ...(DEVELOPMENT_BUILD
       ? {
           ComponentCatalog: createNativeStackScreen({
             screen: ComponentCatalogScreen,

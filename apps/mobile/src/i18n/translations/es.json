@@ -5978,6 +5978,8 @@
   "0bb45e49433354bd": "Ese mensaje ya empezó, así que se descartó la edición.",
   "19c00dc24df5e198": "El enrutamiento cambió mientras tanto",
   "1e34f8cad33634cd": "Los ajustes de enrutamiento de esta máquina cambiaron desde que este dispositivo los leyó, así que tu cambio no se guardó. Revísalos y vuelve a cambiarlos.",
+  "227429c1ed6776c2": "Actualiza esta app para cambiar el enrutamiento",
+  "2c986675ebc883bb": "Esta máquina ejecuta un Noli más reciente. Actualiza la app para cambiar el enrutamiento aquí.",
   "719d5105db9c7521": "Cambio de enrutamiento sin confirmar",
   "460e61b4e53bfb0d": "Esta máquina aún no ha confirmado el cambio. Revisa los ajustes de enrutamiento antes de volver a cambiarlos.",
   "2766377be360c044": "No se pudieron guardar los ajustes",
@@ -13165,5 +13167,14 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "d94cfdba233c0d29": "Noli no pudo iniciarse",
+  "510df06912ff4c48": "Algo salió mal al cargar Noli. Cierra Noli y vuelve a abrirlo.",
+  "295a8c260c2a518d": "¿Restablecer los datos locales?",
+  "8a884fa114917cb6": "Esto borra de este dispositivo los chats en caché, los borradores y mensajes sin enviar y los ajustes. Las máquinas vinculadas y la identidad Mesh de este dispositivo se conservan, y nada cambia en tus máquinas.",
+  "2e919d8ef7102247": "Noli no pudo restablecer sus datos. Cierra Noli y vuelve a abrirlo.",
+  "eff6c2e2d7f6bf9d": "Noli restableció sus datos. Cierra Noli y vuelve a abrirlo para continuar.",
+  "c2707858c3314f8d": "Noli restableció sus datos y los está abriendo de nuevo.",
+  "1aac222c9e6eb9a5": "Restableciendo…",
+  "cb50f0766902ed16": "Restablecer datos locales"
 }

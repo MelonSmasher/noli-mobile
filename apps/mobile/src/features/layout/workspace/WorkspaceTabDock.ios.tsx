@@ -4,7 +4,12 @@ import { View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } 
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { nativeSidebarColumnWidth } from "../../../lib/layout";
 import { useDeviceType } from "../../../native/native-layout-metrics";
-import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
+import { useGT, useMessages } from "gt-react-native";
+import {
+  useNavigationTabOrder,
+  useHiddenNavigationTabs,
+  WORKSPACE_TAB_LABELS,
+} from "./navigation-tabs";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
@@ -19,6 +24,8 @@ const NativeSidebarTabBar = requireNativeView<
     appearance: string;
     showsCompose: boolean;
     composeLabel: string;
+    /** Each tab's VoiceOver name, translated: the bar's items are icons. */
+    tabLabels: Readonly<Record<string, string>>;
     compact?: boolean;
     onSelectionChange: (event: NativeSyntheticEvent<{ tab: string }>) => void;
     onCompose: () => void;
@@ -54,8 +61,14 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         : layout.usesSplitView
           ? nativeSidebarColumnWidth(layout)
           : windowWidth;
-  // UIKit loses accessible names when updating nil-titled items in place.
-  const tabBarKey = tabs.join(":");
+  const m = useMessages();
+  const gt = useGT();
+  const tabLabels = Object.fromEntries(
+    tabs.map((tab) => [tab, tab === "settings" ? gt`Settings` : m(WORKSPACE_TAB_LABELS[tab])]),
+  );
+  // UIKit loses accessible names when updating nil-titled items in place: a new language rebuilds
+  // the bar too.
+  const tabBarKey = tabs.map((tab) => `${tab}=${tabLabels[tab]}`).join(":");
   return (
     <View
       pointerEvents="box-none"
@@ -80,6 +93,7 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         appearance={colorScheme}
         showsCompose={onCompose !== undefined}
         composeLabel={compose?.label ?? ""}
+        tabLabels={tabLabels}
         compact={compact}
         onCompose={() => onCompose?.()}
         onSelectionChange={({ nativeEvent }) => {

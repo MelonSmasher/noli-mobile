@@ -53,6 +53,14 @@ export function cleanFavorites(value: unknown): Station[] {
   return uniqueStations(stations).slice(0, MAX_FAVORITES);
 }
 
+/**
+ * Search results as favourites would keep them: a result too long to save is left out, so
+ * every star shown can be set.
+ */
+export function savableResults(results: readonly Station[]): Station[] {
+  return results.map(cleanStation).filter((item): item is Station => item !== null);
+}
+
 /** A volume in 0–100; anything that is not a finite number is the default. */
 export function clampVolume(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)

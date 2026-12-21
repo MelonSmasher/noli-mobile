@@ -5863,6 +5863,8 @@
   "0bb45e49433354bd": "That message already started, so the edit was discarded.",
   "19c00dc24df5e198": "Routing changed meanwhile",
   "1e34f8cad33634cd": "This machine's routing settings changed since this device read them, so your change was not saved. Check them and change them again.",
+  "227429c1ed6776c2": "Update this app to change routing",
+  "2c986675ebc883bb": "This machine runs a newer Noli. Update the app to change routing here.",
   "719d5105db9c7521": "Routing change not confirmed",
   "460e61b4e53bfb0d": "This machine has not confirmed the change yet. Check the routing settings before changing them again.",
   "2766377be360c044": "Could not save settings",
@@ -12991,5 +12993,14 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "d94cfdba233c0d29": "Noli couldn’t start",
+  "510df06912ff4c48": "Something went wrong while Noli was loading. Close Noli and open it again.",
+  "295a8c260c2a518d": "Reset local data?",
+  "8a884fa114917cb6": "This erases this device’s cached chats, unsent drafts and messages, and settings. Paired machines and this device’s Mesh identity are kept, and nothing on your machines is affected.",
+  "2e919d8ef7102247": "Noli couldn’t reset its data. Close Noli and open it again.",
+  "eff6c2e2d7f6bf9d": "Noli reset its data. Close Noli and open it again to continue.",
+  "c2707858c3314f8d": "Noli reset its data and is opening it again.",
+  "1aac222c9e6eb9a5": "Resetting…",
+  "cb50f0766902ed16": "Reset local data"
 }

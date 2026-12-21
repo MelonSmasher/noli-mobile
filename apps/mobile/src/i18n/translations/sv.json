@@ -5939,6 +5939,8 @@
   "0bb45e49433354bd": "Meddelandet har redan startat, så redigeringen kastades.",
   "19c00dc24df5e198": "Routningen ändrades under tiden",
   "1e34f8cad33634cd": "Den här maskinens routningsinställningar har ändrats sedan den här enheten läste dem, så din ändring sparades inte. Kontrollera dem och ändra dem igen.",
+  "227429c1ed6776c2": "Uppdatera appen för att ändra routning",
+  "2c986675ebc883bb": "Den här maskinen kör en nyare Noli. Uppdatera appen för att ändra routning här.",
   "719d5105db9c7521": "Routningsändringen är inte bekräftad",
   "460e61b4e53bfb0d": "Den här maskinen har inte bekräftat ändringen än. Kontrollera routningsinställningarna innan du ändrar dem igen.",
   "2766377be360c044": "Kunde inte spara inställningarna",
@@ -13059,5 +13061,14 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "d94cfdba233c0d29": "Noli kunde inte starta",
+  "510df06912ff4c48": "Något gick fel när Noli laddades. Stäng Noli och öppna det igen.",
+  "295a8c260c2a518d": "Återställa lokala data?",
+  "8a884fa114917cb6": "Detta raderar enhetens cachade chattar, osända utkast och meddelanden samt inställningar. Parkopplade maskiner och enhetens Mesh-identitet behålls, och inget på dina maskiner påverkas.",
+  "2e919d8ef7102247": "Noli kunde inte återställa sina data. Stäng Noli och öppna det igen.",
+  "eff6c2e2d7f6bf9d": "Noli har återställt sina data. Stäng Noli och öppna det igen för att fortsätta.",
+  "c2707858c3314f8d": "Noli har återställt sina data och öppnar dem igen.",
+  "1aac222c9e6eb9a5": "Återställer …",
+  "cb50f0766902ed16": "Återställ lokala data"
 }

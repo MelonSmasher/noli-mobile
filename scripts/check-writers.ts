@@ -461,6 +461,12 @@ const ALLOWED: ReadonlyArray<
     "only recognises document picker copies, to delete them",
   ],
   [
+    `${APP}/src/lib/purgedCache.ts`,
+    "Paths.cache",
+    1,
+    "only deletes the libraries' own cache folders at launch (libraryCaches.ts)",
+  ],
+  [
     `${APP}/src/features/diffs/nativeReviewDiffTrace.ts`,
     "Paths.document",
     1,
@@ -489,8 +495,8 @@ const ALLOWED: ReadonlyArray<
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,
     "Paths.cache",
-    1,
-    "recognises the app's own copies, to delete them",
+    2,
+    "recognises the app's own copies, to delete them, and deletes expo-sharing's stale copies",
   ],
   [
     `${APP}/src/features/sharing/IncomingShareProvider.tsx`,

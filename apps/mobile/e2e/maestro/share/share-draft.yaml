@@ -1,0 +1,15 @@
+# The share draft with no machine. The runner shares text into the app first (Android:
+# an ACTION_SEND intent), on a fresh install past the first run in the run's language.
+appId: ${APP_ID}
+name: Share draft with no machine
+tags:
+  - share
+  - i18n
+---
+- runScript: ../strings.js
+- extendedWaitUntil:
+    visible: ${output.t.startTask}
+    timeout: 30000
+- assertVisible: ${output.t.chooseProject}
+- assertVisible: ${output.t.noEnvironments}
+- assertVisible: ${output.t.addEnvironment}

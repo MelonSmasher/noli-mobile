@@ -21,6 +21,8 @@ import java.io.IOException
  */
 class CacheVault(
     private val keyStore: VaultKeyStore,
+    /** The device's API level, for [keyNeverLoads]; tests pick one. */
+    private val sdk: Int = android.os.Build.VERSION.SDK_INT,
 ) {
     enum class Discard(
         val wire: String,
@@ -42,6 +44,9 @@ class CacheVault(
     class InvalidPath(
         value: String,
     ) : Exception("'$value' is not a cache file name or directory")
+
+    /** A reset was refused: the key still loads, so the cache is readable. */
+    class KeyLoads : Exception("the cache key still loads")
 
     class NotReady : Exception("the cache is locked or unavailable")
 
@@ -120,6 +125,42 @@ class CacheVault(
             key.fill(0)
         }
     }
+
+    /**
+     * Erases the cache because the user asked to, after it stayed closed on
+     * its key. Only while the key fails to load (not locked): otherwise the
+     * cache is still readable and this throws [KeyLoads] with nothing erased.
+     * Then the keys (a failing Keystore erases nothing and throws), the
+     * database and the attachment files. Nothing else is touched.
+     */
+    fun reset(
+        directory: File,
+        name: String,
+        folder: String,
+    ) {
+        synchronized(lock) {
+            if (!isPlainName(name) || !isPlainName(folder) || !directory.isAbsolute) {
+                throw InvalidPath("$directory, $name, $folder")
+            }
+            if (keyLoads()) throw KeyLoads()
+            refuse(Outcome.Unavailable)
+            keyStore.delete()
+            erase(File(directory, name), File(directory, folder))
+        }
+    }
+
+    /**
+     * Whether the stored key loads, or may later: a reset would erase what is readable. No stored
+     * key (a reset that failed part way) protects nothing readable, so a reset may finish.
+     */
+    private fun keyLoads(): Boolean =
+        try {
+            val keys = keyStore.load()
+            keys?.fill(0)
+            keys != null
+        } catch (error: VaultKeyException) {
+            error.locked || !keyNeverLoads(error, sdk)
+        }
 
     @Suppress("ThrowsCount") // Invalid arguments, a missing SQLCipher and a directory failure differ.
     private fun prepareLocked(

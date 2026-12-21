@@ -1,0 +1,24 @@
+# Labs › Radio on, a preset played live. A preset only: a searched station streams from whatever host it names.
+appId: codes.noli.mobile
+---
+# Each phase starts the app cold, and until a machine is paired the first run opens at every
+# launch: leave it for now.
+- tapOn: "Not now"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Labs"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Labs"
+- tapOn:
+    text: "Radio"
+    rightOf: "Turning it on does not start playback.*"
+- tapOn: "Open the player"
+- tapOn: "Play radio"
+- extendedWaitUntil:
+    visible: "Pause radio"
+    timeout: 45000
+- extendedWaitUntil:
+    notVisible: "Connecting…"
+    timeout: 45000
+- assertNotVisible: "Stream unavailable.*"
