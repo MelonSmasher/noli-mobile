@@ -7,7 +7,7 @@ Written 2026-12-16. It plans the move of Noli Mobile from its own app, which spe
 - **Paths.**
   - `noli:` is `MelonSmasher/noli` at `main`, commit `64909f70` (version 0.2.0, on upstream v0.1.16).
   - `t3:` is `pingdotgg/t3code` at the stable tag `v0.1.16` (`64fe9a63`).
-  - `mc:` is `MelonSmasher/noli-mesh-core` at `v0.2.0-rc.10`.
+  - `mc:` is `MelonSmasher/noli-mesh-core` at `v0.2.0`.
   - `old:` is this repository at `master`, commit `1e7776d` (Noli Mobile 0.1.2).
   - A path with no prefix is in the new tree this plan builds.
 - **`[INFERENCE]`** marks a claim taken from reading around the code, not from reading or running the thing itself. Each one is a check to make before building on it. Section 12 lists them.
@@ -84,7 +84,7 @@ The owner's names map to the code like this:
 | `t3:apps/mobile`             | Expo SDK 58, RN 0.88.1, React 19.3, React Compiler, Effect 4.2. About 2,000 files: 1,228 source files (about 194k lines) and 281 test files. 12 native modules and 13 config plugins. Imports 177 of client-runtime's 200 subpaths. uniwind themes are generated from `@t3tools/shared`. GT i18n in 11 locales. Ships to both stores as app version 2.5.0.                                                                                                                       |
 | `t3:apps/mobile-nitro`       | A trial port to Margelo's Nitro UI. iOS comes first; Android is largely stubs. It is not standalone: it uses `apps/mobile`'s catalogs, theme, assets and native sources. Upstream is moving it fast.                                                                                                                                                                                                                                                       |
 | `noli:` (0.2.0, unreleased)  | T3 v0.1.16 renamed to Noli. Removed: telemetry, T3 Connect, relay, Clerk, SSH, the Tailscale package, LAN pairing and direct endpoints. The server listens on 127.0.0.1 only. Noli Mesh is the remote route. Its packages are `private` and unpublished. `apps/mobile` and `apps/mobile-nitro` were deleted (`REMOVED_PATHS`). No release tag yet, only `qa-0.2.0-nightly.*`.                                                                                       |
-| `mc:` (rc.10)                | A Tailscale node in a library. The phone build is controller-only and never listens. C ABI 2 (`bindings/c/noli_mesh.h`); iOS 17+ xcframework, Android API 26+ AAR. `noli_mesh_dial` returns an AF_UNIX socketpair fd. ABI 2 adds `noli_mesh_dial_forwarded`, whose streams the machine sees as forwarded (Go's `Node.DialForwarded`); ABI 1 (rc.9 and earlier) had no forwarded flag. |
+| `mc:` (v0.2.0)               | A Tailscale node in a library. The phone build is controller-only and never listens. C ABI 2 (`bindings/c/noli_mesh.h`); iOS 17+ xcframework, Android API 26+ AAR. `noli_mesh_dial` returns an AF_UNIX socketpair fd. ABI 2 adds `noli_mesh_dial_forwarded`, whose streams the machine sees as forwarded (Go's `Node.DialForwarded`); ABI 1 (rc.9 and earlier) had no forwarded flag. |
 | `old:` (0.1.2)               | Noli Mobile on Noli 0.1.x's protocol: `@melonsmasher/noli-contracts` 0.1.0, plus a Rust `noli-client-mobile` reached through JNA and UniFFI. Mesh Core v0.1.0 lives inside `modules/noli-runtime`. Nine native modules. Strong infrastructure: signing, reproducible prebuild, 16 KB pages, one Go runtime, licences, Maestro, XCUITest. Phones home to nothing.                                                                                                                 |
 
 ## 3. Base and scope
@@ -312,7 +312,7 @@ The phone copies this design.
     - Noli restarts its helper when it exits (`noli:apps/server/src/mesh/MeshHelper.ts:93-131`). So the check runs on every spawn, and the verdict is dropped when the helper exits.
     - `MeshHelper` is only a layer today (`MeshHelper.ts:134`). It gains a small service that the session route reads.
     - The server already refuses a helper whose dial reply does not echo `forwarded` (`noli:apps/server/src/mesh/MeshControl.ts:329-339`).
-  - No Mesh Core capability, `desktop_ipc` bump or helper re-pin is needed. Noli 0.2.0 already pins rc.9, whose helper carries the mark; the phone's own pin (rc.10, for its forwarded dial) is separate.
+  - No Mesh Core capability, `desktop_ipc` bump or helper re-pin is needed. Noli pins Mesh Core 0.2.0 (Noli #344), whose helper carries the mark, and the phone pins the same release for its forwarded dial.
   - **Desktop 0.2.0 must ship this field.** Without it, phone 0.2.0 refuses every released machine.
 - **When a listener starts forwarding:** only after a **fresh** 200 grant from this process that carries `forwardedGuard: true` and a shared protocol version. Nothing earlier counts. While it forwards, a periodic refresh that comes back without the guard sends it back to refusing.
   - **A 409, no shared version, or no guard:** the listener keeps refusing. The machine stays registered with a version-skew block, as the desktop registers a refused session, so its cache and drafts stay. The direction is kept (`noli:packages/contracts/src/mesh.ts:149`):
@@ -412,7 +412,7 @@ So no request can reach another app. The lifecycle only has to keep the app work
   ```
   It has the same semantics as `noli_mesh_dial`, over `Node.DialForwarded` (`mc:mesh/api.go:129-135`).
 - **Bump `mobile_c_abi` to 2.**
-- **Release both mobile artifacts** (`noli-mesh-ios.tar.gz`, `noli-mesh-android.tar.gz`), as rc.10 or 0.2.0. The desktop helper and `desktop_ipc` stay as they are. Mesh Core has tagged releases it never published (rc.4, rc.5, rc.7 and rc.8; `mc:CHANGELOG.md`), so the spikes use locally built artifacts, and the published release is an M1a exit criterion (section 11).
+- **Release both mobile artifacts** (`noli-mesh-ios.tar.gz`, `noli-mesh-android.tar.gz`): done, as v0.2.0. The desktop helper and `desktop_ipc` stay as they are. Mesh Core has tagged releases it never published (rc.4, rc.5, rc.7 and rc.8; `mc:CHANGELOG.md`), so the spikes use locally built artifacts, and the published release is an M1a exit criterion (section 11).
 - **Do not reuse `noli_mesh_dial` for the loopback port.** Its streams arrive unmarked. Any app on the phone that opened the port could then POST `/api/mesh/session` and get a full-control token for this phone.
 
 ### 5.4 What works unchanged once the route is a loopback URL
