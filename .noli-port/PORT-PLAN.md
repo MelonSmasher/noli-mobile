@@ -312,7 +312,7 @@ The phone copies this design.
     - Noli restarts its helper when it exits (`noli:apps/server/src/mesh/MeshHelper.ts:93-131`). So the check runs on every spawn, and the verdict is dropped when the helper exits.
     - `MeshHelper` is only a layer today (`MeshHelper.ts:134`). It gains a small service that the session route reads.
     - The server already refuses a helper whose dial reply does not echo `forwarded` (`noli:apps/server/src/mesh/MeshControl.ts:329-339`).
-  - No Mesh Core capability, `desktop_ipc` bump or helper re-pin is needed. Noli pins Mesh Core 0.2.0 (Noli #344), whose helper carries the mark, and the phone pins the same release for its forwarded dial.
+  - The mark needs no Mesh Core capability, `desktop_ipc` bump or helper re-pin of its own. Today Noli pins Mesh Core 0.2.0 (Noli #344, in the `noli` submodule at `7938c8c`), whose helper carries it, and the phone pins the same release for its forwarded dial.
   - **Desktop 0.2.0 must ship this field.** Without it, phone 0.2.0 refuses every released machine.
 - **When a listener starts forwarding:** only after a **fresh** 200 grant from this process that carries `forwardedGuard: true` and a shared protocol version. Nothing earlier counts. While it forwards, a periodic refresh that comes back without the guard sends it back to refusing.
   - **A 409, no shared version, or no guard:** the listener keeps refusing. The machine stays registered with a version-skew block, as the desktop registers a refused session, so its cache and drafts stay. The direction is kept (`noli:packages/contracts/src/mesh.ts:149`):
@@ -412,7 +412,7 @@ So no request can reach another app. The lifecycle only has to keep the app work
   ```
   It has the same semantics as `noli_mesh_dial`, over `Node.DialForwarded` (`mc:mesh/api.go:129-135`).
 - **Bump `mobile_c_abi` to 2.**
-- **Release both mobile artifacts** (`noli-mesh-ios.tar.gz`, `noli-mesh-android.tar.gz`): done, as v0.2.0. The desktop helper and `desktop_ipc` stay as they are. Mesh Core has tagged releases it never published (rc.4, rc.5, rc.7 and rc.8; `mc:CHANGELOG.md`), so the spikes use locally built artifacts, and the published release is an M1a exit criterion (section 11).
+- **Release both mobile artifacts** (`noli-mesh-ios.tar.gz`, `noli-mesh-android.tar.gz`): done, as v0.2.0. The desktop helper and `desktop_ipc` stay as they are. Mesh Core has tagged releases it never published (rc.4, rc.5, rc.7 and rc.8; `mc:CHANGELOG.md`), so the spikes used locally built artifacts; the published release was an M1a exit criterion (section 11), now met.
 - **Do not reuse `noli_mesh_dial` for the loopback port.** Its streams arrive unmarked. Any app on the phone that opened the port could then POST `/api/mesh/session` and get a full-control token for this phone.
 
 ### 5.4 What works unchanged once the route is a loopback URL
