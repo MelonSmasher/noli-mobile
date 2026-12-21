@@ -1600,7 +1600,10 @@ function ThreadDetailBody(
     // turns end following back on in the next render, so the scroll waits for that.
     if (pendingThreadMessageJump(selectedThreadKey) === null) return scroll();
     finishThreadMessageJump(selectedThreadKey);
-    requestAnimationFrame(scroll);
+    const scope = threadScope.current.signal;
+    requestAnimationFrame(() => {
+      if (!scope.aborted) scroll();
+    });
   };
   // A link that arrives while the thread loads waits for its feed, which may open at a saved place.
   const latestPending = useRef(false);
@@ -1609,6 +1612,11 @@ function ThreadDetailBody(
     if (contentPresentationKind === "ready") landAtLatest(!reduceMotion);
     else latestPending.current = true;
   });
+  // A message the reader picks after the link was held is the newer choice: it wins.
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- drops a held link when a newer message jump arrives for this thread
+  useEffect(() => {
+    if (jumpMessageId !== null) latestPending.current = false;
+  }, [jumpMessageId]);
   // The feed is only now opening, so it lands without travelling there.
   const landPendingLatest = useEffectEvent(() => landAtLatest(false));
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- lands a link that arrived while the thread loaded once its feed is ready

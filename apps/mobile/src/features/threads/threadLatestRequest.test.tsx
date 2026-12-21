@@ -60,6 +60,14 @@ describe("a link to the thread on screen", () => {
     expect(second).not.toHaveBeenCalled();
   });
 
+  it("doesn't act on an earlier link when the same screen turns to the linked thread", () => {
+    const onRequest = vi.fn();
+    mount("env:first", onRequest);
+    act(() => requestThreadLatest("env:second"));
+    act(() => root!.render(<Screen threadKey="env:second" onRequest={onRequest} />));
+    expect(onRequest).not.toHaveBeenCalled();
+  });
+
   it("doesn't act on a link from before the screen opened, which opened it at its end", () => {
     act(() => requestThreadLatest("env:opened-by-link"));
     const onRequest = vi.fn();
