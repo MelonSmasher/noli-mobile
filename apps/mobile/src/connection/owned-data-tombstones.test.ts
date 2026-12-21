@@ -141,16 +141,23 @@ describe("owned-data tombstones", () => {
         await documents.remove(name);
       },
     };
+    // A name that won't decode is passed over too.
+    await documents.write("owned-data-tombstones/%E0%A4%A", "{}");
+    const warned: unknown[] = [];
     const cleanup = makeOwnedDataCleanup({
       documents: () => failing,
       clears: {},
-      warn: () => {},
+      warn: (_message, attributes) => void warned.push(attributes.environmentId),
       pause: async () => {},
     });
     await cleanup.retryLeftovers((environmentId) =>
       environmentId === other || environmentId === forgotten ? "registered" : "removed",
     );
-    expect([...documents.entries.keys()]).toEqual(["owned-data-tombstones/environment-forgotten"]);
+    expect([...documents.entries.keys()].sort()).toEqual([
+      "owned-data-tombstones/%E0%A4%A",
+      "owned-data-tombstones/environment-forgotten",
+    ]);
+    expect(warned.sort()).toEqual([forgotten, "owned-data-tombstones/%E0%A4%A"]);
   });
 
   it("finishes without a tombstone when every delete succeeds though none could be written", async () => {

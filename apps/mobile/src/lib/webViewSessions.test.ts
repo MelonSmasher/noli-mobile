@@ -77,12 +77,18 @@ describe("WebView sessions", () => {
     for (const file of users) {
       const source = NodeFS.readFileSync(NodePath.join(app, file), "utf8");
       // Elements only: `useRef<WebView<object>>` is a type argument.
-      const webViews = [...source.matchAll(/(?<=^|[\s(>{?:&|])<WebView\b/gm)];
+      // Imported as `WebView`, never renamed, so every element is found by that name.
+      expect({ file, renamed: /\bWebView\s+as\s+\w/.test(source) }).toEqual({
+        file,
+        renamed: false,
+      });
+      const webViews = [...source.matchAll(/(?<=^|[\s(>{?:&|[,=])<WebView\b/gm)];
       expect({ file, spreads: source.match(/\{\.\.\.NOLI_WEB_VIEW\}/g)?.length ?? 0 }).toEqual({
         file,
         spreads: webViews.length,
       });
-      // Each <WebView sits inside a <WebViewSession> that hasn't closed before it.
+      // Each <WebView sits inside a <WebViewSession> that hasn't closed before it. Textual: it can't
+      // tell that the session mounts with the WebView itself, as webViewSession.ts requires.
       for (const webView of webViews) {
         const before = source.slice(0, webView.index);
         const opened = before.lastIndexOf("<WebViewSession>");

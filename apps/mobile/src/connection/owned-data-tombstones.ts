@@ -18,7 +18,7 @@ export interface OwnedDataCleanupDependencies {
   readonly documents: () => ProtectedDocuments;
   readonly clears: Readonly<Record<string, OwnedDataClear>>;
   readonly warn: (message: string, attributes: Readonly<Record<string, unknown>>) => void;
-  /** Waits between the two writes before the deletes, so a passing lock can clear. */
+  /** Waits between the two writes before the deletes, so the database's passing write lock can clear. */
   readonly pause?: () => Promise<void>;
 }
 
@@ -114,11 +114,13 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
    */
   async function retryLeftovers(standing: (environmentId: EnvironmentId) => EnvironmentStanding) {
     for (const entry of await documents().list(TOMBSTONE_PREFIX)) {
-      const environmentId = decodeURIComponent(
-        entry.name.slice(TOMBSTONE_PREFIX.length),
-      ) as EnvironmentId;
-      // One that fails waits for the next launch; it doesn't hold back the rest.
+      // One that fails, even a name that won't decode, waits for the next launch; it doesn't hold
+      // back the rest.
+      let environmentId: EnvironmentId | undefined;
       try {
+        environmentId = decodeURIComponent(
+          entry.name.slice(TOMBSTONE_PREFIX.length),
+        ) as EnvironmentId;
         switch (standing(environmentId)) {
           case "registered":
             if (!running.has(environmentId)) await documents().remove(entry.name);
@@ -131,7 +133,7 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
         }
       } catch (cause) {
         warn("Could not finish a pending cleanup of environment-owned data.", {
-          environmentId,
+          environmentId: environmentId ?? entry.name,
           ...safeErrorLogAttributes(cause),
         });
       }
