@@ -15,6 +15,8 @@ import {
   shownDockerLane,
   threadDockerContainers,
   threadDockerLane,
+  dockerRevokeInput,
+  sameDockerRevokeStops,
   threadDockerResourcesQuery,
   threadDockerSignals,
   threadHasDocker,
@@ -34,6 +36,7 @@ describe("when the thread's Docker stream opens", () => {
         threadId,
         projectId,
         watch: watchesThreadDocker(gate),
+        capabilities: undefined,
       });
     expect(query({ servesDocker: false, focused: true, active: true })).toBeNull();
     expect(query({ servesDocker: true, focused: false, active: true })).toBeNull();
@@ -63,9 +66,34 @@ describe("when the thread's Docker stream opens", () => {
     ).toBe(false);
   });
 
+  it("asks for the digest of the thread's access only from a machine that sends one", () => {
+    const query = (capabilities: { dockerAccessDigest?: boolean } | undefined) =>
+      threadDockerResourcesQuery({
+        environmentId,
+        threadId,
+        projectId,
+        watch: true,
+        capabilities: capabilities as never,
+      });
+    expect(query({ dockerAccessDigest: true })?.input).toEqual({
+      scope: { kind: "thread", threadId },
+      access: true,
+    });
+    expect(query({ dockerAccessDigest: false })?.input).toEqual({
+      scope: { kind: "thread", threadId },
+    });
+    expect(query(undefined)?.input).toEqual({ scope: { kind: "thread", threadId } });
+  });
+
   it("waits for the thread's project", () => {
     expect(
-      threadDockerResourcesQuery({ environmentId, threadId, projectId: null, watch: true }),
+      threadDockerResourcesQuery({
+        environmentId,
+        threadId,
+        projectId: null,
+        watch: true,
+        capabilities: undefined,
+      }),
     ).toBeNull();
   });
 });
@@ -165,6 +193,16 @@ describe("the thread's Docker signals", () => {
     expect(has(0, refused, "r")).toBe(false);
     expect(has(0, refused, "old")).toBe(true);
   });
+
+  it("shows a thread that holds access to resources of yours, so each has its Revoke", () => {
+    const quiet = { waiting: 0, notices: [] };
+    expect(threadHasDocker({ containers: 0, shared: 1, signals: quiet, latestRunId: null })).toBe(
+      true,
+    );
+    expect(threadHasDocker({ containers: 0, shared: 0, signals: quiet, latestRunId: null })).toBe(
+      false,
+    );
+  });
 });
 
 describe("kept Docker lanes", () => {
@@ -205,5 +243,33 @@ describe("kept Docker lanes", () => {
     );
     clearKeptDockerLanesEnvironment(keptEnv);
     expect([...appAtomRegistry.get(keptDockerLanesAtom).keys()]).toEqual([other]);
+  });
+});
+
+describe("Revoke", () => {
+  it("names the resources it ends access to, or none for everything the thread holds", () => {
+    expect(dockerRevokeInput(threadId, null)).toEqual({ threadId });
+    expect(
+      dockerRevokeInput(threadId, [
+        { kind: "volume", id: "v1", name: "data" } as never,
+        { kind: "container", id: "c1" },
+      ]),
+    ).toEqual({
+      threadId,
+      resources: [
+        { kind: "volume", id: "v1" },
+        { kind: "container", id: "c1" },
+      ],
+    });
+  });
+
+  it("confirms again only when the containers it would stop changed, in any order", () => {
+    const a = { id: "a", name: "web" };
+    const b = { id: "b", name: "db" };
+    expect(sameDockerRevokeStops([a, b], [b, a])).toBe(true);
+    expect(sameDockerRevokeStops([], [])).toBe(true);
+    expect(sameDockerRevokeStops([a], [a, b])).toBe(false);
+    const renamed = { id: "c", name: "web" };
+    expect(sameDockerRevokeStops([a], [renamed])).toBe(false);
   });
 });

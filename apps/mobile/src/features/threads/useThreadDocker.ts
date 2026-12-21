@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadStructure } from "@noli/client-runtime/state/models";
 import type {
+  DockerAccessList,
   DockerLane,
   EnvironmentId,
   ProjectId,
@@ -8,9 +9,10 @@ import type {
   ThreadId,
 } from "@noli/contracts";
 import { Atom } from "effect/reactivity";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import { dockerEnvironment } from "../../state/docker";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadDetails } from "../../state/threads";
 import {
@@ -36,7 +38,7 @@ export function useThreadDockerLane(input: {
   readonly projectId: ProjectId | null;
   readonly watch: boolean;
 }): DockerLane | null {
-  const query = threadDockerResourcesQuery(input);
+  const query = useThreadDockerResourcesQuery(input);
   const resources = useEnvironmentQuery(query === null ? null : dockerEnvironment.resources(query));
   const kept = useAtomValue(keptDockerLanesAtom, (lanes) =>
     keptDockerLane(lanes, input.environmentId, input.threadId),
@@ -56,6 +58,52 @@ export function useThreadDockerLane(input: {
     if (fresh) setKept((lanes) => withKeptDockerLane(lanes, environmentId, threadId, lane));
   }, [fresh, environmentId, threadId, lane, setKept]);
   return lane;
+}
+
+type ThreadDockerInput = {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly projectId: ProjectId | null;
+  readonly watch: boolean;
+};
+
+/** The thread's lane subscription, the same for every view of it so they share it. */
+function useThreadDockerResourcesQuery(input: ThreadDockerInput) {
+  const capabilities = useEnvironmentServerConfig(input.environmentId)?.environment.capabilities;
+  return threadDockerResourcesQuery({ ...input, capabilities });
+}
+
+/**
+ * The resources of yours the thread has access to, read while it is watched. The lane carries a
+ * digest of that access, which changes wherever it changed (here, another device, Full access):
+ * a new digest reads the list again.
+ */
+export function useThreadDockerAccess(input: ThreadDockerInput): DockerAccessList | null {
+  const query = useThreadDockerResourcesQuery(input);
+  const resources = useEnvironmentQuery(query === null ? null : dockerEnvironment.resources(query));
+  const access = useEnvironmentQuery(
+    query === null
+      ? null
+      : dockerEnvironment.access({
+          environmentId: input.environmentId,
+          input: { threadId: input.threadId },
+        }),
+  );
+  const digest = resources.data?.access ?? null;
+  // The last digest seen, kept while not watched, so a change made meanwhile still reads again.
+  const readAt = useRef(digest);
+  // The first digest is a change too when the list failed to load, as while Docker was down.
+  const readAgain = useEffectEvent((first: boolean) => {
+    if (!first || access.failure !== null) access.refresh();
+  });
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- the access list is a server query; a new digest from the lane reads it again
+  useEffect(() => {
+    if (digest === null) return;
+    const previous = readAt.current;
+    readAt.current = digest;
+    if (previous !== digest) readAgain(previous === null);
+  }, [digest]);
+  return access.data;
 }
 
 /** The thread's waiting Docker requests and latest refusals; read only for a ref. */

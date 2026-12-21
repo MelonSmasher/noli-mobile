@@ -1,10 +1,14 @@
-import type { DockerResourcesState } from "@noli/client-runtime/state/docker";
+import { dockerResourcesInput, type DockerResourcesState } from "@noli/client-runtime/state/docker";
 import type { ThreadStructureVisibleTurnItem } from "@noli/client-runtime/state/models";
 import {
   dockerLaneId,
   type DockerLane,
   type DockerResource,
+  type DockerResourceKey,
+  type DockerResourcesSubscribeInput,
+  type DockerRevokeAccessInput,
   type EnvironmentId,
+  type ExecutionEnvironmentCapabilities,
   type ProjectId,
   type ThreadId,
 } from "@noli/contracts";
@@ -82,14 +86,17 @@ export function threadDockerResourcesQuery(input: {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId | null;
   readonly watch: boolean;
+  /** The machine's: one that sends a digest of the thread's access to yours is asked for it. */
+  readonly capabilities: ExecutionEnvironmentCapabilities | null | undefined;
 }): {
   readonly environmentId: EnvironmentId;
-  readonly input: { readonly scope: { readonly kind: "thread"; readonly threadId: ThreadId } };
+  readonly input: DockerResourcesSubscribeInput;
 } | null {
   if (!input.watch || input.projectId === null) return null;
   return {
     environmentId: input.environmentId,
-    input: { scope: { kind: "thread", threadId: input.threadId } },
+    // Every view of the thread builds the same input, so they share one subscription.
+    input: dockerResourcesInput({ kind: "thread", threadId: input.threadId }, input.capabilities),
   };
 }
 
@@ -161,16 +168,44 @@ export function backgroundWorkSheetCovers(
 
 /**
  * Whether a thread has Docker work to show, as the desktop's block does: a lane with containers
- * (the phone lists only those), a waiting request, or a refusal during its latest run.
+ * (the phone lists only those), access to resources of yours (each with its Revoke), a waiting
+ * request, or a refusal during its latest run.
  */
 export function threadHasDocker(input: {
   readonly containers: number;
+  /** Resources of yours the thread has access to; the status line, which shows none, leaves it out. */
+  readonly shared?: number;
   readonly signals: ThreadDockerSignals;
   readonly latestRunId: string | null;
 }): boolean {
   return (
     input.containers > 0 ||
+    (input.shared ?? 0) > 0 ||
     input.signals.waiting > 0 ||
     input.signals.notices.some((notice) => notice.runId === input.latestRunId)
   );
+}
+
+/** Revoke's input: the resources named, or everything of yours the thread holds. */
+export function dockerRevokeInput(
+  threadId: ThreadId,
+  resources: ReadonlyArray<DockerResourceKey> | null,
+): DockerRevokeAccessInput {
+  return {
+    threadId,
+    ...(resources === null ? {} : { resources: resources.map(({ kind, id }) => ({ kind, id })) }),
+  };
+}
+
+/** Whether two previews would stop the same containers: a changed list is confirmed again. */
+export function sameDockerRevokeStops(
+  a: ReadonlyArray<{ readonly id: string }>,
+  b: ReadonlyArray<{ readonly id: string }>,
+): boolean {
+  const ids = (stops: ReadonlyArray<{ readonly id: string }>) =>
+    stops
+      .map((stop) => stop.id)
+      .sort()
+      .join(" ");
+  return ids(a) === ids(b);
 }
