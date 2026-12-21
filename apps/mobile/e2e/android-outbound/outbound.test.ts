@@ -914,21 +914,29 @@ describe("reading tshark's fields", () => {
     expect(run([...passing, ...comma]).failures).toEqual([
       "radio: the app looked up stream.nightride.fm,x.example, not listed for radio",
     ]);
-    // A `|` inside one name looks like several: the header's single question makes it unreadable.
-    const piped = packetsFrom(
-      row({
-        "frame.time_epoch": "251",
-        "ip.src": GUEST,
-        "ip.dst": "10.0.2.3",
-        "ip.dsfield.dscp": String(APP_DSCP),
-        "ip.proto": "17",
-        "udp.srcport": "40000",
-        "udp.dstport": "53",
-        "dns.qry.name": "stream.nightride.fm|stream.nightride.fm",
-        "dns.count.queries": "1",
-      }),
-    );
-    expect(piped).toEqual({ packets: [], unreadable: 1 });
+    // A `|` inside one name, even at its edge, looks like more names than the header's questions:
+    // the row is unreadable.
+    const piped = (name: string) =>
+      packetsFrom(
+        row({
+          "frame.time_epoch": "251",
+          "ip.src": GUEST,
+          "ip.dst": "10.0.2.3",
+          "ip.dsfield.dscp": String(APP_DSCP),
+          "ip.proto": "17",
+          "udp.srcport": "40000",
+          "udp.dstport": "53",
+          "dns.qry.name": name,
+          "dns.count.queries": "1",
+        }),
+      );
+    for (const name of [
+      "stream.nightride.fm|stream.nightride.fm",
+      "|stream.nightride.fm",
+      "stream.nightride.fm|",
+    ]) {
+      expect(piped(name), name).toEqual({ packets: [], unreadable: 1 });
+    }
   });
 
   it("reads marks, payloads, TLS records, HTTP hosts and every answer, and counts what it can't read", () => {

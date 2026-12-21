@@ -237,10 +237,10 @@ export function packetFrom(columns: ReadonlyArray<string>): Packet | null | "unr
     next === "6" ? "tcp" : next === "17" ? "udp" : next === "1" || next === "58" ? "icmp" : "other";
   const port = (value: string) => (value === "" ? null : Number(value));
   // Only `|` parts names: a comma can be inside one, and the whole name is judged. tshark escapes
-  // neither, so the names must add up to the headers' question counts, or the row is unreadable.
-  const names = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!.split("|")
-    .filter((value) => value !== "")
-    .map((value) => value.toLowerCase());
+  // neither, so every part is kept, empty ones too: a `|` inside any name, even at its edge, makes
+  // more parts than the headers' question counts, and the row is unreadable.
+  const qryNames = columns[TSHARK_FIELDS.indexOf("dns.qry.name")]!;
+  const names = qryNames === "" ? [] : qryNames.split("|").map((value) => value.toLowerCase());
   const asked = values("dns.count.queries")
     .filter((value) => value !== "")
     .reduce((sum, value) => sum + Number(value), 0);
