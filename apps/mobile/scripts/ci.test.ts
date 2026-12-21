@@ -120,7 +120,7 @@ function step(job: string, head: string): string {
   return job.slice(start, end === -1 ? undefined : end);
 }
 
-it("keeps Gradle's downloads between Android builds, saved only by a whole passing branch run", () => {
+it("keeps Gradle's downloads between Android builds, saved only by a whole passing master run", () => {
   const job = androidJob();
   const restore = step(job, "- name: Restore Gradle's downloads");
   const save = step(job, "- name: Save Gradle's downloads");
@@ -131,7 +131,7 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   // Plain actions/cache: setup-gradle's default cache is closed source and reports to Gradle.
   expect(restore).toContain("uses: actions/cache/restore@");
   // The save takes this step's key.
-  expect(restore).toContain("id: gradle-cache\n");
+  expect(restore).toMatch(/^ +id: gradle-cache$/m);
   expect(save).toContain("uses: actions/cache/save@");
   expect(NodeFS.readFileSync(CI, "utf8")).not.toContain("gradle/actions/setup-gradle");
   // Its key hashes the app's Gradle files, so after Prebuild writes them, and before Gradle runs;
@@ -150,32 +150,50 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   expect(restore).toMatch(
     /^ +restore-keys: gradle-v1-\$\{\{ runner\.os \}\}-\$\{\{ matrix\.variant \}\}-$/m,
   );
-  // The downloads, without Gradle's lock files; the same paths both ways.
+  // The downloads, the same paths both ways (they are part of the cache's version).
   const paths = (text: string) => text.slice(text.indexOf("path: |"), text.indexOf("key:"));
-  expect(paths(restore)).not.toBe("");
-  expect(paths(restore)).toContain("~/.gradle/caches/modules-2\n");
-  expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/*.lock\n");
-  expect(paths(restore)).toContain("!~/.gradle/caches/modules-2/gc.properties\n");
-  expect(paths(restore)).toContain("~/.gradle/wrapper/dists\n");
-  expect(paths(restore)).toContain("!~/.gradle/wrapper/dists/**/*.lck\n");
+  expect(
+    paths(restore)
+      .split("\n")
+      .map((line) => line.trim()),
+  ).toEqual(["path: |", "~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists", ""]);
   expect(paths(save)).toBe(paths(restore));
-  // Last, and only from a passing branch run that missed: no thin entry from a failed download,
-  // no near-copies from PRs or tags crowding master's out.
+  // Last, and only from a passing master run that missed: no thin entry from a failed download,
+  // no entries from other branches, PRs or tags crowding master's out of the quota.
+  const saved =
+    /^ +if: success\(\) && steps\.gradle-cache\.outputs\.cache-hit != 'true' && github\.ref == 'refs\/heads\/master'$/m;
   expect(job.indexOf(save)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
   expect(job.indexOf(save)).toBeGreaterThan(upload);
   expect(job.indexOf("\n      - ", job.indexOf(save) + 1)).toBe(-1);
-  expect(save).toContain(
-    "if: success() && steps.gradle-cache.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/heads/')",
-  );
+  expect(save).toMatch(saved);
   expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
   expect(save).not.toContain("if-no-files-found");
-  // And says what each run fetched, measured from a mark set right after the restore.
+  // Gradle's lock files deleted just before, under the same condition: actions/cache's exclusions
+  // do not reach into a directory it caches whole.
+  const locks = step(job, "- name: Drop Gradle's lock files");
+  expect(job.indexOf(locks)).toBeLessThan(job.indexOf(save));
+  const afterLocks = job.indexOf("\n      - ", job.indexOf(locks) + 1);
+  expect(job.slice(afterLocks).trimStart().startsWith("- name: Save Gradle's downloads")).toBe(
+    true,
+  );
+  expect(locks).toMatch(saved);
+  expect(locks).toContain(
+    'rm -f "$HOME"/.gradle/caches/modules-2/*.lock "$HOME/.gradle/caches/modules-2/gc.properties"',
+  );
+  expect(locks).toContain("-name '*.lck' -delete");
+  // And says what each run added to the cache, measured from a mark set right after the restore;
+  // a report only, which never fails the job and so never stops the save.
   const mark = step(job, "- name: Mark Gradle's restored downloads");
   expect(job.indexOf(mark)).toBeGreaterThan(job.indexOf(restore));
   expect(job.indexOf(mark)).toBeLessThan(job.indexOf("./gradlew"));
+  expect(mark).toMatch(/^ +run: touch "\$RUNNER_TEMP\/gradle-restored"$/m);
   const report = step(job, "- name: Gradle's downloads this run");
-  expect(report).toContain("if: always()");
+  expect(report).toMatch(/^ +if: always\(\)$/m);
+  expect(report).toMatch(/^ +continue-on-error: true$/m);
   expect(report).toContain('-newer "$RUNNER_TEMP/gradle-restored"');
+  expect(report).toContain('dirs=("$home/files-2.1")');
+  expect(report).toContain("not measured");
+  expect(report).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
   expect(job.indexOf(report)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
   // The upload still fails on missing builds.
   expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
