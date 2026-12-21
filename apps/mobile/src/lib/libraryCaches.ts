@@ -14,6 +14,8 @@ export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
   { name: "Audio", writer: "expo-audio's recordings on Android" },
   { name: "ExpoAudio", writer: "expo-audio's recordings on iOS" },
   { name: "AudioStream", writer: "expo-audio's streamed recordings" },
+  // React Native's former OkHttp disk cache, before NoliStoragePackage gave it none (Android).
+  { name: "http-cache", writer: "React Native's former HTTP cache on Android" },
   // Left by builds before the fork kept images in memory only (apps/mobile/deps/enriched-markdown).
   {
     name: "enrm_image_cache",

@@ -18,11 +18,6 @@ interface NoliStorageModule {
   preparePurgedCacheDirectory(): string;
   /** iOS: gives a file moved or copied into that directory file protection `complete`. */
   protectPurgedFile(uri: string): void;
-  /**
-   * iOS: removes every response in the app's shared URL cache (`Caches/<bundle id>/Cache.db`),
-   * where builds before enriched-markdown went memory-only kept inline images. Android: nothing.
-   */
-  clearSharedURLCache(): void;
   /** A PNG (base64) of an encoded image (base64), scaled to fit `maxPixelSize`, made in memory. */
   pngThumbnailAsync(base64: string, maxPixelSize: number): Promise<string>;
   /**

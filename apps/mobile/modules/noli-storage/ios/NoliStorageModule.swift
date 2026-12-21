@@ -91,12 +91,6 @@ public final class NoliStorageModule: Module {
       try NoliPurgedCache.protect(url)
     }
 
-    /// Removes every response in the shared URL cache. Builds whose enriched-markdown cached
-    /// inline images on disk kept them in this same database (`Caches/<bundle id>/Cache.db`).
-    Function("clearSharedURLCache") {
-      URLCache.shared.removeAllCachedResponses()
-    }
-
     /// A PNG of an encoded image, scaled to fit `maxPixelSize`, made in memory.
     AsyncFunction("pngThumbnailAsync") { (base64: String, maxPixelSize: Int) throws -> String in
       try ImageThumbnail.png(base64: base64, maxPixelSize: maxPixelSize)

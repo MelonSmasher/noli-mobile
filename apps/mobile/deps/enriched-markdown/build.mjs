@@ -98,7 +98,9 @@ try {
   if (mode === "--check") {
     // The tar is the contents byte for byte; the gzip layer can differ with the zlib that wrote it.
     if (commit !== provenance.commit || name !== provenance.tarball) {
-      throw new Error(`The patches made ${commit}, not provenance.json's ${provenance.commit}.`);
+      throw new Error(
+        `The patches made ${commit} (${name}), not provenance.json's ${provenance.commit} (${provenance.tarball}).`,
+      );
     }
     if (tarDigest !== provenance.tarSha256) {
       throw new Error(
@@ -107,7 +109,11 @@ try {
     }
     // The archive the app installs is checked whole; only a fresh rebuild's gzip layer may differ.
     const committed = NodePath.join(deps, provenance.tarball);
-    if (sha256(committed) !== provenance.sha256) {
+    const committedBytes = NodeFS.readFileSync(committed);
+    if (
+      hash(committedBytes) !== provenance.sha256 ||
+      hash(NodeZlib.gunzipSync(committedBytes)) !== provenance.tarSha256
+    ) {
       throw new Error(`${provenance.tarball} in apps/mobile/deps does not match provenance.json.`);
     }
     console.log(
@@ -120,7 +126,9 @@ try {
     const target = NodePath.join(deps, name);
     // An archive the lockfile already pins is never replaced by other bytes (another zlib).
     if (NodeFS.existsSync(target) && sha256(target) !== digest) {
-      throw new Error(`${name} exists with other bytes; --check compares it with provenance.json.`);
+      throw new Error(
+        `${name} exists with other bytes (another zlib?). --check compares it with provenance.json; to replace it, delete it first.`,
+      );
     }
     NodeFS.copyFileSync(NodePath.join(out, packed), target);
     if (mode === "--record") {
