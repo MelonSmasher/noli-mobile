@@ -164,8 +164,8 @@ export function deriveLayout(input: {
       ? 350
       : clamp(Math.round(width * 0.32), SPLIT_SIDEBAR_MIN_WIDTH, SPLIT_SIDEBAR_DEFAULT_MAX_WIDTH);
   // A hinged Duo's columns turn with the device on their own rules (sidebarByOrientation).
-  if (input.nativeWorkspace === true && metrics?.hasHinge !== true) {
-    return nativeTextSizedColumns(variant, listPaneWidth, usableWidth, input.fontScale ?? 1);
+  if (input.nativeWorkspace === true && metrics?.hasHinge !== true && variant === "expanded") {
+    return nativeTextSizedColumns(listPaneWidth, usableWidth, input.fontScale ?? 1);
   }
   return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
 }
@@ -181,13 +181,12 @@ const ACCESSIBILITY_FONT_SCALE = 1.5;
  * It floats in either orientation, so turning the iPad never moves it between beside and over.
  */
 function nativeTextSizedColumns(
-  variant: "medium" | "expanded",
   listPaneWidth: number,
   usableWidth: number,
   fontScale: number,
 ): Layout {
   if (fontScale < ACCESSIBILITY_FONT_SCALE) {
-    return { variant, usesSplitView: true, listPaneWidth, shellPadding: 0 };
+    return { variant: "expanded", usesSplitView: true, listPaneWidth, shellPadding: 0 };
   }
   const wanted = Math.round(listPaneWidth * fontScale);
   return {

@@ -92,6 +92,13 @@ describe("native columns at large text sizes", () => {
     },
   );
 
+  it.each([
+    { fontScale: 1.49, variant: "expanded" },
+    { fontScale: 1.5, variant: "medium" },
+  ] as const)("floats from the accessibility threshold on: %j", ({ fontScale, variant }) => {
+    expect(deriveLayout({ ...ipad(820, 1180), fontScale }).variant).toBe(variant);
+  });
+
   it("leaves the page's tap-away room inside the safe area", () => {
     const metrics = { ...ipad(1180, 820).nativeMetrics };
     const layout = deriveLayout({
@@ -145,6 +152,25 @@ describe("native columns at large text sizes", () => {
         auxiliaryPanePreferredVisible: false,
       }),
     ).toMatchObject({ primarySidebarVisible: true, contentPaneWidth: 820 });
+  });
+
+  it("keeps the inspector and the page's full width under a floating sidebar", () => {
+    const layout = deriveLayout({ ...ipad(1180, 820), fontScale: 3.571 });
+    expect(
+      deriveWorkspacePaneLayout({
+        layout,
+        viewportWidth: 1180,
+        nativeWorkspace: true,
+        primarySidebarPreferredVisible: true,
+        auxiliaryPanePreferredVisible: true,
+        nativeInspectorWidth: 472,
+      }),
+    ).toMatchObject({
+      primarySidebarVisible: true,
+      primarySidebarSuppressedByAuxiliary: false,
+      auxiliaryPaneVisible: true,
+      contentPaneWidth: 1180,
+    });
   });
 
   it("leaves windows without native columns as they are", () => {
