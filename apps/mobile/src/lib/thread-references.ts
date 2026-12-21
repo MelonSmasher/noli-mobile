@@ -334,7 +334,10 @@ export async function grantEditedMessageReferences(input: {
         : input.destination.environmentId,
     };
   }
-  if (references.sources.length === 0) return { ok: true, context: input.context };
+  // Nothing to grant: a reference id copied from another message is dropped, as a send drops it.
+  if (references.sources.length === 0) {
+    return { ok: true, context: contextWithThreadReferences(input.context, new Map()) };
+  }
   return input.grant({
     destination: input.destination,
     sources: references.sources,

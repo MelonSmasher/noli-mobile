@@ -610,19 +610,25 @@ export function useThreadComposerState(input: {
       uploaded: prepared.value.attachments,
     });
     // A thread chip on a machine this one can't read gets its live grant before the edit is saved.
-    const references = await grantEditedMessageReferences({
-      destination: { environmentId: thread.environmentId, threadId: thread.id },
-      text,
-      context: payload.context,
-      linkedEnvironments,
-      serves: readServesThreadReferences,
-      isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
-      grant: grantQueuedThreadReferences,
-    });
+    const granted = await settlePromise(() =>
+      grantEditedMessageReferences({
+        destination: { environmentId: thread.environmentId, threadId: thread.id },
+        text,
+        context: payload.context,
+        linkedEnvironments,
+        serves: readServesThreadReferences,
+        isCurrent: () => getQueuedRunEdit(threadKey)?.runId === edit.runId,
+        grant: grantQueuedThreadReferences,
+      }),
+    );
+    const references = AsyncResult.isSuccess(granted)
+      ? granted.value
+      : { ok: false as const, reason: "unavailable" as const, message: "" };
     if (!references.ok) {
       savingQueuedEditRef.current = false;
       setIsSavingQueuedEdit(false);
-      finishSave(false);
+      // The run left the queue meanwhile; its exit already told the composer what happened.
+      if (!finishSave(false)) return;
       if ("blocked" in references) {
         Dialog.alert(
           m(
@@ -630,7 +636,10 @@ export function useThreadComposerState(input: {
           ),
         );
       } else if (references.reason !== "cancelled") {
-        Dialog.alert(m(msg("Could not save the queued message")), references.message);
+        Dialog.alert(
+          m(msg("Could not save the queued message")),
+          references.message || m(msg("The machine or its Mesh connection did not answer.")),
+        );
       }
       return;
     }

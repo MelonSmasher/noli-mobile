@@ -776,6 +776,22 @@ describe("reference grants through the send path", () => {
   }
 
   it("retries a start that got no answer with the same grants", async () => {
+    // Each grant answers with a context of its own, so the one each start carries is told apart.
+    let grants = 0;
+    state.grant.mockImplementation(async () => {
+      grants += 1;
+      const record = {
+        version: 1,
+        kind: "thread",
+        contextId: "thread_elsewhere",
+        label: "Elsewhere",
+        environmentId: "primary",
+        threadId: "elsewhere",
+        title: "Elsewhere",
+        referenceId: String(grants).repeat(64),
+      };
+      return { ok: true, context: { version: 1, records: [record] } };
+    });
     await sendOnceFailing(
       referring("lost"),
       new EnvironmentRpcUnavailableError({
@@ -787,6 +803,9 @@ describe("reference grants through the send path", () => {
 
     expect(state.start).toHaveBeenCalledTimes(2);
     expect(state.grant).toHaveBeenCalledOnce();
+    expect(
+      state.start.mock.calls.map(([call]) => call.input.message.context?.records[0]?.referenceId),
+    ).toEqual(["1".repeat(64), "1".repeat(64)]);
     expect(remaining()).toEqual([]);
   });
 
