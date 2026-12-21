@@ -1,8 +1,8 @@
-import { msg } from "gt-react-native";
-import { Alert, AppState } from "react-native";
+import { getCurrentMessages, msg, onCurrentMessagesChange } from "gt-react-native";
+import { Alert, AppState, Platform } from "react-native";
 
 import { noliStorage } from "../../modules/noli-storage";
-import { type CacheDiscard, noliVault } from "../../modules/noli-vault";
+import { type CacheDiscard, noliVault, VAULT_ERRORS } from "../../modules/noli-vault";
 import { m } from "../i18n/messages";
 import { waitForProtectedData } from "./protectedData";
 import {
@@ -12,6 +12,7 @@ import {
   type StorageOpening,
 } from "./storageGate";
 import { whenStorageProtected } from "./storageProtection";
+import { createLocalDataReset, type LocalDataReset } from "./localDataReset";
 import { markStorageStuck } from "./storageStuck";
 
 /** The backup-excluded directory of the database and sealed files, beside the wipe's marker. */
@@ -49,41 +50,44 @@ async function openStorage(): Promise<StorageOpening<OpenedStorage>> {
   return { state: "ready", storage: { database, discarded, sealedDirectoryUri } };
 }
 
+/** The gate's retry listeners, for a reset to run one at once. */
+const retryNow = new Set<() => void>();
+/** Whether the gate stopped for good this launch: only a relaunch can open storage then. */
+let gateStopped = false;
+/** Keeps a reset and the gate's attempts apart, and allows it only after the vault's key failed. */
+const localData = createLocalDataReset();
+
 function nativeSteps(): StorageGateSteps<OpenedStorage> {
-  let asked = false;
   return {
     waitForProtectedData,
     whenBackstopHolds: whenStorageProtected,
     runLegacyWipe: () => noliStorage().runLegacyWipe(),
-    openStorage,
+    openStorage: () =>
+      localData.opening(openStorage, (opening) =>
+        opening.state === "ready"
+          ? "opened"
+          : opening.state === "locked"
+            ? "locked"
+            : "vault-unavailable",
+      ),
     onRetrySignal: (listener) => {
       const unlock = noliStorage().addListener("protectedDataAvailable", listener);
       const foreground = AppState.addEventListener("change", (state) => {
         if (state === "active") listener();
       });
+      retryNow.add(listener);
       return {
         remove: () => {
           unlock.remove();
           foreground.remove();
+          retryNow.delete(listener);
         },
       };
     },
-    onStuck: () => {
-      if (asked) return;
-      asked = true;
-      // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
-      // until then, or a relaunch, the launch root shows the same words once the alert is gone.
-      markStorageStuck();
-      // The system alert, not the app's Dialog: its host mounts with the app, after the gate.
-      Alert.alert(
-        m(msg("Noli can’t open its data")),
-        m(
-          msg(
-            "Noli couldn’t finish preparing its storage, so it won’t open your saved data yet. Close Noli and open it again.",
-          ),
-        ),
-      );
-    },
+    // The app does not load until the gate opens (it keeps retrying on unlock and foreground):
+    // until then the launch root shows a still screen, in the device's language, that says so
+    // and offers to reset the local data (StorageStuckScreen).
+    onStuck: markStorageStuck,
     warn: (message, cause) => console.warn(message, cause),
   };
 }
@@ -99,8 +103,52 @@ export function bootStorage(): Promise<void> {
   });
   return storageGate.start(steps).catch((cause: unknown) => {
     // A step threw where it should only have waited: storage stays closed, and the user is told.
+    gateStopped = true;
     steps.warn("[storage] the storage gate stopped", cause);
     steps.onStuck();
+  });
+}
+
+/**
+ * Whether storage stays closed because the vault could not use its key, so a reset erases only
+ * what that key already made unreadable. A lock, a failed migration or the 0.1.x wipe isn't that.
+ * Android 8–12 only (issue #76): elsewhere no keystore failure is known to be permanent, and the
+ * vault refuses the reset (modules/noli-vault).
+ */
+export function canResetLocalData(): boolean {
+  return resetSupported() && localData.allowed();
+}
+
+/** API 33 is Android 13, where the Keystore's codes tell a gone key apart. */
+function resetSupported(): boolean {
+  return Platform.OS === "android" && Number(Platform.Version) < 33;
+}
+
+/**
+ * Erases what storage that stays closed holds, at the user's confirmed request: the vault's keys,
+ * then the encrypted database (cached chats, drafts, the outbox, settings) and the sealed files.
+ * The Mesh identity and the paired machines are other stores, and stay. Then the gate tries again.
+ * Declined if storage opened meanwhile, or no longer fails on the key (see createLocalDataReset).
+ */
+export function resetLocalData(): Promise<LocalDataReset> {
+  return localData.reset({
+    resetCache: async () => {
+      const directory = noliStorage().prepareStorageDirectory(STORAGE_DIRECTORY);
+      const vault = noliVault();
+      if (!resetSupported() || vault.resetCache === undefined) return false;
+      try {
+        await vault.resetCache(directory, DATABASE_NAME, SEALED_DIRECTORY);
+        return true;
+      } catch (cause) {
+        if ((cause as { code?: unknown } | null)?.code === VAULT_ERRORS.readable) return false;
+        throw cause;
+      }
+    },
+    gateStopped: () => gateStopped,
+    retry: () => {
+      for (const listener of retryNow) listener();
+    },
+    warn: (message, cause) => console.warn(message, cause),
   });
 }
 
@@ -109,6 +157,19 @@ export function bootStorage(): Promise<void> {
  * and replaced it with an empty one. What the machines hold comes back; what was only here is lost.
  */
 function noticeDiscardedStorage(): void {
+  // Storage opens before the app's I18nProvider mounts: wait for it, so the notice is translated.
+  if (getCurrentMessages() !== undefined) {
+    showDiscardedStorage();
+    return;
+  }
+  const stop = onCurrentMessagesChange(() => {
+    if (getCurrentMessages() === undefined) return;
+    stop();
+    showDiscardedStorage();
+  });
+}
+
+function showDiscardedStorage(): void {
   Alert.alert(
     m(msg("Noli started over on this device")),
     m(

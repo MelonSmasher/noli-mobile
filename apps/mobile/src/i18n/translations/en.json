@@ -12993,5 +12993,14 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "d94cfdba233c0d29": "Noli couldn’t start",
+  "510df06912ff4c48": "Something went wrong while Noli was loading. Close Noli and open it again.",
+  "295a8c260c2a518d": "Reset local data?",
+  "8a884fa114917cb6": "This erases this device’s cached chats, unsent drafts and messages, and settings. Paired machines and this device’s Mesh identity are kept, and nothing on your machines is affected.",
+  "2e919d8ef7102247": "Noli couldn’t reset its data. Close Noli and open it again.",
+  "eff6c2e2d7f6bf9d": "Noli reset its data. Close Noli and open it again to continue.",
+  "c2707858c3314f8d": "Noli reset its data and is opening it again.",
+  "1aac222c9e6eb9a5": "Resetting…",
+  "cb50f0766902ed16": "Reset local data"
 }

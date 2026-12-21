@@ -13177,5 +13177,14 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "d94cfdba233c0d29": "Noli konnte nicht starten",
+  "510df06912ff4c48": "Beim Laden von Noli ist etwas schiefgelaufen. Schließe Noli und öffne es erneut.",
+  "295a8c260c2a518d": "Lokale Daten zurücksetzen?",
+  "8a884fa114917cb6": "Dadurch werden die zwischengespeicherten Chats, nicht gesendeten Entwürfe und Nachrichten sowie die Einstellungen auf diesem Gerät gelöscht. Gekoppelte Maschinen und die Mesh-Identität dieses Geräts bleiben erhalten, und auf deinen Maschinen ändert sich nichts.",
+  "2e919d8ef7102247": "Noli konnte seine Daten nicht zurücksetzen. Schließe Noli und öffne es erneut.",
+  "eff6c2e2d7f6bf9d": "Noli hat seine Daten zurückgesetzt. Schließe Noli und öffne es erneut, um fortzufahren.",
+  "c2707858c3314f8d": "Noli hat seine Daten zurückgesetzt und öffnet sie erneut.",
+  "1aac222c9e6eb9a5": "Wird zurückgesetzt …",
+  "cb50f0766902ed16": "Lokale Daten zurücksetzen"
 }

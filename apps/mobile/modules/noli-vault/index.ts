@@ -24,6 +24,12 @@ export interface NoliVaultModule {
    * `ready` fails to open.
    */
   prepareCache(directory: string, database: string, attachments: string): Promise<CacheState>;
+  /**
+   * Android only (#76): erases the keys, database and attachment files at the user's request. It
+   * erases nothing unless the Keystore refuses the key for good (else `ERR_CACHE_READABLE`), and
+   * rejects with `ERR_CACHE_RESET` if the keys or a file can't be removed.
+   */
+  resetCache?(directory: string, database: string, attachments: string): Promise<void>;
   /** Seals `bytes` into the attachment file `name`, replacing it unless `append`. */
   sealedWrite(name: string, bytes: Uint8Array, append: boolean): Promise<void>;
   /** The plaintext of the attachment file `name`. */
@@ -43,6 +49,8 @@ export const VAULT_ERRORS = {
   path: "ERR_VAULT_PATH",
   unreadable: "ERR_SEALED_FILE_UNREADABLE",
   io: "ERR_SEALED_FILE_IO",
+  reset: "ERR_CACHE_RESET",
+  readable: "ERR_CACHE_READABLE",
 } as const;
 
 let native: NoliVaultModule | null = null;

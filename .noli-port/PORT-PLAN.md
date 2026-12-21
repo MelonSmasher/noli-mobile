@@ -728,6 +728,7 @@ So both wait behind one gate, which runs in order:
 - A database the vault cannot open is replaced and re-filled from the server, with a notice. It is never a crash.
 - Unsent drafts and outbox items in such a database cannot be read, so they are lost. The notice says so.
 - Nothing readable is wiped to recover.
+- **Storage that stays closed** (a vault key that never loads again, as on some Android 8–12 devices) gets a still screen, in the device's language, with **Reset local data**. After a confirmation that names what goes and what stays, it erases only what the key has already made unreadable: the vault's keys, the encrypted database (cached chats, drafts, the outbox, settings) and the sealed files. It keeps the paired machines and the Mesh identity, and touches nothing on the machines. It is offered only on Android 8–12, after the vault failed to load its key. The vault refuses it unless `getKey` refuses the key (UnrecoverableKeyException) with no file error. A lock, a file error, an unknown failure, or any failure from API 33 (where the Keystore's code tells a gone key apart) erases nothing. iOS has no Keychain failure known to be permanent, so it has no reset. It never runs while the gate opens storage. If the keys can't be removed, nothing is erased. The gate then tries again, or asks for a relaunch if it had stopped.
 
 ### 9.4 QR pairing (workstream QR, M; Noli-side work included)
 

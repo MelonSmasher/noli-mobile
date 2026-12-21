@@ -9,6 +9,7 @@ import android.security.keystore.UserNotAuthenticatedException
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.IOException
+import java.security.UnrecoverableKeyException
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
@@ -101,13 +102,26 @@ class KeystoreVaultKeyStore(
             keys
         } ?: throw VaultKeyException(locked = false, "the new key was invalidated")
 
+    /**
+     * The Keystore first: if it can't be reached, nothing is deleted. Then the
+     * slot not in use, the one in use and the wrapped file, so a failure part
+     * way leaves either working keys or none.
+     */
     override fun delete() {
         keystoreCall {
-            if (wrapped.exists() && !wrapped.delete()) throw IOException("could not delete the cache keys")
             val keystore = keystore()
-            for (slot in 0..1) {
-                if (keystore.containsAlias(slotAlias(slot))) keystore.deleteEntry(slotAlias(slot))
+            val current = if (wrapped.isFile) wrapped.readBytes().firstOrNull()?.toInt() else null
+            for (slot in if (current == 0) listOf(1, 0) else listOf(0, 1)) {
+                try {
+                    if (keystore.containsAlias(slotAlias(slot))) keystore.deleteEntry(slotAlias(slot))
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") error: Exception,
+                ) {
+                    // A slot already gone is deleted; anything else stops here, before the file.
+                    if (classify(error) != MISSING) throw error
+                }
             }
+            if (wrapped.exists() && !wrapped.delete()) throw IOException("could not delete the cache keys")
         }
     }
 
@@ -197,6 +211,21 @@ internal fun classifyKeystoreFailure(error: Throwable): Int {
         chain.any { it is KeyPermanentlyInvalidatedException } -> KeystoreVaultKeyStore.MISSING
         else -> KeystoreVaultKeyStore.UNAVAILABLE
     }
+}
+
+/**
+ * Whether a key that failed to load will not load again (issue #76, Android 8–12), so a reset erases
+ * only what is already unreadable: below API 33, getKey's UnrecoverableKeyException with no file
+ * error. From API 33 the Keystore's code says when a key is gone (MISSING, replaced by `prepare`),
+ * so no other failure is taken as permanent.
+ */
+internal fun keyNeverLoads(
+    error: Throwable,
+    sdk: Int,
+): Boolean {
+    if (sdk >= Build.VERSION_CODES.TIRAMISU) return false
+    val chain = generateSequence(error) { it.cause }.toList()
+    return chain.any { it is UnrecoverableKeyException } && chain.none { it is IOException }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

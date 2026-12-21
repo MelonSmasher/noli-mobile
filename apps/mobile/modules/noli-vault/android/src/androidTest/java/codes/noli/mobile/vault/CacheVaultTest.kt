@@ -75,7 +75,8 @@ class CacheVaultTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         directory = File(context.cacheDir, "noli-vault-tests-${UUID.randomUUID()}").apply { mkdirs() }
         store = MemoryKeyStore()
-        vault = CacheVault(store)
+        // Issue #76's Android 8–12: a reset is possible there, never from API 33.
+        vault = CacheVault(store, sdk = android.os.Build.VERSION_CODES.S_V2)
     }
 
     @After
@@ -146,6 +147,83 @@ class CacheVaultTest {
         assertEquals(CacheVault.Outcome.Unavailable, prepare(cold))
         assertEquals(SQLITE_AUTH, rows() and 0xff)
         assertTrue(database.exists())
+    }
+
+    @Test
+    fun resetErasesTheKeysAndTheCacheThenStartsEmpty() {
+        seed()
+        store.loadFailing = true
+        vault.reset(directory, "noli-cache.db", "attachments")
+        store.loadFailing = false
+        assertEquals("the cache keys were kept", null, store.stored)
+        assertTrue(!database.exists())
+        assertEquals(0, attachments.listFiles()!!.size)
+        // Nothing left to report: a fresh, empty cache under new keys.
+        assertEquals(CacheVault.Outcome.Ready(null), prepare(CacheVault(store)))
+        assertNotEquals("rows of the old cache survived", 0, rows())
+    }
+
+    @Test
+    fun resetErasesNothingWhenTheKeysCannotBeRemoved() {
+        seed()
+        val keys = store.stored
+        store.loadFailing = true
+        store.deleteFailing = true
+        assertThrows<VaultKeyException> { vault.reset(directory, "noli-cache.db", "attachments") }
+        assertTrue(keys.contentEquals(store.stored))
+        assertTrue(database.exists())
+        assertEquals(1, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun resetFinishesWhenAnEarlierOneRemovedTheKeysButNotTheCache() {
+        seed()
+        store.stored = null
+        vault.reset(directory, "noli-cache.db", "attachments")
+        assertTrue(!database.exists())
+        assertEquals(0, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun resetErasesNothingFromApi33() {
+        seed()
+        val keys = store.stored
+        store.loadFailing = true
+        val api33 = CacheVault(store, sdk = android.os.Build.VERSION_CODES.TIRAMISU)
+        assertThrows<CacheVault.KeyLoads> { api33.reset(directory, "noli-cache.db", "attachments") }
+        assertTrue(keys.contentEquals(store.stored))
+        assertTrue(database.exists())
+        assertEquals(1, attachments.listFiles()!!.size)
+    }
+
+    @Test
+    fun resetErasesNothingWhenTheKeyMayLoadLater() {
+        seed()
+        val keys = store.stored
+        store.loadFailing = true
+        val passing =
+            listOf(java.io.IOException("the wrapped keys could not be read"), IllegalStateException("keystore busy"), null)
+        for (cause in passing) {
+            store.loadCause = cause
+            assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
+            assertTrue(keys.contentEquals(store.stored))
+            assertTrue(database.exists())
+            assertEquals(1, attachments.listFiles()!!.size)
+        }
+    }
+
+    @Test
+    fun resetErasesNothingWhileTheKeyLoadsOrIsLocked() {
+        seed()
+        val keys = store.stored
+        for (locked in listOf(false, true)) {
+            store.locked = locked
+            assertThrows<CacheVault.KeyLoads> { vault.reset(directory, "noli-cache.db", "attachments") }
+            store.locked = false
+            assertTrue(keys.contentEquals(store.stored))
+            assertTrue(database.exists())
+            assertEquals(1, attachments.listFiles()!!.size)
+        }
     }
 
     @Test
