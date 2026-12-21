@@ -167,6 +167,14 @@ it("keeps Gradle's downloads between Android builds, saved only by a whole passi
   );
   expect(save).toContain("key: ${{ steps.gradle-cache.outputs.cache-primary-key }}");
   expect(save).not.toContain("if-no-files-found");
+  // And says what each run fetched, measured from a mark set right after the restore.
+  const mark = step(job, "- name: Mark Gradle's restored downloads");
+  expect(job.indexOf(mark)).toBeGreaterThan(job.indexOf(restore));
+  expect(job.indexOf(mark)).toBeLessThan(job.indexOf("./gradlew"));
+  const report = step(job, "- name: Gradle's downloads this run");
+  expect(report).toContain("if: always()");
+  expect(report).toContain('-newer "$RUNNER_TEMP/gradle-restored"');
+  expect(job.indexOf(report)).toBeGreaterThan(job.lastIndexOf("./gradlew"));
   // The upload still fails on missing builds.
   expect(step(job, "- uses: actions/upload-artifact@")).toContain("if-no-files-found: error");
   // One cache only: setup-java's would race it for the same files.

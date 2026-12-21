@@ -160,6 +160,9 @@ jobs:
             !~/.gradle/wrapper/dists/**/*.lck
           key: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/modules/*/android/**/*.gradle*', 'apps/mobile/modules/*/tests/android/**/*.gradle*', 'apps/mobile/modules/*/nitrogen/generated/android/*.gradle*') }}
           restore-keys: gradle-v1-${{ runner.os }}-${{ matrix.variant }}-
+      # Restored files keep their archived times: anything newer than this mark, Gradle fetched.
+      - name: Mark Gradle's restored downloads
+        run: touch "$RUNNER_TEMP/gradle-restored"
       # No part of the build may need Gradle's plugin portal, whose outages failed whole builds
       # (React Native's Gradle plugin is patched off it). It is unreachable from here on, so a new
       # need for it fails every run, not a release that meets an outage.
@@ -300,6 +303,15 @@ jobs:
           path: dist/
           retention-days: 30
           if-no-files-found: error
+      # What this run fetched from the repositories, in the job's summary: a warm run should show
+      # next to nothing.
+      - name: Gradle's downloads this run
+        if: always()
+        run: |
+          # Nothing to count (a run that failed before Gradle ran) is no failure.
+          { find ~/.gradle/caches/modules-2/files-2.1 -type f -newer "$RUNNER_TEMP/gradle-restored" -printf '%s\n' 2>/dev/null || true; } |
+            awk '{ files++; bytes += $1 } END { printf "Gradle fetched %d files (%.1f MB) in this run.\n", files, bytes / 1048576 }' |
+            tee -a "$GITHUB_STEP_SUMMARY"
       # Only once the whole build passed, so a run cut short by a refused download never stores a
       # thin entry that later runs would restore and never add to. Only from a branch's run (a
       # dispatch): a PR's would add near-copies (one per variant, each some GB) that can push
