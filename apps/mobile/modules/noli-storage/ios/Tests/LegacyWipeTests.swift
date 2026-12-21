@@ -73,6 +73,7 @@ final class LegacyWipeTests: XCTestCase {
             .expires: Date(timeIntervalSinceNow: 3600),
         ])!
         HTTPCookieStorage.shared.setCookie(cookie)
+        XCTAssertEqual(HTTPCookieStorage.shared.cookies?.map(\.name), ["legacy"])
         let library = layout.library!
         try write("HTTPStorages/\(Self.preferencesDomain)/httpstorages.sqlite", under: library)
         try write("Cookies/Cookies.binarycookies", under: library)

@@ -96,8 +96,9 @@ final class LegacyWipe {
     let layout: Layout
     let keychain: KeychainWiping
     let fileManager: FileManager
-    /// Called before each deletion (a file or a Keychain class). Tests, and debug builds'
-    /// interruption hook, throw or exit there to stop the wipe partway.
+    /// Called before each deletion (a file or a Keychain class; not the shared cookie store's
+    /// in-memory clear). Tests, and debug builds' interruption hook, throw or exit there to stop
+    /// the wipe partway.
     var beforeDelete: (String) throws -> Void = { _ in }
 
     init(layout: Layout, keychain: KeychainWiping = Keychain(), fileManager: FileManager = .default) {
