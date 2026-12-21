@@ -8,8 +8,9 @@ import WebKit
 /// in Library/Caches/<bundle id>/Cache.db (section 9.3 of .noli-port/PORT-PLAN.md). What earlier
 /// builds left there is removed off the main thread, through the cache that owns the database.
 ///
-/// WebViews use non-persistent stores (NoliWebView, the preview tunnel), so WebKit's default store
-/// only holds what earlier builds left: its caches, cookies and web storage go at launch too.
+/// WebViews use non-persistent stores (react-native-webview's, the preview tunnel), so WebKit's
+/// default store only holds what earlier builds left: its caches, cookies and web storage go at
+/// launch too.
 public final class NoliHTTPCacheSubscriber: ExpoAppDelegateSubscriber {
   static let memoryCapacity = 20 * 1024 * 1024
 

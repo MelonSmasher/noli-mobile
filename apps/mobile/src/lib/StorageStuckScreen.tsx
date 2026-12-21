@@ -31,10 +31,16 @@ export function StorageStuckScreen() {
         style: "destructive",
         onPress: () => {
           setResetting(true);
-          void resetLocalData().then((result) => {
-            setResetting(false);
-            setReset({ outcome: result, failures: storageStuckFailures() });
-          });
+          void resetLocalData()
+            .catch((cause: unknown): LocalDataReset => {
+              // It resolves today; a rejection still ends "Resetting…" with the failed note.
+              console.warn("[storage] the local data reset failed", cause);
+              return "failed";
+            })
+            .then((result) => {
+              setResetting(false);
+              setReset({ outcome: result, failures: storageStuckFailures() });
+            });
         },
       },
     ]);

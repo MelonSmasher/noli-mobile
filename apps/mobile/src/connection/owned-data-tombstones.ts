@@ -18,7 +18,11 @@ export interface OwnedDataCleanupDependencies {
   readonly documents: () => ProtectedDocuments;
   readonly clears: Readonly<Record<string, OwnedDataClear>>;
   readonly warn: (message: string, attributes: Readonly<Record<string, unknown>>) => void;
+  /** Waits between the two writes before the deletes, so a passing lock can clear. */
+  readonly pause?: () => Promise<void>;
 }
+
+const RECORD_RETRY_PAUSE_MS = 100;
 
 /**
  * A tombstone is written (tried twice) before anything is deleted, again after a delete fails if
@@ -27,6 +31,9 @@ export interface OwnedDataCleanupDependencies {
  */
 export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies) {
   const { documents, clears, warn } = dependencies;
+  const pause =
+    dependencies.pause ??
+    (() => new Promise<void>((resolve) => setTimeout(resolve, RECORD_RETRY_PAUSE_MS)));
 
   const running = new Map<EnvironmentId, Promise<boolean>>();
 
@@ -42,10 +49,18 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
     return next;
   }
 
-  /** Writes the tombstone, trying `attempts` times; false when every write failed. */
-  async function record(environmentId: EnvironmentId, attempts: number): Promise<boolean> {
+  /**
+   * Writes the tombstone, trying `attempts` times with a pause between; false when every write
+   * failed. `stage` tells the two warnings apart.
+   */
+  async function record(
+    environmentId: EnvironmentId,
+    attempts: number,
+    stage: "before-deletes" | "after-failed-delete",
+  ): Promise<boolean> {
     let failure: unknown;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+      if (attempt > 0) await pause();
       try {
         await documents().write(tombstoneName(environmentId), JSON.stringify({ environmentId }));
         return true;
@@ -55,6 +70,7 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
     }
     warn("Could not record a pending cleanup of environment-owned data.", {
       environmentId,
+      stage,
       ...safeErrorLogAttributes(failure),
     });
     return false;
@@ -62,7 +78,7 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
 
   async function clearOnce(environmentId: EnvironmentId): Promise<boolean> {
     // The deletes run either way: refusing them would leave the data with no record either.
-    const recorded = await record(environmentId, 2);
+    const recorded = await record(environmentId, 2, "before-deletes");
     // Each delete settles on its own: a failure must not interrupt one still running.
     const results = await Promise.allSettled(
       Object.entries(clears).map(async ([operation, run]) => {
@@ -80,7 +96,7 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
     );
     if (results.some((result) => result.status === "rejected")) {
       // Unrecorded and unfinished: one more write, so the next launch still finishes it.
-      if (!recorded) await record(environmentId, 1);
+      if (!recorded) await record(environmentId, 1, "after-failed-delete");
       return false;
     }
     try {
@@ -101,15 +117,23 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
       const environmentId = decodeURIComponent(
         entry.name.slice(TOMBSTONE_PREFIX.length),
       ) as EnvironmentId;
-      switch (standing(environmentId)) {
-        case "registered":
-          if (!running.has(environmentId)) await documents().remove(entry.name);
-          break;
-        case "forgetting":
-          break;
-        case "removed":
-          await clear(environmentId);
-          break;
+      // One that fails waits for the next launch; it doesn't hold back the rest.
+      try {
+        switch (standing(environmentId)) {
+          case "registered":
+            if (!running.has(environmentId)) await documents().remove(entry.name);
+            break;
+          case "forgetting":
+            break;
+          case "removed":
+            await clear(environmentId);
+            break;
+        }
+      } catch (cause) {
+        warn("Could not finish a pending cleanup of environment-owned data.", {
+          environmentId,
+          ...safeErrorLogAttributes(cause),
+        });
       }
     }
   }
