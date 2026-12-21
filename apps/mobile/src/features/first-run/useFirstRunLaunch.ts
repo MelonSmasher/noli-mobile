@@ -22,6 +22,7 @@ export function useFirstRunLaunch(): boolean {
   const loaded = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const decision = decideFirstRunLaunch({
     firstRunCompleted: loaded ? preferences.value.firstRunCompleted === true : null,
+    preferencesFailed: AsyncResult.isFailure(preferences),
     hasMachines: AsyncResult.isSuccess(hasMachines)
       ? hasMachines.value
       : AsyncResult.isFailure(hasMachines)
@@ -53,9 +54,5 @@ export function useFirstRunLaunch(): boolean {
     });
   }, [decision, machinesUnreadable, save]);
 
-  return firstRunHoldsSplash({
-    decision,
-    routed,
-    preferencesFailed: AsyncResult.isFailure(preferences),
-  });
+  return firstRunHoldsSplash({ decision, routed });
 }

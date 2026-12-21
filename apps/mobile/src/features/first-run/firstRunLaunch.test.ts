@@ -63,7 +63,7 @@ describe("the splash while the first route is chosen", () => {
     const hold = (
       decision: Parameters<typeof firstRunHoldsSplash>[0]["decision"],
       routed = false,
-    ) => firstRunHoldsSplash({ decision, routed, preferencesFailed: false });
+    ) => firstRunHoldsSplash({ decision, routed });
     expect(hold("waiting")).toBe(true);
     expect(hold("show")).toBe(true);
     expect(hold("show", true)).toBe(false);
@@ -72,9 +72,15 @@ describe("the splash while the first route is chosen", () => {
     expect(hold("share")).toBe(false);
   });
 
-  it("doesn't wait on preferences that can't be read: the first run isn't known to be due", () => {
-    expect(
-      firstRunHoldsSplash({ decision: "waiting", routed: false, preferencesFailed: true }),
-    ).toBe(false);
+  it("decides on preferences that can't be read as done: no wait, and no first run later", () => {
+    const decision = decideFirstRunLaunch({
+      firstRunCompleted: null,
+      preferencesFailed: true,
+      hasMachines: null,
+      sharesKnown: false,
+      pendingShare: false,
+    });
+    expect(decision).toBe("done");
+    expect(firstRunHoldsSplash({ decision, routed: false })).toBe(false);
   });
 });
