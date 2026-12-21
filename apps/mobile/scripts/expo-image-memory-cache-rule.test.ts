@@ -87,6 +87,19 @@ export const shadowed = (Image: { prefetch(url: string): void; loadAsync(url: st
 };`,
     reports: 0,
   },
+  "scopes.ts": {
+    source: `import { Image } from "expo-image";
+// Real expo-image calls in every kind of scope are still reported.
+Image.prefetch("x");
+export function inner() {
+  return () => Image.loadAsync("x");
+}
+export class Loader {
+  load = Image.loadAsync("x");
+}
+export const withDefault = (loaded = Image.loadAsync("x")) => loaded;`,
+    reports: 4,
+  },
   "loading.ts": {
     source: `import * as Everything from "expo-image";
 import type { ImageSource } from "expo-image";
