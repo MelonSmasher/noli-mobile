@@ -330,8 +330,9 @@ const RADIO_CODE = tracked(`${APP}/src/features/radio`, `${APP}/modules/noli-rad
     !/(?:\.test\.[jt]sx?|\.test-support\.ts|\/__fixtures__\/|\/Tests\/|\/androidTest\/)/.test(file),
 );
 // Any web or socket URL past any user@ (which never crosses a slash, backslash, ? or #), and a
-// quoted protocol-relative one with a dotted or IPv6 host ("//host.example/x", not a "//" comment).
-// In XML only, namespace declarations name a schema, not a destination, and are left out.
+// quoted protocol-relative one with a dotted or IPv6 host ("//host.example/x"; not a "//" comment,
+// nor a dotless "//localhost:8080"). In XML only, namespace declarations are left out: they name a
+// schema, not a destination.
 const webHosts = (text: string, xml = false) =>
   [
     ...(xml ? text.replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/g, "") : text).matchAll(

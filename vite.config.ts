@@ -52,7 +52,8 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
         "error",
         {
           paths: INHERITED_RESTRICTED_PATHS,
-          // However the specifier is spelled (./core, ./core.ts, ../openvsx/core), and package subpaths.
+          // However a relative specifier spells them (./core, ./core.ts, ../openvsx/core), and the
+          // packages' subpaths; a package's own subpath of the same name (@noli/shared/errors) isn't.
           patterns: [
             {
               group: [
@@ -64,7 +65,14 @@ const MOBILE_OVERRIDES: NonNullable<NonNullable<typeof NOLI_LINT>["overrides"]> 
                   "native-io",
                   "useOpenVsx",
                   "OpenVsxSection",
-                ].flatMap((name) => [`**/${name}`, `**/${name}.*`]),
+                ].flatMap((name) => [
+                  `./${name}`,
+                  `./${name}.*`,
+                  `./**/${name}`,
+                  `./**/${name}.*`,
+                  `../**/${name}`,
+                  `../**/${name}.*`,
+                ]),
                 ...["fflate", "jsonc-parser"].flatMap((name) => [name, `${name}/**`]),
               ],
               message:
