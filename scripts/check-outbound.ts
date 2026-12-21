@@ -229,13 +229,16 @@ const SOURCE_DENIED: ReadonlyArray<Denied> = [
   // The app sends no crash reports, traces or analytics, so it has no setting to opt out of them:
   // upstream's were left in the preferences with nothing reading them, and read as if it did.
   [
-    /\b(?:crash_?reports?|connection_?traces?|telemetry|analytics|diagnostics)_?(?:enabled|opt_?out|opt_?in|consent)\b/i,
+    /(?:crash_?report(?:s|ing)?|connection_?traces?|telemetry|analytics|diagnostics|usage_?(?:data|stats))_?(?:enabled|disabled|allowed|opt(?:ed)?_?(?:out|in)|consent)\b/i,
     [
       "crashReportsEnabled",
       "connectionTracesEnabled",
       "telemetryEnabled",
       "analyticsOptOut",
       "CRASH_REPORTS_ENABLED",
+      "isCrashReportingEnabled",
+      "setTelemetryOptedOut",
+      "usageDataAllowed",
     ],
   ],
 ];
@@ -249,6 +252,8 @@ checkPatterns(
     "runRelay",
     "the message relay relays what it relayed",
     "DisclosureLayout",
+    "crashReportsLabel",
+    "diagnosticsPanel",
   ],
   (text) => withoutAllowed(COMPOSER_SWIFT, text),
 );
