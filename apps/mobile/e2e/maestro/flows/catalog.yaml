@@ -72,7 +72,15 @@ tags:
       text: "feed"
 # At large text the live request's answers can sit under the tab bar: bring its own Allow once to
 # the middle of the screen (the stale card and the long segments below it leave room to), tap it,
-# then wait for the answer it records. Answering again records the same, so a missed tap retries.
+# then wait for the answer it records. Answering again records the same, so a missed tap retries,
+# finding the button again above the answer line.
+- scrollUntilVisible:
+    element:
+      text: ${output.t.allowOnce}
+      childOf:
+        id: "catalog.approval.catalog-command"
+    centerElement: true
+    speed: 20
 - retry:
     maxRetries: 1
     commands:
@@ -81,10 +89,12 @@ tags:
             text: ${output.t.allowOnce}
             childOf:
               id: "catalog.approval.catalog-command"
+          direction: UP
           centerElement: true
           speed: 20
-      # A tap during the scroll's fling would only stop it.
-      - waitForAnimationToEnd
+      # A tap during the scroll's fling would only stop it. The ghost above never stops: cap it.
+      - waitForAnimationToEnd:
+          timeout: 3000
       - tapOn:
           text: ${output.t.allowOnce}
           childOf:
