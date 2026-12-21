@@ -1,8 +1,9 @@
 import { GTProvider } from "gt-react-native";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { ScrollView, StatusBar, StyleSheet, Text, useColorScheme, View } from "react-native";
 
 import { deviceCatalogLocale } from "../i18n/gt";
+import { stillStatusBarStyle } from "./stillStatusBar";
 
 /**
  * A screen shown when the app can't load (storage stays closed, or loading failed). Nothing that
@@ -24,6 +25,7 @@ export function StillScreen(props: {
       contentContainerStyle={styles.screen}
       testID={props.testID}
     >
+      <StatusBar barStyle={stillStatusBarStyle(dark)} />
       <Text accessibilityRole="header" style={[styles.title, { color: colors.title }]}>
         {props.title}
       </Text>
