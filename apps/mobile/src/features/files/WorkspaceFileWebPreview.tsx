@@ -2,6 +2,7 @@ import { T, useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -34,6 +35,7 @@ function isOtherSiteWebLink(url: string, documentUri: string): boolean {
 }
 
 function DocumentWebPreview(props: { readonly uri: string }) {
+  useWebViewSession();
   const headerInset = useContentTopInset();
   const gt = useGT();
   const [loadProgress, setLoadProgress] = useState(0);
@@ -69,6 +71,7 @@ function DocumentWebPreview(props: { readonly uri: string }) {
       ) : null}
       <View className="flex-1" style={linkedPdf ? { display: "none" } : undefined}>
         <WebView
+          {...NOLI_WEB_VIEW}
           // No picture in picture: Noli Mesh suspends in the background (section 3.3).
           allowsPictureInPictureMediaPlayback={false}
           // No link previews: a long press would load the page before any tap.

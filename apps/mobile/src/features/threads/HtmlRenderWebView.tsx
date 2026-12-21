@@ -15,6 +15,7 @@ import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View, type ColorValue } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -99,6 +100,7 @@ export function HtmlRenderWebView(props: {
   readonly nested: boolean;
   readonly onLoadError?: () => void;
 }) {
+  useWebViewSession();
   const theme = useHtmlRenderTheme();
   const openLink = useOpenPullRequest();
   const [initialTheme] = useState(theme);
@@ -141,6 +143,7 @@ export function HtmlRenderWebView(props: {
       }
     >
       <WebView<object>
+        {...NOLI_WEB_VIEW}
         // No picture in picture: Noli Mesh suspends in the background (section 3.3).
         allowsPictureInPictureMediaPlayback={false}
         // No link previews: a long press would load the page before any tap.

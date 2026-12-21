@@ -3,11 +3,13 @@ import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 
 export function EpubFilePreview(props: { readonly uri: string | null; readonly name: string }) {
+  useWebViewSession();
   const gt = useGT();
   const header = useContentTopInset();
   const bottom = useContentBottomInset();
@@ -30,6 +32,7 @@ export function EpubFilePreview(props: { readonly uri: string | null; readonly n
       style={{ flex: 1, paddingTop: header, paddingBottom: bottom }}
     >
       <WebView
+        {...NOLI_WEB_VIEW}
         // No picture in picture: Noli Mesh suspends in the background (section 3.3).
         allowsPictureInPictureMediaPlayback={false}
         // No link previews: a long press would load the page before any tap.

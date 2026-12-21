@@ -12,6 +12,7 @@ import { isMarked, type Marked } from "@noli/client-runtime/errors";
 import { msg, useGT } from "gt-react-native";
 import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 import type { DeviceStreamStatus } from "@noli/client-runtime/device/stream";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -116,6 +117,7 @@ function DeviceStreamDocumentView({
   readonly onStreaming: () => void;
   readonly onRecoverProcess: () => boolean;
 }) {
+  useWebViewSession();
   const webView = useRef<WebView<object>>(null);
   const gt = useGT();
   const active = useRef(false);
@@ -183,6 +185,8 @@ function DeviceStreamDocumentView({
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
       <WebView<object>
+        {...NOLI_WEB_VIEW}
+        domStorageEnabled={false}
         // No picture in picture: Noli Mesh suspends in the background (section 3.3).
         allowsPictureInPictureMediaPlayback={false}
         // No link previews: a long press would load the page before any tap.

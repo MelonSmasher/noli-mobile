@@ -19,12 +19,17 @@ class NoliStoragePackage : Package {
             object : ApplicationLifecycleListener {
                 override fun onCreate(application: Application) {
                     OkHttpClientProvider.setOkHttpClientFactory(memoryOnlyClients)
+                    // Before any WebView exists: Chromium hasn't opened these yet.
+                    runCatching { WebViewData.deleteEarlierSessions(application) }
                 }
             },
         )
 
     companion object {
-        /** React Native's client builder without the disk cache it adds when given a Context. */
+        /**
+         * React Native's client builder without the disk cache it adds when given a Context. It
+         * keeps ReactCookieJarContainer: expo's fetch casts the client's cookie jar to it.
+         */
         val memoryOnlyClients = OkHttpClientFactory { OkHttpClientProvider.createClientBuilder().build() }
     }
 }

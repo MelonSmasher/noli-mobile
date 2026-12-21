@@ -16,6 +16,7 @@ import {
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { LoadingStrip } from "../../components/ui/LoadingStrip";
@@ -277,6 +278,7 @@ function NativeSourceFileSurface(
 }
 
 function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
+  useWebViewSession();
   const usesAutomaticInsets = Platform.OS === "ios" && !props.embedded;
   const insets = useSafeAreaInsets();
   const appTheme = useUniwindTheme();
@@ -384,6 +386,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
 
   const webSelection = usesWebSelection ? (
     <WebView
+      {...NOLI_WEB_VIEW}
       // No picture in picture: Noli Mesh suspends in the background (section 3.3).
       allowsPictureInPictureMediaPlayback={false}
       // No link previews: a long press would load the page before any tap.
@@ -406,7 +409,6 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
           : `const line=document.getElementById("L${targetIndex + 1}");const reveal=()=>line?.scrollIntoView({block:"center"});reveal();addEventListener("resize",reveal,{once:true});`
       }true;`}
       domStorageEnabled={false}
-      cacheEnabled={false}
       setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={(request) => request.url === "about:blank"}
       style={{ flex: 1, backgroundColor: "transparent" }}

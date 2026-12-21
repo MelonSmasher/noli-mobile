@@ -17,6 +17,8 @@ android {
 dependencies {
   // OkHttpClientProvider, given a client factory without a disk cache (NoliStoragePackage).
   implementation 'com.facebook.react:react-android'
+  // WebStorageCompat.deleteBrowsingData (WebViewData), the version react-native-webview uses.
+  implementation "androidx.webkit:webkit:${rootProject.ext.has('webkitVersion') ? rootProject.ext.get('webkitVersion') : '1.14.0'}"
 
   // The wipe's JVM tests (src/test), on temporary directories with a fake Keystore.
   testImplementation 'junit:junit:4.13.2'

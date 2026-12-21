@@ -18,6 +18,12 @@ interface NoliStorageModule {
   preparePurgedCacheDirectory(): string;
   /** iOS: gives a file moved or copied into that directory file protection `complete`. */
   protectPurgedFile(uri: string): void;
+  /**
+   * Android: clears the default WebView profile's HTTP cache, web storage (localStorage, IndexedDB,
+   * Cache Storage, service workers) and cookies, which NoliWebView's surfaces share. The preview
+   * tunnel's profiles are left. iOS: nothing, since its WebViews keep nothing on disk.
+   */
+  clearWebViewData(): Promise<void>;
   /** A PNG (base64) of an encoded image (base64), scaled to fit `maxPixelSize`, made in memory. */
   pngThumbnailAsync(base64: string, maxPixelSize: number): Promise<string>;
   /**

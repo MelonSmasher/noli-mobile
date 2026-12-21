@@ -91,6 +91,9 @@ public final class NoliStorageModule: Module {
       try NoliPurgedCache.protect(url)
     }
 
+    /// Android clears its default WebView profile here; iOS WebViews keep nothing on disk.
+    AsyncFunction("clearWebViewData") {}
+
     /// A PNG of an encoded image, scaled to fit `maxPixelSize`, made in memory.
     AsyncFunction("pngThumbnailAsync") { (base64: String, maxPixelSize: Int) throws -> String in
       try ImageThumbnail.png(base64: base64, maxPixelSize: maxPixelSize)

@@ -2,6 +2,7 @@ import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../lib/webViewSession";
 
 import { FilePreviewLoading, FilePreviewNotice } from "../features/files/FilePreviewFeedback";
 import { webViewDecelerationRate } from "../lib/webViewDecelerationRate";
@@ -13,12 +14,15 @@ export interface PdfPreviewProps {
 }
 
 export function PdfPreview(props: PdfPreviewProps) {
+  useWebViewSession();
   const gt = useGT();
   const [error, setError] = useState<string | null>(null);
   return (
     <View className="flex-1 bg-card">
       {error ? <FilePreviewNotice title={gt`Could not load PDF`}>{error}</FilePreviewNotice> : null}
       <WebView
+        {...NOLI_WEB_VIEW}
+        domStorageEnabled={false}
         // No picture in picture: Noli Mesh suspends in the background (section 3.3).
         allowsPictureInPictureMediaPlayback={false}
         // No link previews: a long press would load the page before any tap.

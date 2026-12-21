@@ -30,6 +30,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { m } from "../../i18n/messages";
@@ -106,6 +107,7 @@ export function ThreadMcpApp(props: {
   readonly onExitFullscreen?: () => void;
   readonly height?: number;
 }) {
+  useWebViewSession();
   const gt = useGT();
   const [height, setHeight] = useState(MCP_APP_INLINE_MAX_HEIGHT);
   const [documentIdentity, setDocumentIdentity] = useState(() => ({
@@ -603,6 +605,7 @@ export function ThreadMcpApp(props: {
         </View>
       ) : source !== null && !crashed ? (
         <WebView<object>
+          {...NOLI_WEB_VIEW}
           // No picture in picture: Noli Mesh suspends in the background (section 3.3).
           allowsPictureInPictureMediaPlayback={false}
           // No link previews: a long press would load the page before any tap.

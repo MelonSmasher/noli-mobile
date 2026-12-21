@@ -25,6 +25,7 @@ import { msg, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { WebView } from "react-native-webview";
+import { NOLI_WEB_VIEW, useWebViewSession } from "../../lib/webViewSession";
 import * as Clipboard from "expo-clipboard";
 
 import { AppText } from "../../components/ui/AppText";
@@ -250,6 +251,7 @@ function PreviewStreamDocumentView({
   readonly onStreaming: () => void;
   readonly onRecoverProcess: () => boolean;
 }) {
+  useWebViewSession();
   const webView = useRef<WebView<object>>(null);
   const gt = useGT();
   const messages = useMessages();
@@ -372,6 +374,8 @@ function PreviewStreamDocumentView({
       ) : null}
       <View className="relative flex-1">
         <WebView<object>
+          {...NOLI_WEB_VIEW}
+          domStorageEnabled={false}
           ref={webView}
           source={source}
           originWhitelist={["*"]}

@@ -281,6 +281,12 @@ const ALLOWED: ReadonlyArray<
     "reads the debug-only launch argument that stops the wipe partway",
   ],
   [
+    `${APP}/modules/noli-storage/ios/NoliHTTPCacheSubscriber.swift`,
+    "native database or key-value store",
+    2,
+    "only removes what earlier builds left in WebKit's default data store; WebViews use non-persistent stores",
+  ],
+  [
     `${APP}/modules/noli-storage/ios/NoliStorageModule.swift`,
     "iOS file write",
     1,
