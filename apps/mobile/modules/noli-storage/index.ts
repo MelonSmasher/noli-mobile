@@ -24,6 +24,11 @@ interface NoliStorageModule {
    * tunnel's profiles are left. iOS: nothing, since its WebViews keep nothing on disk.
    */
   clearWebViewData(): Promise<void>;
+  /**
+   * Android: from now on, clears the same data each time the app really leaves the foreground, not
+   * while a picker, permission prompt or share sheet the app opened covers it. iOS: nothing.
+   */
+  clearWebViewDataOnBackground(): Promise<void>;
   /** A PNG (base64) of an encoded image (base64), scaled to fit `maxPixelSize`, made in memory. */
   pngThumbnailAsync(base64: string, maxPixelSize: number): Promise<string>;
   /**

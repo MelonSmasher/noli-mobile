@@ -98,6 +98,12 @@ class NoliStorageModule : Module() {
                 WebViewData.clearDefaultProfile(context)
             }.runOnQueue(Queues.MAIN)
 
+            // From the first WebView on: clears the default profile when the app really leaves the
+            // foreground (WebViewData.clearOnBackground).
+            AsyncFunction("clearWebViewDataOnBackground") {
+                WebViewData.clearOnBackground(context)
+            }.runOnQueue(Queues.MAIN)
+
             // A PNG of an encoded image, scaled to fit maxPixelSize, made in memory.
             AsyncFunction("pngThumbnailAsync") { base64: String, maxPixelSize: Int ->
                 pngThumbnail(base64, maxPixelSize)

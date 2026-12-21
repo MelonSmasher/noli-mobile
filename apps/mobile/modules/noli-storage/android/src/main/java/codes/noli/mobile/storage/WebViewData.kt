@@ -1,9 +1,13 @@
 package codes.noli.mobile.storage
 
+import android.app.ActivityManager
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import java.io.File
@@ -47,9 +51,38 @@ internal object WebViewData {
         } else {
             WebStorage.getInstance().deleteAllData()
         }
-        CookieManager.getInstance().apply {
-            removeAllCookies(null)
-            flush()
-        }
+        // Flushed once the removal has applied: removeAllCookies is asynchronous.
+        CookieManager.getInstance().apply { removeAllCookies { flush() } }
+    }
+
+    private var clearsOnBackground = false
+
+    /**
+     * From the first WebView on (main thread): clears the default profile each time the app really
+     * leaves the foreground, the process's last activity stopped with the app's own activity on top
+     * of its task (Home, Recents, another app). Not React Native's "background", which an Activity
+     * pause sends, nor while something a WebView opened covers the app: a file picker, a
+     * permission prompt or the share sheet runs over the app's task, and clearing then would sign
+     * the page out mid-upload.
+     */
+    fun clearOnBackground(context: Context) {
+        if (clearsOnBackground) return
+        clearsOnBackground = true
+        val appContext = context.applicationContext
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    if (coveredByAnotherApp(appContext)) return
+                    runCatching { clearDefaultProfile(appContext) }
+                }
+            },
+        )
+    }
+
+    /** Whether the top of the app's task is another app's activity, one the app started. */
+    private fun coveredByAnotherApp(context: Context): Boolean {
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return false
+        val top = manager.appTasks.firstOrNull()?.taskInfo?.topActivity ?: return false
+        return top.packageName != context.packageName
     }
 }
