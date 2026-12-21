@@ -170,6 +170,7 @@ import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useThreadLatestRequest } from "./threadLatestRequest";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -1587,6 +1588,43 @@ function ThreadDetailBody(
       freeze.set(false);
     });
   };
+
+  // A link to this thread, already on screen, lands it at its newest activity as a new one would.
+  const landAtLatest = (animated: boolean) => {
+    const scroll = () => {
+      void scrollMessageToEnd({ animated, closeKeyboard: false }).catch(() => {
+        freeze.set(false);
+      });
+    };
+    // A jump to an older message still loading history would pull the feed back up. Ending it
+    // turns end following back on in the next render, so the scroll waits for that.
+    if (pendingThreadMessageJump(selectedThreadKey) === null) return scroll();
+    finishThreadMessageJump(selectedThreadKey);
+    const scope = threadScope.current.signal;
+    requestAnimationFrame(() => {
+      if (!scope.aborted) scroll();
+    });
+  };
+  // A link that arrives while the thread loads waits for its feed, which may open at a saved place.
+  const latestPending = useRef(false);
+  useThreadLatestRequest(selectedThreadKey, () => {
+    if (props.draftMode) return;
+    if (contentPresentationKind === "ready") landAtLatest(!reduceMotion);
+    else latestPending.current = true;
+  });
+  // A message the reader picks after the link was held is the newer choice: it wins.
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- drops a held link when a newer message jump arrives for this thread
+  useEffect(() => {
+    if (jumpMessageId !== null) latestPending.current = false;
+  }, [jumpMessageId]);
+  // The feed is only now opening, so it lands without travelling there.
+  const landPendingLatest = useEffectEvent(() => landAtLatest(false));
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- lands a link that arrived while the thread loaded once its feed is ready
+  useEffect(() => {
+    if (!latestPending.current || contentPresentationKind !== "ready") return;
+    latestPending.current = false;
+    landPendingLatest();
+  }, [contentPresentationKind]);
 
   const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
 
