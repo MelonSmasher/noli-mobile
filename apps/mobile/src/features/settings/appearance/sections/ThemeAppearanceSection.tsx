@@ -1,6 +1,8 @@
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { memo, useId, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
+
+import { useWorkspaceSettledContentWidth } from "../../../layout/workspace-content-width";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import { ScopedTheme, ScopedVariables } from "uniwind";
 
@@ -376,9 +378,10 @@ export function ThemeAppearanceSection() {
     themeMode,
   } = useAppearancePreferences();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  // Until the row reports its width, the window less the Appearance page's px-5 padding
-  // (SettingsAppearanceRouteScreen) stands in; a narrower pane corrects it on the first layout.
-  const [modeRowWidth, setModeRowWidth] = useState(windowWidth - 40);
+  // Until the row reports its width, its pane's settled width (a split view's, where the layout
+  // knows it) or the window, less the Appearance page's px-5 padding, stands in.
+  const paneWidth = useWorkspaceSettledContentWidth() ?? windowWidth;
+  const [modeRowWidth, setModeRowWidth] = useState(paneWidth - 40);
   const modeColumns = modeCardColumns(modeRowWidth, baseFontSize, fontScale);
   const modeCardWidth =
     modeColumns === 4 ? undefined : Math.floor((modeRowWidth - MODE_CARD_GAP) / 2);

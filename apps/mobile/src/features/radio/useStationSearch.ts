@@ -1,7 +1,7 @@
 import { searchStations, type RadioNetwork } from "./core";
 import { useEffect, useState } from "react";
 
-import type { Station } from "./stations";
+import { savableResults, type Station } from "./stations";
 
 /** Typing pause before Radio Browser is queried (desktop: 350 ms). */
 export const SEARCH_DEBOUNCE_MS = 350;
@@ -42,7 +42,9 @@ export function useStationSearch(
     const timer = setTimeout(() => {
       searchStations(text, controller.signal, network).then(
         (results) => {
-          if (!controller.signal.aborted) setAnswer({ text, results, failed: false });
+          if (!controller.signal.aborted) {
+            setAnswer({ text, results: savableResults(results), failed: false });
+          }
         },
         () => {
           if (!controller.signal.aborted) setAnswer({ text, results: [], failed: true });

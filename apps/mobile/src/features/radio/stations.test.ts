@@ -17,6 +17,7 @@ import {
   nextStation,
   pickerStations,
   PRESETS,
+  savableResults,
   stationQueue,
   toggleFavorite,
   type Station,
@@ -274,5 +275,15 @@ describe("favourites and the picker", () => {
       "paradise-mellow",
     ]);
     expect(pickerStations([], [], "  SEATTLE ").map((item) => item.id)).toEqual(["kexp"]);
+  });
+});
+
+describe("search results", () => {
+  it("leave out a station too long to save, so every star shown can be set", () => {
+    const long = station("long", `https://radio.example/${"x".repeat(1100)}.mp3`);
+    expect(savableResults([station("a"), long, station("b")]).map((item) => item.id)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });

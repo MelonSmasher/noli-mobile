@@ -26,6 +26,21 @@ interface ExpoGlobalWithViewConfig {
   };
 }
 
+/**
+ * The weight names both native diffs parse (NoliReviewDiffView.swift, ReviewDiffCanvasDrawing.kt):
+ * a numeric weight such as "600" draws bold on iOS but regular on Android.
+ */
+export type NativeDiffFontWeight =
+  | "ultralight"
+  | "thin"
+  | "light"
+  | "regular"
+  | "medium"
+  | "semibold"
+  | "bold"
+  | "heavy"
+  | "black";
+
 export interface NativeReviewDiffRow {
   readonly kind: "file" | "hunk" | "line" | "notice" | "comment";
   readonly id: string;
@@ -114,19 +129,19 @@ export interface NativeReviewDiffStyle {
   /** Android only: a chrome medium draws this face, as iOS draws the family's medium. */
   readonly chromeMediumFontFamily?: string;
   readonly codeFontSize?: number;
-  readonly codeFontWeight?: string;
+  readonly codeFontWeight?: NativeDiffFontWeight;
   readonly lineNumberFontSize?: number;
-  readonly lineNumberFontWeight?: string;
+  readonly lineNumberFontWeight?: NativeDiffFontWeight;
   readonly hunkFontSize?: number;
-  readonly hunkFontWeight?: string;
+  readonly hunkFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderFontSize?: number;
-  readonly fileHeaderFontWeight?: string;
+  readonly fileHeaderFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderMetaFontSize?: number;
-  readonly fileHeaderMetaFontWeight?: string;
+  readonly fileHeaderMetaFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderSubtextFontSize?: number;
-  readonly fileHeaderSubtextFontWeight?: string;
+  readonly fileHeaderSubtextFontWeight?: NativeDiffFontWeight;
   readonly fileHeaderStatusFontSize?: number;
-  readonly fileHeaderStatusFontWeight?: string;
+  readonly fileHeaderStatusFontWeight?: NativeDiffFontWeight;
 }
 
 export interface NativeReviewDiffViewProps extends ViewProps {
