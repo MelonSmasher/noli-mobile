@@ -96,6 +96,7 @@ export interface NativeReviewDiffTheme {
 }
 
 export interface NativeReviewDiffStyle {
+  readonly wordWrap?: boolean;
   readonly rowHeight?: number;
   readonly contentWidth?: number;
   readonly changeBarWidth?: number;

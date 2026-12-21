@@ -1,3 +1,4 @@
+import type { NativeReviewDiffStyle } from "../diffs/nativeReviewDiffSurface";
 import { CHROME_FONT_FAMILIES } from "../../lib/fontNames";
 import { cutLineNoteStart } from "@noli/shared/diffCutLines";
 import { diffChangeMarker, findDiffExcerpt } from "@noli/shared/diffExcerpt";
@@ -157,7 +158,7 @@ export function createNativeReviewDiffStyle(
     fileHeaderSubtextFontWeight: "medium",
     fileHeaderStatusFontSize: CHROME_TEXT_MIN_SIZE,
     fileHeaderStatusFontWeight: "bold",
-  } as const;
+  } as const satisfies NativeReviewDiffStyle;
 }
 
 export interface NativeReviewDiffData {
