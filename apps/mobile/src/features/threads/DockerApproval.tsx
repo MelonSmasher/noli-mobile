@@ -16,6 +16,7 @@ import type {
 } from "@noli/contracts";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { type ReactNode, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import { Pressable, Text as NativeText, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -24,6 +25,7 @@ import { dockerEnvironment } from "../../state/docker";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   cutAsFact,
+  cutWhole,
   DOCKER_FACT_LIMIT,
   dockerApprovalAnswers,
   dockerApprovalQuestion,
@@ -55,7 +57,7 @@ function Runs(props: { readonly text: string; readonly whole: boolean }) {
   return (
     <NativeText>
       {draw(parts)}
-      {hiddenLength > 0 ? <NativeText className="text-warning-foreground"> … </NativeText> : null}
+      {hiddenLength > 0 ? <NativeText className="text-warning-foreground">…</NativeText> : null}
       {draw(tail)}
     </NativeText>
   );
@@ -93,13 +95,35 @@ function Sentence(props: { readonly className: string; readonly children: ReactN
 const HEADLINE = "font-noli-bold text-base leading-snug text-foreground";
 const BODY = "font-sans text-sm leading-normal text-foreground";
 
-/** Shows every value whole, offered only while the card cut one. */
-function ShowAll(props: { readonly onPress: () => void }) {
+/**
+ * While the card cuts a value it shows, "Show all" shows every value whole. A value too long even
+ * then is copied whole instead: Always may allow what a cut hid.
+ */
+function WholeValues(props: {
+  readonly shown: ReadonlyArray<string>;
+  readonly whole: boolean;
+  readonly onShowAll: () => void;
+}) {
   const gt = useGT();
+  const [copied, setCopied] = useState(false);
+  const tooLong = props.whole ? props.shown.filter(cutWhole) : [];
+  if (!props.whole && !props.shown.some(cutAsFact)) return null;
+  if (props.whole && tooLong.length === 0) return null;
+  const copy = () => {
+    void Clipboard.setStringAsync(tooLong.join("\n\n")).then(
+      () => setCopied(true),
+      () => undefined,
+    );
+  };
   return (
-    <Pressable accessibilityRole="button" onPress={props.onPress} hitSlop={8}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={props.whole ? copy : props.onShowAll}
+      hitSlop={8}
+      className="self-start"
+    >
       <Text className="font-noli-bold text-xs text-foreground-secondary underline">
-        {gt`Show all`}
+        {props.whole ? (copied ? gt`Copied` : gt`Copy`) : gt`Show all`}
       </Text>
     </Pressable>
   );
@@ -123,7 +147,7 @@ export function DockerCodexQuestion(props: { readonly operation: string }) {
           ).
         </T>
       </Sentence>
-      {!whole && cutAsFact(props.operation) ? <ShowAll onPress={() => setWhole(true)} /> : null}
+      <WholeValues shown={[props.operation]} whole={whole} onShowAll={() => setWhole(true)} />
     </View>
   );
 }
@@ -199,15 +223,15 @@ export function DockerApprovalQuestion(props: {
             <T>Nothing else of yours is shared.</T>
           </Text>
         ) : null}
-        {!whole && shown.some(cutAsFact) ? <ShowAll onPress={() => setWhole(true)} /> : null}
+        <WholeValues shown={shown} whole={whole} onShowAll={() => setWhole(true)} />
       </View>
     );
   }
   if (question.kind !== "policy") return null;
   const reasons = [...new Set(question.asks.map((ask) => m(dockerWhyAsked(ask.rule, project))))];
+  // What this branch draws: the question names the container for a mount, else the request.
   const shown = [
-    detail.resource,
-    detail.operation,
+    question.mount !== null ? detail.resource : detail.operation,
     ...question.asks.flatMap((ask) => [ask.value, ask.resolved ?? ""]),
   ];
   return (
@@ -255,7 +279,7 @@ export function DockerApprovalQuestion(props: {
       <Fact label={gt({ context: "Docker approval fact" })`why asked`}>
         <Sentence className={BODY}>{reasons.join(" ")}</Sentence>
       </Fact>
-      {!whole && shown.some(cutAsFact) ? <ShowAll onPress={() => setWhole(true)} /> : null}
+      <WholeValues shown={shown} whole={whole} onShowAll={() => setWhole(true)} />
     </View>
   );
 }

@@ -196,3 +196,9 @@ export const DOCKER_FACT_LIMIT: ApprovalTextLimit = {
  */
 export const cutAsFact = (text: string) =>
   approvalTextParts(text, DOCKER_FACT_LIMIT).hiddenLength > 0;
+
+/**
+ * Whether `text` is cut even shown whole, past the bound any approval text is laid out to (rule
+ * 8): it can then be copied whole instead.
+ */
+export const cutWhole = (text: string) => approvalTextParts(text).hiddenLength > 0;

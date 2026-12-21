@@ -6,6 +6,7 @@ import type { DockerApprovalDetail } from "@noli/contracts";
 import {
   approvalLabel,
   cutAsFact,
+  cutWhole,
   dockerApprovalAnswers,
   dockerApprovalQuestion,
   dockerFactLabel,
@@ -132,6 +133,15 @@ describe("cutAsFact", () => {
     // middle is cut however short the text.
     expect(cutAsFact("a\u200B".repeat(50))).toBe(false);
     expect(cutAsFact("a\u200B".repeat(100))).toBe(true);
+  });
+});
+
+describe("cutWhole", () => {
+  it("is a value cut even shown whole, which is copied whole instead", () => {
+    expect(cutWhole("a".repeat(601))).toBe(false);
+    expect(cutWhole("a".repeat(100_000))).toBe(false);
+    expect(cutWhole("a".repeat(100_001))).toBe(true);
+    expect(cutWhole("a\u200B".repeat(3000))).toBe(true);
   });
 });
 
