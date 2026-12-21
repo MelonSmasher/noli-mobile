@@ -13,22 +13,29 @@ const forgotten = "environment-forgotten" as EnvironmentId;
 function harness(outboxFailures: number, writeFailures = 0) {
   const memory = memoryDocuments();
   let failingWrites = writeFailures;
+  // What happened, in order: each write tried, each pause, and whether a tombstone was there when
+  // the outbox delete started.
+  const events: string[] = [];
   const documents = {
     ...memory,
     write: async (name: string, payload: string) => {
       if (failingWrites > 0) {
         failingWrites -= 1;
+        events.push("write failed");
         throw new Error("could not write");
       }
+      events.push("write");
       await memory.write(name, payload);
     },
   };
   const deleted: string[] = [];
+  const warnings: Array<Readonly<Record<string, unknown>>> = [];
   let failures = outboxFailures;
   const cleanup = makeOwnedDataCleanup({
     documents: () => documents,
     clears: {
       outbox: async (environmentId) => {
+        events.push(memory.entries.size > 0 ? "delete, recorded" : "delete, unrecorded");
         if (failures > 0) {
           failures -= 1;
           throw new Error("could not delete the outbox");
@@ -39,9 +46,14 @@ function harness(outboxFailures: number, writeFailures = 0) {
         deleted.push(`drafts:${environmentId}`);
       },
     },
-    warn: () => {},
+    warn: (message, attributes) => {
+      if (message.startsWith("Could not record")) warnings.push(attributes);
+    },
+    pause: async () => {
+      events.push("pause");
+    },
   });
-  return { cleanup, documents: memory, deleted };
+  return { cleanup, documents: memory, deleted, events, warnings };
 }
 
 describe("owned-data tombstones", () => {
@@ -91,6 +103,63 @@ describe("owned-data tombstones", () => {
     expect([...test.documents.entries.keys()]).toEqual([]);
   });
 
+  it("pauses before the second write, and deletes only once that write has landed", async () => {
+    const test = harness(0, 1);
+    await expect(test.cleanup.clear(forgotten)).resolves.toBe(true);
+    expect(test.events).toEqual(["write failed", "pause", "write", "delete, recorded"]);
+  });
+
+  it("writes no third time when an earlier write landed and a delete failed", async () => {
+    const test = harness(1, 1);
+    await expect(test.cleanup.clear(forgotten)).resolves.toBe(false);
+    expect(test.events.filter((event) => event.startsWith("write"))).toEqual([
+      "write failed",
+      "write",
+    ]);
+    expect(test.warnings).toEqual([]);
+  });
+
+  it("leaves no record when all three writes and a delete fail, and says which writes failed", async () => {
+    const test = harness(1, 3);
+    await expect(test.cleanup.clear(forgotten)).resolves.toBe(false);
+    expect([...test.documents.entries.keys()]).toEqual([]);
+    expect(test.warnings.map((attributes) => attributes.stage)).toEqual([
+      "before-deletes",
+      "after-failed-delete",
+    ]);
+  });
+
+  it("keeps finishing leftovers past one whose tombstone can't be removed", async () => {
+    const documents = memoryDocuments();
+    const other = "environment-other" as EnvironmentId;
+    await documents.write("owned-data-tombstones/environment-forgotten", "{}");
+    await documents.write("owned-data-tombstones/environment-other", "{}");
+    const failing = {
+      ...documents,
+      remove: async (name: string) => {
+        if (name.endsWith(forgotten)) throw new Error("database locked");
+        await documents.remove(name);
+      },
+    };
+    // A name that won't decode is passed over too.
+    await documents.write("owned-data-tombstones/%E0%A4%A", "{}");
+    const warned: unknown[] = [];
+    const cleanup = makeOwnedDataCleanup({
+      documents: () => failing,
+      clears: {},
+      warn: (_message, attributes) => void warned.push(attributes.environmentId),
+      pause: async () => {},
+    });
+    await cleanup.retryLeftovers((environmentId) =>
+      environmentId === other || environmentId === forgotten ? "registered" : "removed",
+    );
+    expect([...documents.entries.keys()].sort()).toEqual([
+      "owned-data-tombstones/%E0%A4%A",
+      "owned-data-tombstones/environment-forgotten",
+    ]);
+    expect(warned.sort()).toEqual([forgotten, "owned-data-tombstones/%E0%A4%A"]);
+  });
+
   it("finishes without a tombstone when every delete succeeds though none could be written", async () => {
     const test = harness(0, 2);
     await expect(test.cleanup.clear(forgotten)).resolves.toBe(true);
@@ -122,6 +191,7 @@ describe("owned-data tombstones", () => {
       documents: () => documents,
       clears: { drafts: async () => void test.deleted.push("drafts") },
       warn: () => {},
+      pause: async () => {},
     });
     await expect(cleanup.clear(forgotten)).resolves.toBe(true);
     expect(test.deleted).toEqual(["drafts"]);

@@ -47,7 +47,8 @@ function clearOnBackground(): void {
 /**
  * Wraps every react-native-webview, so it mounts and unmounts with the WebView itself (not with the
  * screen around it, which can swap the WebView for a notice): their shared data is cleared once
- * the last closes, and on each move to the background.
+ * the last closes, and on each move to the background. Never under `<Activity mode="hidden">`:
+ * hiding unmounts its effects while the native WebView lives on, so data would be cleared under it.
  */
 export function WebViewSession(props: { readonly children: ReactNode }): ReactNode {
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- registers the WebView's lifetime so its shared data is cleared after the last one closes and on each move to the background

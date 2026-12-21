@@ -10,7 +10,10 @@ export type OpeningResult = "opened" | "locked" | "vault-unavailable" | "failed"
 
 /** What a reset runs once it is allowed to. */
 export interface ResetSteps {
-  /** Resolves false, with nothing erased, when the vault refused: its key still loads. */
+  /**
+   * Resolves false, with nothing erased, when the vault refused: its key still loads, or (from API
+   * 33) may load later.
+   */
   readonly resetCache: () => Promise<boolean>;
   readonly gateStopped: () => boolean;
   readonly retry: () => void;

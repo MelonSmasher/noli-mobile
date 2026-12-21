@@ -20,8 +20,8 @@ interface NoliStorageModule {
   protectPurgedFile(uri: string): void;
   /**
    * Android: clears the default WebView profile's HTTP cache, web storage (localStorage, IndexedDB,
-   * Cache Storage, service workers) and cookies, which NoliWebView's surfaces share. The preview
-   * tunnel's profiles are left. iOS: nothing, since its WebViews keep nothing on disk.
+   * Cache Storage, service workers) and cookies, which the app's react-native-webviews share. The
+   * preview tunnel's profiles are left. iOS: nothing, since its WebViews keep nothing on disk.
    */
   clearWebViewData(): Promise<void>;
   /**
