@@ -47,6 +47,16 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
       } catch (cause) {
         warn("[storage] could not purge the libraries' copies", cause);
       }
+      try {
+        // Inline images that builds before enriched-markdown went memory-only cached there.
+        if (Platform.OS === "ios") {
+          const { noliStorage } =
+            require("../../modules/noli-storage") as typeof import("../../modules/noli-storage");
+          noliStorage().clearSharedURLCache();
+        }
+      } catch (cause) {
+        warn("[storage] could not clear the shared URL cache", cause);
+      }
     }
     // Asked of the file system: a listing can return a folder as a File, by its URL's form.
     const wrap = (uri: string): PurgeEntry => {

@@ -1,7 +1,7 @@
 /**
- * Folders that libraries create in the system cache directory, outside the purged one (issue #81).
- * Each holds plaintext copies the app deletes after use; a kill mid-use leaves them, so a launch
- * deletes these folders whole: nothing of an earlier process still uses them.
+ * Folders that libraries create in the system cache directory, outside the purged one (issue #81):
+ * plaintext copies a kill can leave, or a cache an earlier build kept. A launch deletes them whole,
+ * since nothing of an earlier process still uses them.
  */
 export const LIBRARY_CACHE_FOLDERS: ReadonlyArray<{
   readonly name: string;

@@ -25,12 +25,16 @@ const work = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "noli-enriched-ma
 const source = NodePath.join(work, "source");
 // Isolated from this machine's git config: the fork's postinstall runs `lefthook install`, which
 // writes into a global core.hooksPath if one is set. Lefthook is off for every step.
+// A caller's own repository variables (GIT_DIR, GIT_INDEX_FILE… set inside a hook) are dropped too.
+const callerEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
 const isolated = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", LEFTHOOK: "0" };
 const run = (command, args, cwd = source, env = {}) =>
   NodeChildProcess.execFileSync(command, args, {
     cwd,
     stdio: "inherit",
-    env: { ...process.env, ...isolated, ...env },
+    env: { ...callerEnv, ...isolated, ...env },
   });
 
 try {
@@ -82,7 +86,7 @@ try {
 
   const [packed] = NodeFS.readdirSync(out).filter((name) => name.endsWith(".tgz"));
   const commit = NodeChildProcess.execFileSync("git", ["rev-parse", "HEAD"], {
-    env: { ...process.env, ...isolated },
+    env: { ...callerEnv, ...isolated },
     cwd: source,
     encoding: "utf8",
   }).trim();
@@ -93,11 +97,17 @@ try {
 
   if (mode === "--check") {
     // The tar is the contents byte for byte; the gzip layer can differ with the zlib that wrote it.
-    if (name !== provenance.tarball || tarDigest !== provenance.tarSha256) {
-      throw new Error(`The rebuild differs from provenance.json (${provenance.tarball}).`);
+    if (commit !== provenance.commit || name !== provenance.tarball) {
+      throw new Error(`The patches made ${commit}, not provenance.json's ${provenance.commit}.`);
     }
+    if (tarDigest !== provenance.tarSha256) {
+      throw new Error(
+        `The rebuild's contents differ from provenance.json (${provenance.tarball}).`,
+      );
+    }
+    // The archive the app installs is checked whole; only a fresh rebuild's gzip layer may differ.
     const committed = NodePath.join(deps, provenance.tarball);
-    if (hash(NodeZlib.gunzipSync(NodeFS.readFileSync(committed))) !== provenance.tarSha256) {
+    if (sha256(committed) !== provenance.sha256) {
       throw new Error(`${provenance.tarball} in apps/mobile/deps does not match provenance.json.`);
     }
     console.log(
@@ -107,7 +117,12 @@ try {
     );
   } else {
     // Copied, not renamed: the temporary folder can be on another file system.
-    NodeFS.copyFileSync(NodePath.join(out, packed), NodePath.join(deps, name));
+    const target = NodePath.join(deps, name);
+    // An archive the lockfile already pins is never replaced by other bytes (another zlib).
+    if (NodeFS.existsSync(target) && sha256(target) !== digest) {
+      throw new Error(`${name} exists with other bytes; --check compares it with provenance.json.`);
+    }
+    NodeFS.copyFileSync(NodePath.join(out, packed), target);
     if (mode === "--record") {
       NodeFS.writeFileSync(
         provenancePath,
