@@ -38,6 +38,20 @@ class NoliVaultModule : Module() {
                 encode(outcome)
             }
 
+            // Removes the pending-discard note once the app has shown its notice: true when it's gone.
+            AsyncFunction("acknowledgeDiscard") { directory: String, database: String ->
+                val uri = Uri.parse(directory)
+                val path = uri.path
+                if (uri.scheme != "file" || path == null) throw InvalidVaultPathException(directory)
+                try {
+                    CacheVault.product(context).acknowledgeDiscard(File(path), database)
+                } catch (
+                    @Suppress("SwallowedException") error: CacheVault.InvalidPath,
+                ) {
+                    throw InvalidVaultPathException(database)
+                }
+            }
+
             // Erases the cache at the user's request: its keys, then the database and attachment files.
             // Rejects with nothing erased while the key still loads (ERR_CACHE_READABLE) or can't be removed.
             AsyncFunction("resetCache") { directory: String, database: String, attachments: String ->

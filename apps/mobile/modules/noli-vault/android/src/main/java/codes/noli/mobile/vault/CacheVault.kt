@@ -130,6 +130,22 @@ class CacheVault(
     }
 
     /**
+     * Removes the pending-discard note once the app has shown its notice: until then each `ready`
+     * reports it again, so a failed open or a kill before the notice can't lose it. False when the
+     * note is still there.
+     */
+    fun acknowledgeDiscard(
+        directory: File,
+        name: String,
+    ): Boolean =
+        synchronized(lock) {
+            if (!isPlainName(name) || !directory.isAbsolute) throw InvalidPath("$directory, $name")
+            val note = pendingDiscardFile(File(directory, name))
+            File(note.path + ".part").delete()
+            note.delete() || !note.exists()
+        }
+
+    /**
      * Erases the cache because the user asked to, after it stayed closed on
      * its key. Only below API 33, and only while the key fails to load (not
      * locked): otherwise the cache may still be readable and this throws
@@ -187,7 +203,8 @@ class CacheVault(
         if (VaultNative.setTarget(VaultNative.cString(databaseFile.absolutePath)) != VaultNative.OK) {
             throw InvalidPath(databaseFile.path)
         }
-        if (fileKey != null && database == databaseFile) return Outcome.Ready(null)
+        // Already open in this process (a JavaScript reload): a note not yet acknowledged still counts.
+        if (fileKey != null && database == databaseFile) return Outcome.Ready(pendingDiscard(databaseFile))
         fileKey?.fill(0)
         fileKey = null
         return try {
@@ -199,8 +216,8 @@ class CacheVault(
                 fileKey = keys.copyOfRange(VaultNative.DB_KEY_LENGTH, KeystoreVaultKeyStore.KEYS_LENGTH)
                 database = databaseFile
                 attachments = attachmentsDir
-                // A discard noted by an earlier attempt that failed after its erase is reported now.
-                val pending = takePendingDiscard(databaseFile)
+                // A discard noted before its erase is reported at each ready until acknowledged.
+                val pending = pendingDiscard(databaseFile)
                 Outcome.Ready(if (reopened != null) Discard.UNDECRYPTABLE else discard ?: pending)
             } finally {
                 keys.fill(0)
@@ -310,9 +327,10 @@ class CacheVault(
             }
 
         /**
-         * Noted before an erase that is reported, and taken with the next ready: a failure right
-         * after the erase would otherwise lose why the database was replaced. A failed note loses
-         * only that.
+         * Noted before an erase that is reported, and reported by every ready until the app
+         * acknowledges its notice ([acknowledgeDiscard]): a failure after the erase, or a kill
+         * before the notice shows, would otherwise lose why the database was replaced. A failed
+         * note loses only that.
          */
         fun notePendingDiscard(
             discard: Discard,
@@ -327,11 +345,8 @@ class CacheVault(
             }.onFailure { part.delete() }
         }
 
-        fun takePendingDiscard(database: File): Discard? {
-            val file = pendingDiscardFile(database)
-            val wire = runCatching { file.readText() }.getOrNull() ?: return null
-            // Reported only once removed: a marker that stays would repeat the notice at every launch.
-            if (!file.delete() && file.exists()) return null
+        fun pendingDiscard(database: File): Discard? {
+            val wire = runCatching { pendingDiscardFile(database).readText() }.getOrNull() ?: return null
             return Discard.entries.firstOrNull { it.wire == wire }
         }
 

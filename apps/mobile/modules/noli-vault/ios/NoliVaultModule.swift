@@ -28,6 +28,16 @@ public final class NoliVaultModule: Module {
             return Self.encode(outcome)
         }
 
+        /// Removes the pending-discard note once the app has shown its notice: true when it's gone.
+        AsyncFunction("acknowledgeDiscard") { (directory: String, database: String) throws -> Bool in
+            guard let url = URL(string: directory), url.isFileURL else { throw InvalidVaultPathException(directory) }
+            do {
+                return try CacheVault.shared.acknowledgeDiscard(directory: url, database: database)
+            } catch {
+                throw InvalidVaultPathException(database)
+            }
+        }
+
         /// Seals `bytes` into the attachment file `name`, replacing it unless `append`.
         AsyncFunction("sealedWrite") { (name: String, bytes: Data, append: Bool) throws in
             do {
