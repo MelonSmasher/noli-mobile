@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   linkedThreadKey,
@@ -21,6 +21,10 @@ function mount(threadKey: string, onRequest: () => void) {
 
 beforeAll(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
 afterEach(() => {
@@ -45,6 +49,17 @@ describe("a link to the thread on screen", () => {
     expect(onRequest).not.toHaveBeenCalled();
   });
 
+  it("doesn't replay a link when the thread's screen opens again", () => {
+    const first = vi.fn();
+    mount("env:reopened", first);
+    act(() => requestThreadLatest("env:reopened"));
+    expect(first).toHaveBeenCalledTimes(1);
+    act(() => root?.unmount());
+    const second = vi.fn();
+    mount("env:reopened", second);
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it("doesn't act on a link from before the screen opened, which opened it at its end", () => {
     act(() => requestThreadLatest("env:opened-by-link"));
     const onRequest = vi.fn();
@@ -63,6 +78,12 @@ describe("which links ask a thread for its newest activity", () => {
   it("isn't a thread link without them (a new draft), or a pull request or issue link", () => {
     expect(linkedThreadKey({ name: "Thread", params: {} })).toBeNull();
     expect(linkedThreadKey({ name: "Thread" })).toBeNull();
+    expect(
+      linkedThreadKey({ name: "Thread", params: { environmentId: " ", threadId: "t1" } }),
+    ).toBeNull();
+    expect(
+      linkedThreadKey({ name: "Thread", params: { environmentId: ["env"], threadId: "t1" } }),
+    ).toBeNull();
     expect(
       linkedThreadKey({ name: "PullRequest", params: { environmentId: "env", threadId: "t1" } }),
     ).toBeNull();

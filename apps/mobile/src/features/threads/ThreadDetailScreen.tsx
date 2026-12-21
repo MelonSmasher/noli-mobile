@@ -1590,20 +1590,27 @@ function ThreadDetailBody(
   };
 
   // A link to this thread, already on screen, lands it at its newest activity as a new one would.
-  const landAtLatest = () => {
-    // A jump to an older message still loading history would pull the feed back up.
+  const landAtLatest = (animated: boolean) => {
+    const scroll = () => {
+      void scrollMessageToEnd({ animated, closeKeyboard: false }).catch(() => {
+        freeze.set(false);
+      });
+    };
+    // A jump to an older message still loading history would pull the feed back up. Ending it
+    // turns end following back on in the next render, so the scroll waits for that.
+    if (pendingThreadMessageJump(selectedThreadKey) === null) return scroll();
     finishThreadMessageJump(selectedThreadKey);
-    void scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false }).catch(() => {
-      freeze.set(false);
-    });
+    requestAnimationFrame(scroll);
   };
   // A link that arrives while the thread loads waits for its feed, which may open at a saved place.
   const latestPending = useRef(false);
   useThreadLatestRequest(selectedThreadKey, () => {
-    if (contentPresentationKind === "ready") landAtLatest();
+    if (props.draftMode) return;
+    if (contentPresentationKind === "ready") landAtLatest(!reduceMotion);
     else latestPending.current = true;
   });
-  const landPendingLatest = useEffectEvent(landAtLatest);
+  // The feed is only now opening, so it lands without travelling there.
+  const landPendingLatest = useEffectEvent(() => landAtLatest(false));
   // oxlint-disable-next-line noli/no-unreasoned-state-sync -- lands a link that arrived while the thread loaded once its feed is ready
   useEffect(() => {
     if (!latestPending.current || contentPresentationKind !== "ready") return;

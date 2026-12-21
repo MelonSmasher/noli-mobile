@@ -22,10 +22,13 @@ export function requestThreadLatest(threadKey: string): void {
 /** The thread a link selects, by its scoped key: a thread link that names one, or nothing. */
 export function linkedThreadKey(detail: {
   readonly name: string;
-  readonly params?: { readonly environmentId?: string; readonly threadId?: string } | undefined;
+  readonly params?: { readonly environmentId?: unknown; readonly threadId?: unknown } | undefined;
 }): string | null {
   const { environmentId, threadId } = detail.params ?? {};
-  return detail.name === "Thread" && environmentId && threadId
+  // As the thread route reads them: a non-empty string each.
+  const named = (value: unknown): value is string =>
+    typeof value === "string" && value.trim().length > 0;
+  return detail.name === "Thread" && named(environmentId) && named(threadId)
     ? scopedThreadKey(environmentId as EnvironmentId, threadId as ThreadId)
     : null;
 }
