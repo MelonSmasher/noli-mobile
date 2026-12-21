@@ -402,8 +402,9 @@ export function withStoredThreadModelOptions(
 const modelOptionsCache = new WeakMap<NoliServerConfig, Map<string, ReadonlyArray<ModelOption>>>();
 
 /**
- * `alsoPicked` is a selection to list beside the picked one, with its own row: the one a new task's
- * usage fallback moved it to, so it keeps its controls even when that model is hidden there.
+ * `alsoPicked` is a selection to list beside the picked one, with its own row: the one a new task
+ * runs on (where its usage fallback moved it, say), so it keeps its controls even when that model
+ * is hidden there.
  */
 export function buildModelOptions(
   config: NoliServerConfig | null | undefined,
@@ -642,46 +643,47 @@ function computeModelOptions(
 
   // Each picked selection keeps a row of its own. Auto is no model: a draft saved on it gets no
   // "auto" row.
-  for (const fallbackModelSelection of [selectionPicked, alsoPicked]) {
+  for (const pickedRow of [selectionPicked, alsoPicked]) {
     if (
-      !fallbackModelSelection ||
-      isAutoModelSelection(fallbackModelSelection) ||
-      (providerInstanceId !== undefined && fallbackModelSelection.instanceId !== providerInstanceId)
+      !pickedRow ||
+      isAutoModelSelection(pickedRow) ||
+      (providerInstanceId !== undefined && pickedRow.instanceId !== providerInstanceId)
     )
       continue;
     const provider = config?.providers.find(
-      (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
+      (candidate) => candidate.instanceId === pickedRow.instanceId,
     );
-    const model = findSelectedModel(provider, fallbackModelSelection.model);
-    const slug = model?.slug ?? fallbackModelSelection.model;
-    const key = `${fallbackModelSelection.instanceId}:${slug}`;
+    const model = findSelectedModel(provider, pickedRow.model);
+    const slug = model?.slug ?? pickedRow.model;
+    const key = `${pickedRow.instanceId}:${slug}`;
     const existing = options.get(key);
     if (existing) {
       options.set(key, {
         ...existing,
         selection:
           existing.providerDriver === "antigravity"
-            ? fallbackModelSelection
-            : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
+            ? pickedRow
+            : normalizeSelectionOptions(pickedRow, existing.capabilities),
       });
     } else if (
-      // A hidden model adds no row, except the one a usage fallback runs on. Hidden models are
-      // saved by slug, also for a saved alias.
-      fallbackModelSelection === alsoPicked ||
+      // A hidden model adds no row, except the one the task runs on (`alsoPicked`). Hidden models
+      // are saved by slug, also for a saved alias.
+      (alsoPicked !== undefined &&
+        pickedRow.instanceId === alsoPicked.instanceId &&
+        pickedRow.model === alsoPicked.model) ||
       model?.isCustom ||
-      !config?.settings?.providerModelPreferences?.[
-        fallbackModelSelection.instanceId
-      ]?.hiddenModels?.includes(slug)
+      !config?.settings?.providerModelPreferences?.[pickedRow.instanceId]?.hiddenModels?.includes(
+        slug,
+      )
     ) {
-      const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
-      const providerDriver =
-        provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
+      const instanceConfig = config?.settings?.providerInstances[pickedRow.instanceId];
+      const providerDriver = provider?.driver ?? instanceConfig?.driver ?? pickedRow.instanceId;
       // The "Any … account" entry goes by the harness's plain name here too.
       const routed = provider !== undefined && routesAccounts(provider);
       const providerLabel = providerDisplayLabel({
         driver: providerDriver,
         displayName: routed ? undefined : (provider?.displayName ?? instanceConfig?.displayName),
-        instanceId: fallbackModelSelection.instanceId,
+        instanceId: pickedRow.instanceId,
       });
       const shortName = model
         ? resolveModelShortName(model, isProviderDriverKind(providerDriver) ? providerDriver : null)
@@ -689,25 +691,25 @@ function computeModelOptions(
       options.set(key, {
         key,
         slug,
-        label: model?.name ?? fallbackModelSelection.model,
+        label: model?.name ?? pickedRow.model,
         ...(shortName ? { shortName } : {}),
         subtitle: model?.subProvider ?? "",
-        providerKey: fallbackModelSelection.instanceId,
+        providerKey: pickedRow.instanceId,
         providerLabel,
         providerDriver,
         providerBadge: (() => {
-          const badge = providerBadgeFor(fallbackModelSelection.instanceId);
+          const badge = providerBadgeFor(pickedRow.instanceId);
           return badge && routed ? { ...badge, displayName: providerLabel } : badge;
         })(),
         isDefault: false,
         isLegacy: model?.isLegacy === true,
-        ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||
+        ...(isModelSelectionUnavailable(config, pickedRow, projectId) ||
         (provider !== undefined && !isProviderEnabledForProject(config, provider, projectId)) ||
         provider?.updateRequiredModels?.some((gated) => gated.slug === slug)
           ? { isUnavailable: true }
           : {}),
         capabilities: model?.capabilities ?? null,
-        selection: fallbackModelSelection,
+        selection: pickedRow,
       });
     }
   }

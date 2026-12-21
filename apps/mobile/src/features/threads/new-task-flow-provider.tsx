@@ -548,19 +548,15 @@ export function NewTaskFlowProvider(
     pickedModelSelection ??
     implicitNewTaskModelSelection(selectedEnvironmentServerConfig, selectedProject?.id ?? null);
   const selectedModel = selectNewThreadModel(selectedDefaultModel);
-  // The usage fallback can move the task to another account or model: list that selection too, with
-  // its own row, so it keeps its controls.
+  // The model the task runs on, where the usage fallback may have moved it, keeps a row and so its
+  // controls, even where it is hidden; the default's row keeps its harness listed beside it.
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
-    pickedModelSelection,
+    selectedDefaultModel,
     undefined,
     selectedProject?.id ?? null,
     false,
-    selectedModel &&
-      (selectedModel.instanceId !== selectedDefaultModel?.instanceId ||
-        selectedModel.model !== selectedDefaultModel.model)
-      ? selectedModel
-      : undefined,
+    selectedModel ?? undefined,
   );
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`

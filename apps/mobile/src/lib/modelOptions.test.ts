@@ -566,11 +566,19 @@ describe("a new task's options when the usage fallback moves it", () => {
       },
     } as unknown as ServerConfig;
     const fallback = { instanceId: personal, model: "opus" };
-    const options = buildModelOptions(hiding, null, undefined, null, false, fallback);
-    expect(
+    const rowOf = (options: ReadonlyArray<ModelOption>) =>
       options.find(
         (option) => option.selection.instanceId === personal && option.selection.model === "opus",
-      )?.selection,
-    ).toEqual(fallback);
+      )?.selection;
+    expect(rowOf(buildModelOptions(hiding, null, undefined, null, false, fallback))).toEqual(
+      fallback,
+    );
+    // Once a change of option saves it as the draft, it is picked and still the model in use.
+    const saved = { ...fallback, options: [{ id: "effort", value: "high" }] };
+    expect(rowOf(buildModelOptions(hiding, saved, undefined, null, false, { ...saved }))).toEqual(
+      saved,
+    );
+    // A hidden model that isn't in use still adds no row.
+    expect(rowOf(buildModelOptions(hiding, saved, undefined, null))).toBeUndefined();
   });
 });
