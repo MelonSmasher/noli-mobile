@@ -48,7 +48,8 @@ export async function purgePurgedCache(when: "launch" | "background"): Promise<v
             storage.modificationTime(entry.uri) ?? undefined;
           purgeEarlierEntries(earlier(tmp, modified), () => true, LAUNCHED_AT, warn);
         } else {
-          // Only files match there, and `File.info()` reads a file's time without sizing anything.
+          // Only paste-named entries match there, which the old writer made as files; `info()`
+          // reads a file's time without sizing anything.
           purgeEarlierEntries(
             earlier(cache, (entry) => entry.info().modificationTime),
             (name) => ANDROID_PASTE_FILE.test(name),
