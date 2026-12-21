@@ -42,7 +42,7 @@ import {
   buildModelOptions,
   groupByProvider,
   resolveDefaultableModelSelection,
-  resolveNewTaskModelSelection,
+  implicitNewTaskModelSelection,
   resolveSelectableModelSelection,
   serverConfigForCwd,
 } from "../../lib/modelOptions";
@@ -543,24 +543,21 @@ export function NewTaskFlowProvider(
     }).selection;
   const pickedModelSelection =
     draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection;
-  // The usage fallback can move the task to another account: list it too, so it keeps its controls.
-  const fallbackInstanceId = selectNewThreadModel(pickedModelSelection)?.instanceId;
+  // With nothing picked, the default is the options' own, worked out before the fallback joins them.
+  const selectedDefaultModel =
+    pickedModelSelection ??
+    implicitNewTaskModelSelection(selectedEnvironmentServerConfig, selectedProject?.id ?? null);
+  const selectedModel = selectNewThreadModel(selectedDefaultModel);
+  // The model the task runs on, where the usage fallback may have moved it, keeps a row and so its
+  // controls, even where it is hidden; the default's row keeps its harness listed beside it.
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
-    pickedModelSelection,
+    selectedDefaultModel,
     undefined,
     selectedProject?.id ?? null,
     false,
-    fallbackInstanceId === pickedModelSelection?.instanceId ? undefined : fallbackInstanceId,
+    selectedModel ?? undefined,
   );
-
-  const selectedDefaultModel = resolveNewTaskModelSelection({
-    draftSelection: draftModelSelection,
-    projectDefaultSelection: projectDefaultModelSelection,
-    stickySelection: stickyModelSelection,
-    modelOptions,
-  });
-  const selectedModel = selectNewThreadModel(selectedDefaultModel);
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;
