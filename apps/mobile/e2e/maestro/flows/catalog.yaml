@@ -70,19 +70,51 @@ tags:
     element:
       id: "catalog.notice.command-done"
       text: "feed"
+# At large text the live request's answers can sit under the tab bar: bring its own Allow once to
+# the middle of the screen (the stale card and the long segments below it leave room to), tap it,
+# then wait for the answer it records. Answering again records the same, so a missed tap retries,
+# finding the button again above the answer line.
 - scrollUntilVisible:
-    element: "Run the mobile tests"
+    element:
+      text: ${output.t.allowOnce}
+      childOf:
+        id: "catalog.approval.catalog-command"
     centerElement: true
-- tapOn:
-    text: ${output.t.allowOnce}
-    below: "Run the mobile tests"
+    speed: 20
+- retry:
+    maxRetries: 1
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: ${output.t.allowOnce}
+            childOf:
+              id: "catalog.approval.catalog-command"
+          direction: UP
+          centerElement: true
+          speed: 20
+      # A tap during the scroll's fling would only stop it. The ghost above never stops: cap it.
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          text: ${output.t.allowOnce}
+          childOf:
+            id: "catalog.approval.catalog-command"
+      - scrollUntilVisible:
+          element:
+            id: "catalog.approval.answer"
+      - extendedWaitUntil:
+          visible:
+            id: "catalog.approval.answer"
+            text: "catalog-command: accept"
+          timeout: 10000
 # The stale request (its provider process gone) offers its answers, but can't take one.
 - scrollUntilVisible:
     element:
       text: ${output.t.allowOnce}
       enabled: false
-- scrollUntilVisible:
-    element: "catalog-command: accept"
+      childOf:
+        id: "catalog.approval.catalog-stale"
+    direction: UP
 - scrollUntilVisible:
     element: "Long segments"
 - scrollUntilVisible:
