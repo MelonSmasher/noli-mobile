@@ -25,6 +25,11 @@ export interface NoliVaultModule {
    */
   prepareCache(directory: string, database: string, attachments: string): Promise<CacheState>;
   /**
+   * Removes the note of a discard that `prepareCache` reported, once the app has shown its notice:
+   * until then each `ready` reports it again. Resolves false when the note is still there.
+   */
+  acknowledgeDiscard(directory: string, database: string): Promise<boolean>;
+  /**
    * Android only (#76): erases the keys, database and attachment files at the user's request. It
    * erases nothing unless the Keystore refuses the key for good (else `ERR_CACHE_READABLE`), and
    * rejects with `ERR_CACHE_RESET` if the keys or a file can't be removed.

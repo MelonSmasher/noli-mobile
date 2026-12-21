@@ -269,9 +269,29 @@ class CacheVaultTest {
 
         // The next attempt finds new keys and no database: only the note says why it was replaced.
         assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
+        // Kept until the app has shown the notice: a launch killed before it reports it again.
+        assertTrue(File(database.path + ".discarded").exists())
+        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.KEY_MISSING), prepare(CacheVault(store)))
+        assertTrue(vault.acknowledgeDiscard(directory, "noli-cache.db"))
         assertTrue(!File(database.path + ".discarded").exists())
-        // Reported once.
         assertEquals(CacheVault.Outcome.Ready(null), prepare(CacheVault(store)))
+    }
+
+    @Test
+    fun aDiscardInThisAttemptOutranksAnEarlierNote() {
+        seed()
+        CacheVault.notePendingDiscard(CacheVault.Discard.KEY_MISSING, database)
+        val cold = CacheVault(store)
+        store.stored = ByteArray(64).also { SecureRandom().nextBytes(it) }
+        assertEquals(CacheVault.Outcome.Ready(CacheVault.Discard.UNDECRYPTABLE), prepare(cold))
+        // The note now says why this attempt replaced the database.
+        assertEquals(CacheVault.Discard.UNDECRYPTABLE, CacheVault.pendingDiscard(database))
+    }
+
+    @Test
+    fun acknowledgingWithNoNoteIsFineAndBadNamesAreRefused() {
+        assertTrue(vault.acknowledgeDiscard(directory, "noli-cache.db"))
+        assertThrows<CacheVault.InvalidPath> { vault.acknowledgeDiscard(directory, "../noli-cache.db") }
     }
 
     @Test
@@ -297,6 +317,10 @@ class CacheVaultTest {
         assertFalse(other.contentEquals(store.stored))
         assertNotEquals(0, rows())
         assertEquals(0, attachments.listFiles()!!.size)
+        // Its note stays until acknowledged, then goes.
+        assertEquals(CacheVault.Discard.UNDECRYPTABLE, CacheVault.pendingDiscard(database))
+        assertTrue(cold.acknowledgeDiscard(directory, "noli-cache.db"))
+        assertEquals(null, CacheVault.pendingDiscard(database))
     }
 
     /** Keys that load but do not open the database, and no new keys: nothing erased. */

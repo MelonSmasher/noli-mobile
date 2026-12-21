@@ -63,6 +63,18 @@ final class CacheVault: @unchecked Sendable {
         }
     }
 
+    /// Removes the pending-discard note once the app has shown its notice: until then each `ready`
+    /// reports it again, so a failed open or a kill before the notice can't lose it. False when the
+    /// note is still there.
+    func acknowledgeDiscard(directory: URL, database name: String) throws -> Bool {
+        try lock.withLock {
+            guard Self.isPlainName(name), directory.isFileURL else { throw VaultFailure.invalidPath }
+            let note = Self.pendingDiscardURL(directory.appendingPathComponent(name, isDirectory: false))
+            try? FileManager.default.removeItem(at: note)
+            return !FileManager.default.fileExists(atPath: note.path)
+        }
+    }
+
     func sealedWrite(name: String, bytes: Data, append: Bool) throws {
         let (url, key) = try sealedTarget(name)
         try SealedFile.write(url, bytes, append: append, key: key)
@@ -113,8 +125,8 @@ final class CacheVault: @unchecked Sendable {
             fileKey = SymmetricKey(data: keys.subdata(in: 32..<64))
             database = databaseURL
             attachments = attachmentsURL
-            // A discard noted by an earlier attempt that failed after its erase is reported now.
-            let pending = Self.takePendingDiscard(database: databaseURL)
+            // A discard noted before its erase is reported at each ready until acknowledged.
+            let pending = Self.pendingDiscard(database: databaseURL)
             return .ready(discarded: reopened ?? selected.discard ?? pending)
         } catch let error as VaultKeyError {
             return refuse(error == .locked ? .locked : .unavailable)
@@ -190,18 +202,16 @@ final class CacheVault: @unchecked Sendable {
 
     // MARK: - Files
 
-    /// Noted before an erase that is reported, and taken with the next `ready`: a failure right after
-    /// the erase would otherwise lose why the database was replaced. A failed note loses only that.
+    /// Noted before an erase that is reported, and reported by every `ready` until the app
+    /// acknowledges its notice (`acknowledgeDiscard`): a failure after the erase, or a kill before
+    /// the notice shows, would otherwise lose why the database was replaced. A failed note loses
+    /// only that.
     static func notePendingDiscard(_ discard: Discard, database: URL) {
         try? Data(discard.rawValue.utf8).write(to: pendingDiscardURL(database), options: .atomic)
     }
 
-    static func takePendingDiscard(database: URL) -> Discard? {
-        let url = pendingDiscardURL(database)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        try? FileManager.default.removeItem(at: url)
-        // Reported only once removed: a marker that stays would repeat the notice at every launch.
-        guard !FileManager.default.fileExists(atPath: url.path) else { return nil }
+    static func pendingDiscard(database: URL) -> Discard? {
+        guard let data = try? Data(contentsOf: pendingDiscardURL(database)) else { return nil }
         return Discard(rawValue: String(decoding: data, as: UTF8.self))
     }
 
