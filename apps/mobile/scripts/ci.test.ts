@@ -113,3 +113,25 @@ it("runs the Maestro flows on the development build, with the Maestro they are w
     "node apps/mobile/e2e/maestro/ios.mts",
   );
 });
+
+it("draws the iOS diff harness's chrome faces from the files the app bundles", () => {
+  const bundled = [
+    ...NodeFS.readFileSync(NodePath.join(APP, "app.config.ts"), "utf8").matchAll(
+      /"@expo-google-fonts\/jetbrains-mono\/([^"]+\.ttf)"/g,
+    ),
+  ].map((match) => match[1]!);
+  const harness = [
+    ...NodeFS.readFileSync(
+      NodePath.join(APP, "modules/noli-review-diff/tests/run-ios.sh"),
+      "utf8",
+    ).matchAll(/\$fonts\/([^:"]+\.ttf)/g),
+  ].map((match) => match[1]!);
+  expect(bundled.length).toBeGreaterThan(0);
+  expect(harness.toSorted()).toEqual(bundled.toSorted());
+  for (const file of bundled) {
+    expect(
+      NodeFS.existsSync(NodePath.join(APP, "node_modules/@expo-google-fonts/jetbrains-mono", file)),
+      file,
+    ).toBe(true);
+  }
+});
