@@ -32,7 +32,11 @@ import { useEnvironmentServerConfig } from "../../state/entities";
 import { threadHasDocker, watchesThreadDocker } from "./thread-docker";
 import { ThreadDockerSection } from "./ThreadDockerSection";
 import { backgroundWorkSymbol } from "./background-work-symbol";
-import { useThreadDockerLane, useThreadDockerSignals } from "./useThreadDocker";
+import {
+  useThreadDockerAccess,
+  useThreadDockerLane,
+  useThreadDockerSignals,
+} from "./useThreadDocker";
 
 const KIND_LABELS = {
   subagent: msg("Subagent"),
@@ -85,12 +89,19 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     projectId: thread?.projectId ?? null,
     watch: dockerWatch,
   });
+  const dockerAccess = useThreadDockerAccess({
+    environmentId: target.environmentId,
+    threadId: target.threadId,
+    projectId: thread?.projectId ?? null,
+    watch: dockerWatch,
+  });
   const dockerSignals = useThreadDockerSignals(servesDocker ? threadRef : null);
   const latestRunId = thread?.latestRun?.runId ?? null;
   const showsDocker =
     servesDocker &&
     threadHasDocker({
       containers: dockerLane?.counts.containers ?? 0,
+      shared: dockerAccess?.entries.length ?? 0,
       signals: dockerSignals,
       latestRunId,
     });
@@ -147,6 +158,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
           latestRunId={latestRunId}
           lane={dockerLane}
           signals={dockerSignals}
+          access={dockerAccess}
           watch={dockerWatch}
         />
       ) : null}

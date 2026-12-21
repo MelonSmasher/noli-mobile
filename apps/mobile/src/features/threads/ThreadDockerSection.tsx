@@ -3,14 +3,23 @@ import { errorDisplayMessage } from "@noli/client-runtime/errors";
 import { dockerResourceName } from "@noli/client-runtime/docker/stack-map";
 import { dockerContainerStats } from "@noli/client-runtime/docker/stats";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   squashAtomCommandFailure,
 } from "@noli/client-runtime/state/runtime";
-import type { DockerContainerState, DockerLane, EnvironmentId, ThreadId } from "@noli/contracts";
+import type {
+  DockerAccessList,
+  DockerContainerState,
+  DockerLane,
+  DockerResourceKey,
+  EnvironmentId,
+  ThreadId,
+} from "@noli/contracts";
 import { formatBytes } from "@noli/shared/formatBytes";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -22,7 +31,13 @@ import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { threadDockerContainers, type ThreadDockerSignals } from "./thread-docker";
+import {
+  type DockerRevokeOutcome,
+  type DockerRevokeStops,
+  startDockerRevoke,
+  threadDockerContainers,
+  type ThreadDockerSignals,
+} from "./thread-docker";
 
 type Gt = ReturnType<typeof useGT>;
 
@@ -67,6 +82,8 @@ export function ThreadDockerSection(props: {
   /** The thread's lane and signals, from `useThreadDockerLane` and `useThreadDockerSignals`. */
   readonly lane: DockerLane | null;
   readonly signals: ThreadDockerSignals;
+  /** Resources of yours the thread has access to, from `useThreadDockerAccess`. */
+  readonly access: DockerAccessList | null;
   readonly watch: boolean;
 }) {
   const gt = useGT();
@@ -87,6 +104,8 @@ export function ThreadDockerSection(props: {
   const startLane = useAtomCommand(dockerEnvironment.startLane, { reportFailure: false });
   const [pending, setPending] = useState(false);
   const cpuFormat = cpuPercentFormat(useFormattingLocale());
+  const revoke = useDockerRevoke(props.environmentId, props.threadId, props.title);
+  const shared = props.access?.entries ?? [];
 
   const laneStats = lane === null ? null : (stats.data?.lanes.get(lane.id) ?? null);
   const containers = threadDockerContainers(lane);
@@ -198,6 +217,58 @@ export function ThreadDockerSection(props: {
           {gt`and ${{ count: moreContainers }} more`}
         </Text>
       ) : null}
+      {shared.length > 0 ? (
+        <View className="gap-1 pt-2">
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="min-w-0 flex-1 font-chrome text-xs text-foreground-muted">
+              {gt`Shared with thread`}
+            </Text>
+            {revoke.permitted && shared.length > 1 ? (
+              <ControlPill
+                variant="pill"
+                label={gt`Revoke all`}
+                disabled={revoke.pending}
+                onPress={() => void revoke.start(null)}
+              />
+            ) : null}
+          </View>
+          {shared.map((entry) => (
+            <View
+              key={`${entry.kind}:${entry.id}`}
+              className="flex-row items-center gap-3 border-b border-border py-2"
+            >
+              <SymbolView
+                name={{ ios: "lock", android: "lock" }}
+                size={14}
+                tintColorClassName="accent-foreground-muted"
+              />
+              <Text
+                className="min-w-0 flex-1 font-chrome text-xs text-foreground"
+                numberOfLines={1}
+              >
+                {entry.name}
+              </Text>
+              {entry.replacement ? (
+                <Text className="font-chrome text-xs text-foreground-muted">{gt`rebuilt`}</Text>
+              ) : null}
+              {revoke.permitted ? (
+                <ControlPill
+                  variant="pill"
+                  label={gt`Revoke`}
+                  accessibilityLabel={gt`Revoke access to ${{ name: entry.name }}`}
+                  disabled={revoke.pending}
+                  onPress={() => void revoke.start([{ kind: entry.kind, id: entry.id }])}
+                />
+              ) : null}
+            </View>
+          ))}
+          {(props.access?.more ?? 0) > 0 ? (
+            <Text className="text-xs text-foreground-muted">
+              {gt`and ${{ count: props.access?.more ?? 0 }} more`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {signals.waiting > 0 ? (
         <View className="flex-row items-center gap-2">
           <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
@@ -226,4 +297,87 @@ export function ThreadDockerSection(props: {
       ))}
     </View>
   );
+}
+
+/**
+ * Revoke's dialogs and commands for `startDockerRevoke`. Only a session that may operate the
+ * machine's terminal revokes.
+ */
+function useDockerRevoke(environmentId: EnvironmentId, threadId: ThreadId, title: string) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const preview = useAtomCommand(dockerEnvironment.previewRevoke, { reportFailure: false });
+  const revokeAccess = useAtomCommand(dockerEnvironment.revokeAccess, { reportFailure: false });
+  const permitted = useAtomValue(
+    dockerEnvironment.revokeAccess.permissionAtom(environmentId, { threadId }),
+  );
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  // oxlint-disable-next-line noli/no-unreasoned-state-sync -- tracks unmount so a late preview opens no dialog over another screen
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const outcome = <A,>(result: AtomCommandResult<A, unknown>): DockerRevokeOutcome<A> =>
+    result._tag === "Success"
+      ? { kind: "ok", value: result.value }
+      : isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)
+        ? { kind: "unknown" }
+        : {
+            kind: "failed",
+            reason: errorDisplayMessage(squashAtomCommandFailure(result), resolve) ?? null,
+          };
+
+  const message = (stops: DockerRevokeStops | null, reason: string | null) =>
+    stops === null
+      ? [
+          gt`The thread loses access at once and its open logs and shells on them close. Noli couldn't read which of its own containers use them; any it can't stop, the thread is told about.`,
+          ...(reason === null ? [] : [reason]),
+        ].join("\n\n")
+      : stops.length === 0
+        ? gt`The thread loses access at once and its open logs and shells on them close. Noli found none of its own containers using them; any it couldn't check, the thread is told about.`
+        : gt`The thread loses access at once and its open logs and shells on them close. These containers of its own use them and are stopped: ${{ containers: stops.map((stop) => stop.name).join(", ") }}.`;
+
+  const start = (resources: ReadonlyArray<DockerResourceKey> | null) =>
+    startDockerRevoke(
+      {
+        inFlight,
+        preview: async (input) => {
+          const read = outcome(await preview({ environmentId, input }));
+          return read.kind === "ok" ? { kind: "ok", value: read.value.stops } : read;
+        },
+        revoke: async (input) => outcome(await revokeAccess({ environmentId, input })),
+        ask: ({ stops, reason, changed, onConfirm, onCancel }) =>
+          Dialog.confirm({
+            title: gt`Revoke ${{ thread: title }}’s access?`,
+            message: changed
+              ? `${gt`What Revoke would stop changed. Check it again.`}\n\n${message(stops, reason)}`
+              : message(stops, reason),
+            confirmText: gt`Revoke`,
+            destructive: true,
+            onConfirm,
+            onCancel,
+          }),
+        // Global dialogs, shown even once the sheet closed: a security action is never silent.
+        report: (kind, reason) =>
+          kind === "failed"
+            ? Dialog.alert(gt`Revoke failed.`, reason ?? undefined)
+            : Dialog.alert(
+                gt`Revoke may not have taken effect`,
+                gt`The machine didn't answer. Open the thread's Background work again to see what it can still use.`,
+              ),
+        visible: () => mounted.current,
+        setPending: (next) => {
+          if (mounted.current) setPending(next);
+        },
+      },
+      threadId,
+      resources,
+    );
+
+  return { permitted, pending, start };
 }
