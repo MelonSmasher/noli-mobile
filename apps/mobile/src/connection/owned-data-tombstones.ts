@@ -21,10 +21,9 @@ export interface OwnedDataCleanupDependencies {
 }
 
 /**
- * Deleting what a removed environment owns, so it can be confirmed: a tombstone is written before
- * anything is deleted and removed only once every delete has succeeded. A tombstone left by a
- * failure or a kill is finished at the next launch (`retryLeftovers`). Each delete tolerates what
- * is already gone.
+ * A tombstone is written (tried twice) before anything is deleted, again after a delete fails if
+ * it wasn't, and removed once every delete succeeds; the next launch finishes what a failure or a
+ * kill left (`retryLeftovers`). Each delete tolerates what is already gone.
  */
 export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies) {
   const { documents, clears, warn } = dependencies;
@@ -43,16 +42,27 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
     return next;
   }
 
-  async function clearOnce(environmentId: EnvironmentId): Promise<boolean> {
-    try {
-      await documents().write(tombstoneName(environmentId), JSON.stringify({ environmentId }));
-    } catch (cause) {
-      // The deletes still run; only a failure among them would go unretried.
-      warn("Could not record a pending cleanup of environment-owned data.", {
-        environmentId,
-        ...safeErrorLogAttributes(cause),
-      });
+  /** Writes the tombstone, trying `attempts` times; false when every write failed. */
+  async function record(environmentId: EnvironmentId, attempts: number): Promise<boolean> {
+    let failure: unknown;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        await documents().write(tombstoneName(environmentId), JSON.stringify({ environmentId }));
+        return true;
+      } catch (cause) {
+        failure = cause;
+      }
     }
+    warn("Could not record a pending cleanup of environment-owned data.", {
+      environmentId,
+      ...safeErrorLogAttributes(failure),
+    });
+    return false;
+  }
+
+  async function clearOnce(environmentId: EnvironmentId): Promise<boolean> {
+    // The deletes run either way: refusing them would leave the data with no record either.
+    const recorded = await record(environmentId, 2);
     // Each delete settles on its own: a failure must not interrupt one still running.
     const results = await Promise.allSettled(
       Object.entries(clears).map(async ([operation, run]) => {
@@ -68,7 +78,11 @@ export function makeOwnedDataCleanup(dependencies: OwnedDataCleanupDependencies)
         }
       }),
     );
-    if (results.some((result) => result.status === "rejected")) return false;
+    if (results.some((result) => result.status === "rejected")) {
+      // Unrecorded and unfinished: one more write, so the next launch still finishes it.
+      if (!recorded) await record(environmentId, 1);
+      return false;
+    }
     try {
       await documents().remove(tombstoneName(environmentId));
       return true;
