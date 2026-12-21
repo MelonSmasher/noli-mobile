@@ -206,6 +206,17 @@ describe("an installed variant's colour roles", () => {
       ).toBeGreaterThanOrEqual(1.1);
   });
 
+  it("judges the input as shipped, in rounded hex", () => {
+    // A translucent input that stands apart composited, but not once rounded to its hex.
+    const colors = installedPalette({
+      label: "Rounding input",
+      appearance: "dark",
+      colors: { "editor.background": "#000000", "input.background": "#f6f6f680" },
+    }).colors;
+    for (const against of [colors.canvas, colors.messageAction])
+      expect(themeColorContrastRatio(colors.input, against), against).toBeGreaterThanOrEqual(1.1);
+  });
+
   it("judges a border as shipped, in rounded hex", () => {
     // Composited, this border stands apart from the cards by a hair; rounded, it would not.
     const colors = installedPalette({
