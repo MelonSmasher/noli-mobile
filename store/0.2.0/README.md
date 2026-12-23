@@ -1,12 +1,13 @@
 # Store assets for Noli Mobile 0.2.0
 
-Screenshots and store text for the owner to review before the 0.2.0 listings are updated. Nothing here has been uploaded to App Store Connect or the Play Console.
+Screenshots and store text for the 0.2.0 listings on the App Store and Google Play.
 
-- [`app-store.md`](app-store.md): name, subtitle, promotional text, keywords, description, What's new and URLs.
-- [`google-play.md`](google-play.md): app name, short and full descriptions, release notes and URLs.
+- [`app-store.md`](app-store.md): name, subtitle, promotional text, keywords, description, What's new, URLs and the App Review notes.
+- [`google-play.md`](google-play.md): app name, short and full descriptions, release notes, URLs and the foreground service declaration.
+- [`feature-graphic.png`](feature-graphic.png): Google Play's feature graphic, 1024 × 500.
 - [`screenshots/`](screenshots/): six screens for each required size.
 
-This folder sits outside `docs/` on purpose: `docs/` is the published GitHub Pages site, and these are drafts.
+This folder sits outside `docs/` on purpose: `docs/` is the published GitHub Pages site.
 
 ## Screenshots
 
@@ -49,8 +50,10 @@ All of them use the dark appearance and the default Evergruv theme.
 - **Image files.** 24-bit PNGs, with no alpha channel and no text or EXIF metadata. Both stores refuse alpha.
 - **Android's 2 : 1.** Google Play allows a long side of at most twice the short side, and the emulator's 1080 × 2400 is 2.2 : 1. So the screens were taken with the display set to 1080 × 2160 (`wm size`), uncropped, pairing included.
 
+- **Feature graphic.** Noli's wordmark in the Evergruv colours, with the mark's dots running in from the left, beside the approval card from `android-phone/3-approval.png`. The type is Inter, as in the app.
+
 ## Before uploading
 
-- The 6.9" set is the one App Store Connect scales down for smaller iPhones. The 6.5" set is here because it was asked for.
+- The 6.9" set is the one App Store Connect scales down for smaller iPhones. The 6.5" set is here because it was asked for. The 6.1" and 6.3" slot already held older screenshots, so it took the 6.9" set resized to 1206 × 2622.
 - The iPad set shows the split view the app uses on iPad: the thread list beside the open thread, or beside an empty page on Home. iPadOS draws its window-resize grip in the bottom-right corner.
-- Not made here: App Store app previews (video, optional), tablet screenshots for Play (optional), and a Play feature graphic (1024 × 500). Play requires a feature graphic to publish, so keep the listing's current one or make one.
+- Not made here: App Store app previews (video, optional) and tablet screenshots for Play (optional).
