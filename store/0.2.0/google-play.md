@@ -62,6 +62,14 @@ Noli Mobile 0.2 is rebuilt for Noli 0.2. Pair a machine by picking it or scannin
 Play Console, App content, Foreground service permissions. The app declares one type, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, for the radio and read aloud:
 
 - Task: Media playback.
-- Video: https://melonsmasher.github.io/noli-mobile/media/radio-background-android.mp4
+- Video: https://github.com/MelonSmasher/noli-mobile/releases/download/v0.2.0/noli-radio-background-android.mp4
 
-The video shows the 0.2.0 release build on an emulator: the radio turned on in Settings › Labs and played, then the Home Screen, then the media controls in the notification shade. It lives in `docs/media/`, which the project's site publishes, so keep it there while the declaration links to it.
+The video shows the 0.2.0 release build on an emulator: the radio turned on in Settings › Labs and played, then the Home Screen, then the media controls in the notification shade. It is attached to the v0.2.0 release, so keep it there while the declaration links to it.
+
+## Sign in details (reviewer instructions)
+
+Play Console, App content, Sign in details. They name a Noli build that pairs with this version, so update them with each release:
+
+```text
+Noli Mobile controls the user's own computers running Noli (open source). It needs one, plus the user's own Tailscale account; nothing to buy. To try it: install Noli 0.2 from github.com/MelonSmasher/noli/releases/tag/qa-0.2.0-nightly.20261221.7, turn on Settings > Environments > Noli Mesh, then tap Get started in the app and pair. Radio needs no pairing: Settings > Labs. Demo (0.1, older look): https://github.com/MelonSmasher/noli-mobile/releases/download/v0.1.0/noli-mobile-reviewer-demo.mp4
+```
