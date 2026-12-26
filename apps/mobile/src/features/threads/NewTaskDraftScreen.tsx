@@ -847,6 +847,7 @@ export function NewTaskDraftScreen(props: {
             accessibilityRole="button"
             disabled={isComposerInteractionLocked}
             onPress={chooseProject}
+            testID="new-task-project"
             className="min-w-0 max-w-[250px] border-b border-foreground-muted active:opacity-65"
           >
             <Text
@@ -912,6 +913,7 @@ export function NewTaskDraftScreen(props: {
         <ComposerInlineControl
           accessibilityHint={gt`Opens the project picker`}
           accessibilityLabel={gt`Project: ${{ project: contextProjectLabel }}`}
+          testID="new-task-project"
           chevronDirection="right"
           disabled={isComposerInteractionLocked}
           icon="folder"

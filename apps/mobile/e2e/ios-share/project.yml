@@ -1,0 +1,59 @@
+# The share-sheet harness for Noli's iOS share extension (README.md): a host app that shares fixed
+# content through the system share sheet, and UI tests that pick Noli in it and check what arrives.
+# It is not part of the app and nothing in the app's build refers to it.
+#
+#   apps/mobile/e2e/ios-share/run-device.sh <device id> <team id>
+#   apps/mobile/e2e/ios-share/run-simulator.sh <simulator id>
+name: NoliShareHarness
+options:
+  bundleIdPrefix: codes.noli.mobile
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGNING_REQUIRED: "NO"
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  NoliShareHarness:
+    type: application
+    platform: iOS
+    sources:
+      - path: HostApp
+    settings:
+      base:
+        # No entitlements, so a team's wildcard development profile signs it.
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.share-harness
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Noli Share Harness
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  NoliShareHarnessUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: NoliShareHarness
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: codes.noli.mobile.share-harness.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: NoliShareHarness
+schemes:
+  NoliShareHarness:
+    build:
+      targets:
+        NoliShareHarness: all
+        NoliShareHarnessUITests: [test]
+    test:
+      # Screens on a user's phone can show their projects and contacts: no automatic screenshots.
+      captureScreenshotsAutomatically: false
+      deleteScreenshotsWhenEachTestSucceeds: true
+      targets:
+        - NoliShareHarnessUITests
